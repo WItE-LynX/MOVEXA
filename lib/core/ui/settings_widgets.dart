@@ -617,6 +617,7 @@ class SettingsPage extends StatelessWidget {
       ),
       body: SafeArea(
         child: ListView(
+          key: ValueKey<String>('settings-page-$title'),
           padding: const EdgeInsets.fromLTRB(
             AppSpacing.pageInset,
             AppSpacing.x2,

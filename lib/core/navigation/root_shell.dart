@@ -28,6 +28,20 @@ class RootShellState extends State<RootShell> {
     _selected = widget.initialTab;
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final List<String> visible = AppSettingsScope.of(context).visibleDockOrder;
+    final DockTabInfo? selected = dockTabByRoute(_selected);
+    if (selected == null || !visible.contains(selected.id)) {
+      final DockTabInfo? fallback =
+          visible.isEmpty ? null : dockTabById(visible.first);
+      if (fallback != null) {
+        _selected = fallback.route;
+      }
+    }
+  }
+
   bool isTabVisible(AppRoute route) {
     final AppSettingsController settings = AppSettingsScope.of(context);
     final DockTabInfo? tab = dockTabByRoute(route);
@@ -131,64 +145,68 @@ class _Dock extends StatelessWidget {
       minimum: const EdgeInsets.only(bottom: AppSpacing.x6),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: AppSpacing.pageInset),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 367),
-            child: Container(
-              height: AppSpacing.dockHeight,
-              decoration: BoxDecoration(
-                color: palette.surface,
-                borderRadius: BorderRadius.circular(AppRadius.pill),
-                border: Border.all(color: palette.divider),
-                boxShadow: const <BoxShadow>[
-                  BoxShadow(
-                    color: AppColors.shadow,
-                    blurRadius: 24,
-                    offset: Offset(0, 8),
-                  ),
-                ],
-              ),
-              child: Material(
-                type: MaterialType.transparency,
-                child: Row(
-                  children: <Widget>[
-                    for (final DockTabInfo tab in tabs)
-                      Expanded(
-                        child: Semantics(
-                          button: true,
-                          selected: tab.id == selectedId,
-                          label: tab.label,
-                          child: Tooltip(
-                            message: tab.label,
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(
-                                AppRadius.pill,
-                              ),
-                              onTap: () => onSelect(tab),
-                              child: SizedBox(
-                                height: AppSpacing.dockHeight,
-                                child: Center(
-                                  child: AnimatedContainer(
-                                    duration: AppDurations.fast,
-                                    curve: Curves.easeOut,
-                                    width: 72,
-                                    height: 38,
-                                    decoration: BoxDecoration(
-                                      color: tab.id == selectedId
-                                          ? palette.accent
-                                          : AppColors.transparent,
-                                      borderRadius: BorderRadius.circular(
-                                        AppRadius.pill,
-                                      ),
-                                    ),
-                                    child: Center(
-                                      child: Image.asset(
-                                        tab.asset,
-                                        width: 22,
-                                        height: 22,
+        child: SizedBox(
+          height: AppSpacing.dockHeight,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 367),
+              child: Container(
+                height: AppSpacing.dockHeight,
+                decoration: BoxDecoration(
+                  color: palette.surface,
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                  border: Border.all(color: palette.divider),
+                  boxShadow: const <BoxShadow>[
+                    BoxShadow(
+                      color: AppColors.shadow,
+                      blurRadius: 24,
+                      offset: Offset(0, 8),
+                    ),
+                  ],
+                ),
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: Row(
+                    children: <Widget>[
+                      for (final DockTabInfo tab in tabs)
+                        Expanded(
+                          child: Semantics(
+                            button: true,
+                            selected: tab.id == selectedId,
+                            label: tab.label,
+                            child: Tooltip(
+                              message: tab.label,
+                              child: InkWell(
+                                key: ValueKey<String>('dock-${tab.id}'),
+                                borderRadius: BorderRadius.circular(
+                                  AppRadius.pill,
+                                ),
+                                onTap: () => onSelect(tab),
+                                child: SizedBox(
+                                  height: AppSpacing.dockHeight,
+                                  child: Center(
+                                    child: AnimatedContainer(
+                                      duration: AppDurations.fast,
+                                      curve: Curves.easeOut,
+                                      width: 72,
+                                      height: 38,
+                                      decoration: BoxDecoration(
                                         color: tab.id == selectedId
-                                            ? palette.onAccent
-                                            : palette.textSecondary,
+                                            ? palette.accent
+                                            : AppColors.transparent,
+                                        borderRadius: BorderRadius.circular(
+                                          AppRadius.pill,
+                                        ),
+                                      ),
+                                      child: Center(
+                                        child: Image.asset(
+                                          tab.asset,
+                                          width: 22,
+                                          height: 22,
+                                          color: tab.id == selectedId
+                                              ? palette.onAccent
+                                              : palette.textSecondary,
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -197,8 +215,8 @@ class _Dock extends StatelessWidget {
                             ),
                           ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
