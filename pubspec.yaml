@@ -10,6 +10,7 @@ dependencies:
   flutter:
     sdk: flutter
   cupertino_icons: ^1.0.8
+  shared_preferences: ^2.5.3
 
 dev_dependencies:
   flutter_test:
@@ -18,3 +19,29 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+
+  assets:
+    - assets/icons/house.png
+    - assets/icons/search.png
+    - assets/icons/bookmark.png
+    - assets/icons/settings.png
+    - assets/icons/calendar-days.png
+    - assets/icons/download.png
+    - assets/icons/app_faces/preview_classic.png
+    - assets/icons/app_faces/preview_default.png
+    - assets/icons/app_faces/preview_crescent.png
+    - assets/providers/anilist.png
+    - assets/providers/mal.png
+    - assets/providers/simkl.png
+    - assets/providers/tmdb.png
+
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter.ttf
+    - family: Nunito
+      fonts:
+        - asset: assets/fonts/Nunito-Regular.ttf
+    - family: Noto Sans
+      fonts:
+        - asset: assets/fonts/NotoSans-Regular.ttf

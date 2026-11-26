@@ -65,77 +65,83 @@ class ServiceNotConfiguredScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
+    final AppPalette palette = AppPalette.of(context);
     return Scaffold(
       appBar: AppBar(title: Text(title ?? service.displayName)),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.all(AppSpacing.pageInset),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 520),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  const Icon(
-                    Icons.link_off,
-                    size: 48,
-                    color: AppTheme.accent,
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'Not configured',
-                    style: textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: palette.accent.withValues(alpha: 0.13),
+                      borderRadius: BorderRadius.circular(AppRadius.small),
+                    ),
+                    child: Icon(
+                      Icons.link_off_rounded,
+                      size: 26,
+                      color: palette.accent,
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: AppSpacing.x4),
+                  Text('Not configured', style: AppText.title),
+                  const SizedBox(height: AppSpacing.x2),
                   Text(
                     '${service.displayName} is disabled because its credentials '
                     'are still placeholders.',
-                    style: textTheme.bodyMedium,
+                    style: AppText.body,
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: AppSpacing.x2),
                   Text(
                     service.purpose,
-                    style: textTheme.bodySmall,
-                  ),
-                  const SizedBox(height: 24),
-                  Text(
-                    'Required keys in ${service.configFileName}',
-                    style: textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w600,
+                    style: AppText.caption.copyWith(
+                      color: palette.textSecondary,
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: AppSpacing.x6),
+                  Text(
+                    'Required keys in ${service.configFileName}',
+                    style: AppText.headline.copyWith(fontSize: 15),
+                  ),
+                  const SizedBox(height: AppSpacing.x2),
                   for (final String key in service.requiredKeys)
                     Padding(
-                      padding: const EdgeInsets.only(bottom: 6),
+                      padding: const EdgeInsets.only(bottom: AppSpacing.x1),
                       child: Row(
                         children: <Widget>[
-                          const Icon(
+                          Icon(
                             Icons.key_outlined,
                             size: 18,
-                            color: AppTheme.textSecondary,
+                            color: palette.textSecondary,
                           ),
-                          const SizedBox(width: 8),
+                          const SizedBox(width: AppSpacing.x2),
                           Text(
                             key,
-                            style: const TextStyle(
+                            style: AppText.caption.copyWith(
                               fontFamily: 'monospace',
-                              color: AppTheme.textSecondary,
+                              color: palette.textSecondary,
                             ),
                           ),
                         ],
                       ),
                     ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: AppSpacing.x5),
                   Text(
                     'Replace the placeholders in ${service.configFileName} with '
                     'your own values, then rebuild. No secret is bundled in this '
-                    'scaffold.',
-                    style: textTheme.bodySmall,
+                    'build and no network request is made.',
+                    style: AppText.caption.copyWith(
+                      color: palette.textSecondary,
+                      height: 1.4,
+                    ),
                   ),
                 ],
               ),
@@ -159,42 +165,41 @@ class ServiceNotConfiguredCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    return Card(
-      margin: const EdgeInsets.only(bottom: 16),
-      color: AppTheme.surface,
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: AppTheme.accent.withAlpha(70)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            const Icon(Icons.link_off, color: AppTheme.accent),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(
-                    featureName ?? service.displayName,
-                    style: textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Not configured — ${service.requiredKeys.join(', ')}',
-                    style: textTheme.bodySmall,
-                  ),
-                ],
-              ),
-            ),
-          ],
+    final AppPalette palette = AppPalette.of(context);
+    return Container(
+      margin: const EdgeInsets.only(bottom: AppSpacing.x4),
+      padding: const EdgeInsets.all(AppSpacing.x4),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(
+          color: palette.accent.withValues(alpha: 0.28),
         ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Icon(Icons.link_off_rounded, color: palette.accent),
+          const SizedBox(width: AppSpacing.x3),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  featureName ?? service.displayName,
+                  style: AppText.headline.copyWith(fontSize: 15),
+                ),
+                const SizedBox(height: AppSpacing.x1),
+                Text(
+                  'Not configured — ${service.requiredKeys.join(', ')}',
+                  style: AppText.caption.copyWith(
+                    color: palette.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -228,17 +233,21 @@ class StatusPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Color color = configured ? Colors.greenAccent : Colors.orangeAccent;
+    final AppPalette palette = AppPalette.of(context);
+    final Color color = configured ? palette.success : palette.warning;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.x2,
+        vertical: AppSpacing.x1,
+      ),
       decoration: BoxDecoration(
-        color: color.withAlpha(28),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: color.withAlpha(90)),
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+        border: Border.all(color: color.withValues(alpha: 0.36)),
       ),
       child: Text(
         label,
-        style: TextStyle(
+        style: AppText.caption.copyWith(
           fontSize: 11,
           fontWeight: FontWeight.w600,
           color: color,

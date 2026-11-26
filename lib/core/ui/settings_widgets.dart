@@ -9,14 +9,18 @@ class SettingsSectionLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.x1,
+        AppSpacing.x3,
+        AppSpacing.x1,
+        AppSpacing.x2,
+      ),
       child: Text(
         label.toUpperCase(),
-        style: const TextStyle(
-          color: AppTheme.accent,
-          fontSize: 12,
-          fontWeight: FontWeight.w700,
+        style: AppText.overline.copyWith(
+          color: palette.accent,
           letterSpacing: 1.2,
         ),
       ),
@@ -31,6 +35,7 @@ class SettingsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
     final List<Widget> rows = <Widget>[];
     for (int index = 0; index < children.length; index++) {
       if (index > 0) {
@@ -38,8 +43,8 @@ class SettingsCard extends StatelessWidget {
           const Divider(
             height: 1,
             thickness: 1,
-            indent: 60,
-            endIndent: 16,
+            indent: 66,
+            endIndent: 20,
           ),
         );
       }
@@ -47,11 +52,12 @@ class SettingsCard extends StatelessWidget {
     }
 
     return Card(
-      margin: const EdgeInsets.only(bottom: 16),
-      color: AppTheme.surface,
+      margin: const EdgeInsets.only(bottom: AppSpacing.x4),
+      color: palette.surface,
+      surfaceTintColor: AppColors.transparent,
       elevation: 0,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.card),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(children: rows),
@@ -62,14 +68,16 @@ class SettingsCard extends StatelessWidget {
 class SettingsTile extends StatelessWidget {
   const SettingsTile({
     super.key,
-    required this.icon,
+    this.icon,
+    this.leading,
     required this.title,
     this.subtitle,
     this.trailing,
     this.onTap,
   });
 
-  final IconData icon;
+  final IconData? icon;
+  final Widget? leading;
   final String title;
   final String? subtitle;
   final Widget? trailing;
@@ -77,25 +85,39 @@ class SettingsTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    final Widget? leadingWidget = leading ??
+        (icon == null
+            ? null
+            : Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: palette.accent.withValues(alpha: 0.13),
+                  borderRadius: BorderRadius.circular(AppRadius.small),
+                ),
+                child: Icon(icon, size: 19, color: palette.accent),
+              ));
+
+    final Widget? trailingWidget = trailing ??
+        (onTap == null
+            ? null
+            : Icon(
+                Icons.chevron_right_rounded,
+                size: 24,
+                color: palette.textTertiary,
+              ));
+
     return ListTile(
       onTap: onTap,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      leading: Container(
-        width: 36,
-        height: 36,
-        decoration: BoxDecoration(
-          color: AppTheme.accent.withAlpha(24),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Icon(icon, size: 20, color: AppTheme.accent),
+      contentPadding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.x5,
+        vertical: AppSpacing.x1,
       ),
+      leading: leadingWidget,
       title: Text(
         title,
-        style: const TextStyle(
-          color: AppTheme.textPrimary,
-          fontSize: 15,
-          fontWeight: FontWeight.w600,
-        ),
+        style: AppText.headline.copyWith(fontSize: 15),
       ),
       subtitle: subtitle == null
           ? null
@@ -103,14 +125,507 @@ class SettingsTile extends StatelessWidget {
               padding: const EdgeInsets.only(top: 2),
               child: Text(
                 subtitle!,
-                style: const TextStyle(
-                  color: AppTheme.textSecondary,
-                  fontSize: 12.5,
-                  height: 1.35,
+                style: AppText.caption.copyWith(
+                  color: palette.textSecondary,
+                  fontSize: 13,
                 ),
               ),
             ),
-      trailing: trailing,
+      trailing: trailingWidget,
+    );
+  }
+}
+
+class SettingsTrailing extends StatelessWidget {
+  const SettingsTrailing({
+    super.key,
+    required this.child,
+    this.chevron = true,
+  });
+
+  final Widget child;
+  final bool chevron;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        child,
+        if (chevron) ...<Widget>[
+          const SizedBox(width: AppSpacing.x2),
+          Icon(
+            Icons.chevron_right_rounded,
+            size: 24,
+            color: palette.textTertiary,
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class SettingsSwitchTile extends StatelessWidget {
+  const SettingsSwitchTile({
+    super.key,
+    this.icon,
+    required this.title,
+    this.subtitle,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final IconData? icon;
+  final String title;
+  final String? subtitle;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    return ListTile(
+      onTap: () => onChanged(!value),
+      contentPadding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.x5,
+        vertical: AppSpacing.x1,
+      ),
+      leading: icon == null
+          ? null
+          : Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: palette.accent.withValues(alpha: 0.13),
+                borderRadius: BorderRadius.circular(AppRadius.small),
+              ),
+              child: Icon(icon, size: 19, color: palette.accent),
+            ),
+      title: Text(
+        title,
+        style: AppText.headline.copyWith(fontSize: 15),
+      ),
+      subtitle: subtitle == null
+          ? null
+          : Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                subtitle!,
+                style: AppText.caption.copyWith(
+                  color: palette.textSecondary,
+                  fontSize: 13,
+                ),
+              ),
+            ),
+      trailing: Switch(
+        value: value,
+        onChanged: onChanged,
+      ),
+    );
+  }
+}
+
+class SettingsStepperTile extends StatelessWidget {
+  const SettingsStepperTile({
+    super.key,
+    this.icon,
+    required this.title,
+    this.subtitle,
+    required this.valueLabel,
+    required this.onDecrement,
+    required this.onIncrement,
+    this.decrementEnabled = true,
+    this.incrementEnabled = true,
+  });
+
+  final IconData? icon;
+  final String title;
+  final String? subtitle;
+  final String valueLabel;
+  final VoidCallback onDecrement;
+  final VoidCallback onIncrement;
+  final bool decrementEnabled;
+  final bool incrementEnabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.x5,
+        AppSpacing.x3,
+        AppSpacing.x2,
+        AppSpacing.x3,
+      ),
+      child: Row(
+        children: <Widget>[
+          if (icon != null) ...<Widget>[
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: palette.accent.withValues(alpha: 0.13),
+                borderRadius: BorderRadius.circular(AppRadius.small),
+              ),
+              child: Icon(icon, size: 19, color: palette.accent),
+            ),
+            const SizedBox(width: AppSpacing.x4),
+          ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  title,
+                  style: AppText.headline.copyWith(fontSize: 15),
+                ),
+                if (subtitle != null) ...<Widget>[
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle!,
+                    style: AppText.caption.copyWith(
+                      color: palette.textSecondary,
+                      fontSize: 13,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: 'Decrease $title',
+            onPressed: decrementEnabled ? onDecrement : null,
+            style: IconButton.styleFrom(backgroundColor: palette.surface2),
+            icon: const Icon(Icons.remove_rounded),
+          ),
+          SizedBox(
+            width: 48,
+            child: Text(
+              valueLabel,
+              textAlign: TextAlign.center,
+              style: AppText.headline.copyWith(fontSize: 15),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Increase $title',
+            onPressed: incrementEnabled ? onIncrement : null,
+            style: IconButton.styleFrom(backgroundColor: palette.surface2),
+            icon: const Icon(Icons.add_rounded),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class SettingsSegmentedOption<T> {
+  const SettingsSegmentedOption(this.value, this.label);
+
+  final T value;
+  final String label;
+}
+
+class SettingsSegmented<T> extends StatelessWidget {
+  const SettingsSegmented({
+    super.key,
+    required this.options,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final List<SettingsSegmentedOption<T>> options;
+  final T value;
+  final ValueChanged<T> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    return Container(
+      height: 56,
+      padding: const EdgeInsets.all(AppSpacing.x1),
+      decoration: BoxDecoration(
+        color: palette.surface2,
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+      ),
+      child: Row(
+        children: <Widget>[
+          for (final SettingsSegmentedOption<T> option in options)
+            Expanded(
+              child: Semantics(
+                button: true,
+                selected: option.value == value,
+                label: option.label,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => onChanged(option.value),
+                  child: AnimatedContainer(
+                    duration: AppDurations.fast,
+                    curve: Curves.easeOut,
+                    height: 48,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: option.value == value
+                          ? palette.accent
+                          : AppColors.transparent,
+                      borderRadius: BorderRadius.circular(AppRadius.pill),
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.x2,
+                    ),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        option.label,
+                        style: AppText.button.copyWith(
+                          fontSize: 14,
+                          color: option.value == value
+                              ? palette.onAccent
+                              : palette.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class SettingsChoiceOption<T> {
+  const SettingsChoiceOption({
+    required this.value,
+    required this.title,
+    this.subtitle,
+    this.icon,
+  });
+
+  final T value;
+  final String title;
+  final String? subtitle;
+  final IconData? icon;
+}
+
+class SettingsChoiceList<T> extends StatelessWidget {
+  const SettingsChoiceList({
+    super.key,
+    required this.options,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final List<SettingsChoiceOption<T>> options;
+  final T value;
+  final ValueChanged<T> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    return RadioGroup<T>(
+      groupValue: value,
+      onChanged: (T? next) {
+        if (next != null) onChanged(next);
+      },
+      child: Column(
+        children: <Widget>[
+          for (final SettingsChoiceOption<T> option in options)
+            RadioListTile<T>(
+              value: option.value,
+              activeColor: palette.accent,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.x5,
+                vertical: 2,
+              ),
+              secondary: option.icon == null
+                  ? null
+                  : Icon(option.icon, color: palette.textSecondary),
+              title: Text(
+                option.title,
+                style: AppText.headline.copyWith(fontSize: 15),
+              ),
+              subtitle: option.subtitle == null
+                  ? null
+                  : Text(
+                      option.subtitle!,
+                      style: AppText.caption.copyWith(
+                        color: palette.textSecondary,
+                      ),
+                    ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class SettingsOrderItem {
+  const SettingsOrderItem({
+    required this.id,
+    required this.title,
+    this.subtitle,
+    this.icon,
+  });
+
+  final String id;
+  final String title;
+  final String? subtitle;
+  final IconData? icon;
+}
+
+/// Reorder/hide list used by S43, S44 and S46.
+class SettingsOrderList extends StatelessWidget {
+  const SettingsOrderList({
+    super.key,
+    required this.items,
+    required this.hidden,
+    required this.onToggle,
+    required this.onMove,
+    this.onReset,
+  });
+
+  final List<SettingsOrderItem> items;
+  final Set<String> hidden;
+  final bool Function(String id) onToggle;
+  final void Function(int index, int delta) onMove;
+  final VoidCallback? onReset;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    return Column(
+      children: <Widget>[
+        SettingsCard(
+          children: <Widget>[
+            for (int index = 0; index < items.length; index++)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.x5,
+                  AppSpacing.x3,
+                  AppSpacing.x2,
+                  AppSpacing.x2,
+                ),
+                child: Column(
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        if (items[index].icon != null) ...<Widget>[
+                          Container(
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(
+                              color: palette.accent.withValues(alpha: 0.13),
+                              borderRadius: BorderRadius.circular(
+                                AppRadius.small,
+                              ),
+                            ),
+                            child: Icon(
+                              items[index].icon,
+                              size: 19,
+                              color: palette.accent,
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.x4),
+                        ],
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text(
+                                items[index].title,
+                                style: AppText.headline.copyWith(fontSize: 15),
+                              ),
+                              if (items[index].subtitle != null)
+                                Text(
+                                  hidden.contains(items[index].id)
+                                      ? 'Hidden'
+                                      : items[index].subtitle!,
+                                  style: AppText.caption.copyWith(
+                                    color: palette.textSecondary,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        Switch(
+                          value: !hidden.contains(items[index].id),
+                          onChanged: (_) => onToggle(items[index].id),
+                        ),
+                      ],
+                    ),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: <Widget>[
+                        TextButton.icon(
+                          onPressed:
+                              index == 0 ? null : () => onMove(index, -1),
+                          icon: const Icon(Icons.arrow_upward_rounded, size: 18),
+                          label: const Text('Up'),
+                        ),
+                        TextButton.icon(
+                          onPressed: index == items.length - 1
+                              ? null
+                              : () => onMove(index, 1),
+                          icon: const Icon(
+                            Icons.arrow_downward_rounded,
+                            size: 18,
+                          ),
+                          label: const Text('Down'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+        if (onReset != null)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              onPressed: onReset,
+              icon: const Icon(Icons.restart_alt_rounded),
+              label: const Text('Reset to defaults'),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class SettingsPage extends StatelessWidget {
+  const SettingsPage({
+    super.key,
+    required this.title,
+    required this.children,
+    this.actions,
+  });
+
+  final String title;
+  final List<Widget> children;
+  final List<Widget>? actions;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(title),
+        actions: actions,
+      ),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.pageInset,
+            AppSpacing.x2,
+            AppSpacing.pageInset,
+            AppSpacing.x8,
+          ),
+          children: children,
+        ),
+      ),
     );
   }
 }
@@ -122,27 +637,24 @@ class InfoBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
     return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      padding: const EdgeInsets.all(16),
+      margin: const EdgeInsets.only(bottom: AppSpacing.x4),
+      padding: const EdgeInsets.all(AppSpacing.x4),
       decoration: BoxDecoration(
-        color: AppTheme.accent.withAlpha(20),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppTheme.accent.withAlpha(70)),
+        color: palette.accent.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(color: palette.accent.withValues(alpha: 0.28)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          const Icon(Icons.info_outline, size: 20, color: AppTheme.accent),
-          const SizedBox(width: 12),
+          Icon(Icons.info_outline_rounded, size: 20, color: palette.accent),
+          const SizedBox(width: AppSpacing.x3),
           Expanded(
             child: Text(
               message,
-              style: const TextStyle(
-                color: AppTheme.textSecondary,
-                fontSize: 13,
-                height: 1.4,
-              ),
+              style: AppText.body.copyWith(fontSize: 13, height: 1.4),
             ),
           ),
         ],

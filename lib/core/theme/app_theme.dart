@@ -1,63 +1,542 @@
 import 'package:flutter/material.dart';
 
+/// Central design tokens for the Flutter chrome.
+///
+/// The native player palette (`#FF626D`) is deliberately absent: the native
+/// player is a separate system and must not use these Flutter tokens.
+class AppColors {
+  AppColors._();
+
+  static const Color transparent = Color(0x00000000);
+
+  static const Color bg = Color(0xFF0B0B0F);
+  static const Color bgAmoled = Color(0xFF000000);
+  static const Color surface = Color(0xFF16161C);
+  static const Color surfaceAmoled = Color(0xFF0D0D11);
+  static const Color surface2 = Color(0xFF20212A);
+  static const Color surface2Amoled = Color(0xFF17171C);
+
+  static const Color accent = Color(0xFFFF4D57);
+  static const Color onAccent = Color(0xFFFFFFFF);
+
+  static const Color textPrimary = Color(0xFFFFFFFF);
+  static const Color textSecondary = Color(0xFFA7A7B2);
+  static const Color textTertiary = Color(0xFF6E6E78);
+
+  static const Color divider = Color(0x1FFFFFFF);
+  static const Color scrim = Color(0x8A000000);
+  static const Color shadow = Color(0x66000000);
+
+  static const Color danger = Color(0xFFFF4D57);
+  static const Color success = Color(0xFF32D583);
+  static const Color warning = Color(0xFFFFB020);
+  static const Color info = Color(0xFF4D8DFF);
+
+  // Reader preview surfaces. Reader UI arrives in a later phase.
+  static const Color readerDarkBg = Color(0xFF0B0B0F);
+  static const Color readerSepiaBg = Color(0xFFF4ECD8);
+  static const Color readerLightBg = Color(0xFFF7F7FA);
+  static const Color readerSepiaText = Color(0xFF3A2E1F);
+  static const Color readerLightText = Color(0xFF1B1B1F);
+
+  /// Token-based poster artwork. No network image is used in Phase 1.
+  static const List<List<Color>> posterGradients = <List<Color>>[
+    <Color>[Color(0xFF3A1C2B), Color(0xFF0B0B0F)],
+    <Color>[Color(0xFF15263D), Color(0xFF0B0B0F)],
+    <Color>[Color(0xFF2A1C3D), Color(0xFF0B0B0F)],
+    <Color>[Color(0xFF17352D), Color(0xFF0B0B0F)],
+    <Color>[Color(0xFF3B2A17), Color(0xFF0B0B0F)],
+    <Color>[Color(0xFF3B1B22), Color(0xFF0B0B0F)],
+    <Color>[Color(0xFF15343B), Color(0xFF0B0B0F)],
+    <Color>[Color(0xFF30202A), Color(0xFF0B0B0F)],
+  ];
+}
+
+class AccentOption {
+  const AccentOption(this.name, this.color);
+
+  final String name;
+  final Color color;
+}
+
+class AppAccents {
+  AppAccents._();
+
+  static const List<AccentOption> options = <AccentOption>[
+    AccentOption('Coral', Color(0xFFFF4D57)),
+    AccentOption('Blue', Color(0xFF4D8DFF)),
+    AccentOption('Violet', Color(0xFF9B6DFF)),
+    AccentOption('Emerald', Color(0xFF32D583)),
+    AccentOption('Amber', Color(0xFFFFB020)),
+    AccentOption('Rose', Color(0xFFFF5FA2)),
+    AccentOption('Cyan', Color(0xFF3DD6D0)),
+    AccentOption('Crimson', Color(0xFFF04438)),
+  ];
+}
+
+class AppSpacing {
+  AppSpacing._();
+
+  static const double x1 = 4;
+  static const double x2 = 8;
+  static const double x3 = 12;
+  static const double x4 = 16;
+  static const double x5 = 20;
+  static const double x6 = 24;
+  static const double x7 = 28;
+  static const double x8 = 48;
+  static const double x9 = 96;
+
+  static const double pageInset = 28;
+  static const double cardInset = 20;
+  static const double dockHeight = 54.9;
+  static const double minTapTarget = 48;
+}
+
+class AppRadius {
+  AppRadius._();
+
+  static const double hairline = 2;
+  static const double small = 10;
+  static const double poster = 12;
+  static const double field = 12;
+  static const double card = 14;
+  static const double button = 14;
+  static const double dialog = 20;
+  static const double sheet = 24;
+  static const double avatar = 36;
+  static const double pill = 999;
+}
+
+class AppText {
+  AppText._();
+
+  static const TextStyle largeTitle = TextStyle(
+    color: AppColors.textPrimary,
+    fontSize: 32,
+    fontWeight: FontWeight.w700,
+    height: 1.1,
+    letterSpacing: -0.5,
+  );
+
+  static const TextStyle title = TextStyle(
+    color: AppColors.textPrimary,
+    fontSize: 22,
+    fontWeight: FontWeight.w600,
+    height: 1.15,
+    letterSpacing: -0.3,
+  );
+
+  static const TextStyle barTitle = TextStyle(
+    color: AppColors.textPrimary,
+    fontSize: 18,
+    fontWeight: FontWeight.w700,
+  );
+
+  static const TextStyle headline = TextStyle(
+    color: AppColors.textPrimary,
+    fontSize: 17,
+    fontWeight: FontWeight.w600,
+    height: 1.2,
+  );
+
+  static const TextStyle button = TextStyle(
+    fontSize: 16,
+    fontWeight: FontWeight.w600,
+    letterSpacing: -0.2,
+  );
+
+  static const TextStyle body = TextStyle(
+    color: AppColors.textSecondary,
+    fontSize: 15,
+    fontWeight: FontWeight.w400,
+    height: 1.35,
+  );
+
+  static const TextStyle caption = TextStyle(
+    color: AppColors.textTertiary,
+    fontSize: 13,
+    fontWeight: FontWeight.w500,
+    height: 1.3,
+  );
+
+  static const TextStyle overline = TextStyle(
+    color: AppColors.textSecondary,
+    fontSize: 12,
+    fontWeight: FontWeight.w700,
+    letterSpacing: 0.8,
+  );
+}
+
+class AppDurations {
+  AppDurations._();
+
+  static const Duration fast = Duration(milliseconds: 160);
+  static const Duration normal = Duration(milliseconds: 240);
+  static const Duration slow = Duration(milliseconds: 380);
+  static const Duration heroRotation = Duration(seconds: 5);
+  static const Duration skeletonPulse = Duration(milliseconds: 900);
+}
+
+/// Theme-aware semantic palette. Widgets read this instead of raw colours so
+/// AMOLED and accent changes apply everywhere.
+@immutable
+class AppPalette extends ThemeExtension<AppPalette> {
+  const AppPalette({
+    required this.bg,
+    required this.surface,
+    required this.surface2,
+    required this.accent,
+    required this.onAccent,
+    required this.textPrimary,
+    required this.textSecondary,
+    required this.textTertiary,
+    required this.divider,
+    required this.danger,
+    required this.success,
+    required this.warning,
+  });
+
+  final Color bg;
+  final Color surface;
+  final Color surface2;
+  final Color accent;
+  final Color onAccent;
+  final Color textPrimary;
+  final Color textSecondary;
+  final Color textTertiary;
+  final Color divider;
+  final Color danger;
+  final Color success;
+  final Color warning;
+
+  static const AppPalette fallback = AppPalette(
+    bg: AppColors.bg,
+    surface: AppColors.surface,
+    surface2: AppColors.surface2,
+    accent: AppColors.accent,
+    onAccent: AppColors.onAccent,
+    textPrimary: AppColors.textPrimary,
+    textSecondary: AppColors.textSecondary,
+    textTertiary: AppColors.textTertiary,
+    divider: AppColors.divider,
+    danger: AppColors.danger,
+    success: AppColors.success,
+    warning: AppColors.warning,
+  );
+
+  static AppPalette of(BuildContext context) {
+    return Theme.of(context).extension<AppPalette>() ?? fallback;
+  }
+
+  @override
+  AppPalette copyWith({
+    Color? bg,
+    Color? surface,
+    Color? surface2,
+    Color? accent,
+    Color? onAccent,
+    Color? textPrimary,
+    Color? textSecondary,
+    Color? textTertiary,
+    Color? divider,
+    Color? danger,
+    Color? success,
+    Color? warning,
+  }) {
+    return AppPalette(
+      bg: bg ?? this.bg,
+      surface: surface ?? this.surface,
+      surface2: surface2 ?? this.surface2,
+      accent: accent ?? this.accent,
+      onAccent: onAccent ?? this.onAccent,
+      textPrimary: textPrimary ?? this.textPrimary,
+      textSecondary: textSecondary ?? this.textSecondary,
+      textTertiary: textTertiary ?? this.textTertiary,
+      divider: divider ?? this.divider,
+      danger: danger ?? this.danger,
+      success: success ?? this.success,
+      warning: warning ?? this.warning,
+    );
+  }
+
+  @override
+  AppPalette lerp(covariant AppPalette? other, double t) {
+    if (other == null) {
+      return this;
+    }
+    return AppPalette(
+      bg: Color.lerp(bg, other.bg, t)!,
+      surface: Color.lerp(surface, other.surface, t)!,
+      surface2: Color.lerp(surface2, other.surface2, t)!,
+      accent: Color.lerp(accent, other.accent, t)!,
+      onAccent: Color.lerp(onAccent, other.onAccent, t)!,
+      textPrimary: Color.lerp(textPrimary, other.textPrimary, t)!,
+      textSecondary: Color.lerp(textSecondary, other.textSecondary, t)!,
+      textTertiary: Color.lerp(textTertiary, other.textTertiary, t)!,
+      divider: Color.lerp(divider, other.divider, t)!,
+      danger: Color.lerp(danger, other.danger, t)!,
+      success: Color.lerp(success, other.success, t)!,
+      warning: Color.lerp(warning, other.warning, t)!,
+    );
+  }
+}
+
 class AppTheme {
   AppTheme._();
 
-  static const Color background = Color(0xFF0B0B0F);
-  static const Color surface = Color(0xFF16161C);
-  static const Color surfaceAlt = Color(0xFF1D1D24);
-  static const Color accent = Color(0xFF9A6DFE);
-  static const Color textPrimary = Color(0xFFFFFFFF);
-  static const Color textSecondary = Color(0xFFA7A7B2);
-  static const Color danger = Color(0xFFFF4D57);
+  // Compatibility aliases used by the scaffold screens until they are
+  // replaced in the Phase 1 settings milestone.
+  static const Color accent = AppColors.accent;
+  static const Color surface = AppColors.surface;
+  static const Color textPrimary = AppColors.textPrimary;
+  static const Color textSecondary = AppColors.textSecondary;
+  static const Color textTertiary = AppColors.textTertiary;
 
-  static ThemeData dark() {
+  static ThemeData dark({
+    Color accent = AppColors.accent,
+    bool amoled = false,
+    String? fontFamily,
+  }) {
+    final Color background = amoled ? AppColors.bgAmoled : AppColors.bg;
+    final Color surface = amoled ? AppColors.surfaceAmoled : AppColors.surface;
+    final Color surface2 =
+        amoled ? AppColors.surface2Amoled : AppColors.surface2;
+
+    final ColorScheme scheme = ColorScheme.dark(
+      primary: accent,
+      onPrimary: AppColors.onAccent,
+      secondary: accent,
+      onSecondary: AppColors.onAccent,
+      surface: surface,
+      onSurface: AppColors.textPrimary,
+      surfaceContainerHighest: surface2,
+      error: AppColors.danger,
+      onError: AppColors.textPrimary,
+      outline: AppColors.divider,
+    );
+
+    final TextTheme textTheme = const TextTheme(
+      displayLarge: AppText.largeTitle,
+      displayMedium: AppText.largeTitle,
+      displaySmall: AppText.largeTitle,
+      headlineLarge: AppText.title,
+      headlineMedium: AppText.title,
+      headlineSmall: AppText.title,
+      titleLarge: AppText.barTitle,
+      titleMedium: AppText.headline,
+      titleSmall: AppText.headline,
+      bodyLarge: AppText.body,
+      bodyMedium: AppText.body,
+      bodySmall: AppText.caption,
+      labelLarge: AppText.button,
+      labelMedium: AppText.overline,
+      labelSmall: AppText.overline,
+    ).apply(
+      fontFamily: fontFamily,
+      bodyColor: AppColors.textSecondary,
+      displayColor: AppColors.textPrimary,
+    );
+
+    final TextTheme primaryTextTheme = textTheme.apply(
+      bodyColor: AppColors.textPrimary,
+      displayColor: AppColors.textPrimary,
+    );
+
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.dark,
+      fontFamily: fontFamily,
       scaffoldBackgroundColor: background,
-      colorScheme: const ColorScheme.dark(
-        primary: accent,
-        onPrimary: Colors.white,
-        secondary: accent,
-        onSecondary: Colors.white,
-        surface: surface,
-        onSurface: textPrimary,
-        error: danger,
-        onError: Colors.white,
-      ),
-      appBarTheme: const AppBarTheme(
+      canvasColor: background,
+      colorScheme: scheme,
+      extensions: <ThemeExtension<dynamic>>[
+        AppPalette(
+          bg: background,
+          surface: surface,
+          surface2: surface2,
+          accent: accent,
+          onAccent: AppColors.onAccent,
+          textPrimary: AppColors.textPrimary,
+          textSecondary: AppColors.textSecondary,
+          textTertiary: AppColors.textTertiary,
+          divider: AppColors.divider,
+          danger: AppColors.danger,
+          success: AppColors.success,
+          warning: AppColors.warning,
+        ),
+      ],
+      textTheme: textTheme,
+      primaryTextTheme: primaryTextTheme,
+      appBarTheme: AppBarTheme(
         backgroundColor: background,
-        foregroundColor: textPrimary,
+        foregroundColor: AppColors.textPrimary,
+        surfaceTintColor: AppColors.transparent,
         elevation: 0,
+        scrolledUnderElevation: 0,
         centerTitle: false,
+        toolbarHeight: 56,
+        titleTextStyle: AppText.barTitle.copyWith(fontFamily: fontFamily),
+        iconTheme: const IconThemeData(
+          color: AppColors.textPrimary,
+          size: 24,
+        ),
+        actionsIconTheme: const IconThemeData(
+          color: AppColors.textPrimary,
+          size: 24,
+        ),
       ),
-      textTheme: const TextTheme(
-        headlineSmall: TextStyle(
-          color: textPrimary,
-          fontWeight: FontWeight.w700,
-          letterSpacing: -0.4,
-        ),
-        titleMedium: TextStyle(
-          color: textPrimary,
-          fontWeight: FontWeight.w600,
-        ),
-        titleSmall: TextStyle(
-          color: textPrimary,
-          fontWeight: FontWeight.w600,
-        ),
-        bodyMedium: TextStyle(color: textSecondary, height: 1.4),
-        bodySmall: TextStyle(color: textSecondary, height: 1.4),
+      iconTheme: const IconThemeData(
+        color: AppColors.textSecondary,
+        size: 24,
       ),
       dividerTheme: const DividerThemeData(
-        color: Color(0xFF26262E),
+        color: AppColors.divider,
         thickness: 1,
         space: 1,
       ),
-      snackBarTheme: const SnackBarThemeData(
-        backgroundColor: surfaceAlt,
-        contentTextStyle: TextStyle(color: textPrimary),
+      cardTheme: CardThemeData(
+        color: surface,
+        surfaceTintColor: AppColors.transparent,
+        elevation: 0,
+        margin: EdgeInsets.zero,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.card),
+        ),
       ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: surface,
+        surfaceTintColor: AppColors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.dialog),
+        ),
+        titleTextStyle: AppText.title.copyWith(fontFamily: fontFamily),
+        contentTextStyle: AppText.body.copyWith(fontFamily: fontFamily),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: surface,
+        surfaceTintColor: AppColors.transparent,
+        modalBackgroundColor: surface,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(AppRadius.sheet),
+          ),
+        ),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: surface2,
+        contentTextStyle: AppText.body.copyWith(
+          color: AppColors.textPrimary,
+          fontFamily: fontFamily,
+        ),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.small),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: surface2,
+        hintStyle: AppText.body.copyWith(
+          color: AppColors.textTertiary,
+          fontFamily: fontFamily,
+        ),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.x4,
+          vertical: AppSpacing.x3,
+        ),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppRadius.field),
+          borderSide: BorderSide.none,
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppRadius.field),
+          borderSide: BorderSide.none,
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppRadius.field),
+          borderSide: BorderSide(color: accent, width: 1.5),
+        ),
+      ),
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith<Color>((states) {
+          return states.contains(WidgetState.selected)
+              ? AppColors.onAccent
+              : AppColors.textSecondary;
+        }),
+        trackColor: WidgetStateProperty.resolveWith<Color>((states) {
+          return states.contains(WidgetState.selected)
+              ? accent
+              : surface2;
+        }),
+        trackOutlineColor: WidgetStatePropertyAll<Color>(
+          AppColors.divider,
+        ),
+      ),
+      sliderTheme: SliderThemeData(
+        activeTrackColor: accent,
+        inactiveTrackColor: surface2,
+        thumbColor: accent,
+        overlayColor: accent.withValues(alpha: 0.16),
+        trackHeight: 4,
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: surface,
+        selectedColor: accent.withValues(alpha: 0.13),
+        secondarySelectedColor: accent.withValues(alpha: 0.13),
+        side: const BorderSide(color: AppColors.divider),
+        shape: const StadiumBorder(),
+        labelStyle: AppText.body.copyWith(
+          color: AppColors.textPrimary,
+          fontSize: 14,
+          fontFamily: fontFamily,
+        ),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.x3,
+          vertical: AppSpacing.x1,
+        ),
+      ),
+      listTileTheme: const ListTileThemeData(
+        iconColor: AppColors.textSecondary,
+        textColor: AppColors.textPrimary,
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: accent,
+          foregroundColor: AppColors.onAccent,
+          minimumSize: const Size(0, AppSpacing.minTapTarget),
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x5),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.button),
+          ),
+          textStyle: AppText.button.copyWith(fontFamily: fontFamily),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: AppColors.textPrimary,
+          minimumSize: const Size(0, AppSpacing.minTapTarget),
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x5),
+          side: const BorderSide(color: AppColors.divider),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.button),
+          ),
+          textStyle: AppText.button.copyWith(fontFamily: fontFamily),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: accent,
+          minimumSize: const Size(
+            AppSpacing.minTapTarget,
+            AppSpacing.minTapTarget,
+          ),
+          textStyle: AppText.button.copyWith(fontFamily: fontFamily),
+        ),
+      ),
+      progressIndicatorTheme: ProgressIndicatorThemeData(color: accent),
+      splashFactory: InkRipple.splashFactory,
     );
   }
 }
