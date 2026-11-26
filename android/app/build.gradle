@@ -1,0 +1,111 @@
+import java.io.FileInputStream
+import java.util.Properties
+
+plugins {
+    id "com.android.application"
+    id "kotlin-android"
+    id "dev.flutter.flutter-gradle-plugin"
+}
+
+def localProperties = new Properties()
+def localPropertiesFile = rootProject.file("local.properties")
+if (localPropertiesFile.exists()) {
+    localPropertiesFile.withReader("UTF-8") { reader ->
+        localProperties.load(reader)
+    }
+}
+
+def flutterVersionCode = localProperties.getProperty("flutter.versionCode")
+if (flutterVersionCode == null) {
+    flutterVersionCode = "1"
+}
+
+def flutterVersionName = localProperties.getProperty("flutter.versionName")
+if (flutterVersionName == null) {
+    flutterVersionName = "0.1.0"
+}
+
+// Release signing is read from android/key.properties. The real file is
+// intentionally not committed. See android/key.properties.example.
+def keystoreProperties = new Properties()
+def keystorePropertiesFile = rootProject.file("key.properties")
+if (keystorePropertiesFile.exists()) {
+    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+
+    def requiredSigningKeys = [
+        "storeFile",
+        "storePassword",
+        "keyAlias",
+        "keyPassword",
+    ]
+    def missingSigningKeys = requiredSigningKeys.findAll { key ->
+        def value = keystoreProperties.getProperty(key)
+        return value == null ||
+            value.trim().isEmpty() ||
+            value.trim() == "REPLACE_ME"
+    }
+    if (!missingSigningKeys.isEmpty()) {
+        throw new GradleException(
+            "android/key.properties is missing required keys: " +
+            missingSigningKeys.join(", ")
+        )
+    }
+} else {
+    logger.warn(
+        "android/key.properties not found. Release builds will use debug " +
+        "signing until the file is created. See android/key.properties.example."
+    )
+}
+
+android {
+    namespace "com.lynxd.movexa"
+    compileSdk 36
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+
+    defaultConfig {
+        applicationId "com.lynxd.movexa"
+        minSdk 24
+        targetSdk 36
+        versionCode flutterVersionCode.toInteger()
+        versionName flutterVersionName
+    }
+
+    signingConfigs {
+        release {
+            if (keystorePropertiesFile.exists()) {
+                storeFile file(keystoreProperties.getProperty("storeFile"))
+                storePassword keystoreProperties.getProperty("storePassword")
+                keyAlias keystoreProperties.getProperty("keyAlias")
+                keyPassword keystoreProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            signingConfig(
+                keystorePropertiesFile.exists()
+                    ? signingConfigs.release
+                    : signingConfigs.debug
+            )
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+        }
+    }
+}
+
+flutter {
+    source "../.."
+}

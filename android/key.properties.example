@@ -1,0 +1,8 @@
+# Copy this file to android/key.properties and fill in your own values.
+# NEVER commit android/key.properties, *.jks or *.keystore.
+#
+# storeFile is resolved relative to android/app/.
+storeFile=REPLACE_ME
+storePassword=REPLACE_ME
+keyAlias=REPLACE_ME
+keyPassword=REPLACE_ME
