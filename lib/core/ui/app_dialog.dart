@@ -45,14 +45,15 @@ Future<bool> showAppDialog(
                   ),
                 ),
                 const SizedBox(height: AppSpacing.x5),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
+                OverflowBar(
+                  alignment: MainAxisAlignment.end,
+                  spacing: AppSpacing.x3,
+                  overflowAlignment: OverflowBarAlignment.end,
                   children: <Widget>[
                     TextButton(
                       onPressed: () => Navigator.of(dialogContext).pop(false),
                       child: Text(cancelLabel),
                     ),
-                    const SizedBox(width: AppSpacing.x3),
                     FilledButton(
                       style: destructive
                           ? FilledButton.styleFrom(

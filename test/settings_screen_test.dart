@@ -97,6 +97,33 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('app face confirmation changes the stored face',
+      (WidgetTester tester) async {
+    usePhoneSize(tester);
+    final AppSettingsController settings = await testSettings();
+    await tester.pumpWidget(testApp(const AppFaceScreen(), settings));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Classic'));
+    await tester.pumpAndSettle();
+    expect(find.text('Use the Classic icon?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(settings.appFace, AppFace.defaultFace);
+
+    await tester.tap(find.text('Classic'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Use Classic'));
+    await tester.pumpAndSettle();
+    expect(settings.appFace, AppFace.classic);
+    expect(
+      find.textContaining('Native icon switching arrives in a later phase'),
+      findsOneWidget,
+    );
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('every Phase 1 settings destination renders without errors',
       (WidgetTester tester) async {
     usePhoneSize(tester);

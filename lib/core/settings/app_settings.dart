@@ -106,6 +106,10 @@ class AppSettingsController extends ChangeNotifier {
       _accentIndex = 0;
     }
     _fontFamily = _prefs.getString('theme_prefs.font') ?? _fontFamily;
+    if (!const <String>{'System', 'Inter', 'Nunito', 'Noto Sans'}
+        .contains(_fontFamily)) {
+      _fontFamily = 'System';
+    }
     _reduceMotion = _prefs.getBool('theme_prefs.reduceMotion') ?? _reduceMotion;
 
     _appFace = AppFace.fromStorage(
@@ -163,9 +167,13 @@ class AppSettingsController extends ChangeNotifier {
       _mangaTheme,
     );
     _novelFontSize =
-        _prefs.getDouble('reader_prefs.novelFontSize') ?? _novelFontSize;
+        (_prefs.getDouble('reader_prefs.novelFontSize') ?? _novelFontSize)
+            .clamp(12, 24)
+            .toDouble();
     _novelLineHeight =
-        _prefs.getDouble('reader_prefs.novelLineHeight') ?? _novelLineHeight;
+        (_prefs.getDouble('reader_prefs.novelLineHeight') ?? _novelLineHeight)
+            .clamp(1.2, 2.2)
+            .toDouble();
     _novelTheme = _enumByName(
       ReaderTheme.values,
       _prefs.getString('reader_prefs.novelTheme'),
@@ -190,6 +198,9 @@ class AppSettingsController extends ChangeNotifier {
 
     _downloadLocation =
         _prefs.getString('download_prefs.location') ?? _downloadLocation;
+    if (_downloadLocation.trim().isEmpty) {
+      _downloadLocation = 'Download/MOVEXA';
+    }
     _keepDownloadsPrivate =
         _prefs.getBool('download_prefs.private') ?? _keepDownloadsPrivate;
     _parallelDownloads =
@@ -322,6 +333,9 @@ class AppSettingsController extends ChangeNotifier {
     if (visibleDockOrder.length < 2) {
       _dockHidden.clear();
     }
+    if (_dockHidden.contains('home') && _dockHidden.contains('settings')) {
+      _dockHidden.remove('settings');
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -386,6 +400,12 @@ class AppSettingsController extends ChangeNotifier {
     }
     _homeRowsOrder = normalized;
     _homeRowsHidden.removeWhere((String id) => !defaults.contains(id));
+    final int visible = _homeRowsOrder
+        .where((String id) => !_homeRowsHidden.contains(id))
+        .length;
+    if (visible == 0) {
+      _homeRowsHidden.clear();
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -490,6 +510,12 @@ class AppSettingsController extends ChangeNotifier {
     _playerControlsHidden.removeWhere(
       (String id) => !defaults.contains(id),
     );
+    final int visible = _playerControls
+        .where((String id) => !_playerControlsHidden.contains(id))
+        .length;
+    if (visible == 0) {
+      _playerControlsHidden.clear();
+    }
   }
 
   // ---------------------------------------------------------------------------

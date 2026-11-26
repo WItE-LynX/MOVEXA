@@ -192,23 +192,56 @@ void main() {
     final AppSettingsController settings = await testSettings(
       <String, Object>{
         'theme_prefs.accent': 42,
+        'theme_prefs.font': 'Comic Sans',
         'app_face_prefs.selected': 'unknown',
         'poster_prefs.style': 'unknown',
         'nav_prefs.order': <String>['home', 'home', 'unknown'],
+        'nav_prefs.hidden': <String>['home', 'settings'],
         'home_rows_prefs.order': <String>['trending', 'unknown'],
+        'home_rows_prefs.hidden': <String>[
+          'continue',
+          'trending',
+          'popular',
+          'recent',
+          'topRated',
+        ],
         'playback_prefs.controls': <String>['seek', 'seek', 'unknown'],
+        'playback_prefs.hidden': <String>[
+          'playPause',
+          'seek',
+          'speed',
+          'subtitles',
+          'audio',
+          'quality',
+          'episodes',
+          'sleepTimer',
+        ],
         'reader_prefs.mangaDirection': 'diagonal',
+        'reader_prefs.novelFontSize': 99.0,
+        'reader_prefs.novelLineHeight': 0.1,
+        'download_prefs.location': '   ',
       },
     );
     expect(settings.accentIndex, 0);
+    expect(settings.fontFamily, 'System');
     expect(settings.appFace, AppFace.defaultFace);
     expect(settings.posterStyle, PosterStyle.poster);
     expect(settings.dockOrder.length, 4);
     expect(settings.dockOrder.toSet().length, 4);
+    expect(
+      settings.dockHidden.contains('home') &&
+          settings.dockHidden.contains('settings'),
+      isFalse,
+    );
     expect(settings.homeRowsOrder.length, 5);
     expect(settings.homeRowsOrder.toSet().length, 5);
+    expect(settings.homeRowsHidden, isEmpty);
     expect(settings.playerControls.length, 8);
     expect(settings.playerControls.toSet().length, 8);
+    expect(settings.playerControlsHidden, isEmpty);
     expect(settings.mangaDirection, MangaDirection.vertical);
+    expect(settings.novelFontSize, 24);
+    expect(settings.novelLineHeight, 1.2);
+    expect(settings.downloadLocation, 'Download/MOVEXA');
   });
 }
