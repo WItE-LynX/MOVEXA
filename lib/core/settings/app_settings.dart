@@ -300,6 +300,14 @@ class AppSettingsController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void resetDock() {
+    _dockOrder = <String>['home', 'search', 'myList', 'settings'];
+    _dockHidden.clear();
+    _writeStringList('nav_prefs.order', _dockOrder);
+    _writeStringList('nav_prefs.hidden', const <String>[]);
+    notifyListeners();
+  }
+
   void _normalizeDock() {
     const List<String> defaults = <String>['home', 'search', 'myList', 'settings'];
     final Set<String> seen = <String>{};
@@ -344,6 +352,20 @@ class AppSettingsController extends ChangeNotifier {
     final String item = _homeRowsOrder.removeAt(index);
     _homeRowsOrder.insert(target, item);
     _writeStringList('home_rows_prefs.order', _homeRowsOrder);
+    notifyListeners();
+  }
+
+  void resetHomeRows() {
+    _homeRowsOrder = <String>[
+      'continue',
+      'trending',
+      'popular',
+      'recent',
+      'topRated',
+    ];
+    _homeRowsHidden.clear();
+    _writeStringList('home_rows_prefs.order', _homeRowsOrder);
+    _writeStringList('home_rows_prefs.hidden', const <String>[]);
     notifyListeners();
   }
 
@@ -502,16 +524,18 @@ class AppSettingsController extends ChangeNotifier {
   }
 
   void setNovelFontSize(double value) {
-    if (_novelFontSize == value) return;
-    _novelFontSize = value;
-    _writeDouble('reader_prefs.novelFontSize', value);
+    final double clamped = value.clamp(12, 24).toDouble();
+    if (_novelFontSize == clamped) return;
+    _novelFontSize = clamped;
+    _writeDouble('reader_prefs.novelFontSize', clamped);
     notifyListeners();
   }
 
   void setNovelLineHeight(double value) {
-    if (_novelLineHeight == value) return;
-    _novelLineHeight = value;
-    _writeDouble('reader_prefs.novelLineHeight', value);
+    final double clamped = value.clamp(1.2, 2.2).toDouble();
+    if (_novelLineHeight == clamped) return;
+    _novelLineHeight = clamped;
+    _writeDouble('reader_prefs.novelLineHeight', clamped);
     notifyListeners();
   }
 
@@ -557,6 +581,14 @@ class AppSettingsController extends ChangeNotifier {
   bool get keepDownloadsPrivate => _keepDownloadsPrivate;
   int get parallelDownloads => _parallelDownloads;
   int get connectionsPerDownload => _connectionsPerDownload;
+
+  void setDownloadLocation(String value) {
+    final String normalized = value.trim();
+    if (normalized.isEmpty || _downloadLocation == normalized) return;
+    _downloadLocation = normalized;
+    _writeString('download_prefs.location', normalized);
+    notifyListeners();
+  }
 
   void setKeepDownloadsPrivate(bool value) {
     if (_keepDownloadsPrivate == value) return;
