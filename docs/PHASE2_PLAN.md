@@ -1,6 +1,6 @@
 # MOVEXA Phase 2 plan — Design system V2 and shell
 
-**Status:** in progress.
+**Status:** complete; see `docs/PHASE2_REPORT.md`.
 **Date:** 27 November 2026.
 **Work copy:** `D:\MOVEXA\app`.
 **Spec:** `D:\MOVEXA\SPEC_V2` (read-only except the three decision files).
