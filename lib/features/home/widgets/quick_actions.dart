@@ -116,7 +116,7 @@ class _QuickActionCard extends StatelessWidget {
                         item.label,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: AppText.headline.copyWith(fontSize: 15),
+                        style: AppText.rowLabel,
                       ),
                       const SizedBox(height: 2),
                       Text(
@@ -125,7 +125,7 @@ class _QuickActionCard extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: AppText.caption.copyWith(
                           color: palette.textSecondary,
-                          fontSize: 12.5,
+                          fontSize: AppText.caption.fontSize!,
                         ),
                       ),
                     ],

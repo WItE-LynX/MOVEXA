@@ -58,7 +58,7 @@ class TorrentSettingsScreen extends StatelessWidget {
                 child: Text(
                   'Torrent options will appear here only after the native '
                   'service ships. The app never starts a torrent without it.',
-                  style: AppText.body.copyWith(fontSize: 13, height: 1.4),
+                  style: AppText.caption.copyWith(height: 1.4),
                 ),
               ),
             ],

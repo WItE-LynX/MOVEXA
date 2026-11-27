@@ -58,7 +58,7 @@ class ContentRow extends StatelessWidget {
                 Expanded(
                   child: Text(
                     row.title,
-                    style: AppText.title.copyWith(fontSize: 20),
+                    style: AppText.title,
                   ),
                 ),
                 TextButton(

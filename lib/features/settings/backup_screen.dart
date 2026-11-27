@@ -54,7 +54,7 @@ class BackupScreen extends StatelessWidget {
                     'Local backup envelopes and the restore validator arrive '
                     'in a later phase.',
                     textAlign: TextAlign.center,
-                    style: AppText.body.copyWith(fontSize: 13),
+                    style: AppText.caption,
                   ),
                 ],
               ),

@@ -35,7 +35,7 @@ class PosterCard extends StatelessWidget {
   double get width {
     switch (style) {
       case PosterStyle.poster:
-        return 112;
+        return AppSizes.posterWidth;
       case PosterStyle.compact:
         return 96;
       case PosterStyle.wide:
@@ -46,7 +46,7 @@ class PosterCard extends StatelessWidget {
   double get imageHeight {
     switch (style) {
       case PosterStyle.poster:
-        return 168;
+        return AppSizes.posterHeight;
       case PosterStyle.compact:
         return 144;
       case PosterStyle.wide:
@@ -93,7 +93,7 @@ class PosterCard extends StatelessWidget {
                       child: Text(
                         initial,
                         style: AppText.largeTitle.copyWith(
-                          fontSize: 52,
+                          fontSize: AppSizes.posterGlyph,
                           color: palette.textPrimary.withValues(alpha: 0.16),
                         ),
                       ),
@@ -128,14 +128,14 @@ class PosterCard extends StatelessWidget {
                           ),
                           decoration: BoxDecoration(
                             color: AppColors.scrim,
-                            borderRadius: BorderRadius.circular(6),
+                            borderRadius: BorderRadius.circular(
+                              AppRadius.badge,
+                            ),
                           ),
                           child: Text(
                             rating!.toStringAsFixed(1),
-                            style: AppText.caption.copyWith(
+                            style: AppText.badge.copyWith(
                               color: palette.textPrimary,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
                             ),
                           ),
                         ),
@@ -174,7 +174,7 @@ class PosterCard extends StatelessWidget {
                         right: 0,
                         bottom: 0,
                         child: Container(
-                          height: 3,
+                          height: AppSpacing.x1,
                           color: palette.surface2,
                           child: FractionallySizedBox(
                             alignment: Alignment.centerLeft,
@@ -196,7 +196,6 @@ class PosterCard extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: AppText.caption.copyWith(
                 color: palette.textPrimary,
-                fontSize: 13,
                 fontWeight: FontWeight.w600,
                 height: 1.25,
               ),

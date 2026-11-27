@@ -272,7 +272,7 @@ class _AppearancePreview extends StatelessWidget {
                 Text(
                   '${AppAccents.options[settings.accentIndex].name} · '
                   '${settings.amoled ? 'AMOLED' : 'Dark'}',
-                  style: AppText.headline.copyWith(fontSize: 15),
+                  style: AppText.rowLabel,
                 ),
                 const SizedBox(height: 2),
                 Text(

@@ -124,7 +124,7 @@ class _HeroCard extends StatelessWidget {
             child: Text(
               initial,
               style: AppText.largeTitle.copyWith(
-                fontSize: 190,
+                fontSize: AppSizes.heroGlyph,
                 height: 1,
                 color: palette.textPrimary.withValues(alpha: 0.06),
               ),
@@ -158,7 +158,7 @@ class _HeroCard extends StatelessWidget {
                     'FEATURED · ${title.type.toUpperCase()}',
                     style: AppText.overline.copyWith(
                       color: palette.onAccent,
-                      fontSize: 10,
+                      fontSize: AppText.overline.fontSize!,
                       letterSpacing: 0.8,
                     ),
                   ),

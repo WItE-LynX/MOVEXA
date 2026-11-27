@@ -11,7 +11,6 @@ class TapZonesScreen extends StatelessWidget {
     TapAction.previousPage: 'Previous page',
     TapAction.nextPage: 'Next page',
     TapAction.toggleControls: 'Toggle controls',
-    TapAction.none: 'Nothing',
   };
 
   static String labelFor(TapAction action) => _labels[action]!;
@@ -116,7 +115,7 @@ class _TapZoneCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Text(title, style: AppText.headline.copyWith(fontSize: 15)),
+              Text(title, style: AppText.rowLabel),
               const SizedBox(height: 2),
               Text(
                 subtitle,
@@ -201,7 +200,7 @@ class _ZoneSlice extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: AppText.caption.copyWith(
                 color: palette.textSecondary,
-                fontSize: 11,
+                fontSize: AppText.caption.fontSize!,
               ),
             ),
           ],

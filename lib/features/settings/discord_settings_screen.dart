@@ -82,7 +82,7 @@ class DiscordSettingsScreen extends StatelessWidget {
                     'Rich Presence is opt-in. When it ships, only the title, '
                     'episode and playback state are shared; watch history and '
                     'account details are never included.',
-                    style: AppText.body.copyWith(fontSize: 13, height: 1.4),
+                    style: AppText.caption.copyWith(height: 1.4),
                   ),
                 ),
               ],

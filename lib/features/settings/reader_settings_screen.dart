@@ -177,7 +177,7 @@ class _SegmentedSetting<T> extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Text(title, style: AppText.headline.copyWith(fontSize: 15)),
+          Text(title, style: AppText.rowLabel),
           const SizedBox(height: 2),
           Text(
             subtitle,

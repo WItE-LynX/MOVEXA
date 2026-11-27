@@ -97,15 +97,123 @@ class AppRadius {
   AppRadius._();
 
   static const double hairline = 2;
+  static const double badge = 8;
+  static const double optical = 8.84;
   static const double small = 10;
   static const double poster = 12;
   static const double field = 12;
   static const double card = 14;
   static const double button = 14;
-  static const double dialog = 20;
+
+  /// The kit has no dialog radius. The nearest component is the 14 dp card.
+  /// `[DERIVED] 06 §3`; the old 20 dp value was invented.
+  static const double dialog = 14;
   static const double sheet = 24;
   static const double avatar = 36;
   static const double pill = 999;
+}
+
+/// Component geometry copied from `06_DESIGN_TOKENS.md`.
+///
+/// Widgets use these names instead of repeating numbers. A value marked
+/// `[DERIVED]` copies the nearest kit component and is logged in
+/// `docs/PHASE2_DECISIONS.md`.
+class AppSizes {
+  AppSizes._();
+
+  static const double appBarHeight = 56;
+  static const double statusBarHeight = 32;
+
+  static const double dockWidth = 367;
+  static const double dockHeight = 54.9;
+  static const double dockItemWidth = 72;
+  static const double dockActiveHeight = 38;
+  static const double dockIcon = 24;
+  static const double dockBottomMargin = 51.8;
+
+  static const double settingsCardWidth = 356.6;
+  static const double settingsRowHeight = 70.9;
+  static const double settingsIconTile = 34.3;
+  static const double settingsChevron = 24;
+
+  static const double searchFieldWidth = 349.7;
+  static const double searchFieldHeight = 45;
+
+  static const double posterWidth = 106.7;
+  static const double posterHeight = 163.8;
+  static const double posterGap = 14.5;
+  static const double posterRadius = 12.2;
+  static const double seeAllPosterWidth = 112;
+  static const double seeAllPosterHeight = 167.2;
+  static const double seeAllGap = 10.7;
+  static const double seeAllSideMargin = 27.4;
+  static const double seeAllRadius = 10.3;
+
+  static const double chipHeight = 35.4;
+  static const double chipPaddingH = 12.2;
+  static const double chipGap = 7.2;
+
+  static const double sheetGrabberWidth = 32;
+  static const double sheetGrabberHeight = 3;
+  static const double sheetRowHeight = 53.3;
+  static const double sheetBottomInset = 96;
+
+  static const double primaryButtonWidth = 350.4;
+  static const double primaryButtonHeight = 43.8;
+  static const double ctaWidth = 140.2;
+  static const double ctaHeight = 45.7;
+
+  static const double playButton = 56;
+  static const double seekButton = 48;
+  static const double ratingBadge = 15;
+
+  /// No drawer width exists in the kit. The settings card is the nearest
+  /// full-width component. `[DERIVED] 06 §5.3`.
+  static const double drawerWidth = settingsCardWidth;
+
+  /// Placeholder brand mark. No brand size exists; the kit 96 dp sheet inset
+  /// is the nearest scale token. `[DERIVED] 06 §2`.
+  static const double splashMark = 96;
+
+  /// Top-bar placeholder symbol. The kit has no brand size; the dock icon is
+  /// the nearest measured icon token. `[DERIVED] 06 §5.2`.
+  static const double topBarMark = 24;
+
+  static const double topBarAction = 48;
+  static const double drawerItemHeight = 56;
+  static const double drawerAvatar = 36;
+  static const double profileTile = 140;
+  static const double profileAvatar = 72;
+  static const double settingsResetButton = 43.8;
+
+  /// Decorative artwork glyphs. These are art placeholders, not text styles.
+  static const double posterGlyph = 52;
+  static const double heroGlyph = 190;
+  static const double sheetGlyph = 40;
+
+  static const double minTapTarget = 48;
+}
+
+/// Motion values copied from `06_DESIGN_TOKENS.md §7`.
+///
+/// Only functional motion is listed. Decorative motion is disabled by the
+/// reduced-motion setting.
+class AppCurves {
+  AppCurves._();
+
+  static const Curve standard = Curves.easeOut;
+  static const Curve drawer = Curves.easeOutCubic;
+  static const Curve page = Curves.fastOutSlowIn;
+}
+
+class AppOpacity {
+  AppOpacity._();
+
+  static const double divider = 0.12;
+  static const double scrim = 0.54;
+  static const double accentSoft = 0.13;
+  static const double disabled = 0.38;
+  static const double artwork = 0.06;
 }
 
 class AppText {
@@ -166,6 +274,38 @@ class AppText {
     fontWeight: FontWeight.w700,
     letterSpacing: 0.8,
   );
+
+  /// Settings card title, 18 sp / 600. `[KIT] 04 §5.3`.
+  static const TextStyle rowTitle = TextStyle(
+    color: AppColors.textPrimary,
+    fontSize: 18,
+    fontWeight: FontWeight.w600,
+    height: 1.2,
+  );
+
+  /// Settings card subtitle, 14 sp / 400. `[KIT] 04 §5.3` (14–15 sp).
+  static const TextStyle rowSubtitle = TextStyle(
+    color: AppColors.textSecondary,
+    fontSize: 14,
+    fontWeight: FontWeight.w400,
+    height: 1.3,
+  );
+
+  /// Sheet and compact row label, 15 sp / 500. `[KIT] 04 §5.8` (15–16 sp).
+  static const TextStyle rowLabel = TextStyle(
+    color: AppColors.textPrimary,
+    fontSize: 15,
+    fontWeight: FontWeight.w500,
+    height: 1.3,
+  );
+
+  /// Rating badge text, 9 sp / 700, tracking 0.5. `[KIT] 04 §5.9`.
+  static const TextStyle badge = TextStyle(
+    color: AppColors.textPrimary,
+    fontSize: 9,
+    fontWeight: FontWeight.w700,
+    letterSpacing: 0.5,
+  );
 }
 
 class AppDurations {
@@ -174,8 +314,13 @@ class AppDurations {
   static const Duration fast = Duration(milliseconds: 160);
   static const Duration normal = Duration(milliseconds: 240);
   static const Duration slow = Duration(milliseconds: 380);
+  static const Duration drawer = Duration(milliseconds: 320);
+  static const Duration splashHold = Duration(milliseconds: 1600);
+  static const Duration brandLoader = Duration(milliseconds: 1100);
   static const Duration heroRotation = Duration(seconds: 5);
   static const Duration skeletonPulse = Duration(milliseconds: 900);
+  static const Duration searchDebounce = Duration(milliseconds: 250);
+  static const Duration errorBanner = Duration(milliseconds: 4000);
 }
 
 /// Theme-aware semantic palette. Widgets read this instead of raw colours so
@@ -375,7 +520,7 @@ class AppTheme {
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
-        toolbarHeight: 56,
+        toolbarHeight: AppSizes.appBarHeight,
         titleTextStyle: AppText.barTitle.copyWith(fontFamily: fontFamily),
         iconTheme: const IconThemeData(
           color: AppColors.textPrimary,
@@ -421,6 +566,16 @@ class AppTheme {
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(
             top: Radius.circular(AppRadius.sheet),
+          ),
+        ),
+      ),
+      drawerTheme: DrawerThemeData(
+        backgroundColor: surface,
+        surfaceTintColor: AppColors.transparent,
+        width: AppSizes.drawerWidth,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.horizontal(
+            right: Radius.circular(AppRadius.sheet),
           ),
         ),
       ),

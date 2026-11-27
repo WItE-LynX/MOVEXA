@@ -140,7 +140,7 @@ Future<String?> showListStatusSheet(
               ),
               title: Text(
                 status,
-                style: AppText.headline.copyWith(fontSize: 15),
+                style: AppText.rowLabel,
               ),
               trailing: status == currentStatus
                   ? Icon(Icons.check_rounded, color: palette.accent)
@@ -159,7 +159,7 @@ Future<String?> showListStatusSheet(
             title: Text(
               'Remove from My List',
               style: AppText.headline.copyWith(
-                fontSize: 15,
+                fontSize: AppText.rowLabel.fontSize!,
                 color: palette.danger,
               ),
             ),
@@ -198,7 +198,7 @@ class _MiniPoster extends StatelessWidget {
             child: Text(
               media.title.isEmpty ? '?' : media.title.substring(0, 1),
               style: AppText.largeTitle.copyWith(
-                fontSize: 40,
+                fontSize: AppSizes.sheetGlyph,
                 color: palette.textPrimary.withValues(alpha: 0.2),
               ),
             ),
@@ -245,7 +245,7 @@ class _InfoRow extends StatelessWidget {
                 textAlign: TextAlign.end,
                 style: AppText.body.copyWith(
                   color: palette.textPrimary,
-                  fontSize: 14,
+                  fontSize: AppText.rowSubtitle.fontSize!,
                 ),
               ),
             ),

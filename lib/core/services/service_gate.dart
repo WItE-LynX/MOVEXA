@@ -109,7 +109,7 @@ class ServiceNotConfiguredScreen extends StatelessWidget {
                   const SizedBox(height: AppSpacing.x6),
                   Text(
                     'Required keys in ${service.configFileName}',
-                    style: AppText.headline.copyWith(fontSize: 15),
+                    style: AppText.rowLabel,
                   ),
                   const SizedBox(height: AppSpacing.x2),
                   for (final String key in service.requiredKeys)
@@ -187,7 +187,7 @@ class ServiceNotConfiguredCard extends StatelessWidget {
               children: <Widget>[
                 Text(
                   featureName ?? service.displayName,
-                  style: AppText.headline.copyWith(fontSize: 15),
+                  style: AppText.rowLabel,
                 ),
                 const SizedBox(height: AppSpacing.x1),
                 Text(
@@ -248,7 +248,6 @@ class StatusPill extends StatelessWidget {
       child: Text(
         label,
         style: AppText.caption.copyWith(
-          fontSize: 11,
           fontWeight: FontWeight.w600,
           color: color,
         ),

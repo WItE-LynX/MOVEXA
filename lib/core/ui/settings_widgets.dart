@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import 'app_dialog.dart';
 
 class SettingsSectionLabel extends StatelessWidget {
   const SettingsSectionLabel(this.label, {super.key});
@@ -117,7 +118,7 @@ class SettingsTile extends StatelessWidget {
       leading: leadingWidget,
       title: Text(
         title,
-        style: AppText.headline.copyWith(fontSize: 15),
+        style: AppText.rowTitle,
       ),
       subtitle: subtitle == null
           ? null
@@ -125,10 +126,7 @@ class SettingsTile extends StatelessWidget {
               padding: const EdgeInsets.only(top: 2),
               child: Text(
                 subtitle!,
-                style: AppText.caption.copyWith(
-                  color: palette.textSecondary,
-                  fontSize: 13,
-                ),
+                style: AppText.rowSubtitle,
               ),
             ),
       trailing: trailingWidget,
@@ -204,7 +202,7 @@ class SettingsSwitchTile extends StatelessWidget {
             ),
       title: Text(
         title,
-        style: AppText.headline.copyWith(fontSize: 15),
+        style: AppText.rowTitle,
       ),
       subtitle: subtitle == null
           ? null
@@ -212,10 +210,7 @@ class SettingsSwitchTile extends StatelessWidget {
               padding: const EdgeInsets.only(top: 2),
               child: Text(
                 subtitle!,
-                style: AppText.caption.copyWith(
-                  color: palette.textSecondary,
-                  fontSize: 13,
-                ),
+                style: AppText.rowSubtitle,
               ),
             ),
       trailing: Switch(
@@ -278,17 +273,11 @@ class SettingsStepperTile extends StatelessWidget {
               children: <Widget>[
                 Text(
                   title,
-                  style: AppText.headline.copyWith(fontSize: 15),
+                  style: AppText.rowTitle,
                 ),
                 if (subtitle != null) ...<Widget>[
                   const SizedBox(height: 2),
-                  Text(
-                    subtitle!,
-                    style: AppText.caption.copyWith(
-                      color: palette.textSecondary,
-                      fontSize: 13,
-                    ),
-                  ),
+                  Text(subtitle!, style: AppText.rowSubtitle),
                 ],
               ],
             ),
@@ -304,7 +293,7 @@ class SettingsStepperTile extends StatelessWidget {
             child: Text(
               valueLabel,
               textAlign: TextAlign.center,
-              style: AppText.headline.copyWith(fontSize: 15),
+              style: AppText.rowTitle,
             ),
           ),
           IconButton(
@@ -377,8 +366,8 @@ class SettingsSegmented<T> extends StatelessWidget {
                       fit: BoxFit.scaleDown,
                       child: Text(
                         option.label,
-                        style: AppText.button.copyWith(
-                          fontSize: 14,
+                        style: AppText.rowSubtitle.copyWith(
+                          fontWeight: FontWeight.w600,
                           color: option.value == value
                               ? palette.onAccent
                               : palette.textSecondary,
@@ -444,16 +433,11 @@ class SettingsChoiceList<T> extends StatelessWidget {
                   : Icon(option.icon, color: palette.textSecondary),
               title: Text(
                 option.title,
-                style: AppText.headline.copyWith(fontSize: 15),
+                style: AppText.rowTitle,
               ),
               subtitle: option.subtitle == null
                   ? null
-                  : Text(
-                      option.subtitle!,
-                      style: AppText.caption.copyWith(
-                        color: palette.textSecondary,
-                      ),
-                    ),
+                  : Text(option.subtitle!, style: AppText.rowSubtitle),
             ),
         ],
       ),
@@ -535,17 +519,14 @@ class SettingsOrderList extends StatelessWidget {
                             children: <Widget>[
                               Text(
                                 items[index].title,
-                                style: AppText.headline.copyWith(fontSize: 15),
+                                style: AppText.rowTitle,
                               ),
                               if (items[index].subtitle != null)
                                 Text(
                                   hidden.contains(items[index].id)
                                       ? 'Hidden'
                                       : items[index].subtitle!,
-                                  style: AppText.caption.copyWith(
-                                    color: palette.textSecondary,
-                                    fontSize: 13,
-                                  ),
+                                  style: AppText.rowSubtitle,
                                 ),
                             ],
                           ),
@@ -602,11 +583,17 @@ class SettingsPage extends StatelessWidget {
     required this.title,
     required this.children,
     this.actions,
+    this.onReset,
+    this.resetMessage,
   });
 
   final String title;
   final List<Widget> children;
   final List<Widget>? actions;
+
+  /// Scoped Reset for this page. When null the page owns no persisted state.
+  final VoidCallback? onReset;
+  final String? resetMessage;
 
   @override
   Widget build(BuildContext context) {
@@ -624,8 +611,59 @@ class SettingsPage extends StatelessWidget {
             AppSpacing.pageInset,
             AppSpacing.x8,
           ),
-          children: children,
+          children: <Widget>[
+            ...children,
+            if (onReset != null)
+              SettingsResetButton(
+                onReset: onReset!,
+                message: resetMessage,
+              ),
+          ],
         ),
+      ),
+    );
+  }
+}
+
+/// Confirms and performs a scoped reset, then reports the result.
+class SettingsResetButton extends StatelessWidget {
+  const SettingsResetButton({
+    super.key,
+    required this.onReset,
+    this.message,
+  });
+
+  final VoidCallback onReset;
+  final String? message;
+
+  Future<void> _reset(BuildContext context) async {
+    final bool confirmed = await showAppDialog(
+      context,
+      title: 'Reset this section?',
+      message: message ??
+          'Only this section returns to its defaults. Other settings and '
+              'your local data are unchanged.',
+      confirmLabel: 'Reset',
+      destructive: true,
+    );
+    if (!confirmed || !context.mounted) return;
+    onReset();
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      const SnackBar(content: Text('Section reset to defaults')),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: OutlinedButton.icon(
+        key: const ValueKey<String>('settings-reset'),
+        onPressed: () => _reset(context),
+        icon: const Icon(Icons.restart_alt_rounded),
+        label: const Text('Reset to defaults'),
       ),
     );
   }
@@ -655,7 +693,7 @@ class InfoBanner extends StatelessWidget {
           Expanded(
             child: Text(
               message,
-              style: AppText.body.copyWith(fontSize: 13, height: 1.4),
+              style: AppText.caption.copyWith(height: 1.4),
             ),
           ),
         ],

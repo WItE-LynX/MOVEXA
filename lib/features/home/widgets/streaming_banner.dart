@@ -43,14 +43,14 @@ class StreamingBanner extends StatelessWidget {
                       children: <Widget>[
                         Text(
                           'Streaming services',
-                          style: AppText.headline.copyWith(fontSize: 15),
+                          style: AppText.rowLabel,
                         ),
                         const SizedBox(height: 2),
                         Text(
                           'Not available in this build',
                           style: AppText.caption.copyWith(
                             color: palette.textSecondary,
-                            fontSize: 12.5,
+                            fontSize: AppText.caption.fontSize!,
                           ),
                         ),
                       ],

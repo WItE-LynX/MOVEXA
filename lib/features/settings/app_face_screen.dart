@@ -157,7 +157,7 @@ class _FaceCard extends StatelessWidget {
                   face.label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: AppText.headline.copyWith(fontSize: 14),
+                  style: AppText.rowSubtitle,
                 ),
                 const SizedBox(height: 2),
                 Row(
@@ -181,7 +181,7 @@ class _FaceCard extends StatelessWidget {
                           color: selected
                               ? palette.accent
                               : palette.textSecondary,
-                          fontSize: 11,
+                          fontSize: AppText.overline.fontSize!,
                         ),
                       ),
                     ),

@@ -32,7 +32,72 @@ enum ReaderFit { width, height, original }
 
 enum ReaderTheme { dark, sepia, light }
 
-enum TapAction { previousPage, nextPage, toggleControls, none }
+enum TapAction { previousPage, nextPage, toggleControls }
+
+/// The nine local notification categories from S87.
+///
+/// Account and security is locked on. Every other category is off by default
+/// until the user opts in. No notification permission is requested in Phase 2.
+enum NotificationCategory {
+  newEpisodes(
+    'New episodes',
+    'Releases from series you follow',
+    false,
+  ),
+  recommendations(
+    'Recommendations',
+    'Suggestions picked for you',
+    false,
+  ),
+  downloads(
+    'Downloads',
+    'Download and storage updates',
+    false,
+  ),
+  comments(
+    'Comments',
+    'Replies and mentions',
+    false,
+  ),
+  chat(
+    'Chat',
+    'New messages and message requests',
+    false,
+  ),
+  songReleases(
+    'Song releases',
+    'New songs from artists you follow',
+    false,
+  ),
+  visualsRecommendations(
+    'Visuals recommendations',
+    'New visual collections picked for you',
+    false,
+  ),
+  marketing(
+    'Marketing',
+    'Offers and MOVEXA announcements',
+    false,
+  ),
+  accountSecurity(
+    'Account & security',
+    'Sign-in and security alerts',
+    true,
+    locked: true,
+  );
+
+  const NotificationCategory(
+    this.label,
+    this.description,
+    this.defaultValue, {
+    this.locked = false,
+  });
+
+  final String label;
+  final String description;
+  final bool defaultValue;
+  final bool locked;
+}
 
 /// Local, persisted Phase 1 settings.
 ///

@@ -46,7 +46,7 @@ class DownloadLocationScreen extends StatelessWidget {
                       ? palette.accent
                       : palette.textTertiary,
                 ),
-                title: Text(path, style: AppText.headline.copyWith(fontSize: 15)),
+                title: Text(path, style: AppText.rowLabel),
                 subtitle: Text(
                   path == _defaultLocation ? 'Default MOVEXA folder' : 'Preset',
                   style: AppText.caption.copyWith(
@@ -114,7 +114,7 @@ class DownloadLocationScreen extends StatelessWidget {
                         Text(
                           settings.downloadLocation,
                           style: AppText.headline.copyWith(
-                            fontSize: 15,
+                            fontSize: AppText.rowLabel.fontSize!,
                             fontFamily: 'monospace',
                           ),
                         ),
