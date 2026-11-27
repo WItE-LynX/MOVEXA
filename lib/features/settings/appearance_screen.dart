@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/settings_widgets.dart';
+import 'companion_artwork_screen.dart';
 
 class AppearanceScreen extends StatelessWidget {
   const AppearanceScreen({super.key});
@@ -23,6 +24,10 @@ class AppearanceScreen extends StatelessWidget {
 
     return SettingsPage(
       title: 'Appearance',
+      onReset: settings.resetAppearance,
+      resetMessage:
+          'Theme, accent, font and reduced motion return to their defaults. '
+          'Companion and artwork choices are unchanged.',
       children: <Widget>[
         _AppearancePreview(settings: settings),
         const SettingsSectionLabel('Theme'),
@@ -36,19 +41,30 @@ class AppearanceScreen extends StatelessWidget {
                   Text('Background', style: AppText.headline),
                   const SizedBox(height: AppSpacing.x1),
                   Text(
-                    'AMOLED uses pure black backgrounds and darker surfaces.',
+                    'System follows the device; only the dark palette exists '
+                    'in v1. AMOLED uses pure black backgrounds.',
                     style: AppText.caption.copyWith(
                       color: palette.textSecondary,
                     ),
                   ),
                   const SizedBox(height: AppSpacing.x3),
-                  SettingsSegmented<bool>(
-                    options: const <SettingsSegmentedOption<bool>>[
-                      SettingsSegmentedOption<bool>(false, 'Dark'),
-                      SettingsSegmentedOption<bool>(true, 'AMOLED'),
+                  SettingsSegmented<AppThemeMode>(
+                    options: const <SettingsSegmentedOption<AppThemeMode>>[
+                      SettingsSegmentedOption<AppThemeMode>(
+                        AppThemeMode.system,
+                        'System',
+                      ),
+                      SettingsSegmentedOption<AppThemeMode>(
+                        AppThemeMode.dark,
+                        'Dark',
+                      ),
+                      SettingsSegmentedOption<AppThemeMode>(
+                        AppThemeMode.amoled,
+                        'AMOLED',
+                      ),
                     ],
-                    value: settings.amoled,
-                    onChanged: settings.setAmoled,
+                    value: settings.themeMode,
+                    onChanged: settings.setThemeMode,
                   ),
                 ],
               ),
@@ -125,6 +141,27 @@ class AppearanceScreen extends StatelessWidget {
               onChanged: settings.setReduceMotion,
             ),
           ],
+        ),
+        const SettingsSectionLabel('Companion & artwork'),
+        SettingsCard(
+          children: <Widget>[
+            SettingsTile(
+              icon: Icons.auto_awesome_outlined,
+              title: 'Companion and artwork',
+              subtitle:
+                  'Companion ${settings.companionEnabled ? 'on' : 'off'} · '
+                  'Artwork ${settings.decorativeArtwork ? 'on' : 'off'}',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const CompanionArtworkScreen(),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const InfoBanner(
+          message: 'English only in v1. The layout is localization-ready, but '
+              'no language picker or font download is offered.',
         ),
         Padding(
           padding: const EdgeInsets.only(top: AppSpacing.x2),

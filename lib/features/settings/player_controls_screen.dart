@@ -4,108 +4,131 @@ import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/settings_widgets.dart';
 
+/// S46 — player controls editor.
+///
+/// P2-D10: play/pause, seek and back are always present; subtitles and audio
+/// are optional; quality lives in overflow; Cast is absent.
 class PlayerControlsScreen extends StatelessWidget {
   const PlayerControlsScreen({super.key});
-
-  static const List<SettingsOrderItem> _controls = <SettingsOrderItem>[
-    SettingsOrderItem(
-      id: 'playPause',
-      title: 'Play / pause',
-      subtitle: 'Primary transport control',
-      icon: Icons.play_arrow_rounded,
-    ),
-    SettingsOrderItem(
-      id: 'seek',
-      title: 'Seek bar',
-      subtitle: 'Scrub through the current episode',
-      icon: Icons.linear_scale_rounded,
-    ),
-    SettingsOrderItem(
-      id: 'speed',
-      title: 'Speed',
-      subtitle: 'Playback rate',
-      icon: Icons.speed_rounded,
-    ),
-    SettingsOrderItem(
-      id: 'subtitles',
-      title: 'Subtitles',
-      subtitle: 'Subtitle track and language',
-      icon: Icons.subtitles_outlined,
-    ),
-    SettingsOrderItem(
-      id: 'audio',
-      title: 'Audio',
-      subtitle: 'Audio track selection',
-      icon: Icons.audiotrack_outlined,
-    ),
-    SettingsOrderItem(
-      id: 'quality',
-      title: 'Quality',
-      subtitle: 'Resolution and source quality',
-      icon: Icons.high_quality_outlined,
-    ),
-    SettingsOrderItem(
-      id: 'episodes',
-      title: 'Episodes',
-      subtitle: 'Episode list shortcut',
-      icon: Icons.video_library_outlined,
-    ),
-    SettingsOrderItem(
-      id: 'sleepTimer',
-      title: 'Sleep timer',
-      subtitle: 'Stop playback after a delay',
-      icon: Icons.bedtime_outlined,
-    ),
-  ];
 
   @override
   Widget build(BuildContext context) {
     final AppSettingsController settings = AppSettingsScope.of(context);
     final AppPalette palette = AppPalette.of(context);
-    final Map<String, SettingsOrderItem> byId = <String, SettingsOrderItem>{
-      for (final SettingsOrderItem item in _controls) item.id: item,
-    };
-    final List<SettingsOrderItem> items = settings.playerControls
-        .map((String id) => byId[id])
-        .whereType<SettingsOrderItem>()
-        .toList(growable: false);
-
-    void reject() {
-      final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
-      messenger.hideCurrentSnackBar();
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text('Keep at least one player control visible.'),
-        ),
-      );
-    }
-
     return SettingsPage(
       title: 'Player controls',
+      onReset: settings.resetPlayerControls,
+      resetMessage:
+          'Subtitles and audio return to visible. The fixed controls never '
+          'change.',
       children: <Widget>[
         const InfoBanner(
-          message: 'Choose which controls appear in the video player and in '
-              'what order. The player itself arrives in a later phase; these '
-              'preferences are saved now.',
+          message: 'Play/pause, seek and back are always present. Subtitles '
+              'and audio appear only when the source provides tracks. Quality '
+              'stays in the overflow menu and Cast is not part of v1.',
         ),
-        const SettingsSectionLabel('Controls'),
-        SettingsOrderList(
-          items: items,
-          hidden: settings.playerControlsHidden,
-          onToggle: (String id) {
-            final bool changed = settings.togglePlayerControlHidden(id);
-            if (!changed) reject();
-            return changed;
-          },
-          onMove: settings.movePlayerControl,
-          onReset: settings.resetPlayerControls,
+        const SettingsSectionLabel('Always on'),
+        SettingsCard(
+          children: const <Widget>[
+            SettingsTile(
+              icon: Icons.play_arrow_rounded,
+              title: 'Play / pause',
+              subtitle: 'Primary transport control',
+              trailing: _LockedBadge(),
+            ),
+            SettingsTile(
+              icon: Icons.linear_scale_rounded,
+              title: 'Seek bar',
+              subtitle: 'Scrub through the current episode',
+              trailing: _LockedBadge(),
+            ),
+            SettingsTile(
+              icon: Icons.arrow_back_rounded,
+              title: 'Back',
+              subtitle: 'Leave the player and keep progress',
+              trailing: _LockedBadge(),
+            ),
+          ],
         ),
-        Text(
-          'Default order: play/pause, seek, speed, subtitles, audio, quality, '
-          'episodes, sleep timer.',
-          style: AppText.caption.copyWith(color: palette.textTertiary),
+        const SettingsSectionLabel('Optional'),
+        SettingsCard(
+          children: <Widget>[
+            SwitchListTile(
+              key: const ValueKey<String>('control-subtitles'),
+              value: settings.showSubtitlesControl,
+              onChanged: settings.setShowSubtitlesControl,
+              title: Text('Subtitles', style: AppText.rowTitle),
+              subtitle: Text(
+                'Show the track picker when subtitles exist',
+                style: AppText.rowSubtitle,
+              ),
+              secondary: Icon(
+                Icons.subtitles_outlined,
+                color: palette.textSecondary,
+              ),
+            ),
+            Divider(height: 1, color: palette.divider),
+            SwitchListTile(
+              key: const ValueKey<String>('control-audio'),
+              value: settings.showAudioControl,
+              onChanged: settings.setShowAudioControl,
+              title: Text('Audio', style: AppText.rowTitle),
+              subtitle: Text(
+                'Show the audio-track picker when tracks exist',
+                style: AppText.rowSubtitle,
+              ),
+              secondary: Icon(
+                Icons.audiotrack_outlined,
+                color: palette.textSecondary,
+              ),
+            ),
+          ],
+        ),
+        const SettingsSectionLabel('Overflow'),
+        SettingsCard(
+          children: const <Widget>[
+            SettingsTile(
+              icon: Icons.high_quality_outlined,
+              title: 'Quality',
+              subtitle: 'Manual quality selection lives in the overflow menu',
+            ),
+            SettingsTile(
+              icon: Icons.speed_rounded,
+              title: 'Speed',
+              subtitle: 'Playback rate lives in the overflow menu',
+            ),
+            SettingsTile(
+              icon: Icons.timer_outlined,
+              title: 'Sleep timer',
+              subtitle: 'Lives in the overflow menu',
+            ),
+          ],
         ),
       ],
+    );
+  }
+}
+
+class _LockedBadge extends StatelessWidget {
+  const _LockedBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.x2,
+        vertical: AppSpacing.x1,
+      ),
+      decoration: BoxDecoration(
+        color: palette.surface2,
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+        border: Border.all(color: palette.divider),
+      ),
+      child: Text(
+        'Always on',
+        style: AppText.caption.copyWith(color: palette.textSecondary),
+      ),
     );
   }
 }

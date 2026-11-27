@@ -62,12 +62,33 @@ class CustomiseHomeScreen extends StatelessWidget {
 
     return SettingsPage(
       title: 'Customise Home',
+      onReset: settings.resetHomeRows,
+      resetMessage:
+          'The five recommendation rows return to their default order and '
+          'become visible. The hero and Watch List are unchanged.',
       children: <Widget>[
         const InfoBanner(
-          message: 'Reorder the Home rows or hide the ones you do not use. '
-              'Continue Watching appears first by default.',
+          message: 'The hero and Home Watch List are fixed. Reorder or hide '
+              'the five recommendation rows below; changes apply immediately.',
         ),
-        const SettingsSectionLabel('Home rows'),
+        const SettingsSectionLabel('Fixed rows'),
+        SettingsCard(
+          children: const <Widget>[
+            SettingsTile(
+              icon: Icons.slideshow_rounded,
+              title: 'Hero carousel',
+              subtitle: 'Always first · cannot be hidden',
+              trailing: Icon(Icons.lock_outline_rounded),
+            ),
+            SettingsTile(
+              icon: Icons.bookmark_border_rounded,
+              title: 'Watch List',
+              subtitle: 'Always below the hero · See All opens History',
+              trailing: Icon(Icons.lock_outline_rounded),
+            ),
+          ],
+        ),
+        const SettingsSectionLabel('Recommendation rows'),
         SettingsOrderList(
           items: items,
           hidden: settings.homeRowsHidden,
@@ -77,7 +98,6 @@ class CustomiseHomeScreen extends StatelessWidget {
             return changed;
           },
           onMove: settings.moveHomeRow,
-          onReset: settings.resetHomeRows,
         ),
         Text(
           'Home uses fictional local data in this build. Row order is applied '

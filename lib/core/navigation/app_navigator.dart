@@ -1,15 +1,18 @@
 import 'package:flutter/material.dart';
 
 import '../../features/home/home_screen.dart';
+import '../../features/profiles/profile_picker_screen.dart';
 import '../../features/settings/app_face_screen.dart';
 import '../../features/settings/appearance_screen.dart';
 import '../../features/settings/backup_screen.dart';
+import '../../features/settings/companion_artwork_screen.dart';
 import '../../features/settings/contributors_screen.dart';
 import '../../features/settings/customise_home_screen.dart';
 import '../../features/settings/discord_settings_screen.dart';
 import '../../features/settings/donate_screen.dart';
 import '../../features/settings/download_location_screen.dart';
 import '../../features/settings/navigation_bar_screen.dart';
+import '../../features/settings/notification_settings_screen.dart';
 import '../../features/settings/pair_tv_screen.dart';
 import '../../features/settings/player_controls_screen.dart';
 import '../../features/settings/poster_cards_screen.dart';
@@ -19,6 +22,9 @@ import '../../features/settings/streaming_services_screen.dart';
 import '../../features/settings/tap_zones_screen.dart';
 import '../../features/settings/torrent_settings_screen.dart';
 import '../../features/settings/tracker_settings_screen.dart';
+import '../../features/settings/accessibility_screen.dart';
+import '../../features/startup/boot_error_screen.dart';
+import '../../features/startup/splash_screen.dart';
 import 'app_route.dart';
 import 'root_shell.dart';
 import 'route_stub_screen.dart';
@@ -44,8 +50,14 @@ class AppNavigator {
 
   static Widget screenFor(AppRoute route) {
     switch (route) {
+      case AppRoute.s01Splash:
+        return const SplashScreen();
+      case AppRoute.s03BootError:
+        return const BootErrorScreen();
       case AppRoute.s04Home:
         return const HomeScreen();
+      case AppRoute.s37ProfilePicker:
+        return const ProfilePickerScreen();
       case AppRoute.s40Settings:
         return const SettingsScreen();
       case AppRoute.s41Appearance:
@@ -82,6 +94,12 @@ class AppNavigator {
         return const DonateScreen();
       case AppRoute.s57PairTv:
         return const PairTvScreen();
+      case AppRoute.s85CompanionArtwork:
+        return const CompanionArtworkScreen();
+      case AppRoute.s86Accessibility:
+        return const AccessibilityScreen();
+      case AppRoute.s87Notifications:
+        return const NotificationSettingsScreen();
       default:
         return RouteStubScreen(route: route);
     }

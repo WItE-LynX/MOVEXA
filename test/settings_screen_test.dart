@@ -1,15 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:movexa/core/settings/app_settings.dart';
+import 'package:movexa/features/settings/accessibility_screen.dart';
 import 'package:movexa/features/settings/app_face_screen.dart';
 import 'package:movexa/features/settings/appearance_screen.dart';
 import 'package:movexa/features/settings/backup_screen.dart';
+import 'package:movexa/features/settings/companion_artwork_screen.dart';
 import 'package:movexa/features/settings/contributors_screen.dart';
 import 'package:movexa/features/settings/customise_home_screen.dart';
 import 'package:movexa/features/settings/discord_settings_screen.dart';
 import 'package:movexa/features/settings/donate_screen.dart';
 import 'package:movexa/features/settings/download_location_screen.dart';
 import 'package:movexa/features/settings/navigation_bar_screen.dart';
+import 'package:movexa/features/settings/notification_settings_screen.dart';
 import 'package:movexa/features/settings/pair_tv_screen.dart';
 import 'package:movexa/features/settings/player_controls_screen.dart';
 import 'package:movexa/features/settings/poster_cards_screen.dart';
@@ -124,7 +127,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('every Phase 1 settings destination renders without errors',
+  testWidgets('every Phase 2 settings destination renders without errors',
       (WidgetTester tester) async {
     usePhoneSize(tester);
     final AppSettingsController settings = await testSettings();
@@ -138,6 +141,9 @@ void main() {
       (const ReaderSettingsScreen(), 'Reader settings'),
       (const TapZonesScreen(), 'Tap zones'),
       (const DownloadLocationScreen(), 'Download location'),
+      (const CompanionArtworkScreen(), 'Companion and artwork'),
+      (const AccessibilityScreen(), 'Accessibility'),
+      (const NotificationSettingsScreen(), 'Notification settings'),
       (const TorrentSettingsScreen(), 'Torrent settings'),
       (const TrackerSettingsScreen(), 'Tracker settings'),
       (const StreamingServicesScreen(), 'Streaming services'),
@@ -196,26 +202,131 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('navigation and home-row editors reject unsafe removals',
+  testWidgets('navigation preview is fixed and Home rows stay editable',
       (WidgetTester tester) async {
     usePhoneSize(tester);
     final AppSettingsController settings = await testSettings();
 
     await tester.pumpWidget(testApp(const NavigationBarScreen(), settings));
     await tester.pumpAndSettle();
-    expect(find.text('4 visible tabs · Home is shown selected for preview only'),
-        findsOneWidget);
-
-    settings.toggleDockHidden('search');
-    settings.toggleDockHidden('myList');
-    await tester.pumpAndSettle();
-    expect(find.text('2 visible tabs · Home is shown selected for preview only'),
-        findsOneWidget);
+    expect(find.text('Home is shown selected for preview only.'), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('dock-preview')), findsOneWidget);
+    await scrollUntilFound(
+      tester,
+      find.byKey(const ValueKey<String>('nav-tab-profile')),
+      const ValueKey<String>('settings-page-Navigation bar'),
+    );
+    for (final String id in <String>[
+      'home',
+      'search',
+      'myList',
+      'profile',
+      'settings',
+    ]) {
+      expect(
+        find.byKey(ValueKey<String>('nav-tab-$id')),
+        findsOneWidget,
+        reason: id,
+      );
+    }
 
     await tester.pumpWidget(testApp(const CustomiseHomeScreen(), settings));
     await tester.pumpAndSettle();
     expect(find.text('Continue Watching'), findsOneWidget);
     expect(find.text('Top Rated'), findsOneWidget);
+    expect(find.text('Hero carousel'), findsOneWidget);
+    expect(find.text('Watch List'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('player editor fixes transport controls and optional tracks',
+      (WidgetTester tester) async {
+    usePhoneSize(tester);
+    final AppSettingsController settings = await testSettings();
+    await tester.pumpWidget(testApp(const PlayerControlsScreen(), settings));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Play / pause'), findsOneWidget);
+    expect(find.text('Seek bar'), findsOneWidget);
+    expect(find.text('Back'), findsOneWidget);
+
+    await scrollUntilFound(
+      tester,
+      find.byKey(const ValueKey<String>('control-subtitles')),
+      const ValueKey<String>('settings-page-Player controls'),
+    );
+    await tester.tap(find.byKey(const ValueKey<String>('control-subtitles')));
+    await tester.pumpAndSettle();
+    expect(settings.showSubtitlesControl, isFalse);
+    await tester.tap(find.byKey(const ValueKey<String>('control-audio')));
+    await tester.pumpAndSettle();
+    expect(settings.showAudioControl, isFalse);
+
+    await scrollUntilFound(
+      tester,
+      find.text('Quality'),
+      const ValueKey<String>('settings-page-Player controls'),
+    );
+    expect(find.text('Quality'), findsOneWidget);
+    expect(find.text('Cast'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('companion, accessibility and notifications stay local',
+      (WidgetTester tester) async {
+    usePhoneSize(tester);
+    final AppSettingsController settings = await testSettings();
+
+    await tester.pumpWidget(
+      testApp(const CompanionArtworkScreen(), settings),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey<String>('companion-toggle')));
+    await tester.pumpAndSettle();
+    expect(settings.companionEnabled, isFalse);
+    await tester.tap(find.byKey(const ValueKey<String>('artwork-toggle')));
+    await tester.pumpAndSettle();
+    expect(settings.decorativeArtwork, isTrue);
+
+    await tester.pumpWidget(testApp(const AccessibilityScreen(), settings));
+    await tester.pumpAndSettle();
+    expect(find.text('Platform scale'), findsOneWidget);
+    await tester.tap(
+      find.byKey(const ValueKey<String>('accessibility-reduced-motion')),
+    );
+    await tester.pumpAndSettle();
+    expect(settings.reduceMotion, isTrue);
+
+    await tester.pumpWidget(
+      testApp(const NotificationSettingsScreen(), settings),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Not configured'), findsOneWidget);
+    await scrollUntilFound(
+      tester,
+      find.byKey(const ValueKey<String>('notification-accountSecurity')),
+      const ValueKey<String>('settings-page-Notification settings'),
+    );
+    final SwitchListTile locked = tester.widget<SwitchListTile>(
+      find.byKey(const ValueKey<String>('notification-accountSecurity')),
+    );
+    expect(locked.value, isTrue);
+    expect(locked.onChanged, isNull);
+
+    await tester.ensureVisible(
+      find.byKey(const ValueKey<String>('notification-newEpisodes')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey<String>('notification-newEpisodes')),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      settings.isNotificationEnabled(NotificationCategory.newEpisodes),
+      isTrue,
+    );
 
     await tester.pumpWidget(const SizedBox.shrink());
   });

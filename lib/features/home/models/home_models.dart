@@ -6,7 +6,7 @@ extension ContentModeInfo on ContentMode {
       case ContentMode.anime:
         return 'Anime';
       case ContentMode.movieTv:
-        return 'Movie & TV';
+        return 'Movies & Series';
       case ContentMode.manga:
         return 'Manga';
       case ContentMode.novel:
@@ -87,11 +87,15 @@ class HomeFeed {
     required this.mode,
     required this.heroes,
     required this.rows,
+    this.watchList = const <HomeRowItem>[],
   });
 
   final ContentMode mode;
   final List<MediaTitle> heroes;
   final List<HomeRow> rows;
+
+  /// Fixed Home Watch List. It is not part of the configurable row list.
+  final List<HomeRowItem> watchList;
 
   bool get isEmpty => heroes.isEmpty && rows.isEmpty;
 }

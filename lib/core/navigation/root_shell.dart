@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../../features/home/home_screen.dart';
+import '../../features/profiles/profile_picker_screen.dart';
 import '../../features/settings/settings_screen.dart';
-import '../settings/app_settings.dart';
 import '../theme/app_theme.dart';
 import 'app_route.dart';
 import 'route_stub_screen.dart';
 
+/// Fixed five-tab shell. P2-D09 removes tab hiding and reordering.
 class RootShell extends StatefulWidget {
   const RootShell({super.key, this.initialTab = AppRoute.s04Home});
 
@@ -25,35 +26,16 @@ class RootShellState extends State<RootShell> {
   @override
   void initState() {
     super.initState();
-    _selected = widget.initialTab;
+    _selected = dockTabByRoute(widget.initialTab)?.route ?? AppRoute.s04Home;
   }
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final List<String> visible = AppSettingsScope.of(context).visibleDockOrder;
-    final DockTabInfo? selected = dockTabByRoute(_selected);
-    if (selected == null || !visible.contains(selected.id)) {
-      final DockTabInfo? fallback =
-          visible.isEmpty ? null : dockTabById(visible.first);
-      if (fallback != null) {
-        _selected = fallback.route;
-      }
-    }
-  }
+  bool isTabVisible(AppRoute route) => dockTabByRoute(route) != null;
 
-  bool isTabVisible(AppRoute route) {
-    final AppSettingsController settings = AppSettingsScope.of(context);
-    final DockTabInfo? tab = dockTabByRoute(route);
-    if (tab == null) return false;
-    return settings.visibleDockOrder.contains(tab.id);
-  }
-
-  /// Selects a dock tab. Returns false when the route is not a visible tab, so
+  /// Selects a dock tab. Returns false when the route is not a dock tab, so
   /// callers can push it as a normal route instead.
   bool select(AppRoute route) {
     final DockTabInfo? tab = dockTabByRoute(route);
-    if (tab == null || !isTabVisible(route)) return false;
+    if (tab == null) return false;
     final NavigatorState navigator = Navigator.of(context);
     if (navigator.canPop()) {
       navigator.popUntil((Route<dynamic> route) => route.isFirst);
@@ -67,16 +49,9 @@ class RootShellState extends State<RootShell> {
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
-    final AppSettingsController settings = AppSettingsScope.of(context);
-    final List<DockTabInfo> tabs = settings.visibleDockOrder
-        .map(dockTabById)
-        .whereType<DockTabInfo>()
-        .toList(growable: false);
-    final List<DockTabInfo> safeTabs =
-        tabs.isEmpty ? <DockTabInfo>[dockTabInfos.first] : tabs;
-
-    final DockTabInfo selectedTab = dockTabByRoute(_selected) ?? safeTabs.first;
-    final int selectedIndex = safeTabs.indexWhere(
+    final DockTabInfo selectedTab =
+        dockTabByRoute(_selected) ?? dockTabInfos.first;
+    final int selectedIndex = dockTabInfos.indexWhere(
       (DockTabInfo tab) => tab.id == selectedTab.id,
     );
     final int effectiveIndex = selectedIndex < 0 ? 0 : selectedIndex;
@@ -87,7 +62,7 @@ class RootShellState extends State<RootShell> {
       body: IndexedStack(
         index: effectiveIndex,
         children: <Widget>[
-          for (final DockTabInfo tab in safeTabs)
+          for (final DockTabInfo tab in dockTabInfos)
             KeyedSubtree(
               key: ValueKey<String>(tab.id),
               child: _screenForTab(tab),
@@ -95,8 +70,8 @@ class RootShellState extends State<RootShell> {
         ],
       ),
       bottomNavigationBar: _Dock(
-        tabs: safeTabs,
-        selectedId: safeTabs[effectiveIndex].id,
+        tabs: dockTabInfos,
+        selectedId: dockTabInfos[effectiveIndex].id,
         onSelect: (DockTabInfo tab) {
           setState(() => _selected = tab.route);
         },
@@ -118,6 +93,8 @@ class RootShellState extends State<RootShell> {
           route: AppRoute.s06MyList,
           isTab: true,
         );
+      case 'profile':
+        return const ProfilePickerScreen(isTab: true);
       case 'settings':
         return const SettingsScreen();
       default:
@@ -142,16 +119,16 @@ class _Dock extends StatelessWidget {
     final AppPalette palette = AppPalette.of(context);
     return SafeArea(
       top: false,
-      minimum: const EdgeInsets.only(bottom: AppSpacing.x6),
+      minimum: const EdgeInsets.only(bottom: AppSizes.dockBottomMargin),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: AppSpacing.pageInset),
         child: SizedBox(
-          height: AppSpacing.dockHeight,
+          height: AppSizes.dockHeight,
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 367),
+              constraints: const BoxConstraints(maxWidth: AppSizes.dockWidth),
               child: Container(
-                height: AppSpacing.dockHeight,
+                height: AppSizes.dockHeight,
                 decoration: BoxDecoration(
                   color: palette.surface,
                   borderRadius: BorderRadius.circular(AppRadius.pill),
@@ -183,13 +160,13 @@ class _Dock extends StatelessWidget {
                                 ),
                                 onTap: () => onSelect(tab),
                                 child: SizedBox(
-                                  height: AppSpacing.dockHeight,
+                                  height: AppSizes.dockHeight,
                                   child: Center(
                                     child: AnimatedContainer(
                                       duration: AppDurations.fast,
-                                      curve: Curves.easeOut,
-                                      width: 72,
-                                      height: 38,
+                                      curve: AppCurves.standard,
+                                      width: AppSizes.dockItemWidth,
+                                      height: AppSizes.dockActiveHeight,
                                       decoration: BoxDecoration(
                                         color: tab.id == selectedId
                                             ? palette.accent
@@ -199,10 +176,8 @@ class _Dock extends StatelessWidget {
                                         ),
                                       ),
                                       child: Center(
-                                        child: Image.asset(
-                                          tab.asset,
-                                          width: 22,
-                                          height: 22,
+                                        child: _DockIcon(
+                                          tab: tab,
                                           color: tab.id == selectedId
                                               ? palette.onAccent
                                               : palette.textSecondary,
@@ -223,6 +198,27 @@ class _Dock extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _DockIcon extends StatelessWidget {
+  const _DockIcon({required this.tab, required this.color});
+
+  final DockTabInfo tab;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final IconData? icon = tab.icon;
+    if (icon != null) {
+      return Icon(icon, size: AppSizes.dockIcon, color: color);
+    }
+    return Image.asset(
+      tab.asset!,
+      width: AppSizes.dockIcon,
+      height: AppSizes.dockIcon,
+      color: color,
     );
   }
 }

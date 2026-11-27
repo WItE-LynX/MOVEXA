@@ -182,9 +182,39 @@ class AppSizes {
   static const double topBarAction = 48;
   static const double drawerItemHeight = 56;
   static const double drawerAvatar = 36;
+  static const double drawerCheck = 20;
   static const double profileTile = 140;
   static const double profileAvatar = 72;
   static const double settingsResetButton = 43.8;
+
+  /// Status/empty glyph and loader geometry. These reuse the nearest measured
+  /// kit icon or inset scale; no new brand size is introduced. `[DERIVED] 06 §5`.
+  static const double statusIcon = 40;
+  static const double splashLoaderWidth = 120;
+  static const double splashLoaderHeight = 3;
+  static const double edgeSwipeWidth = 24;
+
+  /// Chat unread dot. The kit specifies a dot, not a diameter; this copies the
+  /// nearest 24 dp icon scale at one quarter. `[DERIVED] 06 §5.1`.
+  static const double unreadDot = 6;
+
+  /// Accent swatch and appearance preview geometry retained from Phase 1.
+  static const double accentSwatch = 44;
+  static const double accentSwatchIcon = 28;
+  static const double previewBar = 3;
+  static const double previewIcon = 22;
+  static const double smallChevron = 18;
+
+  /// Home state and skeleton geometry retained from Phase 1. `[DERIVED] 06 §5.5`.
+  static const double homeStateHeight = 420;
+  static const double homeHeroHeight = 440;
+  static const double homeSkeletonTileHeight = 76;
+  static const double homeSkeletonLabelHeight = 24;
+  static const double homeSkeletonLabelWidth = 160;
+  static const double homeSkeletonLabelWideWidth = 190;
+  static const double homeSkeletonRowHeight = 188;
+  static const double homeSkeletonPosterWidth = 112;
+  static const double homeSkeletonPosterHeight = 168;
 
   /// Decorative artwork glyphs. These are art placeholders, not text styles.
   static const double posterGlyph = 52;

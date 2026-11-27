@@ -19,13 +19,25 @@ class TapZonesScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppSettingsController settings = AppSettingsScope.of(context);
     final AppPalette palette = AppPalette.of(context);
+    final bool conflict = settings.tapLeft == settings.tapCenter ||
+        settings.tapCenter == settings.tapRight ||
+        settings.tapLeft == settings.tapRight;
     return SettingsPage(
       title: 'Tap zones',
+      onReset: settings.resetTapZones,
+      resetMessage:
+          'Left returns to previous page, centre to toggle controls and right '
+          'to next page.',
       children: <Widget>[
         const InfoBanner(
           message: 'Choose what a tap does in each third of the reader. The '
               'diagram is a preview; the reader arrives in a later phase.',
         ),
+        if (conflict)
+          const InfoBanner(
+            message: 'Two zones share the same action. Each zone still has an '
+                'action; change one if you want distinct tap behaviour.',
+          ),
         const SettingsSectionLabel('Diagram'),
         Container(
           margin: const EdgeInsets.only(bottom: AppSpacing.x4),

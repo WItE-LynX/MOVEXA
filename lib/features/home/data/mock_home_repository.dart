@@ -38,6 +38,11 @@ class MockHomeRepository {
     return HomeFeed(
       mode: mode,
       heroes: titles.take(5).toList(growable: false),
+      watchList: <HomeRowItem>[
+        HomeRowItem(titles[3], progress: 0.35),
+        HomeRowItem(titles[4], progress: 0.72),
+        HomeRowItem(titles[5], progress: 0.15),
+      ],
       rows: <HomeRow>[
         HomeRow(
           id: 'continue',

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/services/service_gate.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/app_sheet.dart';
@@ -74,10 +75,33 @@ class DownloadLocationScreen extends StatelessWidget {
     final AppPalette palette = AppPalette.of(context);
     return SettingsPage(
       title: 'Download location',
+      onReset: settings.resetDownloads,
+      resetMessage:
+          'The folder returns to Download/MOVEXA, private downloads turn on, '
+          'and performance returns to one download and one connection.',
       children: <Widget>[
         const InfoBanner(
-          message: 'Downloads stay inside the selected MOVEXA folder. No '
-              'folder is created and no file is written in Phase 1.',
+          message: 'Downloads stay inside the selected MOVEXA folder and '
+              'belong to the selected local profile. No folder is created and '
+              'no file is written in this build.',
+        ),
+        const SettingsSectionLabel('Ownership'),
+        SettingsCard(
+          children: const <Widget>[
+            SettingsTile(
+              icon: Icons.person_outline_rounded,
+              title: 'Profile-owned downloads',
+              subtitle: 'Downloads from another profile stay on disk but are '
+                  'not playable here',
+            ),
+            SettingsTile(
+              icon: Icons.sd_storage_outlined,
+              title: 'Free space',
+              subtitle: 'Not queried in this build · storage access arrives '
+                  'with downloads',
+              trailing: StatusPill(label: 'Not queried', configured: false),
+            ),
+          ],
         ),
         const SettingsSectionLabel('Folder'),
         SettingsCard(

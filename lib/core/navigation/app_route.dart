@@ -1,8 +1,10 @@
-/// Complete MOVEXA route catalogue (S01–S65 plus S44A).
+import 'package:flutter/material.dart';
+
+/// Complete MOVEXA route catalogue (S01–S87 plus S44A).
 ///
 /// Every entry is transcribed from `03_NAVIGATION_MAP.md`. `implemented` is
-/// true only for screens that exist as real Phase 1 widgets; every other route
-/// opens [RouteStubScreen] so the proven graph stays navigable.
+/// true only for screens that exist as real widgets; every other route opens
+/// [RouteStubScreen] so the proven graph stays navigable.
 enum AppRoute {
   s01Splash,
   s02Onboarding,
@@ -69,6 +71,13 @@ enum AppRoute {
   s63TvPlayerNative,
   s64NativeSettings,
   s65Toast,
+  s72ChatList,
+  s77Account,
+  s80PrivacyCentre,
+  s84ImportExport,
+  s85CompanionArtwork,
+  s86Accessibility,
+  s87Notifications,
   s44aLogin,
 }
 
@@ -96,10 +105,11 @@ const Map<AppRoute, AppRouteInfo> appRouteCatalog =
     route: AppRoute.s01Splash,
     id: 'S01',
     title: 'Splash / app launch',
-    implemented: false,
+    implemented: true,
     edges: <AppRoute>[
       AppRoute.s02Onboarding,
       AppRoute.s03BootError,
+      AppRoute.s37ProfilePicker,
       AppRoute.s04Home,
     ],
   ),
@@ -114,7 +124,7 @@ const Map<AppRoute, AppRouteInfo> appRouteCatalog =
     route: AppRoute.s03BootError,
     id: 'S03',
     title: 'Boot error',
-    implemented: false,
+    implemented: true,
     edges: <AppRoute>[AppRoute.s01Splash],
   ),
   AppRoute.s04Home: AppRouteInfo(
@@ -123,7 +133,6 @@ const Map<AppRoute, AppRouteInfo> appRouteCatalog =
     title: 'Home',
     implemented: true,
     edges: <AppRoute>[
-      AppRoute.s17BuiltInSources,
       AppRoute.s05Search,
       AppRoute.s07Downloads,
       AppRoute.s14Subscriptions,
@@ -132,6 +141,8 @@ const Map<AppRoute, AppRouteInfo> appRouteCatalog =
       AppRoute.s10Genres,
       AppRoute.s13ListsHub,
       AppRoute.s52StreamingServices,
+      AppRoute.s08History,
+      AppRoute.s72ChatList,
     ],
     dialogs: <String>['D17', 'D18'],
   ),
@@ -220,8 +231,9 @@ const Map<AppRoute, AppRouteInfo> appRouteCatalog =
   AppRoute.s14Subscriptions: AppRouteInfo(
     route: AppRoute.s14Subscriptions,
     id: 'S14',
-    title: 'Subscriptions',
+    title: 'Notifications',
     implemented: false,
+    edges: <AppRoute>[AppRoute.s87Notifications, AppRoute.s40Settings],
   ),
   AppRoute.s15ProvidersHub: AppRouteInfo(
     route: AppRoute.s15ProvidersHub,
@@ -433,7 +445,7 @@ const Map<AppRoute, AppRouteInfo> appRouteCatalog =
     route: AppRoute.s37ProfilePicker,
     id: 'S37',
     title: 'Profile picker',
-    implemented: false,
+    implemented: true,
     edges: <AppRoute>[AppRoute.s39ProfileEditor, AppRoute.s04Home],
     dialogs: <String>['D11', 'D12'],
   ),
@@ -484,6 +496,12 @@ const Map<AppRoute, AppRouteInfo> appRouteCatalog =
       AppRoute.s28SourceHealth,
       AppRoute.s16Sources,
       AppRoute.s57PairTv,
+      AppRoute.s85CompanionArtwork,
+      AppRoute.s86Accessibility,
+      AppRoute.s87Notifications,
+      AppRoute.s77Account,
+      AppRoute.s80PrivacyCentre,
+      AppRoute.s84ImportExport,
     ],
   ),
   AppRoute.s41Appearance: AppRouteInfo(
@@ -669,6 +687,58 @@ const Map<AppRoute, AppRouteInfo> appRouteCatalog =
     title: 'Toast',
     implemented: false,
   ),
+  AppRoute.s72ChatList: AppRouteInfo(
+    route: AppRoute.s72ChatList,
+    id: 'S72',
+    title: 'Chat list',
+    implemented: false,
+  ),
+  AppRoute.s77Account: AppRouteInfo(
+    route: AppRoute.s77Account,
+    id: 'S77',
+    title: 'Account and sign-in',
+    implemented: false,
+    edges: <AppRoute>[AppRoute.s37ProfilePicker, AppRoute.s40Settings],
+  ),
+  AppRoute.s80PrivacyCentre: AppRouteInfo(
+    route: AppRoute.s80PrivacyCentre,
+    id: 'S80',
+    title: 'Privacy Centre',
+    implemented: false,
+    edges: <AppRoute>[AppRoute.s40Settings],
+  ),
+  AppRoute.s84ImportExport: AppRouteInfo(
+    route: AppRoute.s84ImportExport,
+    id: 'S84',
+    title: 'Library import and export',
+    implemented: false,
+    edges: <AppRoute>[AppRoute.s40Settings],
+  ),
+  AppRoute.s85CompanionArtwork: AppRouteInfo(
+    route: AppRoute.s85CompanionArtwork,
+    id: 'S85',
+    title: 'Companion and artwork',
+    implemented: true,
+    edges: <AppRoute>[AppRoute.s41Appearance],
+  ),
+  AppRoute.s86Accessibility: AppRouteInfo(
+    route: AppRoute.s86Accessibility,
+    id: 'S86',
+    title: 'Accessibility',
+    implemented: true,
+    edges: <AppRoute>[
+      AppRoute.s40Settings,
+      AppRoute.s41Appearance,
+      AppRoute.s46PlayerControls,
+    ],
+  ),
+  AppRoute.s87Notifications: AppRouteInfo(
+    route: AppRoute.s87Notifications,
+    id: 'S87',
+    title: 'Notification settings',
+    implemented: true,
+    edges: <AppRoute>[AppRoute.s14Subscriptions, AppRoute.s40Settings],
+  ),
   AppRoute.s44aLogin: AppRouteInfo(
     route: AppRoute.s44aLogin,
     id: 'S44A',
@@ -692,22 +762,28 @@ const List<AppRoute> rootTabRoutes = <AppRoute>[
   AppRoute.s04Home,
   AppRoute.s05Search,
   AppRoute.s06MyList,
+  AppRoute.s37ProfilePicker,
   AppRoute.s40Settings,
 ];
 
-/// Metadata for the four default dock tabs. The dock order is persisted by id.
+/// Metadata for the five fixed dock tabs. P2-D09 removes reorder and hiding.
 class DockTabInfo {
   const DockTabInfo({
     required this.id,
     required this.label,
-    required this.asset,
     required this.route,
-  });
+    this.asset,
+    this.icon,
+  }) : assert(asset != null || icon != null);
 
   final String id;
   final String label;
-  final String asset;
   final AppRoute route;
+  final String? asset;
+
+  /// Bundled Material/Cupertino icons are allowed by U21. Used for Profile
+  /// because `07_ASSETS` has no profile glyph.
+  final IconData? icon;
 }
 
 const List<DockTabInfo> dockTabInfos = <DockTabInfo>[
@@ -728,6 +804,12 @@ const List<DockTabInfo> dockTabInfos = <DockTabInfo>[
     label: 'My List',
     asset: 'assets/icons/bookmark.png',
     route: AppRoute.s06MyList,
+  ),
+  DockTabInfo(
+    id: 'profile',
+    label: 'Profile',
+    icon: Icons.person_rounded,
+    route: AppRoute.s37ProfilePicker,
   ),
   DockTabInfo(
     id: 'settings',

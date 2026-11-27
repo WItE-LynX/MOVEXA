@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
-import 'core/navigation/root_shell.dart';
 import 'core/settings/app_settings.dart';
 import 'core/theme/app_theme.dart';
+import 'features/startup/splash_screen.dart';
 
 class MovexaApp extends StatelessWidget {
   const MovexaApp({
@@ -31,7 +31,7 @@ class MovexaApp extends StatelessWidget {
                   ? null
                   : settings.fontFamily,
             ),
-            home: home ?? RootShell(key: RootShell.rootShellKey),
+            home: home ?? const SplashScreen(),
           ),
         );
       },

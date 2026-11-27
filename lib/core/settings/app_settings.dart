@@ -26,6 +26,18 @@ enum AppFace {
 
 enum PosterStyle { poster, compact, wide }
 
+/// S41 theme mode. Only dark surfaces exist in v1, so `system` follows the
+/// platform brightness but still resolves to the dark palette.
+enum AppThemeMode {
+  system('System'),
+  dark('Dark'),
+  amoled('AMOLED');
+
+  const AppThemeMode(this.label);
+
+  final String label;
+}
+
 enum MangaDirection { vertical, leftToRight, rightToLeft }
 
 enum ReaderFit { width, height, original }
@@ -110,14 +122,12 @@ class AppSettingsController extends ChangeNotifier {
 
   final SharedPreferences _prefs;
 
-  bool _amoled = false;
+  AppThemeMode _themeMode = AppThemeMode.dark;
   int _accentIndex = 0;
   String _fontFamily = 'System';
   bool _reduceMotion = false;
   AppFace _appFace = AppFace.defaultFace;
-
-  List<String> _dockOrder = <String>['home', 'search', 'myList', 'settings'];
-  final Set<String> _dockHidden = <String>{};
+  bool _profileSelected = false;
 
   List<String> _homeRowsOrder = <String>[
     'continue',
@@ -132,17 +142,17 @@ class AppSettingsController extends ChangeNotifier {
   bool _showPosterTitle = true;
   bool _showPosterRating = true;
 
-  List<String> _playerControls = <String>[
-    'playPause',
-    'seek',
-    'speed',
-    'subtitles',
-    'audio',
-    'quality',
-    'episodes',
-    'sleepTimer',
-  ];
-  final Set<String> _playerControlsHidden = <String>{};
+  bool _showSubtitlesControl = true;
+  bool _showAudioControl = true;
+
+  bool _companionEnabled = true;
+  bool _decorativeArtwork = false;
+
+  final Map<NotificationCategory, bool> _notifications =
+      <NotificationCategory, bool>{
+    for (final NotificationCategory category in NotificationCategory.values)
+      category: category.defaultValue,
+  };
 
   MangaDirection _mangaDirection = MangaDirection.vertical;
   ReaderFit _mangaFit = ReaderFit.width;
@@ -165,7 +175,15 @@ class AppSettingsController extends ChangeNotifier {
   bool _discordPresence = false;
 
   void _read() {
-    _amoled = _prefs.getBool('theme_prefs.amoled') ?? _amoled;
+    final String? storedMode = _prefs.getString('theme_prefs.mode');
+    if (storedMode != null) {
+      _themeMode = AppThemeMode.values.firstWhere(
+        (AppThemeMode mode) => mode.name == storedMode,
+        orElse: () => AppThemeMode.dark,
+      );
+    } else if (_prefs.getBool('theme_prefs.amoled') ?? false) {
+      _themeMode = AppThemeMode.amoled;
+    }
     _accentIndex = _prefs.getInt('theme_prefs.accent') ?? _accentIndex;
     if (_accentIndex < 0 || _accentIndex >= AppAccents.options.length) {
       _accentIndex = 0;
@@ -180,13 +198,8 @@ class AppSettingsController extends ChangeNotifier {
     _appFace = AppFace.fromStorage(
       _prefs.getString('app_face_prefs.selected'),
     );
-
-    final List<String>? dockOrder = _prefs.getStringList('nav_prefs.order');
-    if (dockOrder != null && dockOrder.length == 4) {
-      _dockOrder = List<String>.of(dockOrder);
-    }
-    _dockHidden.addAll(_prefs.getStringList('nav_prefs.hidden') ?? const <String>[]);
-    _normalizeDock();
+    _profileSelected =
+        _prefs.getBool('profile_prefs.selected') ?? _profileSelected;
 
     final List<String>? rowOrder = _prefs.getStringList('home_rows_prefs.order');
     if (rowOrder != null && rowOrder.length == 5) {
@@ -206,15 +219,23 @@ class AppSettingsController extends ChangeNotifier {
     _showPosterRating =
         _prefs.getBool('poster_prefs.showRating') ?? _showPosterRating;
 
-    final List<String>? controls =
-        _prefs.getStringList('playback_prefs.controls');
-    if (controls != null && controls.length == 8) {
-      _playerControls = List<String>.of(controls);
+    _showSubtitlesControl =
+        _prefs.getBool('playback_prefs.subtitles') ?? _showSubtitlesControl;
+    _showAudioControl =
+        _prefs.getBool('playback_prefs.audio') ?? _showAudioControl;
+
+    _companionEnabled =
+        _prefs.getBool('home_prefs.companion') ?? _companionEnabled;
+    _decorativeArtwork =
+        _prefs.getBool('home_prefs.artwork') ?? _decorativeArtwork;
+
+    for (final NotificationCategory category in NotificationCategory.values) {
+      _notifications[category] = _prefs.getBool(
+            'notification_prefs.${category.name}',
+          ) ??
+          category.defaultValue;
     }
-    _playerControlsHidden.addAll(
-      _prefs.getStringList('playback_prefs.hidden') ?? const <String>[],
-    );
-    _normalizePlayerControls();
+    _notifications[NotificationCategory.accountSecurity] = true;
 
     _mangaDirection = _enumByName(
       MangaDirection.values,
@@ -297,18 +318,25 @@ class AppSettingsController extends ChangeNotifier {
   // ---------------------------------------------------------------------------
   // Appearance
   // ---------------------------------------------------------------------------
-  bool get amoled => _amoled;
+  AppThemeMode get themeMode => _themeMode;
+  bool get amoled => _themeMode == AppThemeMode.amoled;
   int get accentIndex => _accentIndex;
   Color get accent => AppAccents.options[_accentIndex].color;
   String get fontFamily => _fontFamily;
   bool get reduceMotion => _reduceMotion;
   AppFace get appFace => _appFace;
 
-  void setAmoled(bool value) {
-    if (_amoled == value) return;
-    _amoled = value;
-    _writeBool('theme_prefs.amoled', value);
+  void setThemeMode(AppThemeMode value) {
+    if (_themeMode == value) return;
+    _themeMode = value;
+    _writeString('theme_prefs.mode', value.name);
+    _writeBool('theme_prefs.amoled', value == AppThemeMode.amoled);
     notifyListeners();
+  }
+
+  /// Compatibility setter for the Phase 1 two-state control.
+  void setAmoled(bool value) {
+    setThemeMode(value ? AppThemeMode.amoled : AppThemeMode.dark);
   }
 
   void setAccentIndex(int value) {
@@ -341,66 +369,40 @@ class AppSettingsController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void resetAppearance() {
+    _themeMode = AppThemeMode.dark;
+    _accentIndex = 0;
+    _fontFamily = 'System';
+    _reduceMotion = false;
+    _writeString('theme_prefs.mode', _themeMode.name);
+    _writeBool('theme_prefs.amoled', false);
+    _writeInt('theme_prefs.accent', _accentIndex);
+    _writeString('theme_prefs.font', _fontFamily);
+    _writeBool('theme_prefs.reduceMotion', _reduceMotion);
+    notifyListeners();
+  }
+
+  void resetAppFace() {
+    setAppFace(AppFace.defaultFace);
+  }
+
   // ---------------------------------------------------------------------------
-  // Dock
+  // Local profile
   // ---------------------------------------------------------------------------
-  List<String> get dockOrder => List<String>.unmodifiable(_dockOrder);
-  Set<String> get dockHidden => Set<String>.unmodifiable(_dockHidden);
-  List<String> get visibleDockOrder => _dockOrder
-      .where((String id) => !_dockHidden.contains(id))
-      .toList(growable: false);
+  bool get profileSelected => _profileSelected;
 
-  /// Returns false when the change would break the two-tab minimum or remove
-  /// both Home and Settings.
-  bool toggleDockHidden(String id) {
-    final List<String> visible = visibleDockOrder;
-    if (visible.contains(id)) {
-      if (visible.length <= 2) return false;
-      if (id == 'home' && !visible.contains('settings')) return false;
-      if (id == 'settings' && !visible.contains('home')) return false;
-      _dockHidden.add(id);
-    } else {
-      _dockHidden.remove(id);
-    }
-    _writeStringList('nav_prefs.hidden', _dockHidden.toList());
-    notifyListeners();
-    return true;
-  }
-
-  void moveDockTab(int index, int delta) {
-    final int target = index + delta;
-    if (target < 0 || target >= _dockOrder.length) return;
-    final String item = _dockOrder.removeAt(index);
-    _dockOrder.insert(target, item);
-    _writeStringList('nav_prefs.order', _dockOrder);
+  void selectProfile() {
+    if (_profileSelected) return;
+    _profileSelected = true;
+    _writeBool('profile_prefs.selected', true);
     notifyListeners();
   }
 
-  void resetDock() {
-    _dockOrder = <String>['home', 'search', 'myList', 'settings'];
-    _dockHidden.clear();
-    _writeStringList('nav_prefs.order', _dockOrder);
-    _writeStringList('nav_prefs.hidden', const <String>[]);
+  void clearProfile() {
+    if (!_profileSelected) return;
+    _profileSelected = false;
+    _writeBool('profile_prefs.selected', false);
     notifyListeners();
-  }
-
-  void _normalizeDock() {
-    const List<String> defaults = <String>['home', 'search', 'myList', 'settings'];
-    final Set<String> seen = <String>{};
-    final List<String> normalized = <String>[];
-    for (final String id in <String>[..._dockOrder, ...defaults]) {
-      if (defaults.contains(id) && seen.add(id)) {
-        normalized.add(id);
-      }
-    }
-    _dockOrder = normalized;
-    _dockHidden.removeWhere((String id) => !defaults.contains(id));
-    if (visibleDockOrder.length < 2) {
-      _dockHidden.clear();
-    }
-    if (_dockHidden.contains('home') && _dockHidden.contains('settings')) {
-      _dockHidden.remove('settings');
-    }
   }
 
   // ---------------------------------------------------------------------------
@@ -504,83 +506,29 @@ class AppSettingsController extends ChangeNotifier {
   // ---------------------------------------------------------------------------
   // Player controls
   // ---------------------------------------------------------------------------
-  List<String> get playerControls =>
-      List<String>.unmodifiable(_playerControls);
-  Set<String> get playerControlsHidden =>
-      Set<String>.unmodifiable(_playerControlsHidden);
+  bool get showSubtitlesControl => _showSubtitlesControl;
+  bool get showAudioControl => _showAudioControl;
 
-  bool togglePlayerControlHidden(String id) {
-    if (_playerControlsHidden.contains(id)) {
-      _playerControlsHidden.remove(id);
-    } else {
-      final int visible = _playerControls
-          .where((String control) => !_playerControlsHidden.contains(control))
-          .length;
-      if (visible <= 1) return false;
-      _playerControlsHidden.add(id);
-    }
-    _writeStringList(
-      'playback_prefs.hidden',
-      _playerControlsHidden.toList(),
-    );
+  void setShowSubtitlesControl(bool value) {
+    if (_showSubtitlesControl == value) return;
+    _showSubtitlesControl = value;
+    _writeBool('playback_prefs.subtitles', value);
     notifyListeners();
-    return true;
   }
 
-  void movePlayerControl(int index, int delta) {
-    final int target = index + delta;
-    if (target < 0 || target >= _playerControls.length) return;
-    final String item = _playerControls.removeAt(index);
-    _playerControls.insert(target, item);
-    _writeStringList('playback_prefs.controls', _playerControls);
+  void setShowAudioControl(bool value) {
+    if (_showAudioControl == value) return;
+    _showAudioControl = value;
+    _writeBool('playback_prefs.audio', value);
     notifyListeners();
   }
 
   void resetPlayerControls() {
-    _playerControls = <String>[
-      'playPause',
-      'seek',
-      'speed',
-      'subtitles',
-      'audio',
-      'quality',
-      'episodes',
-      'sleepTimer',
-    ];
-    _playerControlsHidden.clear();
-    _writeStringList('playback_prefs.controls', _playerControls);
-    _writeStringList('playback_prefs.hidden', const <String>[]);
+    _showSubtitlesControl = true;
+    _showAudioControl = true;
+    _writeBool('playback_prefs.subtitles', true);
+    _writeBool('playback_prefs.audio', true);
     notifyListeners();
-  }
-
-  void _normalizePlayerControls() {
-    const List<String> defaults = <String>[
-      'playPause',
-      'seek',
-      'speed',
-      'subtitles',
-      'audio',
-      'quality',
-      'episodes',
-      'sleepTimer',
-    ];
-    final Set<String> seen = <String>{};
-    final List<String> normalized = <String>[];
-    for (final String id in <String>[..._playerControls, ...defaults]) {
-      if (defaults.contains(id) && seen.add(id)) {
-        normalized.add(id);
-      }
-    }
-    _playerControls = normalized;
-    _playerControlsHidden.removeWhere(
-      (String id) => !defaults.contains(id),
-    );
-    final int visible = _playerControls
-        .where((String id) => !_playerControlsHidden.contains(id))
-        .length;
-    if (visible == 0) {
-      _playerControlsHidden.clear();
-    }
   }
 
   // ---------------------------------------------------------------------------
@@ -637,6 +585,22 @@ class AppSettingsController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void resetReader() {
+    _mangaDirection = MangaDirection.vertical;
+    _mangaFit = ReaderFit.width;
+    _mangaTheme = ReaderTheme.dark;
+    _novelFontSize = 16;
+    _novelLineHeight = 1.5;
+    _novelTheme = ReaderTheme.dark;
+    _writeString('reader_prefs.mangaDirection', _mangaDirection.name);
+    _writeString('reader_prefs.mangaFit', _mangaFit.name);
+    _writeString('reader_prefs.mangaTheme', _mangaTheme.name);
+    _writeDouble('reader_prefs.novelFontSize', _novelFontSize);
+    _writeDouble('reader_prefs.novelLineHeight', _novelLineHeight);
+    _writeString('reader_prefs.novelTheme', _novelTheme.name);
+    notifyListeners();
+  }
+
   // ---------------------------------------------------------------------------
   // Tap zones
   // ---------------------------------------------------------------------------
@@ -662,6 +626,16 @@ class AppSettingsController extends ChangeNotifier {
         _writeString('zmode_prefs.right', value.name);
         break;
     }
+    notifyListeners();
+  }
+
+  void resetTapZones() {
+    _tapLeft = TapAction.previousPage;
+    _tapCenter = TapAction.toggleControls;
+    _tapRight = TapAction.nextPage;
+    _writeString('zmode_prefs.left', _tapLeft.name);
+    _writeString('zmode_prefs.center', _tapCenter.name);
+    _writeString('zmode_prefs.right', _tapRight.name);
     notifyListeners();
   }
 
@@ -701,6 +675,77 @@ class AppSettingsController extends ChangeNotifier {
     if (_connectionsPerDownload == clamped) return;
     _connectionsPerDownload = clamped;
     _writeInt('download_prefs.connections', clamped);
+    notifyListeners();
+  }
+
+  void resetDownloads() {
+    _downloadLocation = 'Download/MOVEXA';
+    _keepDownloadsPrivate = true;
+    _parallelDownloads = 1;
+    _connectionsPerDownload = 1;
+    _writeString('download_prefs.location', _downloadLocation);
+    _writeBool('download_prefs.private', _keepDownloadsPrivate);
+    _writeInt('download_prefs.parallel', _parallelDownloads);
+    _writeInt('download_prefs.connections', _connectionsPerDownload);
+    notifyListeners();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Companion and artwork
+  // ---------------------------------------------------------------------------
+  bool get companionEnabled => _companionEnabled;
+  bool get decorativeArtwork => _decorativeArtwork;
+
+  void setCompanionEnabled(bool value) {
+    if (_companionEnabled == value) return;
+    _companionEnabled = value;
+    _writeBool('home_prefs.companion', value);
+    notifyListeners();
+  }
+
+  void setDecorativeArtwork(bool value) {
+    if (_decorativeArtwork == value) return;
+    _decorativeArtwork = value;
+    _writeBool('home_prefs.artwork', value);
+    notifyListeners();
+  }
+
+  void resetCompanionArtwork() {
+    _companionEnabled = true;
+    _decorativeArtwork = false;
+    _writeBool('home_prefs.companion', true);
+    _writeBool('home_prefs.artwork', false);
+    notifyListeners();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Accessibility
+  // ---------------------------------------------------------------------------
+  void resetAccessibility() {
+    setReduceMotion(false);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Notifications
+  // ---------------------------------------------------------------------------
+  bool isNotificationEnabled(NotificationCategory category) {
+    return _notifications[category] ?? category.defaultValue;
+  }
+
+  void setNotificationEnabled(NotificationCategory category, bool value) {
+    if (category.locked) return;
+    if (isNotificationEnabled(category) == value) return;
+    _notifications[category] = value;
+    _writeBool('notification_prefs.${category.name}', value);
+    notifyListeners();
+  }
+
+  void resetNotifications() {
+    for (final NotificationCategory category in NotificationCategory.values) {
+      _notifications[category] = category.defaultValue;
+      _writeBool('notification_prefs.${category.name}', category.defaultValue);
+    }
+    _notifications[NotificationCategory.accountSecurity] = true;
     notifyListeners();
   }
 

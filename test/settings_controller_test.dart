@@ -8,15 +8,15 @@ import 'test_harness.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('defaults match the Phase 1 decisions', () async {
+  test('defaults match the Phase 2 decisions', () async {
     final AppSettingsController settings = await testSettings();
+    expect(settings.themeMode, AppThemeMode.dark);
     expect(settings.amoled, isFalse);
     expect(settings.accent, AppAccents.options.first.color);
     expect(settings.fontFamily, 'System');
     expect(settings.reduceMotion, isFalse);
     expect(settings.appFace, AppFace.defaultFace);
-    expect(settings.dockOrder, <String>['home', 'search', 'myList', 'settings']);
-    expect(settings.visibleDockOrder.length, 4);
+    expect(settings.profileSelected, isFalse);
     expect(settings.homeRowsOrder, <String>[
       'continue',
       'trending',
@@ -27,7 +27,21 @@ void main() {
     expect(settings.posterStyle, PosterStyle.poster);
     expect(settings.showPosterTitle, isTrue);
     expect(settings.showPosterRating, isTrue);
-    expect(settings.playerControls.length, 8);
+    expect(settings.showSubtitlesControl, isTrue);
+    expect(settings.showAudioControl, isTrue);
+    expect(settings.companionEnabled, isTrue);
+    expect(settings.decorativeArtwork, isFalse);
+    for (final NotificationCategory category in NotificationCategory.values) {
+      expect(
+        settings.isNotificationEnabled(category),
+        category.defaultValue,
+        reason: category.name,
+      );
+    }
+    expect(
+      settings.isNotificationEnabled(NotificationCategory.accountSecurity),
+      isTrue,
+    );
     expect(settings.mangaDirection, MangaDirection.vertical);
     expect(settings.mangaFit, ReaderFit.width);
     expect(settings.mangaTheme, ReaderTheme.dark);
@@ -46,35 +60,39 @@ void main() {
     expect(settings.discordPresence, isFalse);
   });
 
-  test('dock keeps two tabs and at least one of Home or Settings', () async {
+  test('theme mode covers system, dark and AMOLED and resets', () async {
     final AppSettingsController settings = await testSettings();
-    expect(settings.toggleDockHidden('search'), isTrue);
-    expect(settings.toggleDockHidden('myList'), isTrue);
-    expect(settings.visibleDockOrder.length, 2);
-    expect(settings.toggleDockHidden('home'), isFalse);
-    expect(settings.toggleDockHidden('settings'), isFalse);
+    settings.setThemeMode(AppThemeMode.system);
+    expect(settings.themeMode, AppThemeMode.system);
+    expect(settings.amoled, isFalse);
 
-    expect(settings.toggleDockHidden('myList'), isTrue);
-    expect(settings.toggleDockHidden('settings'), isTrue);
-    expect(settings.visibleDockOrder, <String>['home', 'myList']);
-    expect(settings.toggleDockHidden('home'), isFalse);
+    settings.setThemeMode(AppThemeMode.amoled);
+    expect(settings.themeMode, AppThemeMode.amoled);
+    expect(settings.amoled, isTrue);
 
-    settings.resetDock();
-    expect(settings.dockOrder, <String>['home', 'search', 'myList', 'settings']);
-    expect(settings.dockHidden, isEmpty);
+    settings.setAccentIndex(2);
+    settings.setFontFamily('Nunito');
+    settings.setReduceMotion(true);
+    settings.resetAppearance();
+    expect(settings.themeMode, AppThemeMode.dark);
+    expect(settings.amoled, isFalse);
+    expect(settings.accentIndex, 0);
+    expect(settings.fontFamily, 'System');
+    expect(settings.reduceMotion, isFalse);
   });
 
-  test('dock order moves and stops at the ends', () async {
+  test('profile selection is local and can be cleared', () async {
     final AppSettingsController settings = await testSettings();
-    settings.moveDockTab(0, 1);
-    expect(settings.dockOrder, <String>['search', 'home', 'myList', 'settings']);
-    settings.moveDockTab(0, -1);
-    expect(settings.dockOrder.first, 'search');
-    settings.moveDockTab(3, 1);
-    expect(settings.dockOrder.last, 'settings');
+    expect(settings.profileSelected, isFalse);
+    settings.selectProfile();
+    expect(settings.profileSelected, isTrue);
+    settings.selectProfile();
+    expect(settings.profileSelected, isTrue);
+    settings.clearProfile();
+    expect(settings.profileSelected, isFalse);
   });
 
-  test('home rows keep at least one visible', () async {
+  test('home rows keep at least one visible and reset', () async {
     final AppSettingsController settings = await testSettings();
     expect(settings.toggleHomeRowHidden('continue'), isTrue);
     expect(settings.toggleHomeRowHidden('trending'), isTrue);
@@ -85,23 +103,56 @@ void main() {
     expect(settings.homeRowsHidden, isEmpty);
   });
 
-  test('player controls keep at least one visible and reset', () async {
+  test('player controls keep only the two optional tracks and reset', () async {
     final AppSettingsController settings = await testSettings();
-    for (final String id in <String>[
-      'playPause',
-      'seek',
-      'speed',
-      'subtitles',
-      'audio',
-      'quality',
-      'episodes',
-    ]) {
-      expect(settings.togglePlayerControlHidden(id), isTrue);
-    }
-    expect(settings.togglePlayerControlHidden('sleepTimer'), isFalse);
+    settings.setShowSubtitlesControl(false);
+    settings.setShowAudioControl(false);
+    expect(settings.showSubtitlesControl, isFalse);
+    expect(settings.showAudioControl, isFalse);
     settings.resetPlayerControls();
-    expect(settings.playerControlsHidden, isEmpty);
-    expect(settings.playerControls.length, 8);
+    expect(settings.showSubtitlesControl, isTrue);
+    expect(settings.showAudioControl, isTrue);
+  });
+
+  test('notification categories are opt-in and account security is locked',
+      () async {
+    final AppSettingsController settings = await testSettings();
+    expect(
+      settings.isNotificationEnabled(NotificationCategory.newEpisodes),
+      isFalse,
+    );
+    settings.setNotificationEnabled(NotificationCategory.newEpisodes, true);
+    expect(
+      settings.isNotificationEnabled(NotificationCategory.newEpisodes),
+      isTrue,
+    );
+
+    settings.setNotificationEnabled(NotificationCategory.accountSecurity, false);
+    expect(
+      settings.isNotificationEnabled(NotificationCategory.accountSecurity),
+      isTrue,
+    );
+
+    settings.resetNotifications();
+    expect(
+      settings.isNotificationEnabled(NotificationCategory.newEpisodes),
+      isFalse,
+    );
+    expect(
+      settings.isNotificationEnabled(NotificationCategory.accountSecurity),
+      isTrue,
+    );
+  });
+
+  test('companion and artwork are independent and reset', () async {
+    final AppSettingsController settings = await testSettings();
+    settings.setCompanionEnabled(false);
+    settings.setDecorativeArtwork(true);
+    expect(settings.companionEnabled, isFalse);
+    expect(settings.decorativeArtwork, isTrue);
+    settings.resetCompanionArtwork();
+    expect(settings.companionEnabled, isTrue);
+    expect(settings.decorativeArtwork, isFalse);
   });
 
   test('numeric settings clamp to safe ranges', () async {
@@ -130,7 +181,8 @@ void main() {
 
   test('values persist through the pref prefixes', () async {
     final AppSettingsController settings = await testSettings();
-    settings.setAmoled(true);
+    settings.setThemeMode(AppThemeMode.amoled);
+    settings.selectProfile();
     settings.setAccentIndex(2);
     settings.setFontFamily('Nunito');
     settings.setReduceMotion(true);
@@ -138,6 +190,11 @@ void main() {
     settings.setPosterStyle(PosterStyle.wide);
     settings.setShowPosterTitle(false);
     settings.setShowPosterRating(false);
+    settings.setShowSubtitlesControl(false);
+    settings.setShowAudioControl(false);
+    settings.setCompanionEnabled(false);
+    settings.setDecorativeArtwork(true);
+    settings.setNotificationEnabled(NotificationCategory.newEpisodes, true);
     settings.setDownloadLocation('Movies/MOVEXA');
     settings.setKeepDownloadsPrivate(false);
     settings.setParallelDownloads(3);
@@ -150,7 +207,9 @@ void main() {
     await Future<void>.delayed(Duration.zero);
 
     final SharedPreferences prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('theme_prefs.mode'), 'amoled');
     expect(prefs.getBool('theme_prefs.amoled'), isTrue);
+    expect(prefs.getBool('profile_prefs.selected'), isTrue);
     expect(prefs.getInt('theme_prefs.accent'), 2);
     expect(prefs.getString('theme_prefs.font'), 'Nunito');
     expect(prefs.getBool('theme_prefs.reduceMotion'), isTrue);
@@ -158,6 +217,11 @@ void main() {
     expect(prefs.getString('poster_prefs.style'), 'wide');
     expect(prefs.getBool('poster_prefs.showTitle'), isFalse);
     expect(prefs.getBool('poster_prefs.showRating'), isFalse);
+    expect(prefs.getBool('playback_prefs.subtitles'), isFalse);
+    expect(prefs.getBool('playback_prefs.audio'), isFalse);
+    expect(prefs.getBool('home_prefs.companion'), isFalse);
+    expect(prefs.getBool('home_prefs.artwork'), isTrue);
+    expect(prefs.getBool('notification_prefs.newEpisodes'), isTrue);
     expect(prefs.getString('download_prefs.location'), 'Movies/MOVEXA');
     expect(prefs.getBool('download_prefs.private'), isFalse);
     expect(prefs.getInt('download_prefs.parallel'), 3);
@@ -169,7 +233,9 @@ void main() {
     expect(prefs.getBool('discord_prefs.presence'), isTrue);
 
     final AppSettingsController restored = AppSettingsController(prefs);
+    expect(restored.themeMode, AppThemeMode.amoled);
     expect(restored.amoled, isTrue);
+    expect(restored.profileSelected, isTrue);
     expect(restored.accentIndex, 2);
     expect(restored.fontFamily, 'Nunito');
     expect(restored.reduceMotion, isTrue);
@@ -177,6 +243,18 @@ void main() {
     expect(restored.posterStyle, PosterStyle.wide);
     expect(restored.showPosterTitle, isFalse);
     expect(restored.showPosterRating, isFalse);
+    expect(restored.showSubtitlesControl, isFalse);
+    expect(restored.showAudioControl, isFalse);
+    expect(restored.companionEnabled, isFalse);
+    expect(restored.decorativeArtwork, isTrue);
+    expect(
+      restored.isNotificationEnabled(NotificationCategory.newEpisodes),
+      isTrue,
+    );
+    expect(
+      restored.isNotificationEnabled(NotificationCategory.accountSecurity),
+      isTrue,
+    );
     expect(restored.downloadLocation, 'Movies/MOVEXA');
     expect(restored.keepDownloadsPrivate, isFalse);
     expect(restored.parallelDownloads, 3);
@@ -191,12 +269,11 @@ void main() {
   test('invalid stored values fall back safely', () async {
     final AppSettingsController settings = await testSettings(
       <String, Object>{
+        'theme_prefs.mode': 'sepia',
         'theme_prefs.accent': 42,
         'theme_prefs.font': 'Comic Sans',
         'app_face_prefs.selected': 'unknown',
         'poster_prefs.style': 'unknown',
-        'nav_prefs.order': <String>['home', 'home', 'unknown'],
-        'nav_prefs.hidden': <String>['home', 'settings'],
         'home_rows_prefs.order': <String>['trending', 'unknown'],
         'home_rows_prefs.hidden': <String>[
           'continue',
@@ -205,40 +282,25 @@ void main() {
           'recent',
           'topRated',
         ],
-        'playback_prefs.controls': <String>['seek', 'seek', 'unknown'],
-        'playback_prefs.hidden': <String>[
-          'playPause',
-          'seek',
-          'speed',
-          'subtitles',
-          'audio',
-          'quality',
-          'episodes',
-          'sleepTimer',
-        ],
+        'notification_prefs.accountSecurity': false,
         'reader_prefs.mangaDirection': 'diagonal',
         'reader_prefs.novelFontSize': 99.0,
         'reader_prefs.novelLineHeight': 0.1,
         'download_prefs.location': '   ',
       },
     );
+    expect(settings.themeMode, AppThemeMode.dark);
     expect(settings.accentIndex, 0);
     expect(settings.fontFamily, 'System');
     expect(settings.appFace, AppFace.defaultFace);
     expect(settings.posterStyle, PosterStyle.poster);
-    expect(settings.dockOrder.length, 4);
-    expect(settings.dockOrder.toSet().length, 4);
-    expect(
-      settings.dockHidden.contains('home') &&
-          settings.dockHidden.contains('settings'),
-      isFalse,
-    );
     expect(settings.homeRowsOrder.length, 5);
     expect(settings.homeRowsOrder.toSet().length, 5);
     expect(settings.homeRowsHidden, isEmpty);
-    expect(settings.playerControls.length, 8);
-    expect(settings.playerControls.toSet().length, 8);
-    expect(settings.playerControlsHidden, isEmpty);
+    expect(
+      settings.isNotificationEnabled(NotificationCategory.accountSecurity),
+      isTrue,
+    );
     expect(settings.mangaDirection, MangaDirection.vertical);
     expect(settings.novelFontSize, 24);
     expect(settings.novelLineHeight, 1.2);

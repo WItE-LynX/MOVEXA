@@ -51,7 +51,12 @@ void main() {
       (WidgetTester tester) async {
     await _pumpHome(tester);
 
-    expect(find.text('MOVEXA'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('home-top-bar')),
+      findsOneWidget,
+    );
+    expect(find.text('SECTIONS'), findsNothing);
+    expect(find.byKey(const ValueKey<String>('home-watch-list')), findsOneWidget);
     expect(find.text('Astra Vale'), findsWidgets);
     expect(find.bySemanticsLabel(RegExp('Astra Vale')), findsWidgets);
 
@@ -72,20 +77,49 @@ void main() {
     await _dispose(tester);
   });
 
-  testWidgets('mode chips switch the local catalogue', (WidgetTester tester) async {
+  testWidgets('drawer sections switch the local catalogue', (WidgetTester tester) async {
     await _pumpHome(tester);
 
-    await tester.tap(find.byKey(const ValueKey<String>('mode-movieTv')));
+    await tester.tap(find.byKey(const ValueKey<String>('home-logo')));
+    await tester.pumpAndSettle();
+    expect(find.text('SECTIONS'), findsWidgets);
+    await tester.tap(find.byKey(const ValueKey<String>('drawer-movieTv')));
     await tester.pumpAndSettle();
     expect(find.text('The Last Cartographer'), findsWidgets);
-    await scrollUntilFound(tester, find.text('Trending Now'), homeScroll);
-    expect(find.text('Trending Now'), findsOneWidget);
 
-    await tester.ensureVisible(find.byKey(const ValueKey<String>('mode-manga')));
+    await tester.tap(find.byKey(const ValueKey<String>('home-logo')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey<String>('mode-manga')));
+    await tester.tap(find.byKey(const ValueKey<String>('drawer-manga')));
     await tester.pumpAndSettle();
     expect(find.text('Ink & Iron'), findsWidgets);
+
+    await tester.tap(find.byKey(const ValueKey<String>('home-logo')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey<String>('drawer-songs')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('later phase'), findsOneWidget);
+
+    await _dispose(tester);
+  });
+
+  testWidgets('Watch List sits below the hero and See All opens S08',
+      (WidgetTester tester) async {
+    await _pumpHome(tester);
+
+    final Finder watchList =
+        find.byKey(const ValueKey<String>('home-watch-list'));
+    expect(watchList, findsOneWidget);
+    expect(
+      find.descendant(of: watchList, matching: find.text('Watch List')),
+      findsOneWidget,
+    );
+    await tester.ensureVisible(watchList);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(of: watchList, matching: find.text('See All')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('S08'), findsOneWidget);
 
     await _dispose(tester);
   });

@@ -7,14 +7,18 @@ import '../../core/services/service_gate.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/settings_widgets.dart';
+import '../profiles/profile_picker_screen.dart';
+import 'accessibility_screen.dart';
 import 'app_face_screen.dart';
 import 'appearance_screen.dart';
 import 'backup_screen.dart';
+import 'companion_artwork_screen.dart';
 import 'contributors_screen.dart';
 import 'customise_home_screen.dart';
 import 'discord_settings_screen.dart';
 import 'download_location_screen.dart';
 import 'navigation_bar_screen.dart';
+import 'notification_settings_screen.dart';
 import 'pair_tv_screen.dart';
 import 'player_controls_screen.dart';
 import 'poster_cards_screen.dart';
@@ -50,6 +54,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   void _openRoute(BuildContext context, AppRoute route) {
     _open(context, RouteStubScreen(route: route));
+  }
+
+  void _openLicences(BuildContext context) {
+    showLicensePage(
+      context: context,
+      applicationName: 'MOVEXA',
+      applicationVersion: '0.1.0 (1)',
+      applicationLegalese: 'MOVEXA Phase 2 · local-only build',
+    );
   }
 
   @override
@@ -120,7 +133,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   children: <Widget>[
                     Icon(
                       Icons.search_off_rounded,
-                      size: 40,
+                      size: AppSizes.statusIcon,
                       color: palette.textTertiary,
                     ),
                     const SizedBox(height: AppSpacing.x3),
@@ -157,8 +170,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ],
             const SizedBox(height: AppSpacing.x2),
             Text(
-              'Phase 1 stores every preference on this device only. Service '
-              'rows stay gated while their credentials are placeholders.',
+              'Phase 2 stores every preference on this device only. Service '
+              'rows stay gated while their credentials are placeholders. '
+              'English is the only language in v1.',
               textAlign: TextAlign.center,
               style: AppText.caption.copyWith(color: palette.textTertiary),
             ),
@@ -180,77 +194,117 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final AppSettingsController settings = AppSettingsScope.of(context);
     return <_SettingsEntry>[
       _SettingsEntry(
-        section: 'Appearance',
+        section: 'Account & profile',
+        title: 'Profile',
+        subtitle: 'Local profile, Kids Mode and profile limits',
+        icon: Icons.person_outline_rounded,
+        onTap: () => _open(context, const ProfilePickerScreen()),
+      ),
+      _SettingsEntry(
+        section: 'Account & profile',
+        title: 'Account & sign-in',
+        subtitle: 'Google sign-in is not configured in this build',
+        icon: Icons.login_rounded,
+        trailing: const StatusPill(label: 'Later', configured: false),
+        onTap: () => _openRoute(context, AppRoute.s77Account),
+      ),
+      _SettingsEntry(
+        section: 'Account & profile',
+        title: 'Privacy Centre',
+        subtitle: 'Data, permissions and privacy controls',
+        icon: Icons.privacy_tip_outlined,
+        trailing: const StatusPill(label: 'Later', configured: false),
+        onTap: () => _openRoute(context, AppRoute.s80PrivacyCentre),
+      ),
+      _SettingsEntry(
+        section: 'Appearance & navigation',
         title: 'Appearance',
         subtitle: 'Theme, accent colour, font and motion',
         icon: Icons.palette_outlined,
         onTap: () => _open(context, const AppearanceScreen()),
       ),
       _SettingsEntry(
-        section: 'Appearance',
+        section: 'Appearance & navigation',
         title: 'App face',
         subtitle: 'Launcher icon preview · ${settings.appFace.label}',
         icon: Icons.apps_rounded,
         onTap: () => _open(context, const AppFaceScreen()),
       ),
       _SettingsEntry(
-        section: 'Appearance',
+        section: 'Appearance & navigation',
         title: 'Navigation bar',
-        subtitle: 'Dock tabs, order and visibility',
+        subtitle: 'Five fixed tabs and dock preview',
         icon: Icons.space_dashboard_outlined,
         onTap: () => _open(context, const NavigationBarScreen()),
       ),
       _SettingsEntry(
-        section: 'Appearance',
+        section: 'Appearance & navigation',
         title: 'Customise Home',
-        subtitle: 'Home row order and visibility',
+        subtitle: 'Recommendation row order and visibility',
         icon: Icons.view_stream_outlined,
         onTap: () => _open(context, const CustomiseHomeScreen()),
       ),
       _SettingsEntry(
-        section: 'Appearance',
+        section: 'Appearance & navigation',
         title: 'Poster cards',
         subtitle: 'Card style, title and rating labels',
         icon: Icons.grid_view_rounded,
         onTap: () => _open(context, const PosterCardsScreen()),
       ),
       _SettingsEntry(
-        section: 'Playback & reading',
+        section: 'Appearance & navigation',
+        title: 'Companion & artwork',
+        subtitle:
+            'Companion ${settings.companionEnabled ? 'on' : 'off'} · '
+            'Artwork ${settings.decorativeArtwork ? 'on' : 'off'}',
+        icon: Icons.auto_awesome_outlined,
+        onTap: () => _open(context, const CompanionArtworkScreen()),
+      ),
+      _SettingsEntry(
+        section: 'Appearance & navigation',
+        title: 'Accessibility',
+        subtitle: 'Reduced motion, text scaling and screen-reader status',
+        icon: Icons.accessibility_new_rounded,
+        onTap: () => _open(context, const AccessibilityScreen()),
+      ),
+      _SettingsEntry(
+        section: 'Playback & downloads',
         title: 'Player controls',
-        subtitle: 'Choose player controls and their order',
+        subtitle: 'Fixed transport controls and optional tracks',
         icon: Icons.tune_rounded,
         onTap: () => _open(context, const PlayerControlsScreen()),
       ),
       _SettingsEntry(
-        section: 'Playback & reading',
+        section: 'Playback & downloads',
         title: 'Reader settings',
         subtitle: 'Manga and novel reading defaults',
         icon: Icons.menu_book_outlined,
         onTap: () => _open(context, const ReaderSettingsScreen()),
       ),
       _SettingsEntry(
-        section: 'Playback & reading',
+        section: 'Playback & downloads',
         title: 'Tap zones',
         subtitle: 'Left, centre and right reader actions',
         icon: Icons.touch_app_outlined,
         onTap: () => _open(context, const TapZonesScreen()),
       ),
       _SettingsEntry(
-        section: 'Playback & reading',
-        title: 'Downloads',
-        subtitle: 'Offline video and chapter library',
-        icon: Icons.download_outlined,
-        onTap: () => _openRoute(context, AppRoute.s07Downloads),
-      ),
-      _SettingsEntry(
-        section: 'Playback & reading',
+        section: 'Playback & downloads',
         title: 'Download location',
         subtitle: settings.downloadLocation,
         icon: Icons.folder_outlined,
         onTap: () => _open(context, const DownloadLocationScreen()),
       ),
       _SettingsEntry(
-        section: 'Playback & reading',
+        section: 'Playback & downloads',
+        title: 'Downloads',
+        subtitle: 'Offline video and chapter library · later phase',
+        icon: Icons.download_outlined,
+        trailing: const StatusPill(label: 'Later', configured: false),
+        onTap: () => _openRoute(context, AppRoute.s07Downloads),
+      ),
+      _SettingsEntry(
+        section: 'Playback & downloads',
         title: 'Torrent settings',
         subtitle: 'Native torrent engine is not part of this build',
         icon: Icons.swap_vert_rounded,
@@ -261,44 +315,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
         onTap: () => _open(context, const TorrentSettingsScreen()),
       ),
       _SettingsEntry(
-        section: 'Library & sources',
-        title: 'History',
-        subtitle: 'Watch and reading history',
-        icon: Icons.history_rounded,
-        onTap: () => _openRoute(context, AppRoute.s08History),
+        section: 'Notifications & privacy',
+        title: 'Notification settings',
+        subtitle: 'Nine local categories · Account & security always on',
+        icon: Icons.notifications_outlined,
+        onTap: () => _open(context, const NotificationSettingsScreen()),
       ),
       _SettingsEntry(
-        section: 'Library & sources',
-        title: 'Providers hub',
-        subtitle: 'Source ecosystems and installed providers',
-        icon: Icons.layers_outlined,
-        trailing: const StatusPill(label: 'Gated', configured: false),
-        onTap: () => _openRoute(context, AppRoute.s15ProvidersHub),
+        section: 'Notifications & privacy',
+        title: 'Notifications inbox',
+        subtitle: 'Release and social notifications · later phase',
+        icon: Icons.notifications_none_rounded,
+        trailing: const StatusPill(label: 'Later', configured: false),
+        onTap: () => _openRoute(context, AppRoute.s14Subscriptions),
       ),
       _SettingsEntry(
-        section: 'Library & sources',
-        title: 'Sources',
-        subtitle: 'Installed sources and browse entries',
-        icon: Icons.extension_outlined,
-        trailing: const StatusPill(label: 'Gated', configured: false),
-        onTap: () => _openRoute(context, AppRoute.s16Sources),
+        section: 'Notifications & privacy',
+        title: 'Blocked accounts',
+        subtitle: 'Managed with chat and accounts · later phase',
+        icon: Icons.block_outlined,
+        trailing: const StatusPill(label: 'Later', configured: false),
+        onTap: () => _openRoute(context, AppRoute.s80PrivacyCentre),
       ),
       _SettingsEntry(
-        section: 'Library & sources',
-        title: 'Source priority',
-        subtitle: 'Order used when Auto Resolve picks a source',
-        icon: Icons.sort_rounded,
-        onTap: () => _openRoute(context, AppRoute.s27SourcePriority),
-      ),
-      _SettingsEntry(
-        section: 'Library & sources',
-        title: 'Source health',
-        subtitle: 'Test installed sources',
-        icon: Icons.monitor_heart_outlined,
-        onTap: () => _openRoute(context, AppRoute.s28SourceHealth),
-      ),
-      _SettingsEntry(
-        section: 'Connections',
+        section: 'Sources & trackers',
         title: 'Tracker settings',
         subtitle: AppConfig.isAniListConfigured
             ? 'AniList is configured'
@@ -308,7 +348,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         onTap: () => _open(context, const TrackerSettingsScreen()),
       ),
       _SettingsEntry(
-        section: 'Connections',
+        section: 'Sources & trackers',
         title: 'Streaming services',
         subtitle: 'Not available in this build',
         icon: Icons.live_tv_outlined,
@@ -319,7 +359,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         onTap: () => _open(context, const StreamingServicesScreen()),
       ),
       _SettingsEntry(
-        section: 'Connections',
+        section: 'Sources & trackers',
         title: 'Discord',
         subtitle: AppConfig.isDiscordConfigured
             ? 'Rich Presence is configured'
@@ -329,7 +369,37 @@ class _SettingsScreenState extends State<SettingsScreen> {
         onTap: () => _open(context, const DiscordSettingsScreen()),
       ),
       _SettingsEntry(
-        section: 'Connections',
+        section: 'Sources & trackers',
+        title: 'Providers hub',
+        subtitle: 'Source ecosystems and installed providers',
+        icon: Icons.layers_outlined,
+        trailing: const StatusPill(label: 'Gated', configured: false),
+        onTap: () => _openRoute(context, AppRoute.s15ProvidersHub),
+      ),
+      _SettingsEntry(
+        section: 'Sources & trackers',
+        title: 'Sources',
+        subtitle: 'Installed sources and browse entries',
+        icon: Icons.extension_outlined,
+        trailing: const StatusPill(label: 'Gated', configured: false),
+        onTap: () => _openRoute(context, AppRoute.s16Sources),
+      ),
+      _SettingsEntry(
+        section: 'Sources & trackers',
+        title: 'Source priority',
+        subtitle: 'Order used when Auto Resolve picks a source',
+        icon: Icons.sort_rounded,
+        onTap: () => _openRoute(context, AppRoute.s27SourcePriority),
+      ),
+      _SettingsEntry(
+        section: 'Sources & trackers',
+        title: 'Source health',
+        subtitle: 'Test installed sources',
+        icon: Icons.monitor_heart_outlined,
+        onTap: () => _openRoute(context, AppRoute.s28SourceHealth),
+      ),
+      _SettingsEntry(
+        section: 'Sources & trackers',
         title: 'Pair a TV',
         subtitle: AppConfig.isSupabaseConfigured
             ? 'Link a phone profile to a TV'
@@ -339,7 +409,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         onTap: () => _open(context, const PairTvScreen()),
       ),
       _SettingsEntry(
-        section: 'Connections',
+        section: 'About, legal & import/export',
         title: 'Backup & Restore',
         subtitle: AppConfig.isSupabaseConfigured
             ? 'Local and cloud backup'
@@ -351,23 +421,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
         onTap: () => _open(context, const BackupScreen()),
       ),
       _SettingsEntry(
-        section: 'About',
+        section: 'About, legal & import/export',
+        title: 'Import / export',
+        subtitle: 'MAL and AniList library transfer · later phase',
+        icon: Icons.swap_horiz_rounded,
+        trailing: const StatusPill(label: 'Later', configured: false),
+        onTap: () => _openRoute(context, AppRoute.s84ImportExport),
+      ),
+      _SettingsEntry(
+        section: 'About, legal & import/export',
+        title: 'Open-source licences',
+        subtitle: 'Bundled packages and fonts',
+        icon: Icons.description_outlined,
+        onTap: () => _openLicences(context),
+      ),
+      _SettingsEntry(
+        section: 'About, legal & import/export',
         title: 'Contributors',
         subtitle: 'Static credits and bundled licences',
         icon: Icons.groups_outlined,
         onTap: () => _open(context, const ContributorsScreen()),
       ),
       _SettingsEntry(
-        section: 'About',
+        section: 'About, legal & import/export',
         title: 'Release signing',
         subtitle: 'Read-only signing information',
         icon: Icons.lock_outline_rounded,
         onTap: () => _open(context, const SigningInfoScreen()),
       ),
       _SettingsEntry(
-        section: 'About',
+        section: 'About, legal & import/export',
         title: 'MOVEXA',
-        subtitle: 'Phase 1 · version 0.1.0 (1)',
+        subtitle: 'Phase 2 · version 0.1.0 (1)',
         icon: Icons.movie_filter_outlined,
         onTap: () => _open(context, const _AboutScreen()),
       ),
@@ -409,8 +494,9 @@ class _AboutScreen extends StatelessWidget {
         ),
         children: const <Widget>[
           InfoBanner(
-            message: 'MOVEXA Phase 1 is a local-only rebuild shell. It makes no '
-                'network request and contains no real service credential.',
+            message: 'MOVEXA Phase 2 is a local-only design-system and shell '
+                'build. It makes no network request and contains no real '
+                'service credential.',
           ),
           SettingsSectionLabel('Build'),
           SettingsCard(
@@ -437,8 +523,8 @@ class _AboutScreen extends StatelessWidget {
             children: <Widget>[
               SettingsTile(
                 icon: Icons.check_circle_outline_rounded,
-                title: 'Phase 1',
-                subtitle: 'Shell, complete route tree, Home and Settings',
+                title: 'Phase 2',
+                subtitle: 'Design system V2, five-tab shell, Home and Settings',
               ),
               SettingsTile(
                 icon: Icons.hourglass_empty_rounded,

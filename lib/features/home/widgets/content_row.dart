@@ -70,7 +70,7 @@ class ContentRow extends StatelessWidget {
                       AppSpacing.minTapTarget,
                     ),
                   ),
-                  child: const Text('See all'),
+                  child: const Text('See All'),
                 ),
               ],
             ),

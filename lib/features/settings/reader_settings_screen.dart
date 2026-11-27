@@ -14,6 +14,10 @@ class ReaderSettingsScreen extends StatelessWidget {
     final AppPalette palette = AppPalette.of(context);
     return SettingsPage(
       title: 'Reader settings',
+      onReset: settings.resetReader,
+      resetMessage:
+          'Manga and novel defaults return to vertical, fit width, dark theme, '
+          '16 sp body and 1.5 line height.',
       children: <Widget>[
         const InfoBanner(
           message: 'These are the default reading preferences for the manga '
