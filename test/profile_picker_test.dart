@@ -41,6 +41,11 @@ void main() {
     await tester.tap(find.text('Close'));
     await tester.pumpAndSettle();
 
+    await scrollUntilFound(
+      tester,
+      find.byKey(const ValueKey<String>('profile-add')),
+      const ValueKey<String>('profile-picker-scroll'),
+    );
     await tester.tap(find.byKey(const ValueKey<String>('profile-add')));
     await tester.pumpAndSettle();
     expect(find.text('Profile limit reached'), findsOneWidget);
