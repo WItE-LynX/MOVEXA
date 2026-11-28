@@ -10,11 +10,12 @@ import '../../core/ui/state_views.dart';
 import 'data/mock_home_repository.dart';
 import 'models/home_models.dart';
 import 'widgets/content_row.dart';
+import 'widgets/continue_row.dart';
 import 'widgets/hero_carousel.dart';
-import 'widgets/home_drawer.dart';
 import 'widgets/home_sheets.dart';
+import 'widgets/home_top_bar.dart';
 import 'widgets/quick_actions.dart';
-import 'widgets/streaming_banner.dart';
+import 'widgets/section_switcher.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
@@ -25,17 +26,13 @@ class HomeScreen extends StatefulWidget {
   final MockHomeRepository repository;
 
   @override
-  State<HomeScreen> createState() => _HomeScreenState();
+  State<HomeScreen> createState() => HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen>
-    with SingleTickerProviderStateMixin {
+class HomeScreenState extends State<HomeScreen> {
   final PageController _heroController = PageController();
   final ScrollController _homeScrollController = ScrollController();
   final Map<String, String> _listStatuses = <String, String>{};
-
-  late final AnimationController _drawerController;
-  late final Animation<Offset> _drawerAnimation;
 
   ContentMode _mode = ContentMode.anime;
   HomeFeed? _feed;
@@ -43,24 +40,12 @@ class _HomeScreenState extends State<HomeScreen>
   bool _loading = true;
   bool _reduceMotion = false;
   bool _topBarVisible = true;
-  bool _edgeDragging = false;
   int _heroIndex = 0;
   Timer? _heroTimer;
 
   @override
   void initState() {
     super.initState();
-    _drawerController = AnimationController(
-      vsync: this,
-      duration: AppDurations.drawer,
-      reverseDuration: AppDurations.drawer,
-    );
-    _drawerAnimation = Tween<Offset>(
-      begin: const Offset(-1, 0),
-      end: Offset.zero,
-    ).animate(
-      CurvedAnimation(parent: _drawerController, curve: AppCurves.drawer),
-    );
     _load();
   }
 
@@ -74,10 +59,35 @@ class _HomeScreenState extends State<HomeScreen>
   @override
   void dispose() {
     _heroTimer?.cancel();
-    _drawerController.dispose();
     _heroController.dispose();
     _homeScrollController.dispose();
     super.dispose();
+  }
+
+  /// Opens the six-section glass switcher. Called by the shell hamburger.
+  Future<void> openSwitcher() async {
+    if (!mounted) return;
+    await showSectionSwitcher(
+      context,
+      selectedMode: _mode,
+      onSelectMode: _onModeChanged,
+      onUnavailable: _showLaterPhase,
+    );
+  }
+
+  /// Returns Home to the top and restores the top bar.
+  void scrollToTop() {
+    if (!_topBarVisible) {
+      setState(() => _topBarVisible = true);
+    }
+    if (_homeScrollController.hasClients &&
+        _homeScrollController.offset > 0) {
+      _homeScrollController.animateTo(
+        0,
+        duration: const Duration(milliseconds: 320),
+        curve: Curves.easeOutCubic,
+      );
+    }
   }
 
   Future<void> _load({bool showLoading = true}) async {
@@ -95,6 +105,7 @@ class _HomeScreenState extends State<HomeScreen>
         _error = null;
         _loading = false;
         _heroIndex = 0;
+        _topBarVisible = true;
       });
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -144,25 +155,13 @@ class _HomeScreenState extends State<HomeScreen>
       _error = null;
       _loading = true;
       _heroIndex = 0;
+      _topBarVisible = true;
     });
     _load();
   }
 
-  void _openDrawer() {
-    _drawerController.forward();
-  }
-
-  void _closeDrawer() {
-    _drawerController.reverse();
-  }
-
-  void _selectMode(ContentMode mode) {
-    _closeDrawer();
-    _onModeChanged(mode);
-  }
-
   void _showLaterPhase(String section) {
-    _closeDrawer();
+    if (!mounted) return;
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
     messenger.hideCurrentSnackBar();
     messenger.showSnackBar(
@@ -230,94 +229,30 @@ class _HomeScreenState extends State<HomeScreen>
       backgroundColor: palette.bg,
       body: Stack(
         children: <Widget>[
-          Column(
-            children: <Widget>[
-              _HomeTopBar(
-                visible: _topBarVisible,
-                reduceMotion: _reduceMotion,
-                onOpenDrawer: _openDrawer,
-                onSearch: () =>
-                    AppNavigator.push(context, AppRoute.s05Search),
-                onNotifications: () =>
-                    AppNavigator.push(context, AppRoute.s14Subscriptions),
-                onChat: () => AppNavigator.push(context, AppRoute.s72ChatList),
-              ),
-              Expanded(
-                child: NotificationListener<ScrollNotification>(
-                  onNotification: (ScrollNotification notification) {
-                    _onScroll(notification);
-                    return false;
-                  },
-                  child: _buildContent(context, settings),
-                ),
-              ),
-            ],
+          NotificationListener<ScrollNotification>(
+            onNotification: (ScrollNotification notification) {
+              _onScroll(notification);
+              return false;
+            },
+            child: _buildContent(context, settings),
           ),
-          _buildDrawer(context),
           Positioned(
             left: 0,
             top: 0,
-            bottom: 0,
-            width: AppSizes.edgeSwipeWidth,
-            child: GestureDetector(
-              behavior: HitTestBehavior.translucent,
-              onHorizontalDragStart: (DragStartDetails details) {
-                _edgeDragging = _drawerController.value == 0;
-              },
-              onHorizontalDragUpdate: (DragUpdateDetails details) {
-                if (!_edgeDragging || _drawerController.isAnimating) return;
-                _drawerController.value = (_drawerController.value +
-                        details.delta.dx / AppSizes.drawerWidth)
-                    .clamp(0.0, 1.0);
-              },
-              onHorizontalDragEnd: (DragEndDetails details) {
-                if (!_edgeDragging) return;
-                _edgeDragging = false;
-                if (_drawerController.value >= 0.5) {
-                  _drawerController.forward();
-                } else {
-                  _drawerController.reverse();
-                }
-              },
+            right: 0,
+            child: HomeTopBar(
+              visible: _topBarVisible,
+              reduceMotion: _reduceMotion,
+              onLogo: scrollToTop,
+              onDownload: () =>
+                  AppNavigator.push(context, AppRoute.s07Downloads),
+              onNotifications: () =>
+                  AppNavigator.push(context, AppRoute.s14Subscriptions),
+              onSearch: () => AppNavigator.push(context, AppRoute.s05Search),
             ),
           ),
         ],
       ),
-    );
-  }
-
-  Widget _buildDrawer(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _drawerController,
-      builder: (BuildContext context, Widget? child) {
-        final bool closed = _drawerController.value == 0;
-        if (closed) return const SizedBox.shrink();
-        return Stack(
-          children: <Widget>[
-            Positioned.fill(
-              child: FadeTransition(
-                opacity: _drawerController,
-                child: GestureDetector(
-                  onTap: _closeDrawer,
-                  child: const ColoredBox(color: AppColors.scrim),
-                ),
-              ),
-            ),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: SlideTransition(
-                position: _drawerAnimation,
-                child: HomeDrawer(
-                  selectedMode: _mode,
-                  onSelectMode: _selectMode,
-                  onUnavailable: _showLaterPhase,
-                  onClose: _closeDrawer,
-                ),
-              ),
-            ),
-          ],
-        );
-      },
     );
   }
 
@@ -333,7 +268,10 @@ class _HomeScreenState extends State<HomeScreen>
         onRefresh: _refresh,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.only(bottom: 120),
+          padding: EdgeInsets.only(
+            top: MediaQuery.paddingOf(context).top + 96,
+            bottom: AppSizes.shellBottomInset,
+          ),
           children: <Widget>[
             SizedBox(
               height: AppSizes.homeStateHeight,
@@ -355,7 +293,10 @@ class _HomeScreenState extends State<HomeScreen>
         onRefresh: _refresh,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.only(bottom: 120),
+          padding: EdgeInsets.only(
+            top: MediaQuery.paddingOf(context).top + 96,
+            bottom: AppSizes.shellBottomInset,
+          ),
           children: <Widget>[
             SizedBox(
               height: AppSizes.homeStateHeight,
@@ -374,13 +315,23 @@ class _HomeScreenState extends State<HomeScreen>
     }
 
     final List<HomeRow> rows = _orderedRows(feed, settings);
+    HomeRow? continueRow;
+    final List<HomeRow> posterRows = <HomeRow>[];
+    for (final HomeRow row in rows) {
+      if (row.id == 'continue') {
+        continueRow = row;
+      } else {
+        posterRows.add(row);
+      }
+    }
+
     return RefreshIndicator(
       onRefresh: _refresh,
       child: ListView(
         key: const ValueKey<String>('home-scroll'),
         controller: _homeScrollController,
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.only(bottom: 120),
+        padding: const EdgeInsets.only(bottom: AppSizes.shellBottomInset),
         children: <Widget>[
           HeroCarousel(
             items: feed.heroes,
@@ -391,92 +342,43 @@ class _HomeScreenState extends State<HomeScreen>
             },
             onOpen: _openDetail,
             onInfo: _openInfo,
-            onList: _editList,
-            savedIds: _listStatuses.keys.toSet(),
           ),
-          if (feed.watchList.isNotEmpty) ...<Widget>[
-            const SizedBox(height: AppSpacing.x2),
-            ContentRow(
-              key: const ValueKey<String>('home-watch-list'),
-              row: HomeRow(
-                id: 'watchList',
-                title: 'Watch List',
-                items: feed.watchList,
-              ),
-              style: PosterStyle.wide,
-              showTitle: settings.showPosterTitle,
-              showRating: settings.showPosterRating,
-              savedIds: _listStatuses.keys.toSet(),
-              onOpen: _openDetail,
-              onBookmark: _editList,
-              onSeeAll: () =>
-                  AppNavigator.push(context, AppRoute.s08History),
-            ),
-          ],
-          const SizedBox(height: AppSpacing.x2),
           QuickActions(
             items: <QuickActionItem>[
               QuickActionItem(
-                label: 'Genres',
-                subtitle: 'Browse by mood',
-                icon: Icons.grid_view_rounded,
-                onTap: () =>
-                    AppNavigator.push(context, AppRoute.s10Genres),
-              ),
-              QuickActionItem(
+                id: 'schedule',
                 label: 'Schedule & lists',
-                subtitle: 'Airing calendar',
-                asset: 'assets/icons/calendar-days.png',
+                icon: Icons.calendar_month_rounded,
                 onTap: () =>
                     AppNavigator.push(context, AppRoute.s13ListsHub),
               ),
               QuickActionItem(
-                label: 'Downloads',
-                subtitle: 'Offline library',
-                asset: 'assets/icons/download.png',
+                id: 'genres',
+                label: 'Genres',
+                icon: Icons.sell_outlined,
+                artIndex: 0,
                 onTap: () =>
-                    AppNavigator.push(context, AppRoute.s07Downloads),
-              ),
-              QuickActionItem(
-                label: 'Streaming',
-                subtitle: 'Provider catalogues',
-                icon: Icons.live_tv_outlined,
-                onTap: () => AppNavigator.push(
-                  context,
-                  AppRoute.s52StreamingServices,
-                ),
+                    AppNavigator.push(context, AppRoute.s10Genres),
               ),
             ],
           ),
-          StreamingBanner(
-            onTap: () =>
-                AppNavigator.push(context, AppRoute.s52StreamingServices),
-          ),
-          for (final HomeRow row in rows)
+          if (continueRow != null)
+            ContinueRow(
+              row: continueRow,
+              onOpen: _openDetail,
+              onSeeAll: () =>
+                  AppNavigator.push(context, AppRoute.s08History),
+            ),
+          for (final HomeRow row in posterRows)
             ContentRow(
               row: row,
-              style: settings.posterStyle,
               showTitle: settings.showPosterTitle,
               showRating: settings.showPosterRating,
-              savedIds: _listStatuses.keys.toSet(),
               onOpen: _openDetail,
-              onBookmark: _editList,
               onSeeAll: () =>
                   AppNavigator.push(context, AppRoute.s11SeeAll),
             ),
-          Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.pageInset,
-            ),
-            child: Text(
-              'All titles and artwork in this build are fictional. The Home '
-              'feed is local mock data; no network request is made.',
-              textAlign: TextAlign.center,
-              style: AppText.caption.copyWith(
-                color: AppPalette.of(context).textTertiary,
-              ),
-            ),
-          ),
+          const SizedBox(height: 4),
         ],
       ),
     );
@@ -499,244 +401,106 @@ class _HomeScreenState extends State<HomeScreen>
   }
 }
 
-class _HomeTopBar extends StatelessWidget {
-  const _HomeTopBar({
-    required this.visible,
-    required this.reduceMotion,
-    required this.onOpenDrawer,
-    required this.onSearch,
-    required this.onNotifications,
-    required this.onChat,
-  });
-
-  final bool visible;
-  final bool reduceMotion;
-  final VoidCallback onOpenDrawer;
-  final VoidCallback onSearch;
-  final VoidCallback onNotifications;
-  final VoidCallback onChat;
-
-  @override
-  Widget build(BuildContext context) {
-    final AppPalette palette = AppPalette.of(context);
-    return SafeArea(
-      bottom: false,
-      child: ClipRect(
-        child: AnimatedSize(
-          duration: reduceMotion ? Duration.zero : AppDurations.fast,
-          curve: AppCurves.standard,
-          alignment: Alignment.topCenter,
-          child: visible
-              ? Container(
-                  key: const ValueKey<String>('home-top-bar'),
-                  height: AppSizes.appBarHeight,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.x3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: palette.surface,
-                    border: Border(
-                      bottom: BorderSide(color: palette.divider),
-                    ),
-                  ),
-                  child: Row(
-                    children: <Widget>[
-                      Tooltip(
-                        message: 'Open sections',
-                        child: InkWell(
-                          key: const ValueKey<String>('home-logo'),
-                          borderRadius: BorderRadius.circular(AppRadius.small),
-                          onTap: onOpenDrawer,
-                          child: Padding(
-                            padding: const EdgeInsets.all(AppSpacing.x2),
-                            child: Container(
-                              width: AppSizes.topBarMark,
-                              height: AppSizes.topBarMark,
-                              decoration: BoxDecoration(
-                                color: palette.accent,
-                                borderRadius: BorderRadius.circular(
-                                  AppRadius.optical,
-                                ),
-                              ),
-                              alignment: Alignment.center,
-                              child: Text(
-                                'M',
-                                style: AppText.caption.copyWith(
-                                  color: palette.onAccent,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const Spacer(),
-                      _TopBarAction(
-                        tooltip: 'Search',
-                        onTap: onSearch,
-                        icon: Image.asset(
-                          'assets/icons/search.png',
-                          width: AppSizes.dockIcon,
-                          height: AppSizes.dockIcon,
-                          color: palette.textPrimary,
-                        ),
-                      ),
-                      _TopBarAction(
-                        tooltip: 'Notifications',
-                        onTap: onNotifications,
-                        icon: Icon(
-                          Icons.notifications_none_rounded,
-                          color: palette.textPrimary,
-                        ),
-                      ),
-                      _TopBarAction(
-                        tooltip: 'Chat',
-                        onTap: onChat,
-                        icon: Stack(
-                          clipBehavior: Clip.none,
-                          children: <Widget>[
-                            Icon(
-                              Icons.chat_bubble_outline_rounded,
-                              color: palette.textPrimary,
-                            ),
-                            Positioned(
-                              right: -1,
-                              top: -1,
-                              child: Container(
-                                width: AppSizes.unreadDot,
-                                height: AppSizes.unreadDot,
-                                decoration: BoxDecoration(
-                                  color: palette.danger,
-                                  shape: BoxShape.circle,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                )
-              : const SizedBox(width: double.infinity, height: 0),
-        ),
-      ),
-    );
-  }
-}
-
-class _TopBarAction extends StatelessWidget {
-  const _TopBarAction({
-    required this.tooltip,
-    required this.onTap,
-    required this.icon,
-  });
-
-  final String tooltip;
-  final VoidCallback onTap;
-  final Widget icon;
-
-  @override
-  Widget build(BuildContext context) {
-    return IconButton(
-      tooltip: tooltip,
-      onPressed: onTap,
-      constraints: const BoxConstraints(
-        minWidth: AppSizes.topBarAction,
-        minHeight: AppSizes.topBarAction,
-      ),
-      icon: icon,
-    );
-  }
-}
-
 class _HomeLoading extends StatelessWidget {
   const _HomeLoading();
 
   @override
   Widget build(BuildContext context) {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.pageInset,
-        AppSpacing.x2,
-        AppSpacing.pageInset,
-        120,
-      ),
+      physics: const NeverScrollableScrollPhysics(),
+      padding: const EdgeInsets.only(bottom: AppSizes.shellBottomInset),
       children: <Widget>[
         const SkeletonBox(
-          height: AppSizes.homeHeroHeight,
-          radius: AppRadius.dialog,
+          height: AppSizes.heroHeight,
+          radius: 0,
         ),
-        const SizedBox(height: AppSpacing.x5),
-        Row(
-          children: const <Widget>[
-            Expanded(
-              child: SkeletonBox(
-                height: AppSizes.homeSkeletonTileHeight,
-                radius: AppRadius.card,
-              ),
-            ),
-            SizedBox(width: AppSpacing.x3),
-            Expanded(
-              child: SkeletonBox(
-                height: AppSizes.homeSkeletonTileHeight,
-                radius: AppRadius.card,
-              ),
-            ),
-          ],
+        const SizedBox(
+          height: AppSizes.heroDotsHeight,
+          child: Center(
+            child: SkeletonBox(width: 84, height: 4, radius: 2),
+          ),
         ),
-        const SizedBox(height: AppSpacing.x3),
-        Row(
-          children: const <Widget>[
-            Expanded(
-              child: SkeletonBox(
-                height: AppSizes.homeSkeletonTileHeight,
-                radius: AppRadius.card,
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.pageInset,
+            12,
+            AppSpacing.pageInset,
+            28,
+          ),
+          child: Row(
+            children: const <Widget>[
+              Expanded(
+                child: SkeletonBox(
+                  height: AppSizes.quickTileHeight,
+                  radius: AppSizes.quickTileRadius,
+                ),
               ),
-            ),
-            SizedBox(width: AppSpacing.x3),
-            Expanded(
-              child: SkeletonBox(
-                height: AppSizes.homeSkeletonTileHeight,
-                radius: AppRadius.card,
+              SizedBox(width: AppSizes.quickTileGap),
+              Expanded(
+                child: SkeletonBox(
+                  height: AppSizes.quickTileHeight,
+                  radius: AppSizes.quickTileRadius,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-        const SizedBox(height: AppSpacing.x5),
-        const SkeletonBox(
-          height: AppSizes.homeSkeletonLabelHeight,
-          width: AppSizes.homeSkeletonLabelWidth,
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.pageInset),
+          child: Row(
+            children: const <Widget>[
+              SkeletonBox(width: 170, height: 24),
+              Spacer(),
+              SkeletonBox(width: 56, height: 16),
+            ],
+          ),
         ),
-        const SizedBox(height: AppSpacing.x3),
+        const SizedBox(height: 12),
         SizedBox(
-          height: AppSizes.homeSkeletonRowHeight,
+          height: AppSizes.continueCardHeight,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
-            itemCount: 4,
+            physics: const NeverScrollableScrollPhysics(),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.pageInset,
+            ),
+            itemCount: 3,
             separatorBuilder: (BuildContext context, int index) =>
-                const SizedBox(width: AppSpacing.x3),
+                const SizedBox(width: AppSizes.continueCardGap),
             itemBuilder: (BuildContext context, int index) => const SkeletonBox(
-              width: AppSizes.homeSkeletonPosterWidth,
-              height: AppSizes.homeSkeletonPosterHeight,
+              width: AppSizes.continueCardWidth,
+              height: AppSizes.continueCardHeight,
+              radius: AppSizes.continueCardRadius,
             ),
           ),
         ),
-        const SizedBox(height: AppSpacing.x5),
-        const SkeletonBox(
-          height: AppSizes.homeSkeletonLabelHeight,
-          width: AppSizes.homeSkeletonLabelWideWidth,
+        const SizedBox(height: AppSpacing.x7),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.pageInset),
+          child: Row(
+            children: const <Widget>[
+              SkeletonBox(width: 190, height: 24),
+              Spacer(),
+              SkeletonBox(width: 56, height: 16),
+            ],
+          ),
         ),
-        const SizedBox(height: AppSpacing.x3),
+        const SizedBox(height: 12),
         SizedBox(
-          height: AppSizes.homeSkeletonRowHeight,
+          height: AppSizes.posterHeight,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
+            physics: const NeverScrollableScrollPhysics(),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.pageInset,
+            ),
             itemCount: 4,
             separatorBuilder: (BuildContext context, int index) =>
-                const SizedBox(width: AppSpacing.x3),
+                const SizedBox(width: AppSizes.posterGap),
             itemBuilder: (BuildContext context, int index) => const SkeletonBox(
-              width: AppSizes.homeSkeletonPosterWidth,
-              height: AppSizes.homeSkeletonPosterHeight,
+              width: AppSizes.posterWidth,
+              height: AppSizes.posterHeight,
+              radius: AppSizes.posterRadius,
             ),
           ),
         ),

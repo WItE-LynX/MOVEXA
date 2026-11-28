@@ -35,18 +35,17 @@ void main() {
     }
   });
 
-  test('root tabs match the fixed five-tab dock', () {
+  test('root tabs match the four-tab reference dock', () {
     expect(rootTabRoutes, <AppRoute>[
       AppRoute.s04Home,
-      AppRoute.s05Search,
       AppRoute.s06MyList,
+      AppRoute.s16Sources,
       AppRoute.s37ProfilePicker,
-      AppRoute.s40Settings,
     ]);
-    expect(dockTabInfos.length, 5);
+    expect(dockTabInfos.length, 4);
     expect(
       dockTabInfos.map((DockTabInfo tab) => tab.id),
-      <String>['home', 'search', 'myList', 'profile', 'settings'],
+      <String>['home', 'myList', 'sources', 'profile'],
     );
     for (final DockTabInfo tab in dockTabInfos) {
       expect(rootTabRoutes, contains(tab.route));

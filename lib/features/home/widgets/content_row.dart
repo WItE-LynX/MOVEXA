@@ -1,82 +1,52 @@
 import 'package:flutter/material.dart';
 
-import '../../../core/settings/app_settings.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../core/ui/poster_card.dart';
+import '../../../core/ui/artwork.dart';
 import '../models/home_models.dart';
+import 'section_header.dart';
 
+/// Horizontal poster rail from the Phase 2.2 reference.
+///
+/// Posters are 100 × 150 dp with a rating pill in the top-right corner and
+/// a two-line title underneath. See All opens the matching catalogue grid.
 class ContentRow extends StatelessWidget {
   const ContentRow({
     super.key,
     required this.row,
-    required this.style,
     required this.showTitle,
     required this.showRating,
-    required this.savedIds,
     required this.onOpen,
-    required this.onBookmark,
     required this.onSeeAll,
   });
 
   final HomeRow row;
-  final PosterStyle style;
   final bool showTitle;
   final bool showRating;
-  final Set<String> savedIds;
   final ValueChanged<MediaTitle> onOpen;
-  final ValueChanged<MediaTitle> onBookmark;
   final VoidCallback onSeeAll;
 
-  double get _rowHeight {
-    switch (style) {
-      case PosterStyle.poster:
-        return 240;
-      case PosterStyle.compact:
-        return 188;
-      case PosterStyle.wide:
-        return 168;
-    }
+  double get _railHeight {
+    final double title = showTitle
+        ? AppSizes.posterTitleGap + (AppSizes.posterTitleLine * 2)
+        : 0;
+    return AppSizes.posterHeight + title + 2;
   }
 
   @override
   Widget build(BuildContext context) {
-    final AppPalette palette = AppPalette.of(context);
     return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.x6),
+      padding: const EdgeInsets.only(bottom: AppSpacing.x7),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.pageInset,
-              0,
-              AppSpacing.x3,
-              0,
-            ),
-            child: Row(
-              children: <Widget>[
-                Expanded(
-                  child: Text(
-                    row.title,
-                    style: AppText.title,
-                  ),
-                ),
-                TextButton(
-                  onPressed: onSeeAll,
-                  style: TextButton.styleFrom(
-                    foregroundColor: palette.textSecondary,
-                    minimumSize: const Size(
-                      AppSpacing.minTapTarget,
-                      AppSpacing.minTapTarget,
-                    ),
-                  ),
-                  child: const Text('See All'),
-                ),
-              ],
-            ),
+          SectionHeader(
+            title: row.title,
+            onSeeAll: onSeeAll,
+            seeAllKey: ValueKey<String>('see-all-${row.id}'),
           ),
+          const SizedBox(height: 12),
           SizedBox(
-            height: _rowHeight,
+            height: _railHeight,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(
@@ -84,25 +54,124 @@ class ContentRow extends StatelessWidget {
               ),
               itemCount: row.items.length,
               separatorBuilder: (BuildContext context, int index) =>
-                  const SizedBox(width: AppSpacing.x3),
+                  const SizedBox(width: AppSizes.posterGap),
               itemBuilder: (BuildContext context, int index) {
                 final HomeRowItem item = row.items[index];
-                return PosterCard(
-                  title: item.title.title,
-                  artIndex: item.title.artIndex,
-                  rating: item.title.rating,
-                  progress: item.progress,
-                  style: style,
+                return _PosterTile(
+                  key: ValueKey<String>('${row.id}-poster-$index'),
+                  title: item.title,
                   showTitle: showTitle,
                   showRating: showRating,
-                  saved: savedIds.contains(item.title.id),
                   onTap: () => onOpen(item.title),
-                  onBookmark: () => onBookmark(item.title),
                 );
               },
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _PosterTile extends StatelessWidget {
+  const _PosterTile({
+    super.key,
+    required this.title,
+    required this.showTitle,
+    required this.showRating,
+    required this.onTap,
+  });
+
+  final MediaTitle title;
+  final bool showTitle;
+  final bool showRating;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: showRating
+          ? '${title.title}, rated ${title.ratingLabel}'
+          : title.title,
+      child: SizedBox(
+        width: AppSizes.posterWidth,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            ClipRRect(
+              borderRadius: BorderRadius.circular(AppSizes.posterRadius),
+              child: SizedBox(
+                width: AppSizes.posterWidth,
+                height: AppSizes.posterHeight,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: <Widget>[
+                    Artwork(
+                      artIndex: title.artIndex,
+                      asset: title.artAsset,
+                      seed: title.title,
+                      glyphSize: 48,
+                      glyphOpacity: 0.14,
+                      glyphAlignment: Alignment.center,
+                    ),
+                    Material(
+                      type: MaterialType.transparency,
+                      child: InkWell(
+                        onTap: onTap,
+                        child: const SizedBox.expand(),
+                      ),
+                    ),
+                    if (showRating)
+                      Positioned(
+                        top: 6,
+                        right: 6,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.64),
+                            borderRadius: BorderRadius.circular(7),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              const Icon(
+                                Icons.star_rounded,
+                                size: 10,
+                                color: AppColors.rating,
+                              ),
+                              const SizedBox(width: 3),
+                              Text(
+                                title.ratingLabel,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  height: 1,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            if (showTitle) ...<Widget>[
+              const SizedBox(height: AppSizes.posterTitleGap),
+              Text(
+                title.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: AppText.posterTitle,
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

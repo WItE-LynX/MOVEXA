@@ -1,8 +1,14 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../core/ui/artwork.dart';
 import '../models/home_models.dart';
 
+/// Full-bleed cinematic hero from the Phase 2.2 reference.
+///
+/// The artwork runs behind the status bar and the Home top bar. Title/logo,
+/// tracked metadata and the white View Details pill are centred near the
+/// bottom, with the page dots on the black band underneath.
 class HeroCarousel extends StatelessWidget {
   const HeroCarousel({
     super.key,
@@ -12,8 +18,6 @@ class HeroCarousel extends StatelessWidget {
     required this.onPageChanged,
     required this.onOpen,
     required this.onInfo,
-    required this.onList,
-    required this.savedIds,
   });
 
   final List<MediaTitle> items;
@@ -22,58 +26,53 @@ class HeroCarousel extends StatelessWidget {
   final ValueChanged<int> onPageChanged;
   final ValueChanged<MediaTitle> onOpen;
   final ValueChanged<MediaTitle> onInfo;
-  final ValueChanged<MediaTitle> onList;
-  final Set<String> savedIds;
 
   @override
   Widget build(BuildContext context) {
     if (items.isEmpty) return const SizedBox.shrink();
     return SizedBox(
-      height: 440,
-      child: Stack(
+      height: AppSizes.heroHeight + AppSizes.heroDotsHeight,
+      child: Column(
         children: <Widget>[
-          PageView.builder(
-            controller: controller,
-            itemCount: items.length,
-            onPageChanged: onPageChanged,
-            itemBuilder: (BuildContext context, int page) {
-              final MediaTitle title = items[page];
-              return Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.x5,
-                ),
-                child: _HeroCard(
+          SizedBox(
+            height: AppSizes.heroHeight,
+            child: PageView.builder(
+              controller: controller,
+              itemCount: items.length,
+              onPageChanged: onPageChanged,
+              itemBuilder: (BuildContext context, int page) {
+                final MediaTitle title = items[page];
+                return _HeroPage(
+                  key: ValueKey<String>('hero-page-$page'),
                   title: title,
-                  saved: savedIds.contains(title.id),
                   onOpen: () => onOpen(title),
                   onInfo: () => onInfo(title),
-                  onList: () => onList(title),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
-          Positioned(
-            top: AppSpacing.x4,
-            right: AppSpacing.pageInset + AppSpacing.x2,
-            child: Row(
-              children: <Widget>[
-                for (int page = 0; page < items.length; page++)
-                  AnimatedContainer(
-                    duration: AppDurations.fast,
-                    curve: Curves.easeOut,
-                    width: page == index ? 18 : 6,
-                    height: 6,
-                    margin: const EdgeInsets.symmetric(horizontal: 3),
-                    decoration: BoxDecoration(
-                      color: page == index
-                          ? AppPalette.of(context).accent
-                          : AppPalette.of(context)
-                              .textPrimary
-                              .withValues(alpha: 0.36),
-                      borderRadius: BorderRadius.circular(AppRadius.pill),
+          SizedBox(
+            height: AppSizes.heroDotsHeight,
+            child: Center(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  for (int page = 0; page < items.length; page++)
+                    AnimatedContainer(
+                      duration: AppDurations.fast,
+                      curve: Curves.easeOut,
+                      width: page == index ? 13 : 4,
+                      height: 4,
+                      margin: const EdgeInsets.symmetric(horizontal: 3),
+                      decoration: BoxDecoration(
+                        color: page == index
+                            ? Colors.white
+                            : Colors.white.withValues(alpha: 0.36),
+                        borderRadius: BorderRadius.circular(AppRadius.pill),
+                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
         ],
@@ -82,187 +81,156 @@ class HeroCarousel extends StatelessWidget {
   }
 }
 
-class _HeroCard extends StatelessWidget {
-  const _HeroCard({
+class _HeroPage extends StatelessWidget {
+  const _HeroPage({
+    super.key,
     required this.title,
-    required this.saved,
     required this.onOpen,
     required this.onInfo,
-    required this.onList,
   });
 
   final MediaTitle title;
-  final bool saved;
   final VoidCallback onOpen;
   final VoidCallback onInfo;
-  final VoidCallback onList;
 
   @override
   Widget build(BuildContext context) {
-    final AppPalette palette = AppPalette.of(context);
-    final List<Color> gradient =
-        AppColors.posterGradients[title.artIndex % AppColors.posterGradients.length];
-    final String initial = title.title.isEmpty ? '?' : title.title.substring(0, 1);
-
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(AppRadius.dialog),
+    final String genres = title.genres.take(2).join(' · ').toUpperCase();
+    final String meta = '$genres · ${title.episodeLabel.toUpperCase()}';
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onOpen,
+      onLongPress: onInfo,
       child: Stack(
         fit: StackFit.expand,
         children: <Widget>[
+          Artwork(
+            artIndex: title.artIndex,
+            asset: title.artAsset,
+            seed: title.title,
+            glyphSize: 220,
+            glyphOpacity: 0.09,
+            glyphAlignment: Alignment.topCenter,
+          ),
           DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: gradient,
-              ),
-            ),
-          ),
-          Positioned(
-            top: -10,
-            right: -10,
-            child: Text(
-              initial,
-              style: AppText.largeTitle.copyWith(
-                fontSize: AppSizes.heroGlyph,
-                height: 1,
-                color: palette.textPrimary.withValues(alpha: 0.06),
-              ),
-            ),
-          ),
-          const DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: <Color>[AppColors.transparent, AppColors.scrim],
+                colors: <Color>[
+                  Colors.black.withValues(alpha: 0.58),
+                  Colors.black.withValues(alpha: 0.08),
+                  Colors.transparent,
+                ],
+                stops: const <double>[0, 0.32, 0.58],
               ),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.all(AppSpacing.x5),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.end,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.x2,
-                    vertical: AppSpacing.x1,
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: <Color>[
+                  Colors.transparent,
+                  Colors.black.withValues(alpha: 0.30),
+                  Colors.black.withValues(alpha: 0.92),
+                ],
+                stops: const <double>[0.34, 0.64, 1],
+              ),
+            ),
+          ),
+          SafeArea(
+            bottom: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(28, 0, 28, 42),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: <Widget>[
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: AppSizes.heroTitleMaxWidth,
+                    ),
+                    child: _HeroTitle(title: title),
                   ),
-                  decoration: BoxDecoration(
-                    color: palette.accent,
-                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                  const SizedBox(height: 14),
+                  Text(
+                    meta,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: AppText.heroMeta,
                   ),
-                  child: Text(
-                    'FEATURED · ${title.type.toUpperCase()}',
-                    style: AppText.overline.copyWith(
-                      color: palette.onAccent,
-                      fontSize: AppText.overline.fontSize!,
-                      letterSpacing: 0.8,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.x2),
-                Text(
-                  title.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppText.largeTitle,
-                ),
-                const SizedBox(height: AppSpacing.x1),
-                Wrap(
-                  spacing: AppSpacing.x3,
-                  runSpacing: AppSpacing.x1,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: <Widget>[
-                    Text(
-                      '${title.year}',
-                      style: AppText.caption.copyWith(
-                        color: palette.textSecondary,
-                      ),
-                    ),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        Icon(
-                          Icons.star_rounded,
-                          size: 15,
-                          color: palette.warning,
-                        ),
-                        const SizedBox(width: 2),
-                        Text(
-                          title.ratingLabel,
-                          style: AppText.caption.copyWith(
-                            color: palette.textSecondary,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                    Text(
-                      title.episodeLabel,
-                      style: AppText.caption.copyWith(
-                        color: palette.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.x2),
-                Text(
-                  title.tagline,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppText.body.copyWith(
-                    color: palette.textPrimary.withValues(alpha: 0.86),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.x4),
-                Wrap(
-                  spacing: AppSpacing.x2,
-                  runSpacing: AppSpacing.x2,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: <Widget>[
-                    FilledButton.icon(
-                      onPressed: onOpen,
-                      icon: const Icon(Icons.play_arrow_rounded),
-                      label: const Text('View details'),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: onInfo,
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: palette.textPrimary,
-                        backgroundColor:
-                            palette.surface.withValues(alpha: 0.42),
-                        side: BorderSide(color: palette.divider),
-                      ),
-                      icon: const Icon(Icons.info_outline_rounded, size: 20),
-                      label: const Text('Info'),
-                    ),
-                    IconButton(
-                      tooltip: saved ? 'Change list status' : 'Add to My List',
-                      onPressed: onList,
-                      style: IconButton.styleFrom(
-                        backgroundColor: palette.surface.withValues(alpha: 0.6),
-                        foregroundColor: palette.textPrimary,
-                        minimumSize: const Size(
-                          AppSpacing.minTapTarget,
-                          AppSpacing.minTapTarget,
-                        ),
-                      ),
-                      icon: Icon(
-                        saved
-                            ? Icons.bookmark_rounded
-                            : Icons.bookmark_border_rounded,
-                        color: saved ? palette.accent : palette.textPrimary,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+                  const SizedBox(height: 24),
+                  _ViewDetailsButton(onTap: onOpen),
+                ],
+              ),
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _HeroTitle extends StatelessWidget {
+  const _HeroTitle({required this.title});
+
+  final MediaTitle title;
+
+  @override
+  Widget build(BuildContext context) {
+    if (title.logoAsset != null) {
+      return Image.asset(
+        title.logoAsset!,
+        height: 58,
+        fit: BoxFit.contain,
+        errorBuilder: (BuildContext context, Object error, StackTrace? _) {
+          return _text();
+        },
+      );
+    }
+    return _text();
+  }
+
+  Widget _text() {
+    return Text(
+      title.title,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      textAlign: TextAlign.center,
+      style: AppText.heroTitle,
+    );
+  }
+}
+
+class _ViewDetailsButton extends StatelessWidget {
+  const _ViewDetailsButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.white,
+      shape: const StadiumBorder(),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        key: const ValueKey<String>('hero-view-details'),
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: Container(
+          height: AppSizes.heroButtonHeight,
+          constraints: const BoxConstraints(
+            minWidth: AppSizes.heroButtonMinWidth,
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          child: const Text(
+            'View Details',
+            textAlign: TextAlign.center,
+            style: AppText.heroButton,
+          ),
+        ),
       ),
     );
   }

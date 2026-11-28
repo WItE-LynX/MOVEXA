@@ -1,20 +1,25 @@
 import 'package:flutter/material.dart';
 
+import '../../core/navigation/app_navigator.dart';
 import '../../core/navigation/app_route.dart';
 import '../../core/navigation/root_shell.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/app_dialog.dart';
+import '../../core/ui/artwork.dart';
+import '../../core/ui/brand_mark.dart';
 
-/// S37 — local-profile shell for Phase 2.
+/// S37 — Who’s watching, styled after the Phase 2.2 reference language.
 ///
-/// One local profile exists. Kids Mode, PIN unlock, managing profiles and
-/// adding a second profile are gates until accounts arrive in Phase 6
-/// (P2-D18).
+/// One local profile exists. Kids Mode, adding a second profile and profile
+/// management are informational gates until accounts arrive in Phase 6
+/// (P2-D18). Settings remains reachable from the gear in the header.
 class ProfilePickerScreen extends StatelessWidget {
   const ProfilePickerScreen({super.key, this.isTab = false});
 
   final bool isTab;
+
+  static const double _avatar = 88;
 
   Future<void> _enterApp(BuildContext context) async {
     final AppSettingsController settings = AppSettingsScope.of(context);
@@ -47,117 +52,190 @@ class ProfilePickerScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppSettingsController settings = AppSettingsScope.of(context);
     final AppPalette palette = AppPalette.of(context);
     return Scaffold(
-      appBar: isTab ? AppBar(title: const Text('Profile')) : null,
-      body: SafeArea(
-        child: ListView(
-          key: const ValueKey<String>('profile-picker-scroll'),
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.pageInset,
-            AppSpacing.x4,
-            AppSpacing.pageInset,
-            120,
+      backgroundColor: palette.bg,
+      body: Stack(
+        children: <Widget>[
+          Positioned.fill(
+            child: Artwork(
+              artIndex: 5,
+              seed: 'MOVEXA',
+              dim: 0.70,
+              glyphSize: 300,
+              glyphOpacity: 0.05,
+              glyphAlignment: Alignment.topRight,
+            ),
           ),
-          children: <Widget>[
-            Text('Who’s watching?', style: AppText.largeTitle),
-            const SizedBox(height: AppSpacing.x2),
-            Text(
-              'A local profile stored on this device. No account, network or '
-              'PIN is used in this build.',
-              style: AppText.body,
-            ),
-            const SizedBox(height: AppSpacing.x6),
-            _ProfileTile(
-              key: const ValueKey<String>('profile-you'),
-              name: 'You',
-              subtitle: 'Local profile · Free plan · 1 of 1',
-              icon: Icons.person_rounded,
-              onTap: () => _enterApp(context),
-            ),
-            const SizedBox(height: AppSpacing.x4),
-            _ProfileTile(
-              key: const ValueKey<String>('profile-kids'),
-              name: 'Kids Mode',
-              subtitle: 'Single-tap entry · filters arrive later',
-              icon: Icons.child_care_rounded,
-              onTap: () => _showGate(
-                context,
-                title: 'Kids Mode is a placeholder',
-                message:
-                    'Kids Mode is a mode on the local profile. Content '
-                    'restrictions and chat controls arrive with the content '
-                    'and account phases.',
-              ),
-            ),
-            const SizedBox(height: AppSpacing.x7),
-            Text('MANAGE', style: AppText.overline),
-            const SizedBox(height: AppSpacing.x3),
-            Container(
+          Positioned.fill(
+            child: DecoratedBox(
               decoration: BoxDecoration(
-                color: palette.surface,
-                borderRadius: BorderRadius.circular(AppRadius.card),
-                border: Border.all(color: palette.divider),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: Material(
-                type: MaterialType.transparency,
-                child: Column(
-                  children: <Widget>[
-                    _GateRow(
-                      key: const ValueKey<String>('profile-manage'),
-                      icon: Icons.manage_accounts_outlined,
-                      title: 'Manage profiles',
-                      subtitle: 'Editing and avatars arrive with accounts',
-                      onTap: () => _showGate(
-                        context,
-                        title: 'Profile management is a later phase',
-                        message:
-                            'Profile editing, avatar choices and account '
-                            'ownership are part of the account phase. The local '
-                            'profile never leaves this device.',
-                      ),
-                    ),
-                    Divider(height: 1, color: palette.divider),
-                    _GateRow(
-                      icon: Icons.lock_outline_rounded,
-                      title: 'Locked profile',
-                      subtitle: 'PIN unlock arrives with accounts',
-                      onTap: () => _showGate(
-                        context,
-                        title: 'PIN unlock is not available',
-                        message:
-                            'Profile PINs are part of the account phase. The '
-                            'local profile never leaves this device.',
-                      ),
-                    ),
-                    Divider(height: 1, color: palette.divider),
-                    _GateRow(
-                      key: const ValueKey<String>('profile-add'),
-                      icon: Icons.person_add_alt_1_rounded,
-                      title: 'Add profile',
-                      subtitle: 'Limit reached · 1 of 1 on the Free plan',
-                      onTap: () => _showGate(
-                        context,
-                        title: 'Profile limit reached',
-                        message:
-                            'Free accounts have one profile. A second profile is '
-                            'part of the later Premium entitlement.',
-                      ),
-                    ),
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: <Color>[
+                    Colors.black.withValues(alpha: 0.18),
+                    Colors.black.withValues(alpha: 0.72),
+                    Colors.black,
                   ],
+                  stops: const <double>[0, 0.55, 1],
                 ),
               ),
             ),
-            const SizedBox(height: AppSpacing.x6),
-            Text(
-              'Profile management, account sign-in and Premium are built in '
-              'later phases.',
-              textAlign: TextAlign.center,
-              style: AppText.caption.copyWith(color: palette.textTertiary),
+          ),
+          SafeArea(
+            child: Column(
+              children: <Widget>[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(22, 8, 18, 0),
+                  child: Row(
+                    children: <Widget>[
+                      const BrandMark(size: 22),
+                      const SizedBox(width: 10),
+                      Text(
+                        'MOVEXA',
+                        style: AppText.caption.copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 3.4,
+                        ),
+                      ),
+                      const Spacer(),
+                      GlassIconButton(
+                        key: const ValueKey<String>('profile-settings'),
+                        icon: Icons.settings_outlined,
+                        tooltip: 'Settings',
+                        size: 40,
+                        iconSize: 20,
+                        background: AppColors.glassStrong,
+                        onTap: () => AppNavigator.push(
+                          context,
+                          AppRoute.s40Settings,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: SingleChildScrollView(
+                    key: const ValueKey<String>('profile-picker-scroll'),
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.pageInset,
+                      AppSpacing.x7,
+                      AppSpacing.pageInset,
+                      AppSizes.shellBottomInset,
+                    ),
+                    child: Column(
+                      children: <Widget>[
+                        Text(
+                          'Who’s watching?',
+                          textAlign: TextAlign.center,
+                          style: AppText.largeTitle.copyWith(fontSize: 32),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Choose a profile to continue',
+                          textAlign: TextAlign.center,
+                          style: AppText.body.copyWith(
+                            color: palette.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 46),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            _ProfileTile(
+                              key: const ValueKey<String>('profile-you'),
+                              name: 'You',
+                              artIndex: 0,
+                              icon: Icons.person_rounded,
+                              selected: settings.profileSelected,
+                              onTap: () => _enterApp(context),
+                            ),
+                            const SizedBox(width: 18),
+                            _ProfileTile(
+                              key: const ValueKey<String>('profile-kids'),
+                              name: 'Kids Mode',
+                              artIndex: 3,
+                              icon: Icons.child_care_rounded,
+                              onTap: () => _showGate(
+                                context,
+                                title: 'Kids Mode is a placeholder',
+                                message:
+                                    'Kids Mode is a mode on the local profile. '
+                                    'Content restrictions and chat controls '
+                                    'arrive with the content and account '
+                                    'phases.',
+                              ),
+                            ),
+                            const SizedBox(width: 18),
+                            _AddTile(
+                              key: const ValueKey<String>('profile-add'),
+                              size: _avatar,
+                              onTap: () => _showGate(
+                                context,
+                                title: 'Profile limit reached',
+                                message:
+                                    'Free accounts have one profile. A second '
+                                    'profile is part of the later Premium '
+                                    'entitlement.',
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 36),
+                        OutlinedButton.icon(
+                          key: const ValueKey<String>('profile-manage'),
+                          onPressed: () => _showGate(
+                            context,
+                            title: 'Profile management is a later phase',
+                            message:
+                                'Profile editing, avatar choices and account '
+                                'ownership are part of the account phase. The '
+                                'local profile never leaves this device.',
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.white,
+                            backgroundColor:
+                                Colors.white.withValues(alpha: 0.06),
+                            side: BorderSide(
+                              color: Colors.white.withValues(alpha: 0.20),
+                            ),
+                            shape: const StadiumBorder(),
+                            minimumSize: const Size(0, 44),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 22,
+                            ),
+                            textStyle: AppText.button.copyWith(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                          icon: const Icon(
+                            Icons.manage_accounts_outlined,
+                            size: 18,
+                          ),
+                          label: const Text('Manage profiles'),
+                        ),
+                        const SizedBox(height: 18),
+                        Text(
+                          'Profiles and viewing activity stay on this device. '
+                          'Sign-in and Premium arrive in later phases.',
+                          textAlign: TextAlign.center,
+                          style: AppText.caption.copyWith(
+                            color: palette.textTertiary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -167,66 +245,82 @@ class _ProfileTile extends StatelessWidget {
   const _ProfileTile({
     super.key,
     required this.name,
-    required this.subtitle,
+    required this.artIndex,
     required this.icon,
     required this.onTap,
+    this.selected = false,
   });
 
   final String name;
-  final String subtitle;
+  final int artIndex;
   final IconData icon;
   final VoidCallback onTap;
+  final bool selected;
 
   @override
   Widget build(BuildContext context) {
-    final AppPalette palette = AppPalette.of(context);
     return Material(
-      color: palette.surface,
-      borderRadius: BorderRadius.circular(AppRadius.card),
+      color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(AppRadius.card),
         onTap: onTap,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: AppSizes.profileTile),
-          padding: const EdgeInsets.all(AppSpacing.x5),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(AppRadius.card),
-            border: Border.all(color: palette.divider),
-          ),
-          child: Row(
+        borderRadius: BorderRadius.circular(18),
+        child: SizedBox(
+          width: ProfilePickerScreen._avatar,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               Container(
-                width: AppSizes.profileAvatar,
-                height: AppSizes.profileAvatar,
+                width: ProfilePickerScreen._avatar,
+                height: ProfilePickerScreen._avatar,
                 decoration: BoxDecoration(
-                  color: palette.accent.withValues(
-                    alpha: AppOpacity.accentSoft,
-                  ),
                   shape: BoxShape.circle,
                   border: Border.all(
-                    color: palette.accent.withValues(alpha: 0.4),
+                    color: selected
+                        ? AppColors.accent
+                        : Colors.white.withValues(alpha: 0.16),
+                    width: selected ? 2 : 1,
                   ),
-                ),
-                child: Icon(
-                  icon,
-                  size: AppSizes.settingsIconTile,
-                  color: palette.accent,
-                ),
-              ),
-              const SizedBox(width: AppSpacing.x4),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(name, style: AppText.title),
-                    const SizedBox(height: AppSpacing.x1),
-                    Text(subtitle, style: AppText.rowSubtitle),
+                  boxShadow: <BoxShadow>[
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.45),
+                      blurRadius: 18,
+                      offset: const Offset(0, 8),
+                    ),
                   ],
                 ),
+                child: ClipOval(
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: <Widget>[
+                      Artwork(
+                        artIndex: artIndex,
+                        seed: name,
+                        glyphSize: 44,
+                        glyphOpacity: 0.08,
+                        glyphAlignment: Alignment.bottomRight,
+                      ),
+                      Center(
+                        child: Icon(
+                          icon,
+                          size: 42,
+                          color: Colors.white.withValues(alpha: 0.94),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-              Icon(
-                Icons.chevron_right_rounded,
-                color: palette.textTertiary,
+              const SizedBox(height: 12),
+              Text(
+                name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: AppText.rowTitle.copyWith(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w500,
+                  color: Colors.white,
+                ),
               ),
             ],
           ),
@@ -236,32 +330,59 @@ class _ProfileTile extends StatelessWidget {
   }
 }
 
-class _GateRow extends StatelessWidget {
-  const _GateRow({
+class _AddTile extends StatelessWidget {
+  const _AddTile({
     super.key,
-    required this.icon,
-    required this.title,
-    required this.subtitle,
+    required this.size,
     required this.onTap,
   });
 
-  final IconData icon;
-  final String title;
-  final String subtitle;
+  final double size;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final AppPalette palette = AppPalette.of(context);
-    return ListTile(
-      onTap: onTap,
-      minVerticalPadding: AppSpacing.x3,
-      leading: Icon(icon, color: palette.textSecondary),
-      title: Text(title, style: AppText.rowTitle),
-      subtitle: Text(subtitle, style: AppText.rowSubtitle),
-      trailing: Icon(
-        Icons.chevron_right_rounded,
-        color: palette.textTertiary,
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(18),
+        child: SizedBox(
+          width: size,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Container(
+                width: size,
+                height: size,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.white.withValues(alpha: 0.05),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.22),
+                  ),
+                ),
+                child: Icon(
+                  Icons.add_rounded,
+                  size: 34,
+                  color: Colors.white.withValues(alpha: 0.86),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Add profile',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: AppText.rowTitle.copyWith(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w500,
+                  color: Colors.white,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

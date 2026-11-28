@@ -12,16 +12,19 @@ void main() {
     final AppSettingsController settings = await testSettings();
     expect(settings.themeMode, AppThemeMode.dark);
     expect(settings.amoled, isFalse);
-    expect(settings.accent, AppAccents.options.first.color);
-    expect(settings.fontFamily, 'System');
+    expect(
+      settings.accent,
+      AppAccents.options[AppAccents.defaultIndex].color,
+    );
+    expect(settings.fontFamily, 'Inter');
     expect(settings.reduceMotion, isFalse);
     expect(settings.appFace, AppFace.defaultFace);
     expect(settings.profileSelected, isFalse);
     expect(settings.homeRowsOrder, <String>[
       'continue',
+      'recent',
       'trending',
       'popular',
-      'recent',
       'topRated',
     ]);
     expect(settings.posterStyle, PosterStyle.poster);
@@ -76,8 +79,8 @@ void main() {
     settings.resetAppearance();
     expect(settings.themeMode, AppThemeMode.dark);
     expect(settings.amoled, isFalse);
-    expect(settings.accentIndex, 0);
-    expect(settings.fontFamily, 'System');
+    expect(settings.accentIndex, AppAccents.defaultIndex);
+    expect(settings.fontFamily, 'Inter');
     expect(settings.reduceMotion, isFalse);
   });
 
@@ -176,14 +179,14 @@ void main() {
     settings.setDownloadLocation('   ');
     expect(settings.downloadLocation, 'Download/MOVEXA');
     settings.setAccentIndex(99);
-    expect(settings.accentIndex, 0);
+    expect(settings.accentIndex, AppAccents.defaultIndex);
   });
 
   test('values persist through the pref prefixes', () async {
     final AppSettingsController settings = await testSettings();
     settings.setThemeMode(AppThemeMode.amoled);
     settings.selectProfile();
-    settings.setAccentIndex(2);
+    settings.setAccentIndex(3);
     settings.setFontFamily('Nunito');
     settings.setReduceMotion(true);
     settings.setAppFace(AppFace.classic);
@@ -210,7 +213,7 @@ void main() {
     expect(prefs.getString('theme_prefs.mode'), 'amoled');
     expect(prefs.getBool('theme_prefs.amoled'), isTrue);
     expect(prefs.getBool('profile_prefs.selected'), isTrue);
-    expect(prefs.getInt('theme_prefs.accent'), 2);
+    expect(prefs.getInt('theme_prefs.accent'), 3);
     expect(prefs.getString('theme_prefs.font'), 'Nunito');
     expect(prefs.getBool('theme_prefs.reduceMotion'), isTrue);
     expect(prefs.getString('app_face_prefs.selected'), 'classic');
@@ -236,7 +239,7 @@ void main() {
     expect(restored.themeMode, AppThemeMode.amoled);
     expect(restored.amoled, isTrue);
     expect(restored.profileSelected, isTrue);
-    expect(restored.accentIndex, 2);
+    expect(restored.accentIndex, 3);
     expect(restored.fontFamily, 'Nunito');
     expect(restored.reduceMotion, isTrue);
     expect(restored.appFace, AppFace.classic);
@@ -290,8 +293,8 @@ void main() {
       },
     );
     expect(settings.themeMode, AppThemeMode.dark);
-    expect(settings.accentIndex, 0);
-    expect(settings.fontFamily, 'System');
+    expect(settings.accentIndex, AppAccents.defaultIndex);
+    expect(settings.fontFamily, 'Inter');
     expect(settings.appFace, AppFace.defaultFace);
     expect(settings.posterStyle, PosterStyle.poster);
     expect(settings.homeRowsOrder.length, 5);

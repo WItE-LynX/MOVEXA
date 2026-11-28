@@ -15,15 +15,22 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Who’s watching?'), findsOneWidget);
+    expect(find.text('Choose a profile to continue'), findsOneWidget);
     expect(find.text('You'), findsOneWidget);
     expect(find.text('Kids Mode'), findsOneWidget);
     expect(find.text('Add profile'), findsOneWidget);
+    expect(find.text('Manage profiles'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('profile-settings')),
+      findsOneWidget,
+    );
 
     await tester.tap(find.byKey(const ValueKey<String>('profile-you')));
     await tester.pumpAndSettle();
     expect(settings.profileSelected, isTrue);
     expect(find.byType(RootShell), findsOneWidget);
     expect(find.byKey(const ValueKey<String>('dock-home')), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('dock-menu')), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
@@ -52,7 +59,36 @@ void main() {
     await tester.tap(find.text('Close'));
     await tester.pumpAndSettle();
 
+    await tester.tap(find.text('Manage profiles'));
+    await tester.pumpAndSettle();
+    expect(find.text('Profile management is a later phase'), findsOneWidget);
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+
     expect(settings.profileSelected, isFalse);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  testWidgets('S37 gear opens Settings', (WidgetTester tester) async {
+    usePhoneSize(tester);
+    final AppSettingsController settings = await testSettings();
+    await tester.pumpWidget(testApp(const ProfilePickerScreen(), settings));
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.byKey(const ValueKey<String>('profile-settings')),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey<String>('settings-search')),
+      findsOneWidget,
+    );
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Who’s watching?'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();

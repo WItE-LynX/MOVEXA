@@ -218,10 +218,9 @@ void main() {
     );
     for (final String id in <String>[
       'home',
-      'search',
       'myList',
+      'sources',
       'profile',
-      'settings',
     ]) {
       expect(
         find.byKey(ValueKey<String>('nav-tab-$id')),

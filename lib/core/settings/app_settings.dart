@@ -123,17 +123,17 @@ class AppSettingsController extends ChangeNotifier {
   final SharedPreferences _prefs;
 
   AppThemeMode _themeMode = AppThemeMode.dark;
-  int _accentIndex = 0;
-  String _fontFamily = 'System';
+  int _accentIndex = AppAccents.defaultIndex;
+  String _fontFamily = 'Inter';
   bool _reduceMotion = false;
   AppFace _appFace = AppFace.defaultFace;
   bool _profileSelected = false;
 
   List<String> _homeRowsOrder = <String>[
     'continue',
+    'recent',
     'trending',
     'popular',
-    'recent',
     'topRated',
   ];
   final Set<String> _homeRowsHidden = <String>{};
@@ -186,12 +186,12 @@ class AppSettingsController extends ChangeNotifier {
     }
     _accentIndex = _prefs.getInt('theme_prefs.accent') ?? _accentIndex;
     if (_accentIndex < 0 || _accentIndex >= AppAccents.options.length) {
-      _accentIndex = 0;
+      _accentIndex = AppAccents.defaultIndex;
     }
     _fontFamily = _prefs.getString('theme_prefs.font') ?? _fontFamily;
     if (!const <String>{'System', 'Inter', 'Nunito', 'Noto Sans'}
         .contains(_fontFamily)) {
-      _fontFamily = 'System';
+      _fontFamily = 'Inter';
     }
     _reduceMotion = _prefs.getBool('theme_prefs.reduceMotion') ?? _reduceMotion;
 
@@ -371,8 +371,8 @@ class AppSettingsController extends ChangeNotifier {
 
   void resetAppearance() {
     _themeMode = AppThemeMode.dark;
-    _accentIndex = 0;
-    _fontFamily = 'System';
+    _accentIndex = AppAccents.defaultIndex;
+    _fontFamily = 'Inter';
     _reduceMotion = false;
     _writeString('theme_prefs.mode', _themeMode.name);
     _writeBool('theme_prefs.amoled', false);
@@ -439,9 +439,9 @@ class AppSettingsController extends ChangeNotifier {
   void resetHomeRows() {
     _homeRowsOrder = <String>[
       'continue',
+      'recent',
       'trending',
       'popular',
-      'recent',
       'topRated',
     ];
     _homeRowsHidden.clear();
@@ -453,9 +453,9 @@ class AppSettingsController extends ChangeNotifier {
   void _normalizeHomeRows() {
     const List<String> defaults = <String>[
       'continue',
+      'recent',
       'trending',
       'popular',
-      'recent',
       'topRated',
     ];
     final Set<String> seen = <String>{};

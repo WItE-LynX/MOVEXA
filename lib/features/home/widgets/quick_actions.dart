@@ -1,23 +1,29 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../core/ui/artwork.dart';
 
 class QuickActionItem {
   const QuickActionItem({
+    required this.id,
     required this.label,
-    required this.subtitle,
+    required this.icon,
     required this.onTap,
-    this.icon,
-    this.asset,
+    this.artIndex,
   });
 
+  final String id;
   final String label;
-  final String subtitle;
+  final IconData icon;
   final VoidCallback onTap;
-  final IconData? icon;
-  final String? asset;
+
+  /// When set, the tile uses original gradient artwork instead of a flat
+  /// surface. No third-party image is bundled.
+  final int? artIndex;
 }
 
+/// Two wide Home shortcuts. The reference pairs a dark Schedule & lists tile
+/// with a faded-art Genres tile.
 class QuickActions extends StatelessWidget {
   const QuickActions({super.key, required this.items});
 
@@ -26,114 +32,106 @@ class QuickActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (items.isEmpty) return const SizedBox.shrink();
-    final List<Widget> rows = <Widget>[];
-    for (int index = 0; index < items.length; index += 2) {
-      final QuickActionItem first = items[index];
-      final QuickActionItem? second =
-          index + 1 < items.length ? items[index + 1] : null;
-      rows.add(
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Expanded(child: _QuickActionCard(item: first)),
-              const SizedBox(width: AppSpacing.x3),
-              Expanded(
-                child: second == null
-                    ? const SizedBox.shrink()
-                    : _QuickActionCard(item: second),
-              ),
-            ],
-          ),
-        ),
-      );
-      if (index + 2 < items.length) {
-        rows.add(const SizedBox(height: AppSpacing.x3));
+    final List<Widget> tiles = <Widget>[];
+    for (int index = 0; index < items.length; index++) {
+      if (index > 0) {
+        tiles.add(const SizedBox(width: AppSizes.quickTileGap));
       }
+      tiles.add(Expanded(child: _QuickTile(item: items[index])));
     }
-
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.pageInset,
-        0,
+        12,
         AppSpacing.pageInset,
-        AppSpacing.x5,
+        28,
       ),
-      child: Column(children: rows),
+      child: SizedBox(
+        height: AppSizes.quickTileHeight,
+        child: Row(children: tiles),
+      ),
     );
   }
 }
 
-class _QuickActionCard extends StatelessWidget {
-  const _QuickActionCard({required this.item});
+class _QuickTile extends StatelessWidget {
+  const _QuickTile({required this.item});
 
   final QuickActionItem item;
 
   @override
   Widget build(BuildContext context) {
-    final AppPalette palette = AppPalette.of(context);
+    final bool hasArt = item.artIndex != null;
     return Semantics(
       button: true,
-      label: '${item.label}. ${item.subtitle}',
-      child: Material(
-        color: palette.surface,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(AppRadius.card),
-          onTap: item.onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.x4),
-            child: Row(
-              children: <Widget>[
-                Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: palette.accent.withValues(alpha: 0.13),
-                    borderRadius: BorderRadius.circular(AppRadius.small),
+      label: item.label,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(AppSizes.quickTileRadius),
+        child: Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            if (hasArt)
+              Artwork(
+                artIndex: item.artIndex!,
+                seed: item.label,
+                glyphSize: 86,
+                glyphOpacity: 0.10,
+                glyphAlignment: Alignment.centerRight,
+                dim: 0.28,
+              )
+            else
+              const ColoredBox(color: AppColors.surface),
+            if (hasArt)
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: <Color>[
+                      AppColors.accent.withValues(alpha: 0.34),
+                      const Color(0xFF24143F).withValues(alpha: 0.42),
+                    ],
                   ),
-                  alignment: Alignment.center,
-                  child: item.asset != null
-                      ? Image.asset(
-                          item.asset!,
-                          width: 20,
-                          height: 20,
-                          color: palette.accent,
-                        )
-                      : Icon(
-                          item.icon,
-                          size: 20,
-                          color: palette.accent,
-                        ),
                 ),
-                const SizedBox(width: AppSpacing.x3),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
+              ),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(AppSizes.quickTileRadius),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: hasArt ? 0.10 : 0.05),
+                ),
+              ),
+            ),
+            Material(
+              type: MaterialType.transparency,
+              child: InkWell(
+                key: ValueKey<String>('quick-${item.id}'),
+                borderRadius:
+                    BorderRadius.circular(AppSizes.quickTileRadius),
+                onTap: item.onTap,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Row(
                     children: <Widget>[
-                      Text(
-                        item.label,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppText.rowLabel,
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        item.subtitle,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppText.caption.copyWith(
-                          color: palette.textSecondary,
-                          fontSize: AppText.caption.fontSize!,
+                      Icon(item.icon, size: 17, color: Colors.white),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            item.label,
+                            maxLines: 1,
+                            style: AppText.quickLabel,
+                          ),
                         ),
                       ),
                     ],
                   ),
                 ),
-              ],
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );

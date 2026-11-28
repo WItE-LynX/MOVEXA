@@ -42,6 +42,8 @@ class MediaTitle {
     this.audio = 'Japanese',
     this.subtitles = 'English',
     this.source = 'Built-in demo source',
+    this.artAsset,
+    this.logoAsset,
   });
 
   final String id;
@@ -58,6 +60,13 @@ class MediaTitle {
   final String audio;
   final String subtitles;
   final String source;
+
+  /// Optional local artwork. Drop a poster into `assets/art/` and set this
+  /// field; the token gradient remains the fallback when the asset is absent.
+  final String? artAsset;
+
+  /// Optional local title logo for the hero. Text is used when this is null.
+  final String? logoAsset;
 
   String get ratingLabel => rating.toStringAsFixed(1);
   String get episodeLabel => episodes == 1 ? 'Film' : '$episodes episodes';

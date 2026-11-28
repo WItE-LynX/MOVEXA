@@ -47,7 +47,7 @@ Future<void> _dispose(WidgetTester tester) async {
 void main() {
   const Key homeScroll = ValueKey<String>('home-scroll');
 
-  testWidgets('Home renders hero, quick actions and catalogue rows',
+  testWidgets('Home renders the reference top bar, hero and rails',
       (WidgetTester tester) async {
     await _pumpHome(tester);
 
@@ -55,79 +55,110 @@ void main() {
       find.byKey(const ValueKey<String>('home-top-bar')),
       findsOneWidget,
     );
-    expect(find.text('SECTIONS'), findsNothing);
-    expect(find.byKey(const ValueKey<String>('home-watch-list')), findsOneWidget);
-    expect(find.text('Astra Vale'), findsWidgets);
-    expect(find.bySemanticsLabel(RegExp('Astra Vale')), findsWidgets);
+    expect(find.byKey(const ValueKey<String>('top-download')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('top-notifications')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey<String>('top-search')), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('home-watch-list')), findsNothing);
+    expect(find.text('Watch List'), findsNothing);
+    expect(find.text('Streaming services'), findsNothing);
 
-    await scrollUntilFound(tester, find.text('Streaming services'), homeScroll);
-    expect(find.text('Streaming services'), findsOneWidget);
+    expect(find.text('Astra Vale'), findsWidgets);
+    expect(find.text('View Details'), findsWidgets);
+    expect(find.byKey(const ValueKey<String>('quick-schedule')), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('quick-genres')), findsOneWidget);
+    expect(find.text('Schedule & lists'), findsOneWidget);
+    expect(find.text('Genres'), findsOneWidget);
 
     await scrollUntilFound(tester, find.text('Continue Watching'), homeScroll);
     expect(find.text('Continue Watching'), findsOneWidget);
-    await scrollUntilFound(tester, find.text('Trending Now'), homeScroll);
-    expect(find.text('Trending Now'), findsOneWidget);
+    await scrollUntilFound(tester, find.text('Recently released'), homeScroll);
+    expect(find.text('Recently released'), findsOneWidget);
+    await scrollUntilFound(tester, find.text('Trending'), homeScroll);
+    expect(find.text('Trending'), findsOneWidget);
     await scrollUntilFound(tester, find.text('Popular This Week'), homeScroll);
     expect(find.text('Popular This Week'), findsOneWidget);
-    await scrollUntilFound(tester, find.text('Recently Released'), homeScroll);
-    expect(find.text('Recently Released'), findsOneWidget);
     await scrollUntilFound(tester, find.text('Top Rated'), homeScroll);
     expect(find.text('Top Rated'), findsOneWidget);
 
     await _dispose(tester);
   });
 
-  testWidgets('drawer sections switch the local catalogue', (WidgetTester tester) async {
+  testWidgets('section switcher changes the local catalogue',
+      (WidgetTester tester) async {
     await _pumpHome(tester);
+    final HomeScreenState state =
+        tester.state<HomeScreenState>(find.byType(HomeScreen));
 
-    await tester.tap(find.byKey(const ValueKey<String>('home-logo')));
+    state.openSwitcher();
     await tester.pumpAndSettle();
-    expect(find.text('SECTIONS'), findsWidgets);
-    await tester.tap(find.byKey(const ValueKey<String>('drawer-movieTv')));
+    expect(
+      find.byKey(const ValueKey<String>('section-switcher')),
+      findsOneWidget,
+    );
+    for (final String id in <String>[
+      'anime',
+      'movieTv',
+      'manga',
+      'novel',
+      'songs',
+      'visuals',
+    ]) {
+      expect(
+        find.byKey(ValueKey<String>('section-$id')),
+        findsOneWidget,
+        reason: id,
+      );
+    }
+
+    await tester.tap(find.byKey(const ValueKey<String>('section-movieTv')));
     await tester.pumpAndSettle();
     expect(find.text('The Last Cartographer'), findsWidgets);
 
-    await tester.tap(find.byKey(const ValueKey<String>('home-logo')));
+    state.openSwitcher();
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey<String>('drawer-manga')));
+    await tester.tap(find.byKey(const ValueKey<String>('section-manga')));
     await tester.pumpAndSettle();
     expect(find.text('Ink & Iron'), findsWidgets);
 
-    await tester.tap(find.byKey(const ValueKey<String>('home-logo')));
+    state.openSwitcher();
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey<String>('drawer-songs')));
+    await tester.tap(find.byKey(const ValueKey<String>('section-songs')));
     await tester.pumpAndSettle();
     expect(find.textContaining('later phase'), findsOneWidget);
 
     await _dispose(tester);
   });
 
-  testWidgets('Watch List sits below the hero and See All opens S08',
-      (WidgetTester tester) async {
+  testWidgets('Continue Watching See All opens S08', (WidgetTester tester) async {
     await _pumpHome(tester);
+    await scrollUntilFound(tester, find.text('Continue Watching'), homeScroll);
 
-    final Finder watchList =
-        find.byKey(const ValueKey<String>('home-watch-list'));
-    expect(watchList, findsOneWidget);
-    expect(
-      find.descendant(of: watchList, matching: find.text('Watch List')),
-      findsOneWidget,
-    );
-    await tester.ensureVisible(watchList);
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.descendant(of: watchList, matching: find.text('See All')),
-    );
+    await tester.tap(find.byKey(const ValueKey<String>('see-all-continue')));
     await tester.pumpAndSettle();
     expect(find.text('S08'), findsOneWidget);
 
     await _dispose(tester);
   });
 
-  testWidgets('D17 media info sheet opens from the hero', (WidgetTester tester) async {
+  testWidgets('poster rail See All opens S11', (WidgetTester tester) async {
+    await _pumpHome(tester);
+    await scrollUntilFound(tester, find.text('Recently released'), homeScroll);
+
+    await tester.tap(find.byKey(const ValueKey<String>('see-all-recent')));
+    await tester.pumpAndSettle();
+    expect(find.text('S11'), findsOneWidget);
+
+    await _dispose(tester);
+  });
+
+  testWidgets('D17 media info sheet opens from the hero',
+      (WidgetTester tester) async {
     await _pumpHome(tester);
 
-    await tester.tap(find.text('Info'));
+    await tester.longPress(find.byKey(const ValueKey<String>('hero-page-0')));
     await tester.pumpAndSettle();
     expect(find.text('Media info'), findsOneWidget);
     expect(find.textContaining('Fictional local metadata'), findsOneWidget);
@@ -144,7 +175,9 @@ void main() {
       (WidgetTester tester) async {
     await _pumpHome(tester);
 
-    await tester.tap(find.byTooltip('Add to My List').first);
+    await tester.longPress(find.byKey(const ValueKey<String>('hero-page-0')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Not in My List'));
     await tester.pumpAndSettle();
     expect(find.text('List status'), findsOneWidget);
     expect(find.text('Watching'), findsOneWidget);
@@ -172,8 +205,8 @@ void main() {
     expect(find.byType(SkeletonBox), findsWidgets);
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
-    await scrollUntilFound(tester, find.text('Trending Now'), homeScroll);
-    expect(find.text('Trending Now'), findsOneWidget);
+    await scrollUntilFound(tester, find.text('Trending'), homeScroll);
+    expect(find.text('Trending'), findsOneWidget);
 
     await _dispose(tester);
   });
@@ -192,7 +225,8 @@ void main() {
     await _dispose(tester);
   });
 
-  testWidgets('Home error state retries and recovers', (WidgetTester tester) async {
+  testWidgets('Home error state retries and recovers',
+      (WidgetTester tester) async {
     final _FlakyHomeRepository repository = _FlakyHomeRepository();
     await _pumpHome(tester, repository: repository);
     expect(find.text('Home didn’t load'), findsOneWidget);
@@ -202,8 +236,8 @@ void main() {
     await tester.tap(find.text('Try again'));
     await tester.pumpAndSettle();
     expect(find.text('Home didn’t load'), findsNothing);
-    await scrollUntilFound(tester, find.text('Trending Now'), homeScroll);
-    expect(find.text('Trending Now'), findsOneWidget);
+    await scrollUntilFound(tester, find.text('Trending'), homeScroll);
+    expect(find.text('Trending'), findsOneWidget);
     expect(repository.calls, 2);
 
     await _dispose(tester);
@@ -217,7 +251,7 @@ void main() {
     settings.setShowPosterRating(false);
     await _pumpHome(tester, settings: settings);
 
-    expect(find.text('Astra Vale'), findsOneWidget);
+    expect(find.text('Astra Vale'), findsWidgets);
     await scrollUntilFound(tester, find.text('Continue Watching'), homeScroll);
     expect(find.text('Continue Watching'), findsOneWidget);
     expect(find.text('Popular This Week'), findsNothing);

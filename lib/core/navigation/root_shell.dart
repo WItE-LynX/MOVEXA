@@ -2,12 +2,13 @@ import 'package:flutter/material.dart';
 
 import '../../features/home/home_screen.dart';
 import '../../features/profiles/profile_picker_screen.dart';
-import '../../features/settings/settings_screen.dart';
 import '../theme/app_theme.dart';
+import '../ui/shell_dock.dart';
 import 'app_route.dart';
 import 'route_stub_screen.dart';
 
-/// Fixed five-tab shell. P2-D09 removes tab hiding and reordering.
+/// Fixed four-tab shell with the reference glass dock and a separate round
+/// section-switcher button.
 class RootShell extends StatefulWidget {
   const RootShell({super.key, this.initialTab = AppRoute.s04Home});
 
@@ -21,6 +22,8 @@ class RootShell extends StatefulWidget {
 }
 
 class RootShellState extends State<RootShell> {
+  final GlobalKey<HomeScreenState> _homeKey = GlobalKey<HomeScreenState>();
+
   late AppRoute _selected;
 
   @override
@@ -46,6 +49,27 @@ class RootShellState extends State<RootShell> {
     return true;
   }
 
+  void _selectTab(DockTabInfo tab) {
+    if (_selected == tab.route) {
+      if (tab.route == AppRoute.s04Home) {
+        _homeKey.currentState?.scrollToTop();
+      }
+      return;
+    }
+    setState(() => _selected = tab.route);
+  }
+
+  void _openSections() {
+    if (_selected != AppRoute.s04Home) {
+      setState(() => _selected = AppRoute.s04Home);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _homeKey.currentState?.openSwitcher();
+      });
+      return;
+    }
+    _homeKey.currentState?.openSwitcher();
+  }
+
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
@@ -69,12 +93,22 @@ class RootShellState extends State<RootShell> {
             ),
         ],
       ),
-      bottomNavigationBar: _Dock(
-        tabs: dockTabInfos,
-        selectedId: dockTabInfos[effectiveIndex].id,
-        onSelect: (DockTabInfo tab) {
-          setState(() => _selected = tab.route);
-        },
+      bottomNavigationBar: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.only(bottom: 8),
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSizes.dockSideInset,
+            ),
+            child: ShellDock(
+              selectedId: dockTabInfos[effectiveIndex].id,
+              onSelect: _selectTab,
+              onMenu: _openSections,
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -82,143 +116,21 @@ class RootShellState extends State<RootShell> {
   Widget _screenForTab(DockTabInfo tab) {
     switch (tab.id) {
       case 'home':
-        return const HomeScreen();
-      case 'search':
-        return const RouteStubScreen(
-          route: AppRoute.s05Search,
-          isTab: true,
-        );
+        return HomeScreen(key: _homeKey);
       case 'myList':
         return const RouteStubScreen(
           route: AppRoute.s06MyList,
           isTab: true,
         );
+      case 'sources':
+        return const RouteStubScreen(
+          route: AppRoute.s16Sources,
+          isTab: true,
+        );
       case 'profile':
         return const ProfilePickerScreen(isTab: true);
-      case 'settings':
-        return const SettingsScreen();
       default:
         return const SizedBox.shrink();
     }
-  }
-}
-
-class _Dock extends StatelessWidget {
-  const _Dock({
-    required this.tabs,
-    required this.selectedId,
-    required this.onSelect,
-  });
-
-  final List<DockTabInfo> tabs;
-  final String selectedId;
-  final ValueChanged<DockTabInfo> onSelect;
-
-  @override
-  Widget build(BuildContext context) {
-    final AppPalette palette = AppPalette.of(context);
-    return SafeArea(
-      top: false,
-      minimum: const EdgeInsets.only(bottom: AppSizes.dockBottomMargin),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.pageInset),
-        child: SizedBox(
-          height: AppSizes.dockHeight,
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: AppSizes.dockWidth),
-              child: Container(
-                height: AppSizes.dockHeight,
-                decoration: BoxDecoration(
-                  color: palette.surface,
-                  borderRadius: BorderRadius.circular(AppRadius.pill),
-                  border: Border.all(color: palette.divider),
-                  boxShadow: const <BoxShadow>[
-                    BoxShadow(
-                      color: AppColors.shadow,
-                      blurRadius: 24,
-                      offset: Offset(0, 8),
-                    ),
-                  ],
-                ),
-                child: Material(
-                  type: MaterialType.transparency,
-                  child: Row(
-                    children: <Widget>[
-                      for (final DockTabInfo tab in tabs)
-                        Expanded(
-                          child: Semantics(
-                            button: true,
-                            selected: tab.id == selectedId,
-                            label: tab.label,
-                            child: Tooltip(
-                              message: tab.label,
-                              child: InkWell(
-                                key: ValueKey<String>('dock-${tab.id}'),
-                                borderRadius: BorderRadius.circular(
-                                  AppRadius.pill,
-                                ),
-                                onTap: () => onSelect(tab),
-                                child: SizedBox(
-                                  height: AppSizes.dockHeight,
-                                  child: Center(
-                                    child: AnimatedContainer(
-                                      duration: AppDurations.fast,
-                                      curve: AppCurves.standard,
-                                      width: AppSizes.dockItemWidth,
-                                      height: AppSizes.dockActiveHeight,
-                                      decoration: BoxDecoration(
-                                        color: tab.id == selectedId
-                                            ? palette.accent
-                                            : AppColors.transparent,
-                                        borderRadius: BorderRadius.circular(
-                                          AppRadius.pill,
-                                        ),
-                                      ),
-                                      child: Center(
-                                        child: _DockIcon(
-                                          tab: tab,
-                                          color: tab.id == selectedId
-                                              ? palette.onAccent
-                                              : palette.textSecondary,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _DockIcon extends StatelessWidget {
-  const _DockIcon({required this.tab, required this.color});
-
-  final DockTabInfo tab;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    final IconData? icon = tab.icon;
-    if (icon != null) {
-      return Icon(icon, size: AppSizes.dockIcon, color: color);
-    }
-    return Image.asset(
-      tab.asset!,
-      width: AppSizes.dockIcon,
-      height: AppSizes.dockIcon,
-      color: color,
-    );
   }
 }

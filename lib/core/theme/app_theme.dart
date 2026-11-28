@@ -9,23 +9,31 @@ class AppColors {
 
   static const Color transparent = Color(0x00000000);
 
-  static const Color bg = Color(0xFF0B0B0F);
+  static const Color bg = Color(0xFF000000);
   static const Color bgAmoled = Color(0xFF000000);
-  static const Color surface = Color(0xFF16161C);
-  static const Color surfaceAmoled = Color(0xFF0D0D11);
-  static const Color surface2 = Color(0xFF20212A);
-  static const Color surface2Amoled = Color(0xFF17171C);
+  static const Color surface = Color(0xFF101013);
+  static const Color surfaceAmoled = Color(0xFF08080A);
+  static const Color surface2 = Color(0xFF1A1A1F);
+  static const Color surface2Amoled = Color(0xFF121216);
 
-  static const Color accent = Color(0xFFFF4D57);
+  /// Reference violet. Matches the selected icon and See All links in the
+  /// Phase 2.2 visual reference.
+  static const Color accent = Color(0xFF9B6DFF);
   static const Color onAccent = Color(0xFFFFFFFF);
 
   static const Color textPrimary = Color(0xFFFFFFFF);
-  static const Color textSecondary = Color(0xFFA7A7B2);
-  static const Color textTertiary = Color(0xFF6E6E78);
+  static const Color textSecondary = Color(0xFFC7C7C7);
+  static const Color textTertiary = Color(0xFF8A8A93);
 
   static const Color divider = Color(0x1FFFFFFF);
   static const Color scrim = Color(0x8A000000);
   static const Color shadow = Color(0x66000000);
+
+  /// Liquid-glass chrome used by the dock, top-bar actions and switcher.
+  static const Color glass = Color(0x80101013);
+  static const Color glassStrong = Color(0xCC101013);
+  static const Color glassBorder = Color(0x1FFFFFFF);
+  static const Color rating = Color(0xFFFFC24B);
 
   static const Color danger = Color(0xFFFF4D57);
   static const Color success = Color(0xFF32D583);
@@ -41,14 +49,14 @@ class AppColors {
 
   /// Token-based poster artwork. No network image is used in Phase 1.
   static const List<List<Color>> posterGradients = <List<Color>>[
-    <Color>[Color(0xFF3A1C2B), Color(0xFF0B0B0F)],
-    <Color>[Color(0xFF15263D), Color(0xFF0B0B0F)],
-    <Color>[Color(0xFF2A1C3D), Color(0xFF0B0B0F)],
-    <Color>[Color(0xFF17352D), Color(0xFF0B0B0F)],
-    <Color>[Color(0xFF3B2A17), Color(0xFF0B0B0F)],
-    <Color>[Color(0xFF3B1B22), Color(0xFF0B0B0F)],
-    <Color>[Color(0xFF15343B), Color(0xFF0B0B0F)],
-    <Color>[Color(0xFF30202A), Color(0xFF0B0B0F)],
+    <Color>[Color(0xFF3B2467), Color(0xFF1B1435), Color(0xFF08060F)],
+    <Color>[Color(0xFF123A4A), Color(0xFF0C2130), Color(0xFF05080D)],
+    <Color>[Color(0xFF4A1A2C), Color(0xFF24101B), Color(0xFF0A0508)],
+    <Color>[Color(0xFF163D2F), Color(0xFF0D241D), Color(0xFF050A08)],
+    <Color>[Color(0xFF4A3417), Color(0xFF281D0D), Color(0xFF0A0704)],
+    <Color>[Color(0xFF23244F), Color(0xFF15162F), Color(0xFF06060C)],
+    <Color>[Color(0xFF4A1D3A), Color(0xFF291023), Color(0xFF0A0508)],
+    <Color>[Color(0xFF23303D), Color(0xFF141D26), Color(0xFF06080A)],
   ];
 }
 
@@ -61,6 +69,9 @@ class AccentOption {
 
 class AppAccents {
   AppAccents._();
+
+  /// Violet is the Phase 2.2 reference default.
+  static const int defaultIndex = 2;
 
   static const List<AccentOption> options = <AccentOption>[
     AccentOption('Coral', Color(0xFFFF4D57)),
@@ -87,9 +98,9 @@ class AppSpacing {
   static const double x8 = 48;
   static const double x9 = 96;
 
-  static const double pageInset = 28;
+  static const double pageInset = 24;
   static const double cardInset = 20;
-  static const double dockHeight = 54.9;
+  static const double dockHeight = 62;
   static const double minTapTarget = 48;
 }
 
@@ -124,12 +135,47 @@ class AppSizes {
   static const double appBarHeight = 56;
   static const double statusBarHeight = 32;
 
-  static const double dockWidth = 367;
-  static const double dockHeight = 54.9;
-  static const double dockItemWidth = 72;
-  static const double dockActiveHeight = 38;
+  // Phase 2.2 reference dock: a 62 dp glass pill plus a 45 dp menu button.
+  static const double dockWidth = 261;
+  static const double dockHeight = 62;
+  static const double dockItemWidth = 65;
+  static const double dockActiveHeight = 48;
   static const double dockIcon = 24;
-  static const double dockBottomMargin = 51.8;
+  static const double dockLabel = 11;
+  static const double dockMenu = 45;
+  static const double dockMenuGap = 8;
+  static const double dockSideInset = 23;
+
+  /// Space a scrolling tab leaves under its last item so the floating dock
+  /// never covers content. Replaces the Phase 2 fixed 120 dp inset.
+  static const double shellBottomInset = 112;
+
+  static const double homeTopBarInset = 30;
+  static const double homeTopBarAction = 32;
+  static const double homeTopBarActionGap = 5;
+  static const double homeTopBarLogo = 28;
+
+  static const double heroHeight = 416;
+  static const double heroDotsHeight = 36;
+  static const double heroTitleMaxWidth = 312;
+  static const double heroButtonHeight = 38;
+  static const double heroButtonMinWidth = 123;
+
+  static const double quickTileHeight = 46;
+  static const double quickTileGap = 10;
+  static const double quickTileRadius = 14;
+
+  static const double continueCardWidth = 157;
+  static const double continueCardHeight = 89;
+  static const double continueCardGap = 9;
+  static const double continueCardRadius = 10;
+
+  static const double switcherWidth = 248;
+  static const double switcherRowHeight = 44;
+  static const double switcherRadius = 22;
+
+  static const double profileAvatarLarge = 96;
+  static const double profileTileGap = 32;
 
   static const double settingsCardWidth = 356.6;
   static const double settingsRowHeight = 70.9;
@@ -139,10 +185,13 @@ class AppSizes {
   static const double searchFieldWidth = 349.7;
   static const double searchFieldHeight = 45;
 
-  static const double posterWidth = 106.7;
-  static const double posterHeight = 163.8;
-  static const double posterGap = 14.5;
-  static const double posterRadius = 12.2;
+  static const double posterWidth = 100;
+  static const double posterHeight = 150;
+  static const double posterGap = 14;
+  static const double posterRadius = 10;
+  static const double posterTitleGap = 7;
+  static const double posterTitleLine = 18;
+  static const double posterRailInset = 21;
   static const double seeAllPosterWidth = 112;
   static const double seeAllPosterHeight = 167.2;
   static const double seeAllGap = 10.7;
@@ -263,6 +312,85 @@ class AppText {
     fontWeight: FontWeight.w600,
     height: 1.15,
     letterSpacing: -0.3,
+  );
+
+  /// Reference hero title, 28 sp / 700, centred over the artwork.
+  static const TextStyle heroTitle = TextStyle(
+    color: AppColors.textPrimary,
+    fontSize: 28,
+    fontWeight: FontWeight.w700,
+    height: 1.14,
+    letterSpacing: -0.4,
+  );
+
+  static const TextStyle heroMeta = TextStyle(
+    color: Color(0xFFC9C9C9),
+    fontSize: 12,
+    fontWeight: FontWeight.w500,
+    height: 1.2,
+    letterSpacing: 2.2,
+  );
+
+  static const TextStyle heroButton = TextStyle(
+    color: Color(0xFF000000),
+    fontSize: 16,
+    fontWeight: FontWeight.w600,
+    height: 1.1,
+    letterSpacing: -0.2,
+  );
+
+  static const TextStyle railTitle = TextStyle(
+    color: AppColors.textPrimary,
+    fontSize: 16,
+    fontWeight: FontWeight.w700,
+    height: 1.15,
+    letterSpacing: -0.2,
+  );
+
+  static const TextStyle seeAll = TextStyle(
+    color: AppColors.accent,
+    fontSize: 12,
+    fontWeight: FontWeight.w500,
+    height: 1.2,
+    letterSpacing: -0.1,
+  );
+
+  static const TextStyle quickLabel = TextStyle(
+    color: AppColors.textPrimary,
+    fontSize: 15,
+    fontWeight: FontWeight.w600,
+    height: 1.2,
+    letterSpacing: -0.2,
+  );
+
+  static const TextStyle continueTitle = TextStyle(
+    color: AppColors.textPrimary,
+    fontSize: 16,
+    fontWeight: FontWeight.w600,
+    height: 1.15,
+    letterSpacing: -0.2,
+  );
+
+  static const TextStyle continueSubtitle = TextStyle(
+    color: Color(0xFFC7C7C7),
+    fontSize: 13,
+    fontWeight: FontWeight.w400,
+    height: 1.2,
+  );
+
+  static const TextStyle posterTitle = TextStyle(
+    color: AppColors.textPrimary,
+    fontSize: 15,
+    fontWeight: FontWeight.w500,
+    height: 1.2,
+    letterSpacing: -0.1,
+  );
+
+  static const TextStyle dockLabel = TextStyle(
+    color: Color(0xFF9A9A9A),
+    fontSize: 10,
+    fontWeight: FontWeight.w500,
+    height: 1.1,
   );
 
   static const TextStyle barTitle = TextStyle(

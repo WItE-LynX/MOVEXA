@@ -25,7 +25,7 @@ Future<void> _bootToShell(
 }
 
 void main() {
-  testWidgets('splash gates into the local profile and the five-tab shell',
+  testWidgets('splash gates into Who’s watching and the four-tab shell',
       (WidgetTester tester) async {
     usePhoneSize(tester);
     final AppSettingsController settings = await testSettings();
@@ -38,25 +38,60 @@ void main() {
     await tester.pumpAndSettle();
     expect(settings.profileSelected, isTrue);
 
-    for (final String id in <String>[
-      'home',
-      'search',
-      'myList',
-      'profile',
-      'settings',
-    ]) {
+    for (final String id in <String>['home', 'myList', 'sources', 'profile']) {
       expect(
         find.byKey(ValueKey<String>('dock-$id')),
         findsOneWidget,
         reason: id,
       );
     }
+    expect(find.byKey(const ValueKey<String>('dock-menu')), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('dock-search')), findsNothing);
+    expect(find.byKey(const ValueKey<String>('dock-settings')), findsNothing);
     expect(
       find.byKey(const ValueKey<String>('home-top-bar')),
       findsOneWidget,
     );
 
-    await tester.tap(find.byKey(const ValueKey<String>('dock-settings')));
+    await tester.tap(find.byKey(const ValueKey<String>('dock-menu')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey<String>('section-switcher')),
+      findsOneWidget,
+    );
+    for (final String id in <String>[
+      'anime',
+      'movieTv',
+      'manga',
+      'novel',
+      'songs',
+      'visuals',
+    ]) {
+      expect(
+        find.byKey(ValueKey<String>('section-$id')),
+        findsOneWidget,
+        reason: id,
+      );
+    }
+
+    await tester.tap(find.byKey(const ValueKey<String>('section-movieTv')));
+    await tester.pumpAndSettle();
+    expect(find.text('The Last Cartographer'), findsWidgets);
+
+    await tester.tap(find.byKey(const ValueKey<String>('dock-myList')));
+    await tester.pumpAndSettle();
+    expect(find.text('S06'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey<String>('dock-sources')));
+    await tester.pumpAndSettle();
+    expect(find.text('S16'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey<String>('dock-profile')));
+    await tester.pumpAndSettle();
+    expect(find.text('Who’s watching?'), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('dock-home')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey<String>('profile-settings')));
     await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey<String>('settings-search')),
@@ -64,29 +99,9 @@ void main() {
     );
     expect(find.text('Appearance'), findsOneWidget);
 
-    await tester.tap(find.text('Appearance'));
-    await tester.pumpAndSettle();
-    await scrollUntilFound(
-      tester,
-      find.text('ACCENT COLOUR'),
-      const ValueKey<String>('settings-page-Appearance'),
-    );
-    expect(find.text('ACCENT COLOUR'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.text('Appearance'), findsOneWidget);
-
-    await tester.tap(find.byKey(const ValueKey<String>('dock-search')));
-    await tester.pumpAndSettle();
-    expect(find.text('S05'), findsOneWidget);
-    expect(find.text('Coming in a later phase'), findsOneWidget);
-
-    await tester.tap(find.text('S29 · Title detail'));
-    await tester.pumpAndSettle();
-    expect(find.text('S29'), findsOneWidget);
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-    expect(find.text('S05'), findsOneWidget);
+    expect(find.text('Who’s watching?'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey<String>('dock-home')));
     await tester.pumpAndSettle();
@@ -99,41 +114,59 @@ void main() {
     await tester.pump();
   });
 
-  testWidgets('all five dock tabs stay fixed and Profile hosts S37',
+  testWidgets('hamburger opens the switcher from another tab',
       (WidgetTester tester) async {
     usePhoneSize(tester);
     final AppSettingsController settings = await testSettings();
     await _bootToShell(tester, settings);
 
-    for (final String id in <String>[
-      'home',
-      'search',
-      'myList',
-      'profile',
-      'settings',
-    ]) {
-      expect(
-        find.byKey(ValueKey<String>('dock-$id')),
-        findsOneWidget,
-        reason: id,
-      );
-    }
-
-    await tester.tap(find.byKey(const ValueKey<String>('dock-profile')));
+    await tester.tap(find.byKey(const ValueKey<String>('dock-sources')));
     await tester.pumpAndSettle();
-    expect(find.text('Who’s watching?'), findsOneWidget);
-    expect(find.text('Profile'), findsOneWidget);
-    expect(find.byKey(const ValueKey<String>('dock-home')), findsOneWidget);
+    expect(find.text('S16'), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey<String>('dock-settings')));
+    await tester.tap(find.byKey(const ValueKey<String>('dock-menu')));
     await tester.pumpAndSettle();
     expect(
-      find.byKey(const ValueKey<String>('settings-search')),
+      find.byKey(const ValueKey<String>('section-switcher')),
       findsOneWidget,
     );
-    expect(find.byKey(const ValueKey<String>('dock-settings')), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey<String>('dock-home')));
+    await tester.tap(find.byKey(const ValueKey<String>('section-anime')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey<String>('home-top-bar')),
+      findsOneWidget,
+    );
+    expect(find.text('Astra Vale'), findsWidgets);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  testWidgets('top bar actions open Download, Notifications and Search',
+      (WidgetTester tester) async {
+    usePhoneSize(tester);
+    final AppSettingsController settings = await testSettings();
+    await _bootToShell(tester, settings);
+
+    await tester.tap(find.byKey(const ValueKey<String>('top-download')));
+    await tester.pumpAndSettle();
+    expect(find.text('S07'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.byKey(const ValueKey<String>('top-notifications')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('S14'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey<String>('top-search')));
+    await tester.pumpAndSettle();
+    expect(find.text('S05'), findsOneWidget);
+    await tester.pageBack();
     await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey<String>('home-top-bar')),

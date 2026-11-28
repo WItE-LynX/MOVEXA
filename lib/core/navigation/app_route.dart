@@ -760,13 +760,16 @@ extension AppRouteInfoX on AppRoute {
 
 const List<AppRoute> rootTabRoutes = <AppRoute>[
   AppRoute.s04Home,
-  AppRoute.s05Search,
   AppRoute.s06MyList,
+  AppRoute.s16Sources,
   AppRoute.s37ProfilePicker,
-  AppRoute.s40Settings,
 ];
 
-/// Metadata for the five fixed dock tabs. P2-D09 removes reorder and hiding.
+/// Metadata for the four fixed Phase 2.2 dock tabs.
+///
+/// The visual reference replaces the kit's five-tab model with Home, My List,
+/// Sources and Profile plus a separate section-switcher button. Tabs cannot be
+/// hidden or reordered.
 class DockTabInfo {
   const DockTabInfo({
     required this.id,
@@ -781,8 +784,7 @@ class DockTabInfo {
   final AppRoute route;
   final String? asset;
 
-  /// Bundled Material/Cupertino icons are allowed by U21. Used for Profile
-  /// because `07_ASSETS` has no profile glyph.
+  /// Bundled Material/Cupertino icons are allowed by U21.
   final IconData? icon;
 }
 
@@ -790,32 +792,26 @@ const List<DockTabInfo> dockTabInfos = <DockTabInfo>[
   DockTabInfo(
     id: 'home',
     label: 'Home',
-    asset: 'assets/icons/house.png',
+    icon: Icons.home_rounded,
     route: AppRoute.s04Home,
-  ),
-  DockTabInfo(
-    id: 'search',
-    label: 'Search',
-    asset: 'assets/icons/search.png',
-    route: AppRoute.s05Search,
   ),
   DockTabInfo(
     id: 'myList',
     label: 'My List',
-    asset: 'assets/icons/bookmark.png',
+    icon: Icons.bookmark_border_rounded,
     route: AppRoute.s06MyList,
+  ),
+  DockTabInfo(
+    id: 'sources',
+    label: 'Sources',
+    icon: Icons.extension_outlined,
+    route: AppRoute.s16Sources,
   ),
   DockTabInfo(
     id: 'profile',
     label: 'Profile',
     icon: Icons.person_rounded,
     route: AppRoute.s37ProfilePicker,
-  ),
-  DockTabInfo(
-    id: 'settings',
-    label: 'Settings',
-    asset: 'assets/icons/settings.png',
-    route: AppRoute.s40Settings,
   ),
 ];
 

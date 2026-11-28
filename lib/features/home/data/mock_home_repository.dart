@@ -54,19 +54,19 @@ class MockHomeRepository {
           ],
         ),
         HomeRow(
+          id: 'recent',
+          title: 'Recently released',
+          items: _cycle(titles, 3),
+        ),
+        HomeRow(
           id: 'trending',
-          title: 'Trending Now',
+          title: 'Trending',
           items: _cycle(titles, 1),
         ),
         HomeRow(
           id: 'popular',
           title: 'Popular This Week',
           items: _cycle(titles, 2),
-        ),
-        HomeRow(
-          id: 'recent',
-          title: 'Recently Released',
-          items: _cycle(titles, 3),
         ),
         HomeRow(
           id: 'topRated',
