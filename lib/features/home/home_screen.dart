@@ -394,8 +394,8 @@ class HomeScreenState extends State<HomeScreen> {
       for (final HomeRow row in feed.rows) row.id: row,
     };
     final List<HomeRow> rows = <HomeRow>[];
-    for (final String id in settings.homeRowsOrder) {
-      if (settings.homeRowsHidden.contains(id)) continue;
+    for (final String id in settings.homeRowsOrderFor(_activeType)) {
+      if (settings.homeRowsHiddenFor(_activeType).contains(id)) continue;
       final HomeRow? row = byId[id];
       if (row != null) rows.add(row);
     }
@@ -412,20 +412,15 @@ class _HomeLoading extends StatelessWidget {
       physics: const NeverScrollableScrollPhysics(),
       padding: const EdgeInsets.only(bottom: AppSizes.shellBottomInset),
       children: <Widget>[
-        const SkeletonBox(
-          height: AppSizes.heroHeight,
+        SkeletonBox(
+          height:
+              MediaQuery.sizeOf(context).height * AppSizes.heroHeightFraction,
           radius: 0,
-        ),
-        const SizedBox(
-          height: AppSizes.heroDotsHeight,
-          child: Center(
-            child: SkeletonBox(width: 84, height: 4, radius: 2),
-          ),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(
             AppSpacing.pageInset,
-            12,
+            0,
             AppSpacing.pageInset,
             28,
           ),

@@ -18,6 +18,7 @@ class Artwork extends StatelessWidget {
     this.glyphAlignment = Alignment.center,
     this.dim = 0,
     this.fit = BoxFit.cover,
+    this.colors,
   });
 
   final int artIndex;
@@ -30,6 +31,10 @@ class Artwork extends StatelessWidget {
   final double dim;
   final BoxFit fit;
 
+  /// Optional palette override. Genres use a different set per content type;
+  /// when null the shared poster palette is used.
+  final List<Color>? colors;
+
   String get _initial {
     if (seed.trim().isEmpty) return '?';
     return seed.trim().substring(0, 1).toUpperCase();
@@ -37,10 +42,10 @@ class Artwork extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final List<Color> colors =
+    final List<Color> palette = colors ??
         AppColors.posterGradients[artIndex % AppColors.posterGradients.length];
     final Widget fallback = _GradientArtwork(
-      colors: colors,
+      colors: palette,
       initial: _initial,
       glyphSize: glyphSize,
       glyphOpacity: glyphOpacity,

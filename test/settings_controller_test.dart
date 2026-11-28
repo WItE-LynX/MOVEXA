@@ -22,13 +22,14 @@ void main() {
     expect(settings.reduceMotion, isFalse);
     expect(settings.appFace, AppFace.defaultFace);
     expect(settings.profileSelected, isFalse);
-    expect(settings.homeRowsOrder, <String>[
-      'continue',
-      'recent',
-      'trending',
-      'popular',
-      'topRated',
-    ]);
+    expect(settings.homeRowsOrder.length, 13);
+    expect(
+      settings.homeRowsOrder.take(5),
+      <String>['continue', 'recent', 'trending', 'popular', 'topRated'],
+    );
+    expect(settings.homeRowsOrderFor(ContentType.anime).length, 13);
+    expect(settings.homeRowsOrderFor(ContentType.manga).length, 13);
+    expect(settings.homeRowsOrderFor(ContentType.novel).length, 13);
     expect(settings.posterStyle, PosterStyle.poster);
     expect(settings.showPosterTitle, isTrue);
     expect(settings.showPosterRating, isTrue);
@@ -99,11 +100,12 @@ void main() {
 
   test('home rows keep at least one visible and reset', () async {
     final AppSettingsController settings = await testSettings();
-    expect(settings.toggleHomeRowHidden('continue'), isTrue);
-    expect(settings.toggleHomeRowHidden('trending'), isTrue);
-    expect(settings.toggleHomeRowHidden('popular'), isTrue);
-    expect(settings.toggleHomeRowHidden('recent'), isTrue);
-    expect(settings.toggleHomeRowHidden('topRated'), isFalse);
+    final List<String> order = settings.homeRowsOrder;
+    for (final String id in order.skip(1)) {
+      expect(settings.toggleHomeRowHidden(id), isTrue, reason: id);
+    }
+    expect(settings.toggleHomeRowHidden(order.first), isFalse);
+    expect(settings.homeRowsHidden.length, order.length - 1);
     settings.resetHomeRows();
     expect(settings.homeRowsHidden, isEmpty);
   });
@@ -299,9 +301,15 @@ void main() {
     expect(settings.fontFamily, 'Inter');
     expect(settings.appFace, AppFace.defaultFace);
     expect(settings.posterStyle, PosterStyle.poster);
-    expect(settings.homeRowsOrder.length, 5);
-    expect(settings.homeRowsOrder.toSet().length, 5);
-    expect(settings.homeRowsHidden, isEmpty);
+    expect(settings.homeRowsOrder.length, 13);
+    expect(settings.homeRowsOrder.toSet().length, 13);
+    expect(settings.homeRowsHidden.length, 5);
+    expect(
+      settings.homeRowsOrder
+          .where((String id) => !settings.homeRowsHidden.contains(id))
+          .length,
+      8,
+    );
     expect(
       settings.isNotificationEnabled(NotificationCategory.accountSecurity),
       isTrue,

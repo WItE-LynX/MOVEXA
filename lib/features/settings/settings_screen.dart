@@ -241,7 +241,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _SettingsEntry(
         section: 'Appearance & navigation',
         title: 'Customise Home',
-        subtitle: 'Recommendation row order and visibility',
+        subtitle: 'Per-type Home rail order and visibility',
         icon: Icons.view_stream_outlined,
         onTap: () => _open(context, const CustomiseHomeScreen()),
       ),

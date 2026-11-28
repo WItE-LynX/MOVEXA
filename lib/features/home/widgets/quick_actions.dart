@@ -42,7 +42,7 @@ class QuickActions extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.pageInset,
-        12,
+        0,
         AppSpacing.pageInset,
         28,
       ),

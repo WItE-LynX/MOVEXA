@@ -1,4 +1,4 @@
-import '../../../core/content/content_type.dart';
+import '../../../core/content/rail_catalogue.dart';
 import '../../catalogue/data/mock_catalogue.dart';
 import '../models/home_models.dart';
 
@@ -37,6 +37,7 @@ class MockHomeRepository {
 
   HomeFeed _feedFor(ContentMode mode) {
     final List<MediaTitle> titles = MockCatalogue.forType(mode);
+    final List<RailDefinition> rails = homeRailsFor(mode);
     return HomeFeed(
       mode: mode,
       heroes: titles.take(5).toList(growable: false),
@@ -46,35 +47,20 @@ class MockHomeRepository {
         HomeRowItem(titles[5], progress: 0.15),
       ],
       rows: <HomeRow>[
-        HomeRow(
-          id: 'continue',
-          title: mode.continueLabel,
-          items: <HomeRowItem>[
-            HomeRowItem(titles[0], progress: 0.62),
-            HomeRowItem(titles[1], progress: 0.28),
-            HomeRowItem(titles[2], progress: 0.84),
-          ],
-        ),
-        HomeRow(
-          id: 'recent',
-          title: 'Recently released',
-          items: _cycle(titles, 3),
-        ),
-        HomeRow(
-          id: 'trending',
-          title: 'Trending',
-          items: _cycle(titles, 1),
-        ),
-        HomeRow(
-          id: 'popular',
-          title: 'Popular This Week',
-          items: _cycle(titles, 2),
-        ),
-        HomeRow(
-          id: 'topRated',
-          title: 'Top Rated',
-          items: _topRated(titles),
-        ),
+        for (int index = 0; index < rails.length; index++)
+          HomeRow(
+            id: rails[index].id,
+            title: rails[index].title,
+            items: rails[index].id == 'continue'
+                ? <HomeRowItem>[
+                    HomeRowItem(titles[0], progress: 0.62),
+                    HomeRowItem(titles[1], progress: 0.28),
+                    HomeRowItem(titles[2], progress: 0.84),
+                  ]
+                : rails[index].id == 'topRated'
+                    ? _topRated(titles)
+                    : _cycle(titles, index),
+          ),
       ],
     );
   }

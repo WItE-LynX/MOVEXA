@@ -74,10 +74,10 @@ void main() {
 
     await scrollUntilFound(tester, find.text('Continue Watching'), homeScroll);
     expect(find.text('Continue Watching'), findsOneWidget);
-    await scrollUntilFound(tester, find.text('Recently released'), homeScroll);
-    expect(find.text('Recently released'), findsOneWidget);
-    await scrollUntilFound(tester, find.text('Trending'), homeScroll);
-    expect(find.text('Trending'), findsOneWidget);
+    await scrollUntilFound(tester, find.text('Recently Added'), homeScroll);
+    expect(find.text('Recently Added'), findsOneWidget);
+    await scrollUntilFound(tester, find.text('Trending Now'), homeScroll);
+    expect(find.text('Trending Now'), findsOneWidget);
     await scrollUntilFound(tester, find.text('Popular This Week'), homeScroll);
     expect(find.text('Popular This Week'), findsOneWidget);
     await scrollUntilFound(tester, find.text('Top Rated'), homeScroll);
@@ -154,7 +154,7 @@ void main() {
 
   testWidgets('poster rail See All opens S11', (WidgetTester tester) async {
     await _pumpHome(tester);
-    await scrollUntilFound(tester, find.text('Recently released'), homeScroll);
+    await scrollUntilFound(tester, find.text('Recently Added'), homeScroll);
 
     await tester.tap(find.byKey(const ValueKey<String>('see-all-recent')));
     await tester.pumpAndSettle();
@@ -162,7 +162,7 @@ void main() {
       find.byKey(const ValueKey<String>('see-all-screen')),
       findsOneWidget,
     );
-    expect(find.text('Recently released'), findsOneWidget);
+    expect(find.text('Recently Added'), findsOneWidget);
 
     await _dispose(tester);
   });
@@ -218,8 +218,8 @@ void main() {
     expect(find.byType(SkeletonBox), findsWidgets);
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
-    await scrollUntilFound(tester, find.text('Trending'), homeScroll);
-    expect(find.text('Trending'), findsOneWidget);
+    await scrollUntilFound(tester, find.text('Trending Now'), homeScroll);
+    expect(find.text('Trending Now'), findsOneWidget);
 
     await _dispose(tester);
   });
@@ -249,8 +249,8 @@ void main() {
     await tester.tap(find.text('Try again'));
     await tester.pumpAndSettle();
     expect(find.text('Home didn’t load'), findsNothing);
-    await scrollUntilFound(tester, find.text('Trending'), homeScroll);
-    expect(find.text('Trending'), findsOneWidget);
+    await scrollUntilFound(tester, find.text('Trending Now'), homeScroll);
+    expect(find.text('Trending Now'), findsOneWidget);
     expect(repository.calls, 2);
 
     await _dispose(tester);

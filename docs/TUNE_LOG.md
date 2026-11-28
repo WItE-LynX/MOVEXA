@@ -2,6 +2,24 @@
 
 Running record of direct visual instructions and the values they changed. Newest first.
 
+## 2026-11-28 — Home hero full-bleed 50% (CR-03)
+
+**Type:** USER-OVERRIDE (R8). CR-03 fixes the hero at half the screen and asks
+for the quick tiles to sit immediately underneath. The kit height stays listed
+so the change can be reverted.
+
+| Item | Old value | New value | Kit value | How to revert |
+|---|---|---|---|---|
+| Home hero height | 416 dp fixed | **50% of screen height** (422 dp at 844 dp) | 416 dp (`AppSizes.heroHeight`) | `AppSizes.heroHeightFraction` → remove and use `heroHeight` |
+| Hero page dots band | 36 dp separate band | **inside the hero**, 12 dp from its bottom | 36 dp (`heroDotsHeight`) | restore the old `Column` in `HeroCarousel` |
+| Quick-tile top gap | 12 dp | **0 dp** | 12 dp (`space.3`) | `QuickActions` padding |
+| Hero bottom fade | black 92% → black | **black → `palette.bg`** | `#0B0B0F` | `HeroCarousel` bottom gradient |
+
+**Reason:** CR-03. The artwork now runs behind the status bar and the Home top
+bar with no seam; the dots sit over the artwork instead of on a separate black
+band so the hero reads as one full-bleed image. The bottom stop uses the theme
+background, so AMOLED stays pure black.
+
 ## 2026-11-28 — Phase 4 S37 scale and dock glass (CR-02, CR-07)
 
 **Type:** USER-OVERRIDE (R8). The reference asks for larger profile tiles and a

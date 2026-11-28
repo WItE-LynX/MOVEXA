@@ -30,29 +30,31 @@ class HeroCarousel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (items.isEmpty) return const SizedBox.shrink();
+    final double height =
+        MediaQuery.sizeOf(context).height * AppSizes.heroHeightFraction;
     return SizedBox(
-      height: AppSizes.heroHeight + AppSizes.heroDotsHeight,
-      child: Column(
+      height: height,
+      child: Stack(
+        fit: StackFit.expand,
         children: <Widget>[
-          SizedBox(
-            height: AppSizes.heroHeight,
-            child: PageView.builder(
-              controller: controller,
-              itemCount: items.length,
-              onPageChanged: onPageChanged,
-              itemBuilder: (BuildContext context, int page) {
-                final MediaTitle title = items[page];
-                return _HeroPage(
-                  key: ValueKey<String>('hero-page-$page'),
-                  title: title,
-                  onOpen: () => onOpen(title),
-                  onInfo: () => onInfo(title),
-                );
-              },
-            ),
+          PageView.builder(
+            controller: controller,
+            itemCount: items.length,
+            onPageChanged: onPageChanged,
+            itemBuilder: (BuildContext context, int page) {
+              final MediaTitle title = items[page];
+              return _HeroPage(
+                key: ValueKey<String>('hero-page-$page'),
+                title: title,
+                onOpen: () => onOpen(title),
+                onInfo: () => onInfo(title),
+              );
+            },
           ),
-          SizedBox(
-            height: AppSizes.heroDotsHeight,
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 12,
             child: Center(
               child: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -95,6 +97,7 @@ class _HeroPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
     final String genres = title.genres.take(2).join(' · ').toUpperCase();
     final String meta = '$genres · ${title.episodeLabel.toUpperCase()}';
     return GestureDetector(
@@ -134,7 +137,7 @@ class _HeroPage extends StatelessWidget {
                 colors: <Color>[
                   Colors.transparent,
                   Colors.black.withValues(alpha: 0.30),
-                  Colors.black.withValues(alpha: 0.92),
+                  palette.bg,
                 ],
                 stops: const <double>[0.34, 0.64, 1],
               ),

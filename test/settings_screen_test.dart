@@ -288,7 +288,10 @@ void main() {
     expect(find.text('Continue Watching'), findsOneWidget);
     expect(find.text('Top Rated'), findsOneWidget);
     expect(find.text('Hero carousel'), findsOneWidget);
-    expect(find.text('Watch List'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('customise-home-type')),
+      findsOneWidget,
+    );
 
     await tester.pumpWidget(const SizedBox.shrink());
   });

@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../content/content_type.dart';
+import '../content/rail_catalogue.dart';
 import '../library/library_models.dart';
 import '../theme/app_theme.dart';
 
@@ -145,14 +146,17 @@ class AppSettingsController extends ChangeNotifier {
   bool _incognito = false;
   bool _librarySeeded = false;
 
-  List<String> _homeRowsOrder = <String>[
-    'continue',
-    'recent',
-    'trending',
-    'popular',
-    'topRated',
-  ];
-  final Set<String> _homeRowsHidden = <String>{};
+  /// Per-type rail order. CR-04 makes the Home catalogue configurable for
+  /// each content type, so a change to Anime never reshuffles Movies.
+  final Map<ContentType, List<String>> _homeRowsOrderByType =
+      <ContentType, List<String>>{
+    for (final ContentType type in ContentType.values)
+      type: List<String>.of(defaultRailIdsFor(type)),
+  };
+  final Map<ContentType, Set<String>> _homeRowsHiddenByType =
+      <ContentType, Set<String>>{
+    for (final ContentType type in ContentType.values) type: <String>{},
+  };
 
   PosterStyle _posterStyle = PosterStyle.poster;
   bool _showPosterTitle = true;
@@ -244,13 +248,28 @@ class AppSettingsController extends ChangeNotifier {
       ..addAll(_prefs.getStringList('search_prefs.recent') ?? <String>[]);
     _incognito = _prefs.getBool('history_prefs.incognito') ?? _incognito;
 
-    final List<String>? rowOrder = _prefs.getStringList('home_rows_prefs.order');
-    if (rowOrder != null && rowOrder.length == 5) {
-      _homeRowsOrder = List<String>.of(rowOrder);
+    // Migration: Phase 3 stored one global five-row order. It belongs to
+    // Movies & Series; the other types start from the Phase 4 catalogue.
+    final List<String>? legacyOrder =
+        _prefs.getStringList('home_rows_prefs.order');
+    if (legacyOrder != null && legacyOrder.isNotEmpty) {
+      _homeRowsOrderByType[ContentType.movieTv] = List<String>.of(legacyOrder);
     }
-    _homeRowsHidden
-        .addAll(_prefs.getStringList('home_rows_prefs.hidden') ?? const <String>[]);
-    _normalizeHomeRows();
+    _homeRowsHiddenByType[ContentType.movieTv]!.addAll(
+      _prefs.getStringList('home_rows_prefs.hidden') ?? const <String>[],
+    );
+    for (final ContentType type in ContentType.values) {
+      final List<String>? order =
+          _prefs.getStringList('home_rows_prefs.${type.name}.order');
+      if (order != null && order.isNotEmpty) {
+        _homeRowsOrderByType[type] = List<String>.of(order);
+      }
+      _homeRowsHiddenByType[type]!.addAll(
+        _prefs.getStringList('home_rows_prefs.${type.name}.hidden') ??
+            const <String>[],
+      );
+    }
+    _normalizeAllHomeRows();
 
     _posterStyle = _enumByName(
       PosterStyle.values,
@@ -968,70 +987,87 @@ class AppSettingsController extends ChangeNotifier {
   // ---------------------------------------------------------------------------
   // Home rows
   // ---------------------------------------------------------------------------
-  List<String> get homeRowsOrder => List<String>.unmodifiable(_homeRowsOrder);
-  Set<String> get homeRowsHidden =>
-      Set<String>.unmodifiable(_homeRowsHidden);
+  List<String> homeRowsOrderFor(ContentType type) => List<String>.unmodifiable(
+        _homeRowsOrderByType[type] ?? defaultRailIdsFor(type),
+      );
 
-  bool toggleHomeRowHidden(String id) {
-    if (_homeRowsHidden.contains(id)) {
-      _homeRowsHidden.remove(id);
+  Set<String> homeRowsHiddenFor(ContentType type) =>
+      Set<String>.unmodifiable(_homeRowsHiddenByType[type] ?? <String>{});
+
+  List<String> get homeRowsOrder => homeRowsOrderFor(contentType);
+  Set<String> get homeRowsHidden => homeRowsHiddenFor(contentType);
+
+  bool toggleHomeRowHiddenFor(ContentType type, String id) {
+    final Set<String> hidden = _homeRowsHiddenByType[type]!;
+    if (hidden.contains(id)) {
+      hidden.remove(id);
     } else {
-      final int visible = _homeRowsOrder
-          .where((String row) => !_homeRowsHidden.contains(row))
+      final int visible = homeRowsOrderFor(type)
+          .where((String row) => !hidden.contains(row))
           .length;
       if (visible <= 1) return false;
-      _homeRowsHidden.add(id);
+      hidden.add(id);
     }
-    _writeStringList('home_rows_prefs.hidden', _homeRowsHidden.toList());
+    _writeStringList(
+      'home_rows_prefs.${type.name}.hidden',
+      hidden.toList(),
+    );
     notifyListeners();
     return true;
   }
 
-  void moveHomeRow(int index, int delta) {
+  bool toggleHomeRowHidden(String id) => toggleHomeRowHiddenFor(contentType, id);
+
+  void moveHomeRowFor(ContentType type, int index, int delta) {
+    final List<String> order = _homeRowsOrderByType[type]!;
     final int target = index + delta;
-    if (target < 0 || target >= _homeRowsOrder.length) return;
-    final String item = _homeRowsOrder.removeAt(index);
-    _homeRowsOrder.insert(target, item);
-    _writeStringList('home_rows_prefs.order', _homeRowsOrder);
+    if (target < 0 || target >= order.length) return;
+    final String item = order.removeAt(index);
+    order.insert(target, item);
+    _writeStringList('home_rows_prefs.${type.name}.order', order);
     notifyListeners();
   }
 
-  void resetHomeRows() {
-    _homeRowsOrder = <String>[
-      'continue',
-      'recent',
-      'trending',
-      'popular',
-      'topRated',
-    ];
-    _homeRowsHidden.clear();
-    _writeStringList('home_rows_prefs.order', _homeRowsOrder);
-    _writeStringList('home_rows_prefs.hidden', const <String>[]);
+  void moveHomeRow(int index, int delta) => moveHomeRowFor(contentType, index, delta);
+
+  void resetHomeRowsFor(ContentType type) {
+    _homeRowsOrderByType[type] = List<String>.of(defaultRailIdsFor(type));
+    _homeRowsHiddenByType[type]!.clear();
+    _writeStringList(
+      'home_rows_prefs.${type.name}.order',
+      _homeRowsOrderByType[type]!,
+    );
+    _writeStringList('home_rows_prefs.${type.name}.hidden', const <String>[]);
     notifyListeners();
   }
 
-  void _normalizeHomeRows() {
-    const List<String> defaults = <String>[
-      'continue',
-      'recent',
-      'trending',
-      'popular',
-      'topRated',
-    ];
+  void resetHomeRows() => resetHomeRowsFor(contentType);
+
+  void _normalizeAllHomeRows() {
+    for (final ContentType type in ContentType.values) {
+      _normalizeHomeRowsFor(type);
+    }
+  }
+
+  void _normalizeHomeRowsFor(ContentType type) {
+    final List<String> defaults = defaultRailIdsFor(type);
     final Set<String> seen = <String>{};
     final List<String> normalized = <String>[];
-    for (final String id in <String>[..._homeRowsOrder, ...defaults]) {
+    for (final String id in <String>[
+      ...?_homeRowsOrderByType[type],
+      ...defaults,
+    ]) {
       if (defaults.contains(id) && seen.add(id)) {
         normalized.add(id);
       }
     }
-    _homeRowsOrder = normalized;
-    _homeRowsHidden.removeWhere((String id) => !defaults.contains(id));
-    final int visible = _homeRowsOrder
-        .where((String id) => !_homeRowsHidden.contains(id))
-        .length;
+    _homeRowsOrderByType[type] = normalized;
+    final Set<String> hidden = _homeRowsHiddenByType[type]!;
+    hidden.removeWhere((String id) => !defaults.contains(id));
+    final int visible =
+        normalized.where((String id) => !hidden.contains(id)).length;
     if (visible == 0) {
-      _homeRowsHidden.clear();
+      hidden.clear();
     }
   }
 

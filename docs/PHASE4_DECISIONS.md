@@ -22,6 +22,18 @@ see why the code looks the way it does.
 | P4-D11 | Phase 4 appearance state (`rotatingBackground`, `kenBurns`, `launchAnimation`, `glassIntensity`, `animationStyle`) is stored now and surfaced under Settings > Appearance, even though the full CR-13 polish lands in M3. | CR-14 requires a user toggle; CR-13 requires the controls to exist. | `app_settings.dart`, `appearance_screen.dart`. |
 | P4-D12 | The S37 background fade is a four-stop vertical gradient (transparent → transparent at 34% → pure black at 58% → pure black). | CR-02 asks for a top-half picture that melts into pure black with no edge line. | `profile-background-fade` in `profile_picker_screen.dart`. |
 
-## M2–M6
+## M2 ? Home hero, rail catalogue, Genres
+
+| ID | Decision | Why | Revert / revisit |
+|---|---|---|---|
+| P4-D13 | Home has a 13-rail catalogue per content type in `lib/core/content/rail_catalogue.dart`. Ids are the persistence keys and never change. | CR-04 asks for at least 12 configurable rails per type. | Add or remove entries in `_catalogue`. |
+| P4-D14 | Rail order and visibility are stored per content type (`home_rows_prefs.<type>.order` / `.hidden`). Phase 3's single five-row order migrates into Movies & Series only; the other types start from the catalogue. | CR-04; a user editing Anime must not disturb Movies. | `AppSettingsController._normalizeAllHomeRows`. |
+| P4-D15 | The hero is exactly 50% of the screen height, starts at the very top behind the transparent status bar and the Home top bar, and keeps the page dots inside its lower edge. Quick tiles follow with no gap. | CR-03. The old 416 dp hero plus a separate 36 dp dots band left a black strip and a seam. | `AppSizes.heroHeightFraction`, `HeroCarousel`. |
+| P4-D16 | The hero's top overlay is a black fade for status-bar legibility; the bottom overlay ends on `palette.bg` instead of a fixed black. | CR-03 asks for soft top/bottom fades with no line, and AMOLED must stay pure black. | The two `LinearGradient`s in `hero_carousel.dart`. |
+| P4-D17 | Genres is a two-column image-tile grid. Each content type has a four-colour original art set, cycled by tile index; `Artwork.colors` is the drop-in point for owned genre images later. Tile aspect is 1.25. | CR-05 asks for many genres, two columns and per-type art. 1.25 is derived from the 2-column phone width and the kit poster tile. | `GenresScreen._artSets`, `childAspectRatio`. |
+| P4-D18 | Genre metadata was extended so the screen has many tiles: Anime 15, Movies & Series 13, Manga 13, Novels 12. All labels are original and local. | CR-05 "many genres"; the Phase 3 mock had only 6?9 per type. | `MockCatalogue` `genres:` lists. |
+| P4-D19 | Customise Home owns a content-type selector that changes only the editor. It lists all 13 rails, reorders with the shared order list and refuses to hide the last visible rail. | CR-04; switching the editor must not change the Home tab behind it. | `CustomiseHomeScreen`. |
+
+## M3?M6
 
 Filled in as each milestone lands.
