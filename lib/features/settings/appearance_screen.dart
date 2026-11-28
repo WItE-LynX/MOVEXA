@@ -26,8 +26,8 @@ class AppearanceScreen extends StatelessWidget {
       title: 'Appearance',
       onReset: settings.resetAppearance,
       resetMessage:
-          'Theme, accent, font and reduced motion return to their defaults. '
-          'Companion and artwork choices are unchanged.',
+          'Theme, accent, font, motion, glass and background rotation return '
+          'to their defaults. Companion and artwork choices are unchanged.',
       children: <Widget>[
         _AppearancePreview(settings: settings),
         const SettingsSectionLabel('Theme'),
@@ -133,12 +133,127 @@ class AppearanceScreen extends StatelessWidget {
         SettingsCard(
           children: <Widget>[
             SettingsSwitchTile(
+              key: const ValueKey<String>('appearance-reduce-motion'),
               icon: Icons.motion_photos_off_outlined,
               title: 'Reduce motion',
               subtitle: 'Stops the Home hero auto-rotation and shortens '
                   'animations',
               value: settings.reduceMotion,
               onChanged: settings.setReduceMotion,
+            ),
+            SettingsSwitchTile(
+              key: const ValueKey<String>('appearance-launch-animation'),
+              icon: Icons.rocket_launch_outlined,
+              title: 'Launch animation',
+              subtitle: 'Zooms the logo into the app on a cold start',
+              value: settings.launchAnimation,
+              onChanged: settings.setLaunchAnimation,
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.x5,
+                AppSpacing.x2,
+                AppSpacing.x5,
+                AppSpacing.x4,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text('Animation style', style: AppText.rowTitle),
+                  const SizedBox(height: AppSpacing.x1),
+                  Text(
+                    'Subtle shortens decorative motion. Off disables it. The '
+                    'system reduce-motion setting always wins.',
+                    style: AppText.caption.copyWith(
+                      color: palette.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.x3),
+                  SettingsSegmented<AppAnimationStyle>(
+                    key: const ValueKey<String>('appearance-animation-style'),
+                    options: <SettingsSegmentedOption<AppAnimationStyle>>[
+                      for (final AppAnimationStyle style
+                          in AppAnimationStyle.values)
+                        SettingsSegmentedOption<AppAnimationStyle>(
+                          style,
+                          style.label,
+                        ),
+                    ],
+                    value: settings.animationStyle,
+                    onChanged: settings.setAnimationStyle,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SettingsSectionLabel('Glass'),
+        SettingsCard(
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.x5,
+                AppSpacing.x4,
+                AppSpacing.x5,
+                AppSpacing.x2,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Text('Glass intensity', style: AppText.rowTitle),
+                      ),
+                      Text(
+                        '${(settings.glassIntensity * 100).round()}%',
+                        style: AppText.rowSubtitle.copyWith(
+                          color: palette.accent,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.x1),
+                  Text(
+                    'Controls the dock and sheet tint. The kit blur base stays '
+                    'fixed; lower values show more of the artwork.',
+                    style: AppText.caption.copyWith(
+                      color: palette.textSecondary,
+                    ),
+                  ),
+                  Slider(
+                    key: const ValueKey<String>('appearance-glass-intensity'),
+                    value: settings.glassIntensity,
+                    min: 0.6,
+                    max: 1.4,
+                    divisions: 8,
+                    label: '${(settings.glassIntensity * 100).round()}%',
+                    onChanged: settings.setGlassIntensity,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SettingsSectionLabel('Who’s watching'),
+        SettingsCard(
+          children: <Widget>[
+            SettingsSwitchTile(
+              key: const ValueKey<String>('appearance-rotating-background'),
+              icon: Icons.photo_library_outlined,
+              title: 'Rotating background',
+              subtitle: 'Crossfades the supplied pictures behind the profiles',
+              value: settings.rotatingBackground,
+              onChanged: settings.setRotatingBackground,
+            ),
+            SettingsSwitchTile(
+              key: const ValueKey<String>('appearance-ken-burns'),
+              icon: Icons.zoom_out_map_outlined,
+              title: 'Gentle zoom',
+              subtitle: 'Slow Ken Burns drift on the profile background',
+              value: settings.kenBurns,
+              onChanged: settings.setKenBurns,
             ),
           ],
         ),

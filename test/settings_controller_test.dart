@@ -374,4 +374,45 @@ void main() {
     expect(settings.statusFor('novel-1'), LibraryStatus.completed);
     expect(settings.restoreLocalBackup('{"schema":99}'), isFalse);
   });
+
+  test('Phase 4 appearance toggles default on and persist', () async {
+    final AppSettingsController settings = await testSettings();
+    expect(settings.rotatingBackground, isTrue);
+    expect(settings.kenBurns, isTrue);
+    expect(settings.launchAnimation, isTrue);
+    expect(settings.glassIntensity, 1);
+    expect(settings.animationStyle, AppAnimationStyle.standard);
+
+    settings.setRotatingBackground(false);
+    settings.setKenBurns(false);
+    settings.setLaunchAnimation(false);
+    settings.setGlassIntensity(0.8);
+    settings.setAnimationStyle(AppAnimationStyle.subtle);
+
+    final AppSettingsController restored = await testSettings(
+      <String, Object>{
+        'profile_prefs.rotatingBackground': false,
+        'profile_prefs.kenBurns': false,
+        'startup_prefs.launchAnimation': false,
+        'theme_prefs.glassIntensity': 0.8,
+        'theme_prefs.animationStyle': 'subtle',
+      },
+    );
+    expect(restored.rotatingBackground, isFalse);
+    expect(restored.kenBurns, isFalse);
+    expect(restored.launchAnimation, isFalse);
+    expect(restored.glassIntensity, 0.8);
+    expect(restored.animationStyle, AppAnimationStyle.subtle);
+    expect(restored.motionDisabled, isFalse);
+
+    restored.setAnimationStyle(AppAnimationStyle.off);
+    expect(restored.motionDisabled, isTrue);
+
+    restored.resetAppearance();
+    expect(restored.rotatingBackground, isTrue);
+    expect(restored.kenBurns, isTrue);
+    expect(restored.launchAnimation, isTrue);
+    expect(restored.glassIntensity, 1);
+    expect(restored.animationStyle, AppAnimationStyle.standard);
+  });
 }

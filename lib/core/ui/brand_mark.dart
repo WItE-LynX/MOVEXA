@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 
-/// Original crescent brand mark used until the supplied MOVEXA logo is added.
+/// The user-provided MOVEXA X mark (CR-06).
 ///
-/// The reference uses a crescent with a red slash. This is drawn locally, so
-/// no third-party logo file is bundled.
+/// `assets/branding/logo.png` is the supplied `icon3_art_1024.png`, trimmed and
+/// scaled. It is used for the launch logo, the Home top-left mark and the
+/// Who's watching header. If the asset is missing the original crescent
+/// painter remains as an offline fallback.
 class BrandMark extends StatelessWidget {
   const BrandMark({
     super.key,
@@ -13,6 +15,8 @@ class BrandMark extends StatelessWidget {
     this.color = AppColors.textPrimary,
     this.slashColor = AppColors.brandSlash,
   });
+
+  static const String asset = 'assets/branding/logo.png';
 
   final double size;
   final Color color;
@@ -23,8 +27,17 @@ class BrandMark extends StatelessWidget {
     return SizedBox(
       width: size,
       height: size,
-      child: CustomPaint(
-        painter: _BrandMarkPainter(color: color, slashColor: slashColor),
+      child: Image.asset(
+        asset,
+        width: size,
+        height: size,
+        fit: BoxFit.contain,
+        filterQuality: FilterQuality.high,
+        errorBuilder: (BuildContext context, Object error, StackTrace? _) {
+          return CustomPaint(
+            painter: _BrandMarkPainter(color: color, slashColor: slashColor),
+          );
+        },
       ),
     );
   }

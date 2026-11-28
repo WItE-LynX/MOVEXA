@@ -87,10 +87,13 @@ class RootShellState extends State<RootShell> {
       body: IndexedStack(
         index: effectiveIndex,
         children: <Widget>[
-          for (final DockTabInfo tab in dockTabInfos)
-            KeyedSubtree(
-              key: ValueKey<String>(tab.id),
-              child: _screenForTab(tab),
+          for (int index = 0; index < dockTabInfos.length; index++)
+            TickerMode(
+              enabled: index == effectiveIndex,
+              child: KeyedSubtree(
+                key: ValueKey<String>(dockTabInfos[index].id),
+                child: _screenForTab(dockTabInfos[index]),
+              ),
             ),
         ],
       ),

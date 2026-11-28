@@ -100,6 +100,60 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('Appearance exposes the rotation and motion controls',
+      (WidgetTester tester) async {
+    usePhoneSize(tester);
+    final AppSettingsController settings = await testSettings();
+    await tester.pumpWidget(testApp(const AppearanceScreen(), settings));
+    await tester.pumpAndSettle();
+
+    await scrollUntilFound(
+      tester,
+      find.byKey(const ValueKey<String>('appearance-launch-animation')),
+      appearanceScroll,
+    );
+    expect(settings.launchAnimation, isTrue);
+    await tester.tap(
+      find.byKey(const ValueKey<String>('appearance-launch-animation')),
+    );
+    await tester.pumpAndSettle();
+    expect(settings.launchAnimation, isFalse);
+
+    await scrollUntilFound(
+      tester,
+      find.byKey(const ValueKey<String>('appearance-animation-style')),
+      appearanceScroll,
+    );
+    await tester.tap(find.text('Subtle'));
+    await tester.pumpAndSettle();
+    expect(settings.animationStyle, AppAnimationStyle.subtle);
+
+    await scrollUntilFound(
+      tester,
+      find.byKey(const ValueKey<String>('appearance-rotating-background')),
+      appearanceScroll,
+    );
+    expect(settings.rotatingBackground, isTrue);
+    await tester.tap(
+      find.byKey(const ValueKey<String>('appearance-rotating-background')),
+    );
+    await tester.pumpAndSettle();
+    expect(settings.rotatingBackground, isFalse);
+
+    await scrollUntilFound(
+      tester,
+      find.byKey(const ValueKey<String>('appearance-ken-burns')),
+      appearanceScroll,
+    );
+    await tester.tap(
+      find.byKey(const ValueKey<String>('appearance-ken-burns')),
+    );
+    await tester.pumpAndSettle();
+    expect(settings.kenBurns, isFalse);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('app face confirmation changes the stored face',
       (WidgetTester tester) async {
     usePhoneSize(tester);

@@ -2,6 +2,36 @@
 
 Running record of direct visual instructions and the values they changed. Newest first.
 
+## 2026-11-28 — Phase 4 S37 scale and dock glass (CR-02, CR-07)
+
+**Type:** USER-OVERRIDE (R8). The reference asks for larger profile tiles and a
+larger title on S37, and for a taller, more transparent glass dock. The kit
+values stay listed so every change can be reverted.
+
+| Item | Old value | New value | Kit value | How to revert |
+|---|---|---|---|---|
+| S37 avatar diameter | 96 dp | **112 dp** | 72 dp (`S37_Profile_picker.md` §7) | `AppSizes.profileAvatarLarge` |
+| S37 title size | 36 sp | **40 sp** | 32 sp (`text.largeTitle`) | `AppSizes.profileTitleSize` |
+| S37 title gap | 48 dp | **56 dp** | 48 dp (`space.8`) | `AppSizes.profileTitleGap` |
+| S37 name label | 17 sp | **18 sp** | 17 sp (`text.headline`) | `AppSizes.profileLabelSize` |
+| S37 avatar glyph | 46 dp | **52 dp** | — (derived from avatar) | `AppSizes.profileAvatarIcon` |
+| S37 add glyph | 38 dp | **42 dp** | — (derived from avatar) | `AppSizes.profileAddIcon` |
+| Dock height | 54.9 dp | **62 dp** (+12.9%) | 54.9 dp (`S43` dock) | `AppSizes.dockHeight` |
+| Hamburger diameter | 45 dp | **51 dp** (+13.3%) | 45 dp (`S43` menu button) | `AppSizes.dockMenu` |
+| Dock glyph | 24 dp | **27 dp** (+12.5%) | 24 dp (`icon.dock`) | `AppSizes.dockIcon` |
+| Dock tint | `0xCC101013` | **`0xB3101013`** | `0xCC101013` | `AppColors.glassStrong` |
+| Dock blur | 24 | **24** (unchanged kit base) | 24 (`blur.glass`) | `AppSizes.glassDockBlur` |
+| Shell bottom inset | 112 dp | **124 dp** `[DERIVED]` | — | `AppSizes.shellBottomInset` |
+
+**Reason:** direct user instruction (R8) plus the Zangetsu reference. The dock
+and hamburger grow inside the 12–15% band; the tint drops from 80% to 70% so
+the artwork reads through. `shellBottomInset` is derived from the taller dock
+plus the existing bottom margin so the last card is never covered.
+
+**Effect on narrow phones:** the 112 dp S37 tile plus Add still fit a 360 dp
+content width with an 8 dp gap. The dock keeps its 367 dp kit width and the
+taller 62 dp height, so the 124 dp inset covers dock + margin + 10 dp air.
+
 ## 2026-11-28 — S37 Who’s watching, Phase 2.2 carry-over
 
 **Type:** USER-OVERRIDE (R8). The user asked for a larger avatar, more spacing, a larger title and a

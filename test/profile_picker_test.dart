@@ -7,26 +7,57 @@ import 'package:movexa/features/profiles/profile_picker_screen.dart';
 import 'test_harness.dart';
 
 void main() {
+  testWidgets('S37 shows the reference layout without Kids Mode',
+      (WidgetTester tester) async {
+    usePhoneSize(tester);
+    final AppSettingsController settings = await testSettings();
+    await tester.pumpWidget(testApp(const ProfilePickerScreen(), settings));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 800));
+
+    expect(find.text('Who’s watching?'), findsOneWidget);
+    expect(find.text('You'), findsOneWidget);
+    expect(find.text('Add'), findsOneWidget);
+    expect(find.text('Log in'), findsOneWidget);
+    expect(find.text('Manage profiles'), findsOneWidget);
+    expect(find.text('Kids Mode'), findsNothing);
+    expect(
+      find.byKey(const ValueKey<String>('profile-settings')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('profile-login')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('profile-background-fade')),
+      findsOneWidget,
+    );
+
+    final DecoratedBox fade = tester.widget<DecoratedBox>(
+      find.byKey(const ValueKey<String>('profile-background-fade')),
+    );
+    final BoxDecoration decoration = fade.decoration as BoxDecoration;
+    final LinearGradient gradient = decoration.gradient! as LinearGradient;
+    expect(gradient.stops, <double>[0, 0.34, 0.58, 1]);
+    expect(gradient.colors[2], const Color(0xFF000000));
+    expect(gradient.colors[3], const Color(0xFF000000));
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
   testWidgets('S37 selects the local profile and enters the shell',
       (WidgetTester tester) async {
     usePhoneSize(tester);
     final AppSettingsController settings = await testSettings();
     await tester.pumpWidget(testApp(const ProfilePickerScreen(), settings));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Who’s watching?'), findsOneWidget);
-    expect(find.text('Choose a profile to continue'), findsOneWidget);
-    expect(find.text('You'), findsOneWidget);
-    expect(find.text('Kids Mode'), findsOneWidget);
-    expect(find.text('Add profile'), findsOneWidget);
-    expect(find.text('Manage profiles'), findsOneWidget);
-    expect(
-      find.byKey(const ValueKey<String>('profile-settings')),
-      findsOneWidget,
-    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 800));
 
     await tester.tap(find.byKey(const ValueKey<String>('profile-you')));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 800));
     expect(settings.profileSelected, isTrue);
     expect(find.byType(RootShell), findsOneWidget);
     expect(find.byKey(const ValueKey<String>('dock-home')), findsOneWidget);
@@ -40,19 +71,15 @@ void main() {
     usePhoneSize(tester);
     final AppSettingsController settings = await testSettings();
     await tester.pumpWidget(testApp(const ProfilePickerScreen(), settings));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 800));
 
-    await tester.tap(find.text('Kids Mode'));
+    await tester.tap(find.byKey(const ValueKey<String>('profile-login')));
     await tester.pumpAndSettle();
-    expect(find.text('Kids Mode is a placeholder'), findsOneWidget);
+    expect(find.text('Not configured'), findsOneWidget);
     await tester.tap(find.text('Close'));
     await tester.pumpAndSettle();
 
-    await scrollUntilFound(
-      tester,
-      find.byKey(const ValueKey<String>('profile-add')),
-      const ValueKey<String>('profile-picker-scroll'),
-    );
     await tester.tap(find.byKey(const ValueKey<String>('profile-add')));
     await tester.pumpAndSettle();
     expect(find.text('Profile limit reached'), findsOneWidget);
@@ -75,7 +102,8 @@ void main() {
     usePhoneSize(tester);
     final AppSettingsController settings = await testSettings();
     await tester.pumpWidget(testApp(const ProfilePickerScreen(), settings));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 800));
 
     await tester.tap(
       find.byKey(const ValueKey<String>('profile-settings')),

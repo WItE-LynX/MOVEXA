@@ -49,6 +49,17 @@ enum ReaderTheme { dark, sepia, light }
 
 enum TapAction { previousPage, nextPage, toggleControls }
 
+/// CR-13 motion presets. The system reduce-motion setting still wins.
+enum AppAnimationStyle {
+  standard('Standard'),
+  subtle('Subtle'),
+  off('Off');
+
+  const AppAnimationStyle(this.label);
+
+  final String label;
+}
+
 /// The nine local notification categories from S87.
 ///
 /// Account and security is locked on. Every other category is off by default
@@ -114,6 +125,11 @@ class AppSettingsController extends ChangeNotifier {
   int _accentIndex = AppAccents.defaultIndex;
   String _fontFamily = 'Inter';
   bool _reduceMotion = false;
+  AppAnimationStyle _animationStyle = AppAnimationStyle.standard;
+  double _glassIntensity = 1;
+  bool _rotatingBackground = true;
+  bool _kenBurns = true;
+  bool _launchAnimation = true;
   AppFace _appFace = AppFace.defaultFace;
   bool _profileSelected = false;
   bool _onboardingComplete = false;
@@ -194,6 +210,21 @@ class AppSettingsController extends ChangeNotifier {
       _fontFamily = 'Inter';
     }
     _reduceMotion = _prefs.getBool('theme_prefs.reduceMotion') ?? _reduceMotion;
+    _animationStyle = _enumByName(
+      AppAnimationStyle.values,
+      _prefs.getString('theme_prefs.animationStyle'),
+      _animationStyle,
+    );
+    _glassIntensity =
+        (_prefs.getDouble('theme_prefs.glassIntensity') ?? _glassIntensity)
+            .clamp(0.6, 1.4)
+            .toDouble();
+    _rotatingBackground =
+        _prefs.getBool('profile_prefs.rotatingBackground') ??
+            _rotatingBackground;
+    _kenBurns = _prefs.getBool('profile_prefs.kenBurns') ?? _kenBurns;
+    _launchAnimation =
+        _prefs.getBool('startup_prefs.launchAnimation') ?? _launchAnimation;
 
     _appFace = AppFace.fromStorage(
       _prefs.getString('app_face_prefs.selected'),
@@ -377,7 +408,21 @@ class AppSettingsController extends ChangeNotifier {
   Color get accent => AppAccents.options[_accentIndex].color;
   String get fontFamily => _fontFamily;
   bool get reduceMotion => _reduceMotion;
+  AppAnimationStyle get animationStyle => _animationStyle;
+  double get glassIntensity => _glassIntensity;
+  bool get rotatingBackground => _rotatingBackground;
+  bool get kenBurns => _kenBurns;
+  bool get launchAnimation => _launchAnimation;
   AppFace get appFace => _appFace;
+
+  /// True when decorative motion should be suppressed for any reason.
+  bool get motionDisabled =>
+      _reduceMotion || _animationStyle == AppAnimationStyle.off;
+
+  double get motionScale =>
+      _reduceMotion || _animationStyle == AppAnimationStyle.off
+          ? 0
+          : (_animationStyle == AppAnimationStyle.subtle ? 0.55 : 1);
 
   void setThemeMode(AppThemeMode value) {
     if (_themeMode == value) return;
@@ -415,6 +460,42 @@ class AppSettingsController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setAnimationStyle(AppAnimationStyle value) {
+    if (_animationStyle == value) return;
+    _animationStyle = value;
+    _writeString('theme_prefs.animationStyle', value.name);
+    notifyListeners();
+  }
+
+  void setGlassIntensity(double value) {
+    final double clamped = value.clamp(0.6, 1.4).toDouble();
+    if (_glassIntensity == clamped) return;
+    _glassIntensity = clamped;
+    _writeDouble('theme_prefs.glassIntensity', clamped);
+    notifyListeners();
+  }
+
+  void setRotatingBackground(bool value) {
+    if (_rotatingBackground == value) return;
+    _rotatingBackground = value;
+    _writeBool('profile_prefs.rotatingBackground', value);
+    notifyListeners();
+  }
+
+  void setKenBurns(bool value) {
+    if (_kenBurns == value) return;
+    _kenBurns = value;
+    _writeBool('profile_prefs.kenBurns', value);
+    notifyListeners();
+  }
+
+  void setLaunchAnimation(bool value) {
+    if (_launchAnimation == value) return;
+    _launchAnimation = value;
+    _writeBool('startup_prefs.launchAnimation', value);
+    notifyListeners();
+  }
+
   void setAppFace(AppFace value) {
     if (_appFace == value) return;
     _appFace = value;
@@ -427,11 +508,21 @@ class AppSettingsController extends ChangeNotifier {
     _accentIndex = AppAccents.defaultIndex;
     _fontFamily = 'Inter';
     _reduceMotion = false;
+    _animationStyle = AppAnimationStyle.standard;
+    _glassIntensity = 1;
+    _rotatingBackground = true;
+    _kenBurns = true;
+    _launchAnimation = true;
     _writeString('theme_prefs.mode', _themeMode.name);
     _writeBool('theme_prefs.amoled', false);
     _writeInt('theme_prefs.accent', _accentIndex);
     _writeString('theme_prefs.font', _fontFamily);
     _writeBool('theme_prefs.reduceMotion', _reduceMotion);
+    _writeString('theme_prefs.animationStyle', _animationStyle.name);
+    _writeDouble('theme_prefs.glassIntensity', _glassIntensity);
+    _writeBool('profile_prefs.rotatingBackground', true);
+    _writeBool('profile_prefs.kenBurns', true);
+    _writeBool('startup_prefs.launchAnimation', true);
     notifyListeners();
   }
 
@@ -730,6 +821,11 @@ class AppSettingsController extends ChangeNotifier {
         'accent': _accentIndex,
         'font': _fontFamily,
         'reduceMotion': _reduceMotion,
+        'animationStyle': _animationStyle.name,
+        'glassIntensity': _glassIntensity,
+        'rotatingBackground': _rotatingBackground,
+        'kenBurns': _kenBurns,
+        'launchAnimation': _launchAnimation,
       },
       'library': <Map<String, Object?>>[
         for (final LibraryEntry entry in _library.values) entry.toJson(),
@@ -824,6 +920,35 @@ class AppSettingsController extends ChangeNotifier {
         if (reduce is bool) {
           _reduceMotion = reduce;
           _writeBool('theme_prefs.reduceMotion', _reduceMotion);
+        }
+        final Object? style = rawTheme['animationStyle'];
+        if (style is String) {
+          _animationStyle = _enumByName(
+            AppAnimationStyle.values,
+            style,
+            _animationStyle,
+          );
+          _writeString('theme_prefs.animationStyle', _animationStyle.name);
+        }
+        final Object? glass = rawTheme['glassIntensity'];
+        if (glass is num) {
+          _glassIntensity = glass.toDouble().clamp(0.6, 1.4);
+          _writeDouble('theme_prefs.glassIntensity', _glassIntensity);
+        }
+        final Object? rotating = rawTheme['rotatingBackground'];
+        if (rotating is bool) {
+          _rotatingBackground = rotating;
+          _writeBool('profile_prefs.rotatingBackground', rotating);
+        }
+        final Object? kenBurns = rawTheme['kenBurns'];
+        if (kenBurns is bool) {
+          _kenBurns = kenBurns;
+          _writeBool('profile_prefs.kenBurns', kenBurns);
+        }
+        final Object? launch = rawTheme['launchAnimation'];
+        if (launch is bool) {
+          _launchAnimation = launch;
+          _writeBool('startup_prefs.launchAnimation', launch);
         }
       }
       final Object? recents = json['recentSearches'];

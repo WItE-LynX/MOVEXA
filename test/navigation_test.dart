@@ -143,6 +143,10 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey<String>('section-anime')));
     await tester.pumpAndSettle();
+    // The local mock feed resolves after 500 ms; pumpAndSettle does not wait
+    // for timers that schedule no frame, so advance the mock delay explicitly.
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey<String>('home-top-bar')),
       findsOneWidget,

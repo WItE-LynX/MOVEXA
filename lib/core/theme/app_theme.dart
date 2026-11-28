@@ -45,7 +45,11 @@ class AppColors {
 
   /// Liquid-glass chrome used by the dock, top-bar actions and switcher.
   static const Color glass = Color(0x80101013);
-  static const Color glassStrong = Color(0xCC101013);
+  static const Color glassStrong = Color(0xB3101013);
+
+  /// CR-07 USER-OVERRIDE: the dock tint drops from 0xCC to 0xB3 so more of
+  /// the artwork shows through. The blur stays at the kit base of 24.
+  static const double glassDockBlur = 24;
   static const Color glassBorder = Color(0x1FFFFFFF);
   static const Color rating = Color(0xFFFFC24B);
 
@@ -114,7 +118,7 @@ class AppSpacing {
 
   static const double pageInset = 28;
   static const double cardInset = 20;
-  static const double dockHeight = 54.9;
+  static const double dockHeight = 62;
   static const double minTapTarget = 48;
 }
 
@@ -152,19 +156,19 @@ class AppSizes {
   // Kit dock geometry. The separate menu button is a new component derived
   // from the 38 dp active pill and the 48 dp tap target.
   static const double dockWidth = 367;
-  static const double dockHeight = 54.9;
+  static const double dockHeight = 62;
   static const double dockItemWidth = 72.4;
   static const double dockActiveHeight = 38;
   static const double dockBottomMargin = 51.8;
-  static const double dockIcon = 24;
+  static const double dockIcon = 27;
   static const double dockLabel = 10;
-  static const double dockMenu = 45;
+  static const double dockMenu = 51;
   static const double dockMenuGap = 8;
   static const double dockSideInset = 28;
 
   /// Space a scrolling tab leaves under its last item so the floating dock
   /// never covers content. Replaces the Phase 2 fixed 120 dp inset.
-  static const double shellBottomInset = 112;
+  static const double shellBottomInset = 124;
 
   static const double homeTopBarInset = 30;
   static const double homeTopBarAction = 32;
@@ -190,15 +194,15 @@ class AppSizes {
   static const double switcherRowHeight = 44;
   static const double switcherRadius = 22;
 
-  static const double profileAvatarLarge = 96;
+  static const double profileAvatarLarge = 112;
   static const double profileTileGap = 32;
   static const double profileTileRadius = 14;
-  static const double profileTitleSize = 36;
-  static const double profileTitleGap = 48;
-  static const double profileLabelSize = 17;
+  static const double profileTitleSize = 40;
+  static const double profileTitleGap = 56;
+  static const double profileLabelSize = 18;
   static const double profileLabelGap = 16;
-  static const double profileAvatarIcon = 46;
-  static const double profileAddIcon = 38;
+  static const double profileAvatarIcon = 52;
+  static const double profileAddIcon = 42;
   static const double profilePillHeight = 48;
   static const double profilePillPadding = 24;
   static const double profilePillFont = 16;
@@ -621,6 +625,8 @@ class AppDurations {
   static const Duration drawer = Duration(milliseconds: 320);
   static const Duration splashHold = Duration(milliseconds: 1600);
   static const Duration brandLoader = Duration(milliseconds: 1100);
+  static const Duration launchZoom = Duration(milliseconds: 1600);
+  static const Duration backgroundCrossfade = Duration(milliseconds: 700);
   static const Duration heroRotation = Duration(seconds: 5);
   static const Duration skeletonPulse = Duration(milliseconds: 900);
   static const Duration searchDebounce = Duration(milliseconds: 250);

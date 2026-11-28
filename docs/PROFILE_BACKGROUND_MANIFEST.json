@@ -1,0 +1,206 @@
+{
+  "chosen": [
+    {
+      "asset": "assets/backgrounds/profile/profile_01.jpg",
+      "source": "bb8c2189be6e9164f1ba1040e1a8ba39.jpg",
+      "w": 1080,
+      "h": 2160,
+      "bytes": 657091
+    },
+    {
+      "asset": "assets/backgrounds/profile/profile_02.jpg",
+      "source": "dd446132f1be9bcd79d12073b73a06ba.jpg",
+      "w": 1080,
+      "h": 2160,
+      "bytes": 183865
+    },
+    {
+      "asset": "assets/backgrounds/profile/profile_03.jpg",
+      "source": "30259bd4c40a5f1d3d3aeb2c2911d115.jpg",
+      "w": 1080,
+      "h": 1925,
+      "bytes": 147687
+    },
+    {
+      "asset": "assets/backgrounds/profile/profile_04.jpg",
+      "source": "ffebccb0bdd6b170ddb584c8f9afe8e3.jpg",
+      "w": 1080,
+      "h": 1919,
+      "bytes": 262117
+    },
+    {
+      "asset": "assets/backgrounds/profile/profile_05.jpg",
+      "source": "9af7140463550067cdf6a0ffcf98f211.jpg",
+      "w": 1080,
+      "h": 1919,
+      "bytes": 239741
+    },
+    {
+      "asset": "assets/backgrounds/profile/profile_06.jpg",
+      "source": "adda3c1a952f0388058616e1e9314e5a.jpg",
+      "w": 1080,
+      "h": 1919,
+      "bytes": 241804
+    },
+    {
+      "asset": "assets/backgrounds/profile/profile_07.jpg",
+      "source": "39f4dbad95f1306dabf37946b0477814.jpg",
+      "w": 1080,
+      "h": 1919,
+      "bytes": 174282
+    },
+    {
+      "asset": "assets/backgrounds/profile/profile_08.jpg",
+      "source": "5a6a8b198f1df3f7110d06305b360f25.jpg",
+      "w": 1080,
+      "h": 1919,
+      "bytes": 186646
+    },
+    {
+      "asset": "assets/backgrounds/profile/profile_09.jpg",
+      "source": "808af579918580c661744fb38e9e3f4b.jpg",
+      "w": 1080,
+      "h": 1919,
+      "bytes": 83102
+    },
+    {
+      "asset": "assets/backgrounds/profile/profile_10.jpg",
+      "source": "909589613aa4c6217a264b14b4d96899.jpg",
+      "w": 1080,
+      "h": 1918,
+      "bytes": 280850
+    },
+    {
+      "asset": "assets/backgrounds/profile/profile_11.jpg",
+      "source": "addfad7dc6b0e0d86dfc36d7b01becb4.jpg",
+      "w": 1080,
+      "h": 1874,
+      "bytes": 255814
+    },
+    {
+      "asset": "assets/backgrounds/profile/profile_12.jpg",
+      "source": "a13268500f287db167d40e7885e55318.jpg",
+      "w": 1080,
+      "h": 1865,
+      "bytes": 31554
+    },
+    {
+      "asset": "assets/backgrounds/profile/profile_13.jpg",
+      "source": "c492fdb926fab0d4600546443c38cd10.jpg",
+      "w": 1080,
+      "h": 1699,
+      "bytes": 86386
+    },
+    {
+      "asset": "assets/backgrounds/profile/profile_14.jpg",
+      "source": "11725718b479da553dacf23b7083b85a.jpg",
+      "w": 1080,
+      "h": 1620,
+      "bytes": 88320
+    },
+    {
+      "asset": "assets/backgrounds/profile/profile_15.jpg",
+      "source": "35a0bd3d6d983ae72f06e55abbaca0fb.jpg",
+      "w": 1080,
+      "h": 1920,
+      "bytes": 195549
+    },
+    {
+      "asset": "assets/backgrounds/profile/profile_16.jpg",
+      "source": "904af8df6c69626a3154f8df848f57ac.jpg",
+      "w": 1080,
+      "h": 1920,
+      "bytes": 89959
+    },
+    {
+      "asset": "assets/backgrounds/profile/profile_17.jpg",
+      "source": "a4cd1a2402e72e788feebd53e54125ef.jpg",
+      "w": 1080,
+      "h": 1440,
+      "bytes": 331563
+    },
+    {
+      "asset": "assets/backgrounds/profile/profile_18.jpg",
+      "source": "94746c46e1d64891754077eb7cdd33b4.jpg",
+      "w": 1080,
+      "h": 1440,
+      "bytes": 356260
+    },
+    {
+      "asset": "assets/backgrounds/profile/profile_19.jpg",
+      "source": "ae3bf795ae5552e9532a8d726461a886.jpg",
+      "w": 1080,
+      "h": 1440,
+      "bytes": 342453
+    },
+    {
+      "asset": "assets/backgrounds/profile/profile_20.jpg",
+      "source": "9b24b31b94d45e58f712ceb20d57d3b3.jpg",
+      "w": 1080,
+      "h": 1440,
+      "bytes": 273793
+    }
+  ],
+  "excluded": [
+    {
+      "source": "ca337c31a95db0a95e0d50275270b9c1.jpg",
+      "width": 736,
+      "height": 981,
+      "bytes": 152891
+    },
+    {
+      "source": "edad4c03d810cd7b26b6dec6663a7845.jpg",
+      "width": 736,
+      "height": 981,
+      "bytes": 43388
+    },
+    {
+      "source": "a50f4d44bad4749b8f2fe096b6565bf2.jpg",
+      "width": 736,
+      "height": 973,
+      "bytes": 197292
+    },
+    {
+      "source": "ab53f1e0a978454af2564196a151bea3.jpg",
+      "width": 735,
+      "height": 972,
+      "bytes": 107336
+    },
+    {
+      "source": "de1e97415f19da42e37d3cce7f679971.jpg",
+      "width": 620,
+      "height": 1095,
+      "bytes": 15813
+    },
+    {
+      "source": "6b8abcfcfeeab629f5db456242715273.jpg",
+      "width": 736,
+      "height": 920,
+      "bytes": 212354
+    },
+    {
+      "source": "afc1c0fff6dfb2776ae2ec27eac420f8.jpg",
+      "width": 644,
+      "height": 969,
+      "bytes": 177973
+    },
+    {
+      "source": "e34b7994d7a23738020a4ac8b31ac8d3.jpg",
+      "width": 735,
+      "height": 730,
+      "bytes": 63097
+    },
+    {
+      "source": "1554e22c30672c8ab33b767ecbc00d26.jpg",
+      "width": 510,
+      "height": 770,
+      "bytes": 104689
+    },
+    {
+      "source": "6312c5f18a2528178ee72dfa0b9c0f20.jpg",
+      "width": 435,
+      "height": 640,
+      "bytes": 40462
+    }
+  ]
+}
