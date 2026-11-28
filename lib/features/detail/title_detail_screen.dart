@@ -9,7 +9,7 @@ import '../../core/ui/artwork.dart';
 import '../../core/ui/content_widgets.dart';
 import '../catalogue/data/mock_catalogue.dart';
 import '../catalogue/data/mock_library.dart';
-import '../home/widgets/home_sheets.dart';
+import '../library/save_to_list_sheet.dart';
 import '../reader/chapter_downloads_screen.dart';
 import '../reader/manga_reader_screen.dart';
 import '../reader/novel_reader_screen.dart';
@@ -54,21 +54,8 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
       ];
 
   Future<void> _toggleList() async {
-    final AppSettingsController settings = AppSettingsScope.of(context);
-    final String? result = await showListStatusSheet(
-      context,
-      entry.title,
-      currentStatus: settings.statusFor(entry.id)?.label,
-    );
-    if (!mounted || result == null) return;
-    if (result.isEmpty) {
-      settings.removeFromLibrary(entry.id);
-    } else {
-      final LibraryStatus? status = LibraryStatus.fromLabel(result);
-      if (status != null) {
-        settings.setLibraryStatus(entry.id, type, status);
-      }
-    }
+    final bool changed = await showSaveToListSheet(context, entry);
+    if (!mounted || !changed) return;
     setState(() {});
   }
 
@@ -143,7 +130,12 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
     final AppSettingsController settings = AppSettingsScope.of(context);
     final AppPalette palette = AppPalette.of(context);
     final bool saved = settings.isSaved(entry.id);
-    final LibraryStatus? status = settings.statusFor(entry.id);
+    final List<String> savedLabels = <String>[
+      for (final LibraryStatus value in settings.statusesFor(entry.id))
+        value.label,
+      for (final String id in settings.customListIdsFor(entry.id))
+        if (settings.customList(id) != null) settings.customList(id)!.name,
+    ];
 
     return Scaffold(
       key: const ValueKey<String>('detail-screen'),
@@ -274,10 +266,12 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
                       ),
                     ],
                   ),
-                  if (status != null) ...<Widget>[
+                  if (savedLabels.isNotEmpty) ...<Widget>[
                     const SizedBox(height: AppSpacing.x2),
                     Text(
-                      'Saved to My List · ${status.label}',
+                      'Saved to My List · ${savedLabels.join(', ')}',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                       style: AppText.caption.copyWith(color: palette.accent),
                     ),
                   ],

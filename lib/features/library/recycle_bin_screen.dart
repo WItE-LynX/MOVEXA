@@ -125,7 +125,8 @@ class _DeletedRow extends StatelessWidget {
     return LibraryRow(
       entry: entry,
       subtitle: 'Deleted ${_age(item.deletedAt)} · '
-          '${item.entry.contentType.label} · ${item.entry.status.label}',
+          '${item.entry.contentType.label} · '
+          '${item.entry.status?.label ?? 'Custom list'}',
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[

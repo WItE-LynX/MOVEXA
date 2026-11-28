@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../core/content/content_type.dart';
-import '../../core/library/library_models.dart';
 import '../../core/navigation/app_navigator.dart';
 import '../../core/navigation/app_route.dart';
 import '../../core/settings/app_settings.dart';
@@ -11,6 +10,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/ui/state_views.dart';
 import '../catalogue/data/mock_catalogue.dart';
 import '../detail/title_detail_screen.dart';
+import '../library/save_to_list_sheet.dart';
 import '../discovery/see_all_screen.dart';
 import '../senpai/senpai_screen.dart';
 import 'data/mock_home_repository.dart';
@@ -200,30 +200,14 @@ class HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _editList(MediaTitle media) async {
-    final AppSettingsController settings = AppSettingsScope.of(context);
-    final String? result = await showListStatusSheet(
-      context,
-      media,
-      currentStatus: settings.statusFor(media.id)?.label,
-    );
-    if (!mounted || result == null) return;
-    if (result.isEmpty) {
-      settings.removeFromLibrary(media.id);
-    } else {
-      final LibraryStatus? status = LibraryStatus.fromLabel(result);
-      if (status == null) return;
-      settings.setLibraryStatus(media.id, _activeType, status);
-    }
+    final CatalogueEntry? entry = MockCatalogue.entryFor(media.id);
+    if (entry == null) return;
+    final bool changed = await showSaveToListSheet(context, entry);
+    if (!mounted || !changed) return;
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
     messenger.hideCurrentSnackBar();
     messenger.showSnackBar(
-      SnackBar(
-        content: Text(
-          result.isEmpty
-              ? 'Removed from My List'
-              : 'My List · ${media.title} · $result',
-        ),
-      ),
+      SnackBar(content: Text('My List updated · ${media.title}')),
     );
   }
 

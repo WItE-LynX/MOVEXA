@@ -192,12 +192,15 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Not in My List'));
     await tester.pumpAndSettle();
-    expect(find.text('List status'), findsOneWidget);
+    expect(find.text('Save to list'), findsOneWidget);
     expect(find.text('Watching'), findsOneWidget);
 
-    await tester.tap(find.text('Watching'));
+    await tester.tap(find.byKey(const ValueKey<String>('save-list-watching')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey<String>('save-list-confirm')));
+    await tester.pump(const Duration(milliseconds: 700));
     await tester.pumpAndSettle();
-    expect(find.textContaining('My List · The Last Cartographer · Watching'), findsOneWidget);
+    expect(find.textContaining('My List updated'), findsOneWidget);
 
     await _dispose(tester);
   });

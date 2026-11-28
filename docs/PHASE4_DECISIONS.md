@@ -50,6 +50,18 @@ see why the code looks the way it does.
 | P4-D29 | Press feedback is a 120 ms 0.97 scale with an `easeOutBack` release on dock items, the hamburger, hero CTA and quick tiles. Haptics fire only when the new Appearance toggle is on. | CR-13 spring buttons and haptics. 120 ms is the kit press token. | `PressScale`, `AppHaptics`. |
 | P4-D30 | Appearance gains a “Haptic feedback” switch (default on). Reduce motion remains the master switch for every decorative effect added in M3. | CR-13 requires each effect to be controllable. | `app_settings.dart`, `appearance_screen.dart`. |
 
-## M4–M6
+## M4 — My List and the save sheet
+
+| ID | Decision | Why | Revert / revisit |
+|---|---|---|---|
+| P4-D31 | Schema 2 stores a nullable primary `status`, an ordered `statuses` list, `customLists` ids and `updatedAt` on every library entry. Schema-1 entries and schema-1 backups are read into the same model. | CR-09/CR-10 need multi-select and custom lists without losing Phase 3 data. | `library_models.dart`, `AppSettingsController.backupSchema`. |
+| P4-D32 | `On hold` stays a legacy default list. It is offered in the save sheet so existing data can be edited, but it has no status chip on My List. | The CR-09 chip list omits it, yet schema-1 and the demo seed use it. Dropping it would lose a saved state. | `LibraryStatus.onHold`, `save_to_list_sheet.dart`. |
+| P4-D33 | Custom lists are created, renamed and deleted from the My List three-dot menu; the save sheet can also create one. Deleting a list removes that membership only; a title with no other membership leaves My List and is not sent to the Recycle Bin. | CR-09/CR-10. The title itself was not deleted, so a bin entry would imply otherwise. | `deleteCustomList`, `my_list_screen.dart`. |
+| P4-D34 | My List uses the 64 dp top pill with a 42 dp profile picture and a two-column grid at 0.51 aspect. Both sizes are `[DERIVED]` from the 48 dp tap target, the 36 dp kit avatar and the kit poster card. | CR-09 asks for a larger, modern top pill and a medium-large grid. | `AppSizes.listTopPillHeight`, `.listTopPillAvatar`, `.libraryGridAspect`. |
+| P4-D35 | `All` is the union of default-list titles across the four types. Custom-only titles are hidden from All and appear only under their own list chip. A custom list chip pins its own type. | CR-09 scoping; merging custom lists would leak them across type tabs. | `_visibleEntries`. |
+| P4-D36 | Six sorts: Recently saved (`addedAt`), Recently updated (`updatedAt`), A–Z, Rating, Release date and Progress (latest history progress). The sort sheet and list actions share one three-dot menu. | CR-09 asks for the six sort keys and one 3-dot entry point. | `_ListSort`, `_openOptions`. |
+| P4-D37 | Saving is local only. The sheet writes through `setMemberships`, shows a 650 ms check beat, and removes the title when every box is cleared. | CR-10; no tracker or cloud write is in scope. | `showSaveToListSheet`. |
+
+## M5–M6
 
 Filled in as each milestone lands.

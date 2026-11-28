@@ -371,7 +371,7 @@ void main() {
     );
     final String envelope = settings.createLocalBackup();
     expect(settings.hasLocalBackup, isTrue);
-    expect(envelope, contains('"schema":1'));
+    expect(envelope, contains('"schema":2'));
 
     settings.setContentType(ContentType.anime);
     settings.removeFromLibrary('novel-1');

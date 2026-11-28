@@ -54,11 +54,16 @@ void main() {
     expect(find.text('The Last Cartographer'), findsOneWidget);
     expect(find.text('Midnight Transit'), findsOneWidget);
     expect(find.text('Astra Vale'), findsNothing);
-    expect(find.text('Watching'), findsOneWidget);
+    expect(find.text('Watching'), findsWidgets);
     expect(settings.libraryEntries.length, 8);
 
-    await tester.tap(find.text('All'));
+    await tester.tap(find.byKey(const ValueKey<String>('type-chip-all')));
     await tester.pumpAndSettle();
+    await scrollUntilFound(
+      tester,
+      find.byKey(const ValueKey<String>('my-list-astra-vale')),
+      const ValueKey<String>('my-list-grid'),
+    );
     expect(find.text('Astra Vale'), findsOneWidget);
   });
 

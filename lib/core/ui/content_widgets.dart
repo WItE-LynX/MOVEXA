@@ -162,6 +162,8 @@ class CataloguePoster extends StatelessWidget {
     this.progress,
     this.saved = false,
     this.selected = false,
+    this.statusLabel,
+    this.statusColor,
     this.onTap,
     this.onLongPress,
   });
@@ -172,6 +174,10 @@ class CataloguePoster extends StatelessWidget {
   final double? progress;
   final bool saved;
   final bool selected;
+
+  /// CR-09: when set, the card's meta line becomes a list-status pill.
+  final String? statusLabel;
+  final Color? statusColor;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
 
@@ -318,15 +324,27 @@ class CataloguePoster extends StatelessWidget {
                 height: 1.25,
               ),
             ),
-            Text(
-              '${entry.contentType.shortLabel} · ${entry.title.year}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppText.pill.copyWith(
-                color: palette.textTertiary,
-                fontWeight: FontWeight.w400,
+            if (statusLabel != null)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.x1),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: MetaPill(
+                    label: statusLabel!,
+                    color: statusColor ?? palette.accent,
+                  ),
+                ),
+              )
+            else
+              Text(
+                '${entry.contentType.shortLabel} · ${entry.title.year}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppText.pill.copyWith(
+                  color: palette.textTertiary,
+                  fontWeight: FontWeight.w400,
+                ),
               ),
-            ),
           ],
         ],
       ),

@@ -259,6 +259,18 @@ class AppSizes {
   static const double iconMedium = 20;
   static const double listThumbRadius = 10.3;
   static const double statusPillHeight = 22;
+
+  /// CR-09 My List top pill. 64 dp = the 48 dp tap target plus two 8 dp
+  /// steps of breathing room. `[DERIVED]`
+  static const double listTopPillHeight = 64;
+
+  /// CR-09 avatar inside the top pill. 42 dp = the 36 dp kit avatar plus a
+  /// 6 dp optical lift for the larger pill. `[DERIVED]`
+  static const double listTopPillAvatar = 42;
+
+  /// CR-09 two-column saved grid. 0.51 is the two-column phone width divided
+  /// by the kit poster plus two text lines. `[DERIVED]`
+  static const double libraryGridAspect = 0.51;
   static const double progressTrack = 4;
   static const double gridSpacing = 10.7;
   static const double gridRowSpacing = 18;

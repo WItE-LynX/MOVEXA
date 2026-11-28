@@ -143,6 +143,7 @@ class AppSettingsController extends ChangeNotifier {
   final Map<String, LibraryEntry> _library = <String, LibraryEntry>{};
   final List<HistoryEntry> _history = <HistoryEntry>[];
   final List<DeletedLibraryEntry> _deleted = <DeletedLibraryEntry>[];
+  final List<CustomList> _customLists = <CustomList>[];
   final List<String> _recentSearches = <String>[];
   bool _incognito = false;
   bool _librarySeeded = false;
@@ -371,6 +372,15 @@ class AppSettingsController extends ChangeNotifier {
     _library.clear();
     _history.clear();
     _deleted.clear();
+    _customLists.clear();
+    for (final String raw
+        in _prefs.getStringList('library_prefs.custom_lists') ??
+            const <String>[]) {
+      final Map<String, Object?>? json = _decodeJson(raw);
+      if (json == null) continue;
+      final CustomList? list = CustomList.fromJson(json);
+      if (list != null) _customLists.add(list);
+    }
     for (final String raw
         in _prefs.getStringList('library_prefs.entries') ?? const <String>[]) {
       final Map<String, Object?>? json = _decodeJson(raw);
@@ -394,6 +404,26 @@ class AppSettingsController extends ChangeNotifier {
     }
     _librarySeeded =
         _prefs.getBool('library_prefs.seeded') ?? _librarySeeded;
+
+    // Drop memberships that point at a deleted list or at a list owned by a
+    // different content type. This can only come from hand-edited storage or a
+    // partially restored backup; normal deletes clean every entry.
+    final Map<String, ContentType> listTypes = <String, ContentType>{
+      for (final CustomList list in _customLists) list.id: list.contentType,
+    };
+    for (final String id in _library.keys.toList()) {
+      final LibraryEntry entry = _library[id]!;
+      final Set<String> valid = entry.customListIds
+          .where((String listId) => listTypes[listId] == entry.contentType)
+          .toSet();
+      if (valid.length == entry.customListIds.length) continue;
+      final LibraryEntry updated = entry.copyWith(customListIds: valid);
+      if (!updated.hasAnyMembership) {
+        _library.remove(id);
+      } else {
+        _library[id] = updated;
+      }
+    }
   }
 
   static Map<String, Object?>? _decodeJson(String raw) {
@@ -655,6 +685,163 @@ class AppSettingsController extends ChangeNotifier {
 
   LibraryStatus? statusFor(String titleId) => _library[titleId]?.status;
 
+  List<LibraryStatus> statusesFor(String titleId) =>
+      _library[titleId]?.statuses ?? const <LibraryStatus>[];
+
+  Set<String> customListIdsFor(String titleId) =>
+      Set<String>.unmodifiable(_library[titleId]?.customListIds ?? const <String>{});
+
+  /// Latest reading/watching progress for the Progress sort. Zero when the
+  /// title has never been opened.
+  double progressFor(String titleId) {
+    double progress = 0;
+    DateTime? latest;
+    for (final HistoryEntry entry in _history) {
+      if (entry.titleId != titleId) continue;
+      if (latest == null || entry.viewedAt.isAfter(latest)) {
+        latest = entry.viewedAt;
+        progress = entry.progress;
+      }
+    }
+    return progress;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Custom lists (CR-09)
+  // ---------------------------------------------------------------------------
+  List<CustomList> get customLists {
+    final List<CustomList> lists = _customLists.toList()
+      ..sort((CustomList a, CustomList b) => a.createdAt.compareTo(b.createdAt));
+    return List<CustomList>.unmodifiable(lists);
+  }
+
+  List<CustomList> customListsFor(ContentType type) {
+    return List<CustomList>.unmodifiable(
+      customLists.where((CustomList list) => list.contentType == type),
+    );
+  }
+
+  CustomList? customList(String id) {
+    for (final CustomList list in _customLists) {
+      if (list.id == id) return list;
+    }
+    return null;
+  }
+
+  bool hasCustomListName(
+    String name,
+    ContentType type, {
+    String? exceptId,
+  }) {
+    final String needle = name.trim().toLowerCase();
+    if (needle.isEmpty) return true;
+    return _customLists.any(
+      (CustomList list) =>
+          list.id != exceptId &&
+          list.contentType == type &&
+          list.name.toLowerCase() == needle,
+    );
+  }
+
+  /// Creates a list for [type]. Returns null for an empty or duplicate name.
+  CustomList? createCustomList(String name, ContentType type) {
+    final String trimmed = name.trim();
+    if (trimmed.isEmpty || hasCustomListName(trimmed, type)) return null;
+    final DateTime now = DateTime.now();
+    final CustomList list = CustomList(
+      id: 'cl_${now.microsecondsSinceEpoch}',
+      name: trimmed,
+      contentType: type,
+      createdAt: now,
+    );
+    _customLists.add(list);
+    _writeLibrary();
+    notifyListeners();
+    return list;
+  }
+
+  bool renameCustomList(String id, String name) {
+    final int index = _customLists.indexWhere(
+      (CustomList list) => list.id == id,
+    );
+    if (index < 0) return false;
+    final CustomList current = _customLists[index];
+    final String trimmed = name.trim();
+    if (trimmed.isEmpty ||
+        hasCustomListName(trimmed, current.contentType, exceptId: id)) {
+      return false;
+    }
+    _customLists[index] = CustomList(
+      id: current.id,
+      name: trimmed,
+      contentType: current.contentType,
+      createdAt: current.createdAt,
+    );
+    _writeLibrary();
+    notifyListeners();
+    return true;
+  }
+
+  /// Deletes a list and every membership that points at it. Titles that were
+  /// only in this list leave My List; they are not put in the Recycle Bin
+  /// because the title itself was not deleted.
+  void deleteCustomList(String id) {
+    final int index = _customLists.indexWhere(
+      (CustomList list) => list.id == id,
+    );
+    if (index < 0) return;
+    _customLists.removeAt(index);
+    for (final String titleId in _library.keys.toList()) {
+      final LibraryEntry entry = _library[titleId]!;
+      if (!entry.customListIds.contains(id)) continue;
+      final Set<String> remaining = entry.customListIds.toSet()..remove(id);
+      final LibraryEntry updated = entry.copyWith(
+        customListIds: remaining,
+        updatedAt: DateTime.now(),
+      );
+      if (!updated.hasAnyMembership) {
+        _library.remove(titleId);
+      } else {
+        _library[titleId] = updated;
+      }
+    }
+    _writeLibrary();
+    notifyListeners();
+  }
+
+  /// Replaces every membership for a title. Empty sets remove the title from
+  /// My List (and move it to the Recycle Bin).
+  void setMemberships(
+    String titleId,
+    ContentType type,
+    Set<LibraryStatus> statuses,
+    Set<String> customListIds,
+  ) {
+    final List<LibraryStatus> sorted = statuses.toList()
+      ..sort((LibraryStatus a, LibraryStatus b) => a.index - b.index);
+    final Set<String> validCustom = customListIds.where((String id) {
+      final CustomList? list = customList(id);
+      return list != null && list.contentType == type;
+    }).toSet();
+    if (sorted.isEmpty && validCustom.isEmpty) {
+      removeFromLibrary(titleId);
+      return;
+    }
+    final LibraryEntry? existing = _library[titleId];
+    _library[titleId] = LibraryEntry(
+      titleId: titleId,
+      contentType: existing?.contentType ?? type,
+      status: sorted.isEmpty ? null : sorted.first,
+      addedAt: existing?.addedAt ?? DateTime.now(),
+      extraStatuses:
+          sorted.length <= 1 ? const <LibraryStatus>[] : sorted.sublist(1),
+      customListIds: validCustom,
+      updatedAt: DateTime.now(),
+    );
+    _writeLibrary();
+    notifyListeners();
+  }
+
   void setLibraryStatus(
     String titleId,
     ContentType type,
@@ -666,6 +853,8 @@ class AppSettingsController extends ChangeNotifier {
       contentType: existing?.contentType ?? type,
       status: status,
       addedAt: existing?.addedAt ?? DateTime.now(),
+      customListIds: existing?.customListIds ?? const <String>{},
+      updatedAt: DateTime.now(),
     );
     _writeLibrary();
     notifyListeners();
@@ -740,6 +929,12 @@ class AppSettingsController extends ChangeNotifier {
   }
 
   void _writeLibrary() {
+    _writeStringList(
+      'library_prefs.custom_lists',
+      <String>[
+        for (final CustomList list in _customLists) jsonEncode(list.toJson()),
+      ],
+    );
     _writeStringList(
       'library_prefs.entries',
       <String>[
@@ -829,7 +1024,7 @@ class AppSettingsController extends ChangeNotifier {
   // ---------------------------------------------------------------------------
   // Local backup and export
   // ---------------------------------------------------------------------------
-  static const int backupSchema = 1;
+  static const int backupSchema = 2;
 
   String? get lastBackupEnvelope =>
       _prefs.getString('backup_prefs.envelope');
@@ -863,6 +1058,9 @@ class AppSettingsController extends ChangeNotifier {
       'library': <Map<String, Object?>>[
         for (final LibraryEntry entry in _library.values) entry.toJson(),
       ],
+      'customLists': <Map<String, Object?>>[
+        for (final CustomList list in _customLists) list.toJson(),
+      ],
       'history': <Map<String, Object?>>[
         for (final HistoryEntry entry in _history) entry.toJson(),
       ],
@@ -885,20 +1083,50 @@ class AppSettingsController extends ChangeNotifier {
       final Map<String, Object?> json = decoded.map<String, Object?>(
         (Object? key, Object? value) => MapEntry<String, Object?>('$key', value),
       );
-      if (json['schema'] != backupSchema) return false;
+      final Object? rawSchema = json['schema'];
+      if (rawSchema is! num ||
+          rawSchema.toInt() < 1 ||
+          rawSchema.toInt() > backupSchema) {
+        return false;
+      }
+      final List<CustomList> customLists = <CustomList>[];
+      final Object? rawCustomLists = json['customLists'];
+      if (rawCustomLists is List) {
+        for (final Object? value in rawCustomLists) {
+          if (value is! Map) continue;
+          final CustomList? list = CustomList.fromJson(
+            value.map<String, Object?>(
+              (Object? key, Object? item) =>
+                  MapEntry<String, Object?>('$key', item),
+            ),
+          );
+          if (list != null) customLists.add(list);
+        }
+      }
+      final Map<String, ContentType> listTypes = <String, ContentType>{
+        for (final CustomList list in customLists) list.id: list.contentType,
+      };
       final Map<String, LibraryEntry> library = <String, LibraryEntry>{};
       final List<HistoryEntry> history = <HistoryEntry>[];
       final Object? rawLibrary = json['library'];
       if (rawLibrary is List) {
         for (final Object? value in rawLibrary) {
           if (value is! Map) continue;
-          final LibraryEntry? entry = LibraryEntry.fromJson(
+          final LibraryEntry? parsed = LibraryEntry.fromJson(
             value.map<String, Object?>(
               (Object? key, Object? item) =>
                   MapEntry<String, Object?>('$key', item),
             ),
           );
-          if (entry != null) library[entry.titleId] = entry;
+          if (parsed == null) continue;
+          final Set<String> valid = parsed.customListIds
+              .where((String id) => listTypes[id] == parsed.contentType)
+              .toSet();
+          final LibraryEntry entry = valid.length == parsed.customListIds.length
+              ? parsed
+              : parsed.copyWith(customListIds: valid);
+          if (!entry.hasAnyMembership) continue;
+          library[entry.titleId] = entry;
         }
       }
       final Object? rawHistory = json['history'];
@@ -914,6 +1142,9 @@ class AppSettingsController extends ChangeNotifier {
           if (entry != null) history.add(entry);
         }
       }
+      _customLists
+        ..clear()
+        ..addAll(customLists);
       _library
         ..clear()
         ..addAll(library);
