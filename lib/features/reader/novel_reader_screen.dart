@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/ui/fullscreen_landscape.dart';
 import '../catalogue/data/mock_catalogue.dart';
 import '../catalogue/data/mock_library.dart';
 
@@ -88,153 +89,157 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
     final double fontSize = settings.novelFontSize;
     final double lineHeight = settings.novelLineHeight;
 
-    return Scaffold(
-      key: const ValueKey<String>('novel-reader'),
-      backgroundColor: surface,
-      body: SafeArea(
-        child: Stack(
-          children: <Widget>[
-            Positioned.fill(
-              child: GestureDetector(
-                behavior: HitTestBehavior.translucent,
-                onTap: () => setState(() => _chrome = !_chrome),
-                child: NotificationListener<ScrollNotification>(
-                  onNotification: (ScrollNotification notification) {
-                    if (notification.metrics.maxScrollExtent <= 0) return false;
-                    final double value = notification.metrics.pixels /
-                        notification.metrics.maxScrollExtent;
-                    if (value > 0.92 && !_savedEnd) {
-                      _savedEnd = true;
-                      _save(0.95);
-                    }
-                    return false;
-                  },
-                  child: SingleChildScrollView(
-                    key: const ValueKey<String>('novel-scroll'),
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSizes.readerPageInset,
-                      AppSpacing.x8,
-                      AppSizes.readerPageInset,
-                      AppSpacing.x9,
-                    ),
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(
-                          maxWidth: AppSizes.readerMaxWidth,
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            Text(
-                              'CHAPTER $_chapter',
-                              style: AppText.readerChapter.copyWith(
-                                color: ink.withValues(alpha: 0.60),
-                              ),
-                            ),
-                            const SizedBox(height: AppSpacing.x2),
-                            Text(
-                              _chapterTitle(_chapter),
-                              style: AppText.readerHeading.copyWith(
-                                color: ink,
-                              ),
-                            ),
-                            const SizedBox(height: AppSpacing.x5),
-                            for (int index = 0; index < 7; index++) ...<Widget>[
+    return FullscreenLandscape(
+      child: Scaffold(
+        key: const ValueKey<String>('novel-reader'),
+        backgroundColor: surface,
+        body: SafeArea(
+          child: Stack(
+            children: <Widget>[
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onTap: () => setState(() => _chrome = !_chrome),
+                  child: NotificationListener<ScrollNotification>(
+                    onNotification: (ScrollNotification notification) {
+                      if (notification.metrics.maxScrollExtent <= 0) {
+                        return false;
+                      }
+                      final double value = notification.metrics.pixels /
+                          notification.metrics.maxScrollExtent;
+                      if (value > 0.92 && !_savedEnd) {
+                        _savedEnd = true;
+                        _save(0.95);
+                      }
+                      return false;
+                    },
+                    child: SingleChildScrollView(
+                      key: const ValueKey<String>('novel-scroll'),
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSizes.readerPageInset,
+                        AppSpacing.x8,
+                        AppSizes.readerPageInset,
+                        AppSpacing.x9,
+                      ),
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(
+                            maxWidth: AppSizes.readerMaxWidth,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
                               Text(
-                                MockReader.novelParagraphs[
-                                    (index + _chapter - 1) %
-                                        MockReader.novelParagraphs.length],
-                                style: AppText.readerBody.copyWith(
+                                'CHAPTER $_chapter',
+                                style: AppText.readerChapter.copyWith(
+                                  color: ink.withValues(alpha: 0.60),
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.x2),
+                              Text(
+                                _chapterTitle(_chapter),
+                                style: AppText.readerHeading.copyWith(
                                   color: ink,
-                                  fontSize: fontSize,
-                                  height: lineHeight,
                                 ),
                               ),
+                              const SizedBox(height: AppSpacing.x5),
+                              for (int index = 0;
+                                  index < 7;
+                                  index++) ...<Widget>[
+                                Text(
+                                  MockReader.novelParagraphs[
+                                      (index + _chapter - 1) %
+                                          MockReader.novelParagraphs.length],
+                                  style: AppText.readerBody.copyWith(
+                                    color: ink,
+                                    fontSize: fontSize,
+                                    height: lineHeight,
+                                  ),
+                                ),
+                                const SizedBox(height: AppSpacing.x4),
+                              ],
                               const SizedBox(height: AppSpacing.x4),
+                              Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.all(AppSpacing.x4),
+                                decoration: BoxDecoration(
+                                  color: ink.withValues(alpha: 0.06),
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadius.card,
+                                  ),
+                                  border: Border.all(
+                                    color: ink.withValues(alpha: 0.16),
+                                  ),
+                                ),
+                                child: Column(
+                                  children: <Widget>[
+                                    Text(
+                                      'End of Chapter $_chapter',
+                                      style: AppText.title.copyWith(color: ink),
+                                    ),
+                                    const SizedBox(height: AppSpacing.x2),
+                                    Text(
+                                      'Progress is saved locally. The next '
+                                      'chapter is a local sample.',
+                                      textAlign: TextAlign.center,
+                                      style: AppText.body.copyWith(
+                                        color: ink.withValues(alpha: 0.70),
+                                      ),
+                                    ),
+                                    const SizedBox(height: AppSpacing.x4),
+                                    FilledButton.icon(
+                                      key: const ValueKey<String>(
+                                        'novel-next-chapter',
+                                      ),
+                                      onPressed: _nextChapter,
+                                      icon: const Icon(
+                                        Icons.arrow_forward_rounded,
+                                      ),
+                                      label: const Text('Next chapter'),
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ],
-                            const SizedBox(height: AppSpacing.x4),
-                            Container(
-                              width: double.infinity,
-                              padding: const EdgeInsets.all(AppSpacing.x4),
-                              decoration: BoxDecoration(
-                                color: ink.withValues(alpha: 0.06),
-                                borderRadius: BorderRadius.circular(
-                                  AppRadius.card,
-                                ),
-                                border: Border.all(
-                                  color: ink.withValues(alpha: 0.16),
-                                ),
-                              ),
-                              child: Column(
-                                children: <Widget>[
-                                  Text(
-                                    'End of Chapter $_chapter',
-                                    style: AppText.title.copyWith(color: ink),
-                                  ),
-                                  const SizedBox(height: AppSpacing.x2),
-                                  Text(
-                                    'Progress is saved locally. The next '
-                                    'chapter is a local sample.',
-                                    textAlign: TextAlign.center,
-                                    style: AppText.body.copyWith(
-                                      color: ink.withValues(alpha: 0.70),
-                                    ),
-                                  ),
-                                  const SizedBox(height: AppSpacing.x4),
-                                  FilledButton.icon(
-                                    key: const ValueKey<String>(
-                                      'novel-next-chapter',
-                                    ),
-                                    onPressed: _nextChapter,
-                                    icon: const Icon(
-                                      Icons.arrow_forward_rounded,
-                                    ),
-                                    label: const Text('Next chapter'),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-            _NovelChrome(
-              visible: _chrome,
-              top: _NovelTop(
-                title: widget.entry.title.title,
-                chapter: _chapter,
-                onBack: () => Navigator.of(context).maybePop(),
+              _NovelChrome(
+                visible: _chrome,
+                top: _NovelTop(
+                  title: widget.entry.title.title,
+                  chapter: _chapter,
+                  onBack: () => Navigator.of(context).maybePop(),
+                ),
+                bottom: _NovelBottom(
+                  chapter: _chapter,
+                  fontSize: fontSize,
+                  onPrevious: _chapter <= 1 ? null : _previousChapter,
+                  onNext: _nextChapter,
+                  onSmaller: () => settings.setNovelFontSize(fontSize - 1),
+                  onLarger: () => settings.setNovelFontSize(fontSize + 1),
+                  onTheme: () => _cycleTheme(settings),
+                  themeLabel: switch (theme) {
+                    ReaderTheme.dark => 'Dark',
+                    ReaderTheme.sepia => 'Sepia',
+                    ReaderTheme.light => 'Light',
+                  },
+                ),
               ),
-              bottom: _NovelBottom(
-                chapter: _chapter,
-                fontSize: fontSize,
-                onPrevious: _chapter <= 1 ? null : _previousChapter,
-                onNext: _nextChapter,
-                onSmaller: () =>
-                    settings.setNovelFontSize(fontSize - 1),
-                onLarger: () =>
-                    settings.setNovelFontSize(fontSize + 1),
-                onTheme: () => _cycleTheme(settings),
-                themeLabel: switch (theme) {
-                  ReaderTheme.dark => 'Dark',
-                  ReaderTheme.sepia => 'Sepia',
-                  ReaderTheme.light => 'Light',
-                },
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 
   String _chapterTitle(int chapter) {
-    return MockReader.chapterTitles[
-        (chapter - 1) % MockReader.chapterTitles.length];
+    return MockReader
+        .chapterTitles[(chapter - 1) % MockReader.chapterTitles.length];
   }
 }
 

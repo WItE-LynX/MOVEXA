@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/ui/fullscreen_landscape.dart';
 import '../catalogue/data/mock_catalogue.dart';
 import '../catalogue/data/mock_library.dart';
 
@@ -101,105 +102,105 @@ class _MangaReaderScreenState extends State<MangaReaderScreen> {
       ReaderTheme.sepia => AppColors.readerSepiaText,
       ReaderTheme.light => AppColors.readerLightText,
     };
-    final bool vertical =
-        settings.mangaDirection == MangaDirection.vertical;
-    final bool reverse =
-        settings.mangaDirection == MangaDirection.rightToLeft;
+    final bool vertical = settings.mangaDirection == MangaDirection.vertical;
+    final bool reverse = settings.mangaDirection == MangaDirection.rightToLeft;
 
-    return Scaffold(
-      key: const ValueKey<String>('manga-reader'),
-      backgroundColor: surface,
-      body: SafeArea(
-        child: Stack(
-          children: <Widget>[
-            Positioned.fill(
-              child: LayoutBuilder(
-                builder: (BuildContext context, BoxConstraints constraints) {
-                  return GestureDetector(
-                    behavior: HitTestBehavior.translucent,
-                    onTapUp: (TapUpDetails details) => _handleZoneTap(
-                      details.localPosition.dx,
-                      constraints.maxWidth,
-                      settings,
-                    ),
-                    child: PageView.builder(
-                      key: const ValueKey<String>('manga-pages'),
-                      controller: _controller,
-                      reverse: reverse,
-                      scrollDirection:
-                          vertical ? Axis.vertical : Axis.horizontal,
-                      itemCount: MockReader.mangaPageCount + 1,
-                      onPageChanged: (int page) {
-                        setState(() => _page = page);
-                        if (page < MockReader.mangaPageCount) {
-                          _saveProgress();
-                        }
-                      },
-                      itemBuilder: (BuildContext context, int index) {
-                        if (index == MockReader.mangaPageCount) {
-                          return _EndCard(
-                            chapter: _chapter,
-                            ink: ink,
-                            onNext: () {
-                              setState(() {
-                                _chapter += 1;
-                                _page = 0;
-                              });
-                              _controller.jumpToPage(0);
-                              _saveProgress();
-                            },
-                          );
-                        }
-                        return InteractiveViewer(
-                          minScale: 1,
-                          maxScale: 3,
-                          child: _MangaPage(
-                            page: index,
-                            chapter: _chapter,
-                            ink: ink,
-                            palette: palette,
-                          ),
-                        );
-                      },
-                    ),
-                  );
-                },
-              ),
-            ),
-            _Chrome(
-              visible: _chrome,
-              top: _TopChrome(
-                title: widget.entry.title.title,
-                chapter: _chapter,
-                onBack: () => Navigator.of(context).maybePop(),
-                onTranslation: () {
-                  setState(() => _translation = !_translation);
-                  final ScaffoldMessengerState messenger =
-                      ScaffoldMessenger.of(context);
-                  messenger.hideCurrentSnackBar();
-                  messenger.showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        _translation
-                            ? 'Translation overlay is on. A user-supplied key '
-                                'is required before any fetch.'
-                            : 'Translation overlay is off. No automatic fetch '
-                                'is performed.',
+    return FullscreenLandscape(
+      child: Scaffold(
+        key: const ValueKey<String>('manga-reader'),
+        backgroundColor: surface,
+        body: SafeArea(
+          child: Stack(
+            children: <Widget>[
+              Positioned.fill(
+                child: LayoutBuilder(
+                  builder: (BuildContext context, BoxConstraints constraints) {
+                    return GestureDetector(
+                      behavior: HitTestBehavior.translucent,
+                      onTapUp: (TapUpDetails details) => _handleZoneTap(
+                        details.localPosition.dx,
+                        constraints.maxWidth,
+                        settings,
                       ),
-                    ),
-                  );
-                },
-                translationOn: _translation,
+                      child: PageView.builder(
+                        key: const ValueKey<String>('manga-pages'),
+                        controller: _controller,
+                        reverse: reverse,
+                        scrollDirection:
+                            vertical ? Axis.vertical : Axis.horizontal,
+                        itemCount: MockReader.mangaPageCount + 1,
+                        onPageChanged: (int page) {
+                          setState(() => _page = page);
+                          if (page < MockReader.mangaPageCount) {
+                            _saveProgress();
+                          }
+                        },
+                        itemBuilder: (BuildContext context, int index) {
+                          if (index == MockReader.mangaPageCount) {
+                            return _EndCard(
+                              chapter: _chapter,
+                              ink: ink,
+                              onNext: () {
+                                setState(() {
+                                  _chapter += 1;
+                                  _page = 0;
+                                });
+                                _controller.jumpToPage(0);
+                                _saveProgress();
+                              },
+                            );
+                          }
+                          return InteractiveViewer(
+                            minScale: 1,
+                            maxScale: 3,
+                            child: _MangaPage(
+                              page: index,
+                              chapter: _chapter,
+                              ink: ink,
+                              palette: palette,
+                            ),
+                          );
+                        },
+                      ),
+                    );
+                  },
+                ),
               ),
-              bottom: _BottomChrome(
-                page: _page,
-                pageCount: MockReader.mangaPageCount,
-                onPrevious: () => _goToPage(_page - 1),
-                onNext: () => _goToPage(_page + 1),
-                onSlider: (double value) => _goToPage(value.round()),
+              _Chrome(
+                visible: _chrome,
+                top: _TopChrome(
+                  title: widget.entry.title.title,
+                  chapter: _chapter,
+                  onBack: () => Navigator.of(context).maybePop(),
+                  onTranslation: () {
+                    setState(() => _translation = !_translation);
+                    final ScaffoldMessengerState messenger =
+                        ScaffoldMessenger.of(context);
+                    messenger.hideCurrentSnackBar();
+                    messenger.showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          _translation
+                              ? 'Translation overlay is on. A user-supplied key '
+                                  'is required before any fetch.'
+                              : 'Translation overlay is off. No automatic fetch '
+                                  'is performed.',
+                        ),
+                      ),
+                    );
+                  },
+                  translationOn: _translation,
+                ),
+                bottom: _BottomChrome(
+                  page: _page,
+                  pageCount: MockReader.mangaPageCount,
+                  onPrevious: () => _goToPage(_page - 1),
+                  onNext: () => _goToPage(_page + 1),
+                  onSlider: (double value) => _goToPage(value.round()),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

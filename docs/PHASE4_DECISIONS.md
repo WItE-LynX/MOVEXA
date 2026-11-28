@@ -62,6 +62,14 @@ see why the code looks the way it does.
 | P4-D36 | Six sorts: Recently saved (`addedAt`), Recently updated (`updatedAt`), A–Z, Rating, Release date and Progress (latest history progress). The sort sheet and list actions share one three-dot menu. | CR-09 asks for the six sort keys and one 3-dot entry point. | `_ListSort`, `_openOptions`. |
 | P4-D37 | Saving is local only. The sheet writes through `setMemberships`, shows a 650 ms check beat, and removes the title when every box is cleared. | CR-10; no tracker or cloud write is in scope. | `showSaveToListSheet`. |
 
-## M5–M6
+## M5 — fullscreen landscape for player and readers
 
-Filled in as each milestone lands.
+| ID | Decision | Why | Revert / revisit |
+|---|---|---|---|
+| P4-D38 | The app starts portrait-only. `FullscreenLandscape` asks for both landscape directions and `immersiveSticky`, then restores `portraitUp` and `edgeToEdge` on dispose. | CR-12: landscape only for the player/readers, portrait everywhere else. | `main.dart`, `fullscreen_landscape.dart`. |
+| P4-D39 | The wrapper is applied to S30 Trailer (the only video player surface built in Phase 4) and to S34/S35. The real S31/S62 player, still Phase 9, will reuse the same wrapper. | CR-12 names the player and readers; no Phase 9 playback code is added early. | The three `FullscreenLandscape` wraps. |
+| P4-D40 | Safe areas stay inside the child screens; the wrapper does not add padding. Landscape tests run at 844×390 with cutout padding and assert no overflow. | CR-12 safe-area requirement; the existing screens already use `SafeArea`. | `SafeArea` in each reader/trailer. |
+
+## M6
+
+Filled in as the milestone lands.
