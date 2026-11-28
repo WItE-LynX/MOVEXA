@@ -7,6 +7,7 @@ import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../profiles/profile_picker_screen.dart';
 import 'boot_error_screen.dart';
+import 'onboarding_screen.dart';
 
 /// S01 — splash and boot gate.
 ///
@@ -45,9 +46,14 @@ class _SplashScreenState extends State<SplashScreen> {
       await widget.bootGate?.call();
       if (!mounted) return;
       final AppSettingsController settings = AppSettingsScope.of(context);
-      final Widget next = settings.profileSelected
-          ? RootShell(key: RootShell.rootShellKey)
-          : const ProfilePickerScreen();
+      final Widget next;
+      if (!settings.onboardingComplete) {
+        next = const OnboardingScreen();
+      } else if (!settings.profileSelected) {
+        next = const ProfilePickerScreen();
+      } else {
+        next = RootShell(key: RootShell.rootShellKey);
+      }
       Navigator.of(context).pushReplacement(
         MaterialPageRoute<void>(builder: (_) => next),
       );

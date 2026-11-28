@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:movexa/core/content/content_type.dart';
+import 'package:movexa/core/library/library_models.dart';
 import 'package:movexa/core/settings/app_settings.dart';
 import 'package:movexa/core/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -308,5 +310,68 @@ void main() {
     expect(settings.novelFontSize, 24);
     expect(settings.novelLineHeight, 1.2);
     expect(settings.downloadLocation, 'Download/MOVEXA');
+  });
+
+  test('content type defaults to Movies & Series and persists', () async {
+    final AppSettingsController settings = await testSettings();
+    expect(settings.contentType, ContentType.movieTv);
+    settings.setContentType(ContentType.manga);
+    expect(settings.contentType, ContentType.manga);
+
+    final AppSettingsController restored = await testSettings(
+      <String, Object>{'content_prefs.type': 'novel'},
+    );
+    expect(restored.contentType, ContentType.novel);
+  });
+
+  test('library status, recycle bin and history survive a restart', () async {
+    final AppSettingsController settings = await testSettings();
+    settings.setLibraryStatus(
+      'anime-1',
+      ContentType.anime,
+      LibraryStatus.watching,
+    );
+    expect(settings.isSaved('anime-1'), isTrue);
+    expect(settings.statusFor('anime-1'), LibraryStatus.watching);
+
+    settings.removeFromLibrary('anime-1');
+    expect(settings.isSaved('anime-1'), isFalse);
+    expect(settings.recycleBin.single.entry.titleId, 'anime-1');
+
+    settings.restoreFromRecycleBin('anime-1');
+    expect(settings.statusFor('anime-1'), LibraryStatus.watching);
+    expect(settings.recycleBin, isEmpty);
+
+    final AppSettingsController restored = await testSettings(
+      <String, Object>{
+        'library_prefs.entries': <String>[
+          '{"titleId":"anime-1","contentType":"anime","status":"watching",'
+              '"addedAt":"2026-11-28T10:00:00.000"}',
+        ],
+      },
+    );
+    expect(restored.statusFor('anime-1'), LibraryStatus.watching);
+  });
+
+  test('local backup restores the library, type and safe settings', () async {
+    final AppSettingsController settings = await testSettings();
+    settings.setContentType(ContentType.novel);
+    settings.setLibraryStatus(
+      'novel-1',
+      ContentType.novel,
+      LibraryStatus.completed,
+    );
+    final String envelope = settings.createLocalBackup();
+    expect(settings.hasLocalBackup, isTrue);
+    expect(envelope, contains('"schema":1'));
+
+    settings.setContentType(ContentType.anime);
+    settings.removeFromLibrary('novel-1');
+    expect(settings.isSaved('novel-1'), isFalse);
+
+    expect(settings.restoreLocalBackup(), isTrue);
+    expect(settings.contentType, ContentType.novel);
+    expect(settings.statusFor('novel-1'), LibraryStatus.completed);
+    expect(settings.restoreLocalBackup('{"schema":99}'), isFalse);
   });
 }

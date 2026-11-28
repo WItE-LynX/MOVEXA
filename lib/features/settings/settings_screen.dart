@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../config/app_config.dart';
+import '../../core/build_info.dart';
 import '../../core/navigation/app_route.dart';
 import '../../core/navigation/route_stub_screen.dart';
 import '../../core/services/service_gate.dart';
@@ -332,7 +333,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _SettingsEntry(
         section: 'Notifications & privacy',
         title: 'Blocked accounts',
-        subtitle: 'Managed with chat and accounts · later phase',
+        subtitle: 'Managed with accounts · later phase',
         icon: Icons.block_outlined,
         trailing: const StatusPill(label: 'Later', configured: false),
         onTap: () => _openRoute(context, AppRoute.s80PrivacyCentre),
@@ -452,7 +453,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _SettingsEntry(
         section: 'About, legal & import/export',
         title: 'MOVEXA',
-        subtitle: 'Phase 2 · version 0.1.0 (1)',
+        subtitle: '${BuildInfo.phase} · version ${BuildInfo.version}',
         icon: Icons.movie_filter_outlined,
         onTap: () => _open(context, const _AboutScreen()),
       ),
@@ -494,7 +495,7 @@ class _AboutScreen extends StatelessWidget {
         ),
         children: const <Widget>[
           InfoBanner(
-            message: 'MOVEXA Phase 2 is a local-only design-system and shell '
+            message: 'MOVEXA Phase 3 is a local-only discovery and library '
                 'build. It makes no network request and contains no real '
                 'service credential.',
           ),
@@ -504,7 +505,12 @@ class _AboutScreen extends StatelessWidget {
               SettingsTile(
                 icon: Icons.tag_rounded,
                 title: 'Version',
-                subtitle: '0.1.0 (1)',
+                subtitle: BuildInfo.version,
+              ),
+              SettingsTile(
+                icon: Icons.schedule_rounded,
+                title: 'Build stamp',
+                subtitle: BuildInfo.stamp,
               ),
               SettingsTile(
                 icon: Icons.phone_android_rounded,
@@ -523,13 +529,14 @@ class _AboutScreen extends StatelessWidget {
             children: <Widget>[
               SettingsTile(
                 icon: Icons.check_circle_outline_rounded,
-                title: 'Phase 2',
-                subtitle: 'Design system V2, five-tab shell, Home and Settings',
+                title: BuildInfo.phase,
+                subtitle: 'Four-type discovery, title detail, library, search '
+                    'and readers',
               ),
               SettingsTile(
                 icon: Icons.hourglass_empty_rounded,
                 title: 'Later phases',
-                subtitle: 'Players, readers, sources, accounts and TV pairing',
+                subtitle: 'Players, sources, accounts, tokens and TV pairing',
               ),
             ],
           ),

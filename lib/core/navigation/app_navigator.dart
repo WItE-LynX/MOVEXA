@@ -23,7 +23,15 @@ import '../../features/settings/tap_zones_screen.dart';
 import '../../features/settings/torrent_settings_screen.dart';
 import '../../features/settings/tracker_settings_screen.dart';
 import '../../features/settings/accessibility_screen.dart';
+import '../../features/discovery/genres_screen.dart';
+import '../../features/discovery/lists_hub_screen.dart';
+import '../../features/discovery/schedule_screen.dart';
+import '../../features/discovery/search_screen.dart';
+import '../../features/library/downloads_screen.dart';
+import '../../features/library/history_screen.dart';
+import '../../features/library/my_list_screen.dart';
 import '../../features/startup/boot_error_screen.dart';
+import '../../features/startup/onboarding_screen.dart';
 import '../../features/startup/splash_screen.dart';
 import 'app_route.dart';
 import 'root_shell.dart';
@@ -48,14 +56,37 @@ class AppNavigator {
     );
   }
 
+  /// Pushes a concrete Phase 3 screen that carries a local fixture argument.
+  static void pushScreen(BuildContext context, Widget screen) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => screen),
+    );
+  }
+
   static Widget screenFor(AppRoute route) {
     switch (route) {
       case AppRoute.s01Splash:
         return const SplashScreen();
+      case AppRoute.s02Onboarding:
+        return const OnboardingScreen();
       case AppRoute.s03BootError:
         return const BootErrorScreen();
       case AppRoute.s04Home:
         return const HomeScreen();
+      case AppRoute.s05Search:
+        return const SearchScreen();
+      case AppRoute.s06MyList:
+        return const MyListScreen();
+      case AppRoute.s07Downloads:
+        return const DownloadsScreen();
+      case AppRoute.s08History:
+        return const HistoryScreen();
+      case AppRoute.s09Schedule:
+        return const ScheduleScreen();
+      case AppRoute.s10Genres:
+        return const GenresScreen();
+      case AppRoute.s13ListsHub:
+        return const ListsHubScreen();
       case AppRoute.s37ProfilePicker:
         return const ProfilePickerScreen();
       case AppRoute.s40Settings:

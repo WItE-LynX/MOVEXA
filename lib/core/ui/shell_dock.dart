@@ -95,9 +95,10 @@ class _DockItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Color iconColor = selected ? AppColors.accent : Colors.white;
+    final Color iconColor =
+        selected ? AppColors.accent : AppColors.textPrimary;
     final Color labelColor =
-        selected ? Colors.white : const Color(0xFF9A9A9A);
+        selected ? AppColors.textPrimary : AppColors.dockInactive;
     return Semantics(
       button: true,
       selected: selected,
@@ -146,16 +147,23 @@ class _DockGlyph extends StatelessWidget {
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           border: Border.all(
-            color: selected ? AppColors.accent : Colors.white24,
+            color: selected ? AppColors.accent : AppColors.glassBorder,
             width: 1.2,
           ),
           gradient: const LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: <Color>[Color(0xFF4A3A6B), Color(0xFF1A1622)],
+            colors: <Color>[
+              AppColors.dockAvatarTop,
+              AppColors.dockAvatarBottom,
+            ],
           ),
         ),
-        child: const Icon(Icons.person_rounded, size: 15, color: Colors.white),
+        child: const Icon(
+          Icons.person_rounded,
+          size: 15,
+          color: AppColors.textPrimary,
+        ),
       );
     }
     IconData icon = tab.icon ?? Icons.circle_outlined;

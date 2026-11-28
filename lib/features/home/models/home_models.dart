@@ -1,30 +1,7 @@
-enum ContentMode { anime, movieTv, manga, novel }
+import '../../../core/content/content_type.dart';
 
-extension ContentModeInfo on ContentMode {
-  String get label {
-    switch (this) {
-      case ContentMode.anime:
-        return 'Anime';
-      case ContentMode.movieTv:
-        return 'Movies & Series';
-      case ContentMode.manga:
-        return 'Manga';
-      case ContentMode.novel:
-        return 'Novel';
-    }
-  }
-
-  String get continueLabel {
-    switch (this) {
-      case ContentMode.anime:
-      case ContentMode.movieTv:
-        return 'Continue Watching';
-      case ContentMode.manga:
-      case ContentMode.novel:
-        return 'Continue Reading';
-    }
-  }
-}
+/// Backwards-compatible alias. New code uses [ContentType] directly.
+typedef ContentMode = ContentType;
 
 class MediaTitle {
   const MediaTitle({

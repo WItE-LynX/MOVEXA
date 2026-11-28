@@ -10,8 +10,8 @@ class BrandMark extends StatelessWidget {
   const BrandMark({
     super.key,
     this.size = 28,
-    this.color = Colors.white,
-    this.slashColor = const Color(0xFFE23A45),
+    this.color = AppColors.textPrimary,
+    this.slashColor = AppColors.brandSlash,
   });
 
   final double size;

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../features/home/home_screen.dart';
+import '../../features/library/my_list_screen.dart';
 import '../../features/profiles/profile_picker_screen.dart';
 import '../theme/app_theme.dart';
 import '../ui/shell_dock.dart';
@@ -95,18 +96,15 @@ class RootShellState extends State<RootShell> {
       ),
       bottomNavigationBar: SafeArea(
         top: false,
-        minimum: const EdgeInsets.only(bottom: 8),
+        minimum: const EdgeInsets.only(bottom: AppSizes.dockBottomMargin),
         child: Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSizes.dockSideInset,
-            ),
-            child: ShellDock(
-              selectedId: dockTabInfos[effectiveIndex].id,
-              onSelect: _selectTab,
-              onMenu: _openSections,
-            ),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSizes.dockSideInset,
+          ),
+          child: ShellDock(
+            selectedId: dockTabInfos[effectiveIndex].id,
+            onSelect: _selectTab,
+            onMenu: _openSections,
           ),
         ),
       ),
@@ -118,10 +116,7 @@ class RootShellState extends State<RootShell> {
       case 'home':
         return HomeScreen(key: _homeKey);
       case 'myList':
-        return const RouteStubScreen(
-          route: AppRoute.s06MyList,
-          isTab: true,
-        );
+        return const MyListScreen(isTab: true);
       case 'sources':
         return const RouteStubScreen(
           route: AppRoute.s16Sources,

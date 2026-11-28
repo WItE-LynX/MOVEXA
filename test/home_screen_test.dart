@@ -65,7 +65,7 @@ void main() {
     expect(find.text('Watch List'), findsNothing);
     expect(find.text('Streaming services'), findsNothing);
 
-    expect(find.text('Astra Vale'), findsWidgets);
+    expect(find.text('The Last Cartographer'), findsWidgets);
     expect(find.text('View Details'), findsWidgets);
     expect(find.byKey(const ValueKey<String>('quick-schedule')), findsOneWidget);
     expect(find.byKey(const ValueKey<String>('quick-genres')), findsOneWidget);
@@ -103,8 +103,6 @@ void main() {
       'movieTv',
       'manga',
       'novel',
-      'songs',
-      'visuals',
     ]) {
       expect(
         find.byKey(ValueKey<String>('section-$id')),
@@ -112,6 +110,14 @@ void main() {
         reason: id,
       );
     }
+    expect(
+      find.byKey(const ValueKey<String>('section-songs')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('section-visuals')),
+      findsNothing,
+    );
 
     await tester.tap(find.byKey(const ValueKey<String>('section-movieTv')));
     await tester.pumpAndSettle();
@@ -125,9 +131,9 @@ void main() {
 
     state.openSwitcher();
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey<String>('section-songs')));
+    await tester.tap(find.byKey(const ValueKey<String>('section-novel')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('later phase'), findsOneWidget);
+    expect(find.text('Ashes of Aether'), findsWidgets);
 
     await _dispose(tester);
   });
@@ -138,7 +144,10 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey<String>('see-all-continue')));
     await tester.pumpAndSettle();
-    expect(find.text('S08'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('history-screen')),
+      findsOneWidget,
+    );
 
     await _dispose(tester);
   });
@@ -149,7 +158,11 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey<String>('see-all-recent')));
     await tester.pumpAndSettle();
-    expect(find.text('S11'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('see-all-screen')),
+      findsOneWidget,
+    );
+    expect(find.text('Recently released'), findsOneWidget);
 
     await _dispose(tester);
   });
@@ -184,7 +197,7 @@ void main() {
 
     await tester.tap(find.text('Watching'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('My List · Astra Vale · Watching'), findsOneWidget);
+    expect(find.textContaining('My List · The Last Cartographer · Watching'), findsOneWidget);
 
     await _dispose(tester);
   });
@@ -251,7 +264,7 @@ void main() {
     settings.setShowPosterRating(false);
     await _pumpHome(tester, settings: settings);
 
-    expect(find.text('Astra Vale'), findsWidgets);
+    expect(find.text('The Last Cartographer'), findsWidgets);
     await scrollUntilFound(tester, find.text('Continue Watching'), homeScroll);
     expect(find.text('Continue Watching'), findsOneWidget);
     expect(find.text('Popular This Week'), findsNothing);

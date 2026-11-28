@@ -9,6 +9,7 @@ Future<void> _bootToProfileGate(
   WidgetTester tester,
   AppSettingsController settings,
 ) async {
+  settings.completeOnboarding();
   await tester.pumpWidget(MovexaApp(settings: settings));
   await tester.pump();
   expect(find.byKey(const ValueKey<String>('splash-screen')), findsOneWidget);
@@ -64,8 +65,6 @@ void main() {
       'movieTv',
       'manga',
       'novel',
-      'songs',
-      'visuals',
     ]) {
       expect(
         find.byKey(ValueKey<String>('section-$id')),
@@ -73,6 +72,14 @@ void main() {
         reason: id,
       );
     }
+    expect(
+      find.byKey(const ValueKey<String>('section-songs')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('section-visuals')),
+      findsNothing,
+    );
 
     await tester.tap(find.byKey(const ValueKey<String>('section-movieTv')));
     await tester.pumpAndSettle();
@@ -80,7 +87,10 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey<String>('dock-myList')));
     await tester.pumpAndSettle();
-    expect(find.text('S06'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('my-list-screen')),
+      findsOneWidget,
+    );
 
     await tester.tap(find.byKey(const ValueKey<String>('dock-sources')));
     await tester.pumpAndSettle();
@@ -151,7 +161,10 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey<String>('top-download')));
     await tester.pumpAndSettle();
-    expect(find.text('S07'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('downloads-screen')),
+      findsOneWidget,
+    );
     await tester.pageBack();
     await tester.pumpAndSettle();
 
@@ -165,7 +178,10 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey<String>('top-search')));
     await tester.pumpAndSettle();
-    expect(find.text('S05'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('search-screen')),
+      findsOneWidget,
+    );
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(

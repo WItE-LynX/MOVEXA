@@ -2,19 +2,18 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 
+import '../../../core/content/content_type.dart';
 import '../../../core/theme/app_theme.dart';
-import '../models/home_models.dart';
 
-/// Opens the six-section glass popup used by the Home hamburger.
+/// Opens the four-section glass popup used by the Home hamburger.
 ///
 /// The popup is anchored above the dock on the right, matching the menu
-/// button. Anime, Movies & Series, Manga and Novels switch the local feed;
-/// Songs and Visuals report that they belong to a later phase.
+/// button. Anime, Movies & Series, Manga and Novels switch the whole app
+/// content type. Songs and Visuals were removed and never appear here.
 Future<void> showSectionSwitcher(
   BuildContext context, {
-  required ContentMode selectedMode,
-  required ValueChanged<ContentMode> onSelectMode,
-  required ValueChanged<String> onUnavailable,
+  required ContentType selectedMode,
+  required ValueChanged<ContentType> onSelectMode,
 }) {
   return showGeneralDialog<void>(
     context: context,
@@ -33,17 +32,15 @@ Future<void> showSectionSwitcher(
           child: Padding(
             padding: const EdgeInsets.only(
               right: AppSizes.dockSideInset,
-              bottom: 96,
+              bottom: AppSizes.dockHeight +
+                  AppSizes.dockBottomMargin +
+                  AppSpacing.x2,
             ),
             child: SectionSwitcher(
               selectedMode: selectedMode,
-              onSelectMode: (ContentMode mode) {
+              onSelectMode: (ContentType mode) {
                 Navigator.of(context).pop();
                 onSelectMode(mode);
-              },
-              onUnavailable: (String section) {
-                Navigator.of(context).pop();
-                onUnavailable(section);
               },
             ),
           ),
@@ -84,12 +81,10 @@ class SectionSwitcher extends StatelessWidget {
     super.key,
     required this.selectedMode,
     required this.onSelectMode,
-    required this.onUnavailable,
   });
 
-  final ContentMode selectedMode;
-  final ValueChanged<ContentMode> onSelectMode;
-  final ValueChanged<String> onUnavailable;
+  final ContentType selectedMode;
+  final ValueChanged<ContentType> onSelectMode;
 
   @override
   Widget build(BuildContext context) {
@@ -114,7 +109,7 @@ class SectionSwitcher extends StatelessWidget {
             ),
             boxShadow: const <BoxShadow>[
               BoxShadow(
-                color: Color(0x99000000),
+                color: AppColors.overlayBar,
                 blurRadius: 32,
                 offset: Offset(0, 14),
               ),
@@ -129,9 +124,8 @@ class SectionSwitcher extends StatelessWidget {
                   children: <Widget>[
                     Text(
                       'SECTIONS',
-                      style: AppText.overline.copyWith(
+                      style: AppText.sectionOverline.copyWith(
                         color: Colors.white54,
-                        fontSize: 10.5,
                         letterSpacing: 1.8,
                       ),
                     ),
@@ -148,15 +142,8 @@ class SectionSwitcher extends StatelessWidget {
                 _SectionRow(
                   key: ValueKey<String>('section-${entry.id}'),
                   entry: entry,
-                  selected:
-                      entry.mode != null && entry.mode == selectedMode,
-                  onTap: () {
-                    if (entry.mode != null) {
-                      onSelectMode(entry.mode!);
-                    } else {
-                      onUnavailable(entry.label);
-                    }
-                  },
+                  selected: entry.mode == selectedMode,
+                  onTap: () => onSelectMode(entry.mode),
                 ),
               const SizedBox(height: 8),
             ],
@@ -172,13 +159,13 @@ class _SectionEntry {
     required this.id,
     required this.label,
     required this.icon,
-    this.mode,
+    required this.mode,
   });
 
   final String id;
   final String label;
   final IconData icon;
-  final ContentMode? mode;
+  final ContentType mode;
 }
 
 const List<_SectionEntry> _entries = <_SectionEntry>[
@@ -186,35 +173,25 @@ const List<_SectionEntry> _entries = <_SectionEntry>[
     id: 'anime',
     label: 'Anime',
     icon: Icons.animation_rounded,
-    mode: ContentMode.anime,
+    mode: ContentType.anime,
   ),
   _SectionEntry(
     id: 'movieTv',
     label: 'Movies & Series',
     icon: Icons.movie_outlined,
-    mode: ContentMode.movieTv,
+    mode: ContentType.movieTv,
   ),
   _SectionEntry(
     id: 'manga',
     label: 'Manga',
     icon: Icons.menu_book_outlined,
-    mode: ContentMode.manga,
+    mode: ContentType.manga,
   ),
   _SectionEntry(
     id: 'novel',
     label: 'Novels',
     icon: Icons.auto_stories_outlined,
-    mode: ContentMode.novel,
-  ),
-  _SectionEntry(
-    id: 'songs',
-    label: 'Songs',
-    icon: Icons.music_note_rounded,
-  ),
-  _SectionEntry(
-    id: 'visuals',
-    label: 'Visuals',
-    icon: Icons.photo_library_outlined,
+    mode: ContentType.novel,
   ),
 ];
 
@@ -258,9 +235,8 @@ class _SectionRow extends StatelessWidget {
                       entry.label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: AppText.rowTitle.copyWith(
+                      style: AppText.rowLabel.copyWith(
                         color: foreground,
-                        fontSize: 15,
                         fontWeight:
                             selected ? FontWeight.w600 : FontWeight.w500,
                       ),

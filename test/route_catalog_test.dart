@@ -56,15 +56,30 @@ void main() {
     expect(dockTabById('profile')!.icon, isNotNull);
   });
 
-  test('implemented routes are the Phase 2 screens', () {
+  test('implemented routes are the Phase 2 and Phase 3 screens', () {
     final Set<AppRoute> implemented = appRouteCatalog.values
         .where((AppRouteInfo info) => info.implemented)
         .map((AppRouteInfo info) => info.route)
         .toSet();
     expect(implemented, <AppRoute>{
       AppRoute.s01Splash,
+      AppRoute.s02Onboarding,
       AppRoute.s03BootError,
       AppRoute.s04Home,
+      AppRoute.s05Search,
+      AppRoute.s06MyList,
+      AppRoute.s07Downloads,
+      AppRoute.s08History,
+      AppRoute.s09Schedule,
+      AppRoute.s10Genres,
+      AppRoute.s11SeeAll,
+      AppRoute.s12Person,
+      AppRoute.s13ListsHub,
+      AppRoute.s29Detail,
+      AppRoute.s30Trailer,
+      AppRoute.s34MangaReader,
+      AppRoute.s35NovelReader,
+      AppRoute.s36ChapterDownloads,
       AppRoute.s37ProfilePicker,
       AppRoute.s40Settings,
       AppRoute.s41Appearance,

@@ -1,0 +1,785 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../core/content/content_type.dart';
+import '../../core/library/library_models.dart';
+import '../../core/settings/app_settings.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/ui/artwork.dart';
+import '../../core/ui/content_widgets.dart';
+import '../catalogue/data/mock_catalogue.dart';
+import '../catalogue/data/mock_library.dart';
+import '../home/widgets/home_sheets.dart';
+import '../reader/chapter_downloads_screen.dart';
+import '../reader/manga_reader_screen.dart';
+import '../reader/novel_reader_screen.dart';
+import '../library/downloads_screen.dart';
+import 'person_screen.dart';
+import 'trailer_screen.dart';
+
+/// S29 - Title detail for all four v1 content types.
+///
+/// The screen is local-only: metadata, episodes and chapters come from the
+/// fictional catalogue. Playback, comments, tokens and Premium are later-phase
+/// surfaces and are not simulated here.
+class TitleDetailScreen extends StatefulWidget {
+  const TitleDetailScreen({super.key, required this.entry});
+
+  final CatalogueEntry entry;
+
+  @override
+  State<TitleDetailScreen> createState() => _TitleDetailScreenState();
+}
+
+class _TitleDetailScreenState extends State<TitleDetailScreen> {
+  int _tab = 0;
+
+  CatalogueEntry get entry => widget.entry;
+  ContentType get type => entry.contentType;
+  bool get isReading => type.isReading;
+
+  List<String> get _tabs => <String>[
+        isReading ? 'Chapters' : 'Episodes',
+        'Cast',
+        'Relations',
+        'Details',
+      ];
+
+  Future<void> _toggleList() async {
+    final AppSettingsController settings = AppSettingsScope.of(context);
+    final String? result = await showListStatusSheet(
+      context,
+      entry.title,
+      currentStatus: settings.statusFor(entry.id)?.label,
+    );
+    if (!mounted || result == null) return;
+    if (result.isEmpty) {
+      settings.removeFromLibrary(entry.id);
+    } else {
+      final LibraryStatus? status = LibraryStatus.fromLabel(result);
+      if (status != null) {
+        settings.setLibraryStatus(entry.id, type, status);
+      }
+    }
+    setState(() {});
+  }
+
+  void _openPrimary() {
+    if (type == ContentType.manga) {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => MangaReaderScreen(entry: entry, chapter: 1),
+        ),
+      );
+      return;
+    }
+    if (type == ContentType.novel) {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => NovelReaderScreen(entry: entry, chapter: 1),
+        ),
+      );
+      return;
+    }
+    AppSettingsScope.of(context).recordHistory(
+      titleId: entry.id,
+      contentType: type,
+      unit: 'Episode 1',
+      progress: 0.02,
+    );
+    _snack(
+      'Playback is a Phase 9 surface. Your local position was saved for '
+      'History.',
+    );
+  }
+
+  void _openDownload() {
+    if (isReading) {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => ChapterDownloadsScreen(entry: entry),
+        ),
+      );
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => DownloadsScreen(initialType: type),
+      ),
+    );
+  }
+
+  void _openTrailer() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => TrailerScreen(entry: entry),
+      ),
+    );
+  }
+
+  Future<void> _share() async {
+    final String link = 'movexa://title/${entry.id}';
+    await Clipboard.setData(ClipboardData(text: link));
+    if (!mounted) return;
+    _snack('Local share link copied: $link');
+  }
+
+  void _snack(String message) {
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppSettingsController settings = AppSettingsScope.of(context);
+    final AppPalette palette = AppPalette.of(context);
+    final bool saved = settings.isSaved(entry.id);
+    final LibraryStatus? status = settings.statusFor(entry.id);
+
+    return Scaffold(
+      key: const ValueKey<String>('detail-screen'),
+      backgroundColor: palette.bg,
+      body: CustomScrollView(
+        slivers: <Widget>[
+          SliverAppBar(
+            pinned: false,
+            stretch: true,
+            expandedHeight: AppSizes.detailHeroHeight,
+            backgroundColor: palette.bg,
+            surfaceTintColor: AppColors.transparent,
+            leading: IconButton(
+              tooltip: 'Back',
+              onPressed: () => Navigator.of(context).maybePop(),
+              icon: const Icon(Icons.arrow_back_rounded),
+            ),
+            actions: <Widget>[
+              IconButton(
+                key: const ValueKey<String>('detail-share'),
+                tooltip: 'Share',
+                onPressed: _share,
+                icon: const Icon(Icons.ios_share_rounded),
+              ),
+            ],
+            flexibleSpace: FlexibleSpaceBar(
+              background: _Hero(entry: entry),
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.pageInset,
+                AppSpacing.x4,
+                AppSpacing.pageInset,
+                AppSpacing.x2,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(entry.title.title, style: AppText.detailTitle),
+                  const SizedBox(height: AppSpacing.x2),
+                  Wrap(
+                    spacing: AppSpacing.x3,
+                    runSpacing: AppSpacing.x1,
+                    children: <Widget>[
+                      Text(
+                        '${entry.title.year}',
+                        style: AppText.detailMeta,
+                      ),
+                      Text(
+                        entry.title.episodeLabel,
+                        style: AppText.detailMeta,
+                      ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          const Icon(
+                            Icons.star_rounded,
+                            size: 14,
+                            color: AppColors.rating,
+                          ),
+                          const SizedBox(width: 2),
+                          Text(
+                            entry.title.ratingLabel,
+                            style: AppText.detailMeta,
+                          ),
+                        ],
+                      ),
+                      Text(
+                        entry.title.status,
+                        style: AppText.detailMeta,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.x3),
+                  Wrap(
+                    spacing: AppSpacing.x2,
+                    runSpacing: AppSpacing.x2,
+                    children: <Widget>[
+                      MetaPill(label: type.label, color: palette.accent),
+                      for (final String genre in entry.title.genres)
+                        MetaPill(label: genre),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.x4),
+                  Text(
+                    entry.title.synopsis,
+                    style: AppText.body,
+                  ),
+                  const SizedBox(height: AppSpacing.x4),
+                  _Actions(
+                    primaryLabel: isReading ? 'Read' : 'Play',
+                    primaryIcon: isReading
+                        ? Icons.menu_book_rounded
+                        : Icons.play_arrow_rounded,
+                    saved: saved,
+                    onPrimary: _openPrimary,
+                    onList: _toggleList,
+                    onDownload: _openDownload,
+                  ),
+                  if (!isReading) ...<Widget>[
+                    const SizedBox(height: AppSpacing.x3),
+                    OutlinedButton.icon(
+                      key: const ValueKey<String>('detail-trailer'),
+                      onPressed: _openTrailer,
+                      icon: const Icon(Icons.movie_filter_outlined, size: 18),
+                      label: const Text('Trailer'),
+                    ),
+                  ],
+                  const SizedBox(height: AppSpacing.x3),
+                  Row(
+                    children: <Widget>[
+                      Icon(
+                        Icons.lock_outline_rounded,
+                        size: AppSizes.iconSmall,
+                        color: palette.textTertiary,
+                      ),
+                      const SizedBox(width: AppSpacing.x2),
+                      Expanded(
+                        child: Text(
+                          'Local metadata only. Viewing and reading progress '
+                          'stays on this device.',
+                          style: AppText.caption.copyWith(
+                            color: palette.textTertiary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (status != null) ...<Widget>[
+                    const SizedBox(height: AppSpacing.x2),
+                    Text(
+                      'Saved to My List · ${status.label}',
+                      style: AppText.caption.copyWith(color: palette.accent),
+                    ),
+                  ],
+                  const SizedBox(height: AppSpacing.x4),
+                  _TabBar(
+                    labels: _tabs,
+                    selected: _tab,
+                    onSelected: (int value) => setState(() => _tab = value),
+                  ),
+                  const SizedBox(height: AppSpacing.x3),
+                  _TabBody(
+                    tab: _tab,
+                    entry: entry,
+                    onPerson: (MockPerson person) {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => PersonScreen(person: person),
+                        ),
+                      );
+                    },
+                    onRelated: (CatalogueEntry related) {
+                      Navigator.of(context).pushReplacement(
+                        MaterialPageRoute<void>(
+                          builder: (_) => TitleDetailScreen(entry: related),
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: AppSpacing.x6),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Hero extends StatelessWidget {
+  const _Hero({required this.entry});
+
+  final CatalogueEntry entry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      fit: StackFit.expand,
+      children: <Widget>[
+        Artwork(
+          artIndex: entry.title.artIndex,
+          seed: entry.title.title,
+          asset: entry.title.artAsset,
+          glyphSize: AppSizes.heroGlyph,
+          glyphOpacity: 0.10,
+          glyphAlignment: Alignment.topRight,
+        ),
+        const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: <Color>[
+                AppColors.overlaySoft,
+                AppColors.overlayMedium,
+                AppColors.bg,
+              ],
+              stops: <double>[0, 0.55, 1],
+            ),
+          ),
+        ),
+        Positioned(
+          left: AppSpacing.pageInset,
+          right: AppSpacing.pageInset,
+          bottom: AppSpacing.x4,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                entry.title.tagline,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: AppText.headline.copyWith(
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.x1),
+              Text(
+                entry.title.type.toUpperCase(),
+                style: AppText.overline.copyWith(
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Actions extends StatelessWidget {
+  const _Actions({
+    required this.primaryLabel,
+    required this.primaryIcon,
+    required this.saved,
+    required this.onPrimary,
+    required this.onList,
+    required this.onDownload,
+  });
+
+  final String primaryLabel;
+  final IconData primaryIcon;
+  final bool saved;
+  final VoidCallback onPrimary;
+  final VoidCallback onList;
+  final VoidCallback onDownload;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    return Row(
+      children: <Widget>[
+        Expanded(
+          child: FilledButton.icon(
+            key: const ValueKey<String>('detail-primary'),
+            onPressed: onPrimary,
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(0, AppSizes.detailAction),
+            ),
+            icon: Icon(primaryIcon, size: AppSizes.iconMedium),
+            label: Text(primaryLabel),
+          ),
+        ),
+        const SizedBox(width: AppSpacing.x2),
+        _ActionButton(
+          keyName: 'detail-list',
+          icon: saved
+              ? Icons.bookmark_rounded
+              : Icons.bookmark_border_rounded,
+          label: saved ? 'Saved' : 'My List',
+          active: saved,
+          onTap: onList,
+        ),
+        const SizedBox(width: AppSpacing.x2),
+        _ActionButton(
+          keyName: 'detail-download',
+          icon: Icons.download_rounded,
+          label: 'Download',
+          onTap: onDownload,
+        ),
+        if (MediaQuery.sizeOf(context).width < 360) ...<Widget>[
+          const SizedBox(width: AppSpacing.x2),
+          Icon(
+            Icons.info_outline_rounded,
+            size: AppSizes.iconSmall,
+            color: palette.textTertiary,
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _ActionButton extends StatelessWidget {
+  const _ActionButton({
+    required this.keyName,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.active = false,
+  });
+
+  final String keyName;
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    return Tooltip(
+      message: label,
+      child: Material(
+        color: active
+            ? palette.accent.withValues(alpha: 0.16)
+            : palette.surface2,
+        borderRadius: BorderRadius.circular(AppRadius.button),
+        child: InkWell(
+          key: ValueKey<String>(keyName),
+          borderRadius: BorderRadius.circular(AppRadius.button),
+          onTap: onTap,
+          child: SizedBox(
+            width: AppSizes.detailAction,
+            height: AppSizes.detailAction,
+            child: Icon(
+              icon,
+              size: AppSizes.iconMedium,
+              color: active ? palette.accent : palette.textSecondary,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TabBar extends StatelessWidget {
+  const _TabBar({
+    required this.labels,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  final List<String> labels;
+  final int selected;
+  final ValueChanged<int> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    return SizedBox(
+      height: 40,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: labels.length,
+        separatorBuilder: (BuildContext context, int index) =>
+            const SizedBox(width: AppSpacing.x4),
+        itemBuilder: (BuildContext context, int index) {
+          final bool active = index == selected;
+          return InkWell(
+            key: ValueKey<String>('detail-tab-$index'),
+            borderRadius: BorderRadius.circular(AppRadius.small),
+            onTap: () => onSelected(index),
+            child: Container(
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                border: Border(
+                  bottom: BorderSide(
+                    color: active ? palette.accent : AppColors.transparent,
+                    width: 2,
+                  ),
+                ),
+              ),
+              child: Text(
+                labels[index],
+                style: AppText.tabLabel.copyWith(
+                  color: active ? palette.accent : palette.textTertiary,
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _TabBody extends StatelessWidget {
+  const _TabBody({
+    required this.tab,
+    required this.entry,
+    required this.onPerson,
+    required this.onRelated,
+  });
+
+  final int tab;
+  final CatalogueEntry entry;
+  final ValueChanged<MockPerson> onPerson;
+  final ValueChanged<CatalogueEntry> onRelated;
+
+  @override
+  Widget build(BuildContext context) {
+    switch (tab) {
+      case 0:
+        return _Episodes(entry: entry);
+      case 1:
+        return _Cast(onPerson: onPerson);
+      case 2:
+        return _Relations(entry: entry, onRelated: onRelated);
+      default:
+        return _Details(entry: entry);
+    }
+  }
+}
+
+class _Episodes extends StatelessWidget {
+  const _Episodes({required this.entry});
+
+  final CatalogueEntry entry;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    final int count = entry.title.episodes;
+    final String label = entry.contentType.isReading ? 'Chapter' : 'Episode';
+    return Column(
+      children: <Widget>[
+        for (int index = 0; index < count; index++)
+          Container(
+            margin: const EdgeInsets.only(bottom: AppSpacing.x2),
+            decoration: BoxDecoration(
+              color: palette.surface,
+              borderRadius: BorderRadius.circular(AppRadius.card),
+              border: Border.all(color: palette.divider),
+            ),
+            child: Material(
+              type: MaterialType.transparency,
+              child: ListTile(
+                key: ValueKey<String>('detail-unit-${index + 1}'),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.x3,
+                  vertical: 2,
+                ),
+                leading: Container(
+                  width: 38,
+                  height: 38,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: palette.surface2,
+                    borderRadius: BorderRadius.circular(AppRadius.small),
+                  ),
+                  child: Text(
+                    '${index + 1}',
+                    style: AppText.listTitle,
+                  ),
+                ),
+                title: Text(
+                  '$label ${index + 1}',
+                  style: AppText.rowLabel,
+                ),
+                subtitle: Text(
+                  entry.contentType.isReading
+                      ? '${18 + index} pages · local sample'
+                      : '${24 + (index % 3) * 2} min · local sample',
+                  style: AppText.listSubtitle,
+                ),
+                trailing: Icon(
+                  entry.contentType.isReading
+                      ? Icons.menu_book_outlined
+                      : Icons.play_circle_outline_rounded,
+                  color: palette.textTertiary,
+                ),
+                onTap: () {
+                  final ScaffoldMessengerState messenger =
+                      ScaffoldMessenger.of(context);
+                  messenger.hideCurrentSnackBar();
+                  messenger.showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        '$label ${index + 1} is a local fixture. '
+                        '${entry.contentType.isReading ? 'Open the reader from the primary action.' : 'Playback arrives in Phase 9.'}',
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _Cast extends StatelessWidget {
+  const _Cast({required this.onPerson});
+
+  final ValueChanged<MockPerson> onPerson;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    return Column(
+      children: <Widget>[
+        for (final MockPerson person in MockLibrary.people.take(3))
+          ListTile(
+            key: ValueKey<String>('detail-person-${person.id}'),
+            contentPadding: EdgeInsets.zero,
+            leading: CircleAvatar(
+              radius: 24,
+              backgroundColor: palette.surface2,
+              child: Text(
+                person.name.substring(0, 1),
+                style: AppText.listTitle,
+              ),
+            ),
+            title: Text(person.name, style: AppText.rowLabel),
+            subtitle: Text(person.role, style: AppText.listSubtitle),
+            trailing: Icon(
+              Icons.chevron_right_rounded,
+              color: palette.textTertiary,
+            ),
+            onTap: () => onPerson(person),
+          ),
+      ],
+    );
+  }
+}
+
+class _Relations extends StatelessWidget {
+  const _Relations({required this.entry, required this.onRelated});
+
+  final CatalogueEntry entry;
+  final ValueChanged<CatalogueEntry> onRelated;
+
+  @override
+  Widget build(BuildContext context) {
+    final List<CatalogueEntry> related = MockCatalogue.forType(entry.contentType)
+        .where((title) => title.id != entry.id)
+        .take(3)
+        .map(
+          (title) => CatalogueEntry(
+            contentType: entry.contentType,
+            title: title,
+          ),
+        )
+        .toList(growable: false);
+    return Column(
+      children: <Widget>[
+        for (final CatalogueEntry relatedEntry in related)
+          ListTile(
+            key: ValueKey<String>('detail-related-${relatedEntry.id}'),
+            contentPadding: EdgeInsets.zero,
+            leading: ClipRRect(
+              borderRadius: BorderRadius.circular(AppRadius.small),
+              child: SizedBox(
+                width: 44,
+                height: 62,
+                child: Artwork(
+                  artIndex: relatedEntry.title.artIndex,
+                  seed: relatedEntry.title.title,
+                  glyphSize: 26,
+                  glyphOpacity: 0.18,
+                ),
+              ),
+            ),
+            title: Text(
+              relatedEntry.title.title,
+              style: AppText.rowLabel,
+            ),
+            subtitle: Text(
+              '${relatedEntry.title.year} · ${relatedEntry.title.type}',
+              style: AppText.listSubtitle,
+            ),
+            onTap: () => onRelated(relatedEntry),
+          ),
+      ],
+    );
+  }
+}
+
+class _Details extends StatelessWidget {
+  const _Details({required this.entry});
+
+  final CatalogueEntry entry;
+
+  @override
+  Widget build(BuildContext context) {
+    final List<List<String>> rows = <List<String>>[
+      <String>['Canonical ID', entry.id],
+      <String>['Type', entry.contentType.label],
+      <String>['Year', '${entry.title.year}'],
+      <String>['Status', entry.title.status],
+      <String>['Audio', entry.title.audio],
+      <String>['Subtitles', entry.title.subtitles],
+      <String>['Source', entry.title.source],
+      <String>['Metadata', 'Local fixture · updated this session'],
+    ];
+    final AppPalette palette = AppPalette.of(context);
+    return Container(
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(color: palette.divider),
+      ),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.x4,
+        vertical: AppSpacing.x2,
+      ),
+      child: Column(
+        children: <Widget>[
+          for (int index = 0; index < rows.length; index++) ...<Widget>[
+            if (index > 0) Divider(color: palette.divider, height: 1),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.x3),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  SizedBox(
+                    width: 104,
+                    child: Text(
+                      rows[index][0],
+                      style: AppText.listSubtitle,
+                    ),
+                  ),
+                  Expanded(
+                    child: Text(
+                      rows[index][1],
+                      style: AppText.rowSubtitle.copyWith(
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}

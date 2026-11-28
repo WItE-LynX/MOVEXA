@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
 
-/// Shared Home rail header: compact 16 sp title and violet See All action.
+/// Shared Home rail header: kit 22 sp title and violet See All action.
 class SectionHeader extends StatelessWidget {
   const SectionHeader({
     super.key,

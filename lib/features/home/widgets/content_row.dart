@@ -7,8 +7,9 @@ import 'section_header.dart';
 
 /// Horizontal poster rail from the Phase 2.2 reference.
 ///
-/// Posters are 100 × 150 dp with a rating pill in the top-right corner and
-/// a two-line title underneath. See All opens the matching catalogue grid.
+/// Posters use the kit 106.7 × 163.8 dp card with a rating pill in the
+/// top-right corner and a two-line title underneath. See All opens the
+/// matching catalogue grid.
 class ContentRow extends StatelessWidget {
   const ContentRow({
     super.key,
@@ -146,12 +147,7 @@ class _PosterTile extends StatelessWidget {
                               const SizedBox(width: 3),
                               Text(
                                 title.ratingLabel,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                  height: 1,
-                                ),
+                                style: AppText.ratingLabel,
                               ),
                             ],
                           ),

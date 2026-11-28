@@ -1,22 +1,20 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/content/content_type.dart';
 import '../../../core/theme/app_theme.dart';
-import '../models/home_models.dart';
 
-/// Six-section Home drawer. P2-D19: the first four sections switch the local
-/// mode; Songs and Visuals show a later-phase notice.
+/// Four-section Home drawer retained for the route preview. Songs and Visuals
+/// are deferred and never appear here.
 class HomeDrawer extends StatelessWidget {
   const HomeDrawer({
     super.key,
     required this.selectedMode,
     required this.onSelectMode,
-    required this.onUnavailable,
     required this.onClose,
   });
 
-  final ContentMode selectedMode;
-  final ValueChanged<ContentMode> onSelectMode;
-  final ValueChanged<String> onUnavailable;
+  final ContentType selectedMode;
+  final ValueChanged<ContentType> onSelectMode;
   final VoidCallback onClose;
 
   @override
@@ -101,7 +99,7 @@ class HomeDrawer extends StatelessWidget {
                   horizontal: AppSpacing.x3,
                 ),
                 children: <Widget>[
-                  for (final ContentMode mode in ContentMode.values)
+                  for (final ContentType mode in ContentType.values)
                     _DrawerRow(
                       key: ValueKey<String>('drawer-${mode.name}'),
                       icon: _modeIcon(mode),
@@ -109,18 +107,6 @@ class HomeDrawer extends StatelessWidget {
                       selected: mode == selectedMode,
                       onTap: () => onSelectMode(mode),
                     ),
-                  _DrawerRow(
-                    key: const ValueKey<String>('drawer-songs'),
-                    icon: Icons.music_note_outlined,
-                    label: 'Songs',
-                    onTap: () => onUnavailable('Songs'),
-                  ),
-                  _DrawerRow(
-                    key: const ValueKey<String>('drawer-visuals'),
-                    icon: Icons.photo_library_outlined,
-                    label: 'Visuals',
-                    onTap: () => onUnavailable('Visuals'),
-                  ),
                 ],
               ),
             ),
@@ -128,8 +114,8 @@ class HomeDrawer extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.all(AppSpacing.x6),
               child: Text(
-                'Anime, Movies & Series, Manga and Novels switch the local '
-                'Home feed. Songs and Visuals arrive in a later phase.',
+                'Anime, Movies & Series, Manga and Novels switch the whole app '
+                'content type.',
                 style: AppText.caption.copyWith(color: palette.textTertiary),
               ),
             ),
@@ -139,18 +125,7 @@ class HomeDrawer extends StatelessWidget {
     );
   }
 
-  IconData _modeIcon(ContentMode mode) {
-    switch (mode) {
-      case ContentMode.anime:
-        return Icons.animation_rounded;
-      case ContentMode.movieTv:
-        return Icons.movie_outlined;
-      case ContentMode.manga:
-        return Icons.menu_book_outlined;
-      case ContentMode.novel:
-        return Icons.auto_stories_outlined;
-    }
-  }
+  IconData _modeIcon(ContentType mode) => mode.icon;
 }
 
 class _DrawerRow extends StatelessWidget {

@@ -89,7 +89,7 @@ class _QuickTile extends StatelessWidget {
                     end: Alignment.bottomRight,
                     colors: <Color>[
                       AppColors.accent.withValues(alpha: 0.34),
-                      const Color(0xFF24143F).withValues(alpha: 0.42),
+                      AppColors.quickTileTint.withValues(alpha: 0.42),
                     ],
                   ),
                 ),

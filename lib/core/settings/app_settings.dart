@@ -1,8 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../content/content_type.dart';
+import '../library/library_models.dart';
 import '../theme/app_theme.dart';
 
 /// App-face choices. The native launcher-alias switch is a later phase.
@@ -71,21 +74,6 @@ enum NotificationCategory {
     'Replies and mentions',
     false,
   ),
-  chat(
-    'Chat',
-    'New messages and message requests',
-    false,
-  ),
-  songReleases(
-    'Song releases',
-    'New songs from artists you follow',
-    false,
-  ),
-  visualsRecommendations(
-    'Visuals recommendations',
-    'New visual collections picked for you',
-    false,
-  ),
   marketing(
     'Marketing',
     'Offers and MOVEXA announcements',
@@ -128,6 +116,18 @@ class AppSettingsController extends ChangeNotifier {
   bool _reduceMotion = false;
   AppFace _appFace = AppFace.defaultFace;
   bool _profileSelected = false;
+  bool _onboardingComplete = false;
+
+  /// The single v1 content-type holder. Persisted; Movies & Series is the
+  /// default. Songs and Visuals are not part of this enum.
+  ContentType _contentType = ContentType.movieTv;
+
+  final Map<String, LibraryEntry> _library = <String, LibraryEntry>{};
+  final List<HistoryEntry> _history = <HistoryEntry>[];
+  final List<DeletedLibraryEntry> _deleted = <DeletedLibraryEntry>[];
+  final List<String> _recentSearches = <String>[];
+  bool _incognito = false;
+  bool _librarySeeded = false;
 
   List<String> _homeRowsOrder = <String>[
     'continue',
@@ -200,6 +200,18 @@ class AppSettingsController extends ChangeNotifier {
     );
     _profileSelected =
         _prefs.getBool('profile_prefs.selected') ?? _profileSelected;
+    _onboardingComplete =
+        _prefs.getBool('onboarding_prefs.complete') ?? _onboardingComplete;
+
+    _contentType = ContentTypeInfo.fromStorage(
+      _prefs.getString('content_prefs.type'),
+    );
+
+    _readLibrary();
+    _recentSearches
+      ..clear()
+      ..addAll(_prefs.getStringList('search_prefs.recent') ?? <String>[]);
+    _incognito = _prefs.getBool('history_prefs.incognito') ?? _incognito;
 
     final List<String>? rowOrder = _prefs.getStringList('home_rows_prefs.order');
     if (rowOrder != null && rowOrder.length == 5) {
@@ -300,6 +312,47 @@ class AppSettingsController extends ChangeNotifier {
         _prefs.getBool('tracker_prefs.syncProgress') ?? _trackerSyncProgress;
     _discordPresence =
         _prefs.getBool('discord_prefs.presence') ?? _discordPresence;
+  }
+
+  void _readLibrary() {
+    _library.clear();
+    _history.clear();
+    _deleted.clear();
+    for (final String raw
+        in _prefs.getStringList('library_prefs.entries') ?? const <String>[]) {
+      final Map<String, Object?>? json = _decodeJson(raw);
+      if (json == null) continue;
+      final LibraryEntry? entry = LibraryEntry.fromJson(json);
+      if (entry != null) _library[entry.titleId] = entry;
+    }
+    for (final String raw
+        in _prefs.getStringList('library_prefs.history') ?? const <String>[]) {
+      final Map<String, Object?>? json = _decodeJson(raw);
+      if (json == null) continue;
+      final HistoryEntry? entry = HistoryEntry.fromJson(json);
+      if (entry != null) _history.add(entry);
+    }
+    for (final String raw
+        in _prefs.getStringList('library_prefs.deleted') ?? const <String>[]) {
+      final Map<String, Object?>? json = _decodeJson(raw);
+      if (json == null) continue;
+      final DeletedLibraryEntry? entry = DeletedLibraryEntry.fromJson(json);
+      if (entry != null) _deleted.add(entry);
+    }
+    _librarySeeded =
+        _prefs.getBool('library_prefs.seeded') ?? _librarySeeded;
+  }
+
+  static Map<String, Object?>? _decodeJson(String raw) {
+    try {
+      final Object? value = jsonDecode(raw);
+      if (value is! Map) return null;
+      return value.map<String, Object?>(
+        (Object? key, Object? value) => MapEntry<String, Object?>('$key', value),
+      );
+    } catch (_) {
+      return null;
+    }
   }
 
   static T _enumByName<T extends Enum>(
@@ -403,6 +456,388 @@ class AppSettingsController extends ChangeNotifier {
     _profileSelected = false;
     _writeBool('profile_prefs.selected', false);
     notifyListeners();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Onboarding
+  // ---------------------------------------------------------------------------
+  bool get onboardingComplete => _onboardingComplete;
+
+  void completeOnboarding() {
+    if (_onboardingComplete) return;
+    _onboardingComplete = true;
+    _writeBool('onboarding_prefs.complete', true);
+    notifyListeners();
+  }
+
+  void resetOnboarding() {
+    if (!_onboardingComplete) return;
+    _onboardingComplete = false;
+    _writeBool('onboarding_prefs.complete', false);
+    notifyListeners();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Content type
+  // ---------------------------------------------------------------------------
+  ContentType get contentType => _contentType;
+
+  void setContentType(ContentType value) {
+    if (_contentType == value) return;
+    _contentType = value;
+    _writeString('content_prefs.type', value.name);
+    notifyListeners();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Local search history
+  // ---------------------------------------------------------------------------
+  List<String> get recentSearches => List<String>.unmodifiable(_recentSearches);
+
+  void addRecentSearch(String query) {
+    final String value = query.trim();
+    if (value.isEmpty) return;
+    _recentSearches.removeWhere(
+      (String existing) => existing.toLowerCase() == value.toLowerCase(),
+    );
+    _recentSearches.insert(0, value);
+    if (_recentSearches.length > 8) {
+      _recentSearches.removeRange(8, _recentSearches.length);
+    }
+    _writeStringList('search_prefs.recent', _recentSearches);
+    notifyListeners();
+  }
+
+  void clearRecentSearches() {
+    if (_recentSearches.isEmpty) return;
+    _recentSearches.clear();
+    _writeStringList('search_prefs.recent', const <String>[]);
+    notifyListeners();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Local library
+  // ---------------------------------------------------------------------------
+  bool get librarySeeded => _librarySeeded;
+
+  List<LibraryEntry> get libraryEntries {
+    final List<LibraryEntry> entries = _library.values.toList()
+      ..sort((LibraryEntry a, LibraryEntry b) => b.addedAt.compareTo(a.addedAt));
+    return List<LibraryEntry>.unmodifiable(entries);
+  }
+
+  LibraryEntry? libraryEntry(String titleId) => _library[titleId];
+
+  bool isSaved(String titleId) => _library.containsKey(titleId);
+
+  LibraryStatus? statusFor(String titleId) => _library[titleId]?.status;
+
+  void setLibraryStatus(
+    String titleId,
+    ContentType type,
+    LibraryStatus status,
+  ) {
+    final LibraryEntry? existing = _library[titleId];
+    _library[titleId] = LibraryEntry(
+      titleId: titleId,
+      contentType: existing?.contentType ?? type,
+      status: status,
+      addedAt: existing?.addedAt ?? DateTime.now(),
+    );
+    _writeLibrary();
+    notifyListeners();
+  }
+
+  void removeFromLibrary(String titleId) {
+    final LibraryEntry? entry = _library.remove(titleId);
+    if (entry == null) return;
+    _deleted.insert(
+      0,
+      DeletedLibraryEntry(entry: entry, deletedAt: DateTime.now()),
+    );
+    _writeLibrary();
+    notifyListeners();
+  }
+
+  List<DeletedLibraryEntry> get recycleBin =>
+      List<DeletedLibraryEntry>.unmodifiable(_deleted);
+
+  void restoreFromRecycleBin(String titleId) {
+    final int index = _deleted.indexWhere(
+      (DeletedLibraryEntry item) => item.entry.titleId == titleId,
+    );
+    if (index < 0) return;
+    final DeletedLibraryEntry deleted = _deleted.removeAt(index);
+    _library[deleted.entry.titleId] = deleted.entry;
+    _writeLibrary();
+    notifyListeners();
+  }
+
+  void permanentlyDelete(String titleId) {
+    final int before = _deleted.length;
+    _deleted.removeWhere(
+      (DeletedLibraryEntry item) => item.entry.titleId == titleId,
+    );
+    if (_deleted.length == before) return;
+    _writeLibrary();
+    notifyListeners();
+  }
+
+  void emptyRecycleBin() {
+    if (_deleted.isEmpty) return;
+    _deleted.clear();
+    _writeLibrary();
+    notifyListeners();
+  }
+
+  /// Seeds the fictional demo library once. A user-cleared library stays
+  /// cleared because the seeded flag is persisted.
+  void seedLibraryIfNeeded({
+    required List<LibraryEntry> entries,
+    required List<HistoryEntry> history,
+  }) {
+    if (_librarySeeded) return;
+    for (final LibraryEntry entry in entries) {
+      _library.putIfAbsent(entry.titleId, () => entry);
+    }
+    for (final HistoryEntry entry in history) {
+      if (!_history.any((HistoryEntry item) => item.titleId == entry.titleId)) {
+        _history.add(entry);
+      }
+    }
+    _history.sort(
+      (HistoryEntry a, HistoryEntry b) => b.viewedAt.compareTo(a.viewedAt),
+    );
+    _librarySeeded = true;
+    _writeBool('library_prefs.seeded', true);
+    _writeLibrary();
+    // Seeding happens from didChangeDependencies on first open; notifying
+    // synchronously would rebuild listeners during the build phase.
+    WidgetsBinding.instance.addPostFrameCallback((_) => notifyListeners());
+  }
+
+  void _writeLibrary() {
+    _writeStringList(
+      'library_prefs.entries',
+      <String>[
+        for (final LibraryEntry entry in _library.values)
+          jsonEncode(entry.toJson()),
+      ],
+    );
+    _writeStringList(
+      'library_prefs.history',
+      <String>[
+        for (final HistoryEntry entry in _history) jsonEncode(entry.toJson()),
+      ],
+    );
+    _writeStringList(
+      'library_prefs.deleted',
+      <String>[
+        for (final DeletedLibraryEntry entry in _deleted)
+          jsonEncode(entry.toJson()),
+      ],
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // History
+  // ---------------------------------------------------------------------------
+  List<HistoryEntry> get history => List<HistoryEntry>.unmodifiable(_history);
+
+  bool get incognito => _incognito;
+
+  void setIncognito(bool value) {
+    if (_incognito == value) return;
+    _incognito = value;
+    _writeBool('history_prefs.incognito', value);
+    notifyListeners();
+  }
+
+  void recordHistory({
+    required String titleId,
+    required ContentType contentType,
+    required String unit,
+    required double progress,
+  }) {
+    if (_incognito) return;
+    _history.removeWhere((HistoryEntry entry) => entry.titleId == titleId);
+    _history.insert(
+      0,
+      HistoryEntry(
+        titleId: titleId,
+        contentType: contentType,
+        unit: unit,
+        progress: progress.clamp(0, 1).toDouble(),
+        viewedAt: DateTime.now(),
+      ),
+    );
+    if (_history.length > 50) {
+      _history.removeRange(50, _history.length);
+    }
+    _writeStringList(
+      'library_prefs.history',
+      <String>[
+        for (final HistoryEntry entry in _history) jsonEncode(entry.toJson()),
+      ],
+    );
+    notifyListeners();
+  }
+
+  void removeHistory(String titleId) {
+    final int before = _history.length;
+    _history.removeWhere((HistoryEntry entry) => entry.titleId == titleId);
+    if (_history.length == before) return;
+    _writeStringList(
+      'library_prefs.history',
+      <String>[
+        for (final HistoryEntry entry in _history) jsonEncode(entry.toJson()),
+      ],
+    );
+    notifyListeners();
+  }
+
+  void clearHistory() {
+    if (_history.isEmpty) return;
+    _history.clear();
+    _writeStringList('library_prefs.history', const <String>[]);
+    notifyListeners();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Local backup and export
+  // ---------------------------------------------------------------------------
+  static const int backupSchema = 1;
+
+  String? get lastBackupEnvelope =>
+      _prefs.getString('backup_prefs.envelope');
+
+  DateTime? get lastBackupAt =>
+      DateTime.tryParse(_prefs.getString('backup_prefs.at') ?? '');
+
+  bool get hasLocalBackup => lastBackupEnvelope != null;
+
+  /// Serializes local lists, history and safe settings. Authentication tokens
+  /// do not exist in this build and are never included.
+  String createLocalBackup() {
+    final DateTime now = DateTime.now();
+    final String envelope = jsonEncode(<String, Object?>{
+      'app': 'MOVEXA',
+      'schema': backupSchema,
+      'createdAt': now.toIso8601String(),
+      'contentType': _contentType.name,
+      'theme': <String, Object?>{
+        'mode': _themeMode.name,
+        'accent': _accentIndex,
+        'font': _fontFamily,
+        'reduceMotion': _reduceMotion,
+      },
+      'library': <Map<String, Object?>>[
+        for (final LibraryEntry entry in _library.values) entry.toJson(),
+      ],
+      'history': <Map<String, Object?>>[
+        for (final HistoryEntry entry in _history) entry.toJson(),
+      ],
+      'recentSearches': _recentSearches,
+    });
+    _writeString('backup_prefs.envelope', envelope);
+    _writeString('backup_prefs.at', now.toIso8601String());
+    notifyListeners();
+    return envelope;
+  }
+
+  /// Restores a validated local envelope. Returns false when the schema is
+  /// missing, newer than this build or malformed.
+  bool restoreLocalBackup([String? raw]) {
+    final String? source = raw ?? lastBackupEnvelope;
+    if (source == null) return false;
+    try {
+      final Object? decoded = jsonDecode(source);
+      if (decoded is! Map) return false;
+      final Map<String, Object?> json = decoded.map<String, Object?>(
+        (Object? key, Object? value) => MapEntry<String, Object?>('$key', value),
+      );
+      if (json['schema'] != backupSchema) return false;
+      final Map<String, LibraryEntry> library = <String, LibraryEntry>{};
+      final List<HistoryEntry> history = <HistoryEntry>[];
+      final Object? rawLibrary = json['library'];
+      if (rawLibrary is List) {
+        for (final Object? value in rawLibrary) {
+          if (value is! Map) continue;
+          final LibraryEntry? entry = LibraryEntry.fromJson(
+            value.map<String, Object?>(
+              (Object? key, Object? item) =>
+                  MapEntry<String, Object?>('$key', item),
+            ),
+          );
+          if (entry != null) library[entry.titleId] = entry;
+        }
+      }
+      final Object? rawHistory = json['history'];
+      if (rawHistory is List) {
+        for (final Object? value in rawHistory) {
+          if (value is! Map) continue;
+          final HistoryEntry? entry = HistoryEntry.fromJson(
+            value.map<String, Object?>(
+              (Object? key, Object? item) =>
+                  MapEntry<String, Object?>('$key', item),
+            ),
+          );
+          if (entry != null) history.add(entry);
+        }
+      }
+      _library
+        ..clear()
+        ..addAll(library);
+      _history
+        ..clear()
+        ..addAll(history);
+      _librarySeeded = true;
+      _writeBool('library_prefs.seeded', true);
+      _writeLibrary();
+
+      final String? type = json['contentType'] as String?;
+      if (type != null) {
+        _contentType = ContentTypeInfo.fromStorage(type);
+        _writeString('content_prefs.type', _contentType.name);
+      }
+      final Object? rawTheme = json['theme'];
+      if (rawTheme is Map) {
+        final Object? mode = rawTheme['mode'];
+        if (mode is String) {
+          _themeMode = AppThemeMode.values.firstWhere(
+            (AppThemeMode value) => value.name == mode,
+            orElse: () => _themeMode,
+          );
+          _writeString('theme_prefs.mode', _themeMode.name);
+        }
+        final Object? accent = rawTheme['accent'];
+        if (accent is num) {
+          _accentIndex = accent.toInt().clamp(0, AppAccents.options.length - 1);
+          _writeInt('theme_prefs.accent', _accentIndex);
+        }
+        final Object? font = rawTheme['font'];
+        if (font is String && font.isNotEmpty) {
+          _fontFamily = font;
+          _writeString('theme_prefs.font', _fontFamily);
+        }
+        final Object? reduce = rawTheme['reduceMotion'];
+        if (reduce is bool) {
+          _reduceMotion = reduce;
+          _writeBool('theme_prefs.reduceMotion', _reduceMotion);
+        }
+      }
+      final Object? recents = json['recentSearches'];
+      if (recents is List) {
+        _recentSearches
+          ..clear()
+          ..addAll(recents.whereType<String>());
+        _writeStringList('search_prefs.recent', _recentSearches);
+      }
+      notifyListeners();
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   // ---------------------------------------------------------------------------

@@ -1,0 +1,84 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:movexa/core/content/content_type.dart';
+import 'package:movexa/core/settings/app_settings.dart';
+import 'package:movexa/features/catalogue/data/mock_catalogue.dart';
+import 'package:movexa/features/detail/title_detail_screen.dart';
+import 'package:movexa/features/discovery/search_screen.dart';
+import 'package:movexa/features/library/my_list_screen.dart';
+
+import 'test_harness.dart';
+
+void main() {
+  testWidgets('Search is scoped by default and Universal groups four types',
+      (WidgetTester tester) async {
+    usePhoneSize(tester);
+    final AppSettingsController settings = await testSettings();
+    await tester.pumpWidget(testApp(const SearchScreen(), settings));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('search-field')),
+      'mystery',
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Midnight Transit'), findsOneWidget);
+    expect(find.text('Anime'), findsNothing);
+    expect(settings.contentType, ContentType.movieTv);
+
+    await tester.tap(find.byKey(const ValueKey<String>('search-universal')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Anime'), findsOneWidget);
+    expect(find.text('Movies & Series'), findsOneWidget);
+    expect(find.text('Universal search · all four types'), findsOneWidget);
+    expect(settings.contentType, ContentType.movieTv);
+
+    await tester.drag(find.byType(ListView).last, const Offset(0, -500));
+    await tester.pumpAndSettle();
+    expect(find.text('Manga'), findsOneWidget);
+    expect(find.text('Novels'), findsOneWidget);
+  });
+
+  testWidgets('My List defaults to the active type and shows status labels',
+      (WidgetTester tester) async {
+    usePhoneSize(tester);
+    final AppSettingsController settings = await testSettings();
+    await tester.pumpWidget(testApp(const MyListScreen(), settings));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey<String>('my-list-screen')),
+        findsOneWidget);
+    expect(find.text('The Last Cartographer'), findsOneWidget);
+    expect(find.text('Midnight Transit'), findsOneWidget);
+    expect(find.text('Astra Vale'), findsNothing);
+    expect(find.text('Watching'), findsOneWidget);
+    expect(settings.libraryEntries.length, 8);
+
+    await tester.tap(find.text('All'));
+    await tester.pumpAndSettle();
+    expect(find.text('Astra Vale'), findsOneWidget);
+  });
+
+  testWidgets('Manga detail opens the local reader', (WidgetTester tester) async {
+    usePhoneSize(tester);
+    final AppSettingsController settings = await testSettings();
+    final CatalogueEntry entry = MockCatalogue.entryFor('ink-and-iron')!;
+    await tester.pumpWidget(
+      testApp(TitleDetailScreen(entry: entry), settings),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Ink & Iron'), findsWidgets);
+    expect(find.text('Read'), findsOneWidget);
+    expect(find.text('Chapters'), findsOneWidget);
+
+    await tester.tap(find.text('Read'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey<String>('manga-pages')), findsOneWidget);
+    expect(settings.history.single.titleId, 'ink-and-iron');
+    expect(settings.history.single.unit, 'Chapter 1');
+  });
+}

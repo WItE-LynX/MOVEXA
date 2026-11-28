@@ -2,11 +2,16 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../core/content/content_type.dart';
+import '../../core/library/library_models.dart';
 import '../../core/navigation/app_navigator.dart';
 import '../../core/navigation/app_route.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/state_views.dart';
+import '../catalogue/data/mock_catalogue.dart';
+import '../detail/title_detail_screen.dart';
+import '../discovery/see_all_screen.dart';
 import 'data/mock_home_repository.dart';
 import 'models/home_models.dart';
 import 'widgets/content_row.dart';
@@ -32,27 +37,30 @@ class HomeScreen extends StatefulWidget {
 class HomeScreenState extends State<HomeScreen> {
   final PageController _heroController = PageController();
   final ScrollController _homeScrollController = ScrollController();
-  final Map<String, String> _listStatuses = <String, String>{};
 
-  ContentMode _mode = ContentMode.anime;
+  ContentType _activeType = ContentType.movieTv;
   HomeFeed? _feed;
   Object? _error;
   bool _loading = true;
+  bool _initialized = false;
   bool _reduceMotion = false;
   bool _topBarVisible = true;
   int _heroIndex = 0;
   Timer? _heroTimer;
 
   @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _reduceMotion = AppSettingsScope.of(context).reduceMotion;
+    final AppSettingsController settings = AppSettingsScope.of(context);
+    _reduceMotion = settings.reduceMotion;
+    if (!_initialized) {
+      _initialized = true;
+      _activeType = settings.contentType;
+      _load();
+    } else if (_activeType != settings.contentType) {
+      _activeType = settings.contentType;
+      _load();
+    }
     _syncTimer();
   }
 
@@ -64,14 +72,14 @@ class HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
-  /// Opens the six-section glass switcher. Called by the shell hamburger.
+  /// Opens the four-section glass switcher. Called by the shell hamburger.
   Future<void> openSwitcher() async {
     if (!mounted) return;
+    final AppSettingsController settings = AppSettingsScope.of(context);
     await showSectionSwitcher(
       context,
-      selectedMode: _mode,
-      onSelectMode: _onModeChanged,
-      onUnavailable: _showLaterPhase,
+      selectedMode: _activeType,
+      onSelectMode: settings.setContentType,
     );
   }
 
@@ -98,7 +106,7 @@ class HomeScreenState extends State<HomeScreen> {
       });
     }
     try {
-      final HomeFeed feed = await widget.repository.load(_mode);
+      final HomeFeed feed = await widget.repository.load(_activeType);
       if (!mounted) return;
       setState(() {
         _feed = feed;
@@ -147,30 +155,6 @@ class HomeScreenState extends State<HomeScreen> {
     });
   }
 
-  void _onModeChanged(ContentMode mode) {
-    if (_mode == mode) return;
-    setState(() {
-      _mode = mode;
-      _feed = null;
-      _error = null;
-      _loading = true;
-      _heroIndex = 0;
-      _topBarVisible = true;
-    });
-    _load();
-  }
-
-  void _showLaterPhase(String section) {
-    if (!mounted) return;
-    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text('$section arrive in a later phase.'),
-      ),
-    );
-  }
-
   void _onScroll(ScrollNotification notification) {
     if (notification is! ScrollUpdateNotification) return;
     final double delta = notification.scrollDelta ?? 0;
@@ -181,19 +165,20 @@ class HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _editList(MediaTitle media) async {
+    final AppSettingsController settings = AppSettingsScope.of(context);
     final String? result = await showListStatusSheet(
       context,
       media,
-      currentStatus: _listStatuses[media.id],
+      currentStatus: settings.statusFor(media.id)?.label,
     );
     if (!mounted || result == null) return;
-    setState(() {
-      if (result.isEmpty) {
-        _listStatuses.remove(media.id);
-      } else {
-        _listStatuses[media.id] = result;
-      }
-    });
+    if (result.isEmpty) {
+      settings.removeFromLibrary(media.id);
+    } else {
+      final LibraryStatus? status = LibraryStatus.fromLabel(result);
+      if (status == null) return;
+      settings.setLibraryStatus(media.id, _activeType, status);
+    }
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
     messenger.hideCurrentSnackBar();
     messenger.showSnackBar(
@@ -208,17 +193,35 @@ class HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _openInfo(MediaTitle media) async {
+    final AppSettingsController settings = AppSettingsScope.of(context);
     final bool wantsStatus = await showMediaInfoSheet(
       context,
       media,
-      status: _listStatuses[media.id],
+      status: settings.statusFor(media.id)?.label,
     );
     if (!mounted || !wantsStatus) return;
     await _editList(media);
   }
 
   void _openDetail(MediaTitle media) {
-    AppNavigator.push(context, AppRoute.s29Detail);
+    final CatalogueEntry? entry = MockCatalogue.entryFor(media.id);
+    if (entry == null) {
+      AppNavigator.push(context, AppRoute.s29Detail);
+      return;
+    }
+    AppNavigator.pushScreen(context, TitleDetailScreen(entry: entry));
+  }
+
+  void _openSeeAll(HomeRow row) {
+    final List<CatalogueEntry> entries = <CatalogueEntry>[
+      for (final HomeRowItem item in row.items)
+        if (MockCatalogue.entryFor(item.title.id) case final CatalogueEntry entry)
+          entry,
+    ];
+    AppNavigator.pushScreen(
+      context,
+      SeeAllScreen(title: row.title, entries: entries),
+    );
   }
 
   @override
@@ -375,8 +378,7 @@ class HomeScreenState extends State<HomeScreen> {
               showTitle: settings.showPosterTitle,
               showRating: settings.showPosterRating,
               onOpen: _openDetail,
-              onSeeAll: () =>
-                  AppNavigator.push(context, AppRoute.s11SeeAll),
+              onSeeAll: () => _openSeeAll(row),
             ),
           const SizedBox(height: 4),
         ],

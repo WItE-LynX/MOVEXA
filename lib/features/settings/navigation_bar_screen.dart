@@ -79,7 +79,7 @@ class NavigationBarScreen extends StatelessWidget {
             const SettingsTile(
               icon: Icons.menu_rounded,
               title: 'Section switcher',
-              subtitle: 'Anime, Movies & Series, Manga, Novels, Songs, Visuals',
+              subtitle: 'Anime, Movies & Series, Manga, Novels',
             ),
           ],
         ),

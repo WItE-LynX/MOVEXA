@@ -108,7 +108,7 @@ class NotificationSettingsScreen extends StatelessWidget {
         ),
         Text(
           'Quiet hours and notification badges are not offered until they are '
-          'approved. Chat notifications never include message text.',
+          'approved.',
           style: AppText.caption.copyWith(color: palette.textTertiary),
         ),
       ],
@@ -157,12 +157,6 @@ class _CategoryTile extends StatelessWidget {
         return Icons.download_outlined;
       case NotificationCategory.comments:
         return Icons.comment_outlined;
-      case NotificationCategory.chat:
-        return Icons.chat_bubble_outline_rounded;
-      case NotificationCategory.songReleases:
-        return Icons.music_note_outlined;
-      case NotificationCategory.visualsRecommendations:
-        return Icons.photo_library_outlined;
       case NotificationCategory.marketing:
         return Icons.campaign_outlined;
       case NotificationCategory.accountSecurity:
