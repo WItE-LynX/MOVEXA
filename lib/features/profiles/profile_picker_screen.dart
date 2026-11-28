@@ -19,8 +19,6 @@ class ProfilePickerScreen extends StatelessWidget {
 
   final bool isTab;
 
-  static const double _avatar = 88;
-
   Future<void> _enterApp(BuildContext context) async {
     final AppSettingsController settings = AppSettingsScope.of(context);
     settings.selectProfile();
@@ -131,9 +129,11 @@ class ProfilePickerScreen extends StatelessWidget {
                         Text(
                           'Who’s watching?',
                           textAlign: TextAlign.center,
-                          style: AppText.largeTitle.copyWith(fontSize: 32),
+                          style: AppText.largeTitle.copyWith(
+                            fontSize: AppSizes.profileTitleSize,
+                          ),
                         ),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: AppSpacing.x2),
                         Text(
                           'Choose a profile to continue',
                           textAlign: TextAlign.center,
@@ -141,49 +141,64 @@ class ProfilePickerScreen extends StatelessWidget {
                             color: palette.textSecondary,
                           ),
                         ),
-                        const SizedBox(height: 46),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            _ProfileTile(
-                              key: const ValueKey<String>('profile-you'),
-                              name: 'You',
-                              artIndex: 0,
-                              icon: Icons.person_rounded,
-                              selected: settings.profileSelected,
-                              onTap: () => _enterApp(context),
-                            ),
-                            const SizedBox(width: 18),
-                            _ProfileTile(
-                              key: const ValueKey<String>('profile-kids'),
-                              name: 'Kids Mode',
-                              artIndex: 3,
-                              icon: Icons.child_care_rounded,
-                              onTap: () => _showGate(
-                                context,
-                                title: 'Kids Mode is a placeholder',
-                                message:
-                                    'Kids Mode is a mode on the local profile. '
-                                    'Content restrictions and chat controls '
-                                    'arrive with the content and account '
-                                    'phases.',
-                              ),
-                            ),
-                            const SizedBox(width: 18),
-                            _AddTile(
-                              key: const ValueKey<String>('profile-add'),
-                              size: _avatar,
-                              onTap: () => _showGate(
-                                context,
-                                title: 'Profile limit reached',
-                                message:
-                                    'Free accounts have one profile. A second '
-                                    'profile is part of the later Premium '
-                                    'entitlement.',
-                              ),
-                            ),
-                          ],
+                        const SizedBox(height: AppSizes.profileTitleGap),
+                        LayoutBuilder(
+                          builder: (
+                            BuildContext context,
+                            BoxConstraints constraints,
+                          ) {
+                            const double avatar =
+                                AppSizes.profileAvatarLarge;
+                            final double available =
+                                constraints.maxWidth - avatar * 3;
+                            final double gap = (available / 2)
+                                .clamp(AppSpacing.x2, AppSizes.profileTileGap)
+                                .toDouble();
+                            return Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                _ProfileTile(
+                                  key: const ValueKey<String>('profile-you'),
+                                  name: 'You',
+                                  artIndex: 0,
+                                  icon: Icons.person_rounded,
+                                  size: avatar,
+                                  selected: settings.profileSelected,
+                                  onTap: () => _enterApp(context),
+                                ),
+                                SizedBox(width: gap),
+                                _ProfileTile(
+                                  key: const ValueKey<String>('profile-kids'),
+                                  name: 'Kids Mode',
+                                  artIndex: 3,
+                                  icon: Icons.child_care_rounded,
+                                  size: avatar,
+                                  onTap: () => _showGate(
+                                    context,
+                                    title: 'Kids Mode is a placeholder',
+                                    message:
+                                        'Kids Mode is a mode on the local '
+                                        'profile. Content restrictions arrive '
+                                        'with the content and account phases.',
+                                  ),
+                                ),
+                                SizedBox(width: gap),
+                                _AddTile(
+                                  key: const ValueKey<String>('profile-add'),
+                                  size: avatar,
+                                  onTap: () => _showGate(
+                                    context,
+                                    title: 'Profile limit reached',
+                                    message:
+                                        'Free accounts have one profile. A '
+                                        'second profile is part of the later '
+                                        'Premium entitlement.',
+                                  ),
+                                ),
+                              ],
+                            );
+                          },
                         ),
                         const SizedBox(height: 36),
                         OutlinedButton.icon(
@@ -204,12 +219,15 @@ class ProfilePickerScreen extends StatelessWidget {
                               color: Colors.white.withValues(alpha: 0.20),
                             ),
                             shape: const StadiumBorder(),
-                            minimumSize: const Size(0, 44),
+                            minimumSize: const Size(
+                              0,
+                              AppSizes.profilePillHeight,
+                            ),
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 22,
+                              horizontal: AppSizes.profilePillPadding,
                             ),
                             textStyle: AppText.button.copyWith(
-                              fontSize: 15,
+                              fontSize: AppSizes.profilePillFont,
                               fontWeight: FontWeight.w500,
                             ),
                           ),
@@ -247,6 +265,7 @@ class _ProfileTile extends StatelessWidget {
     required this.name,
     required this.artIndex,
     required this.icon,
+    required this.size,
     required this.onTap,
     this.selected = false,
   });
@@ -254,6 +273,7 @@ class _ProfileTile extends StatelessWidget {
   final String name;
   final int artIndex;
   final IconData icon;
+  final double size;
   final VoidCallback onTap;
   final bool selected;
 
@@ -263,15 +283,15 @@ class _ProfileTile extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(AppSizes.profileTileRadius),
         child: SizedBox(
-          width: ProfilePickerScreen._avatar,
+          width: size,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               Container(
-                width: ProfilePickerScreen._avatar,
-                height: ProfilePickerScreen._avatar,
+                width: size,
+                height: size,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   border: Border.all(
@@ -302,7 +322,7 @@ class _ProfileTile extends StatelessWidget {
                       Center(
                         child: Icon(
                           icon,
-                          size: 42,
+                          size: AppSizes.profileAvatarIcon,
                           color: Colors.white.withValues(alpha: 0.94),
                         ),
                       ),
@@ -310,14 +330,14 @@ class _ProfileTile extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSizes.profileLabelGap),
               Text(
                 name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
                 style: AppText.rowTitle.copyWith(
-                  fontSize: 16,
+                  fontSize: AppSizes.profileLabelSize,
                   fontWeight: FontWeight.w500,
                   color: Colors.white,
                 ),
@@ -346,7 +366,7 @@ class _AddTile extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(AppSizes.profileTileRadius),
         child: SizedBox(
           width: size,
           child: Column(
@@ -364,18 +384,18 @@ class _AddTile extends StatelessWidget {
                 ),
                 child: Icon(
                   Icons.add_rounded,
-                  size: 34,
+                  size: AppSizes.profileAddIcon,
                   color: Colors.white.withValues(alpha: 0.86),
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSizes.profileLabelGap),
               Text(
                 'Add profile',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
                 style: AppText.rowTitle.copyWith(
-                  fontSize: 16,
+                  fontSize: AppSizes.profileLabelSize,
                   fontWeight: FontWeight.w500,
                   color: Colors.white,
                 ),

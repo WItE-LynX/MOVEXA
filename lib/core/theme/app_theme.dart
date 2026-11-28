@@ -29,6 +29,20 @@ class AppColors {
   static const Color scrim = Color(0x8A000000);
   static const Color shadow = Color(0x66000000);
 
+  /// Image-overlay stops. Screens use these instead of raw black alphas.
+  static const Color overlaySoft = Color(0x22000000);
+  static const Color overlayMedium = Color(0x66000000);
+  static const Color overlayBar = Color(0x99000000);
+  static const Color overlayStrong = Color(0xB3000000);
+  static const Color overlayHeavy = Color(0xCC000000);
+
+  /// Dock and brand accents drawn locally (not third-party artwork).
+  static const Color dockInactive = Color(0xFF9A9A9A);
+  static const Color dockAvatarTop = Color(0xFF4A3A6B);
+  static const Color dockAvatarBottom = Color(0xFF1A1622);
+  static const Color brandSlash = Color(0xFFE23A45);
+  static const Color quickTileTint = Color(0xFF24143F);
+
   /// Liquid-glass chrome used by the dock, top-bar actions and switcher.
   static const Color glass = Color(0x80101013);
   static const Color glassStrong = Color(0xCC101013);
@@ -98,9 +112,9 @@ class AppSpacing {
   static const double x8 = 48;
   static const double x9 = 96;
 
-  static const double pageInset = 24;
+  static const double pageInset = 28;
   static const double cardInset = 20;
-  static const double dockHeight = 62;
+  static const double dockHeight = 54.9;
   static const double minTapTarget = 48;
 }
 
@@ -135,16 +149,18 @@ class AppSizes {
   static const double appBarHeight = 56;
   static const double statusBarHeight = 32;
 
-  // Phase 2.2 reference dock: a 62 dp glass pill plus a 45 dp menu button.
-  static const double dockWidth = 261;
-  static const double dockHeight = 62;
-  static const double dockItemWidth = 65;
-  static const double dockActiveHeight = 48;
+  // Kit dock geometry. The separate menu button is a new component derived
+  // from the 38 dp active pill and the 48 dp tap target.
+  static const double dockWidth = 367;
+  static const double dockHeight = 54.9;
+  static const double dockItemWidth = 72.4;
+  static const double dockActiveHeight = 38;
+  static const double dockBottomMargin = 51.8;
   static const double dockIcon = 24;
-  static const double dockLabel = 11;
+  static const double dockLabel = 10;
   static const double dockMenu = 45;
   static const double dockMenuGap = 8;
-  static const double dockSideInset = 23;
+  static const double dockSideInset = 28;
 
   /// Space a scrolling tab leaves under its last item so the floating dock
   /// never covers content. Replaces the Phase 2 fixed 120 dp inset.
@@ -176,6 +192,16 @@ class AppSizes {
 
   static const double profileAvatarLarge = 96;
   static const double profileTileGap = 32;
+  static const double profileTileRadius = 14;
+  static const double profileTitleSize = 36;
+  static const double profileTitleGap = 48;
+  static const double profileLabelSize = 17;
+  static const double profileLabelGap = 16;
+  static const double profileAvatarIcon = 46;
+  static const double profileAddIcon = 38;
+  static const double profilePillHeight = 48;
+  static const double profilePillPadding = 24;
+  static const double profilePillFont = 16;
 
   static const double settingsCardWidth = 356.6;
   static const double settingsRowHeight = 70.9;
@@ -185,13 +211,12 @@ class AppSizes {
   static const double searchFieldWidth = 349.7;
   static const double searchFieldHeight = 45;
 
-  static const double posterWidth = 100;
-  static const double posterHeight = 150;
-  static const double posterGap = 14;
-  static const double posterRadius = 10;
+  static const double posterWidth = 106.7;
+  static const double posterHeight = 163.8;
+  static const double posterGap = 14.5;
+  static const double posterRadius = 12.2;
   static const double posterTitleGap = 7;
   static const double posterTitleLine = 18;
-  static const double posterRailInset = 21;
   static const double seeAllPosterWidth = 112;
   static const double seeAllPosterHeight = 167.2;
   static const double seeAllGap = 10.7;
@@ -201,6 +226,29 @@ class AppSizes {
   static const double chipHeight = 35.4;
   static const double chipPaddingH = 12.2;
   static const double chipGap = 7.2;
+
+  /// Phase 3 list, detail and reader geometry. All values copy the nearest
+  /// kit token; no measured pixel count becomes a production constant.
+  static const double listThumbWidth = 72;
+  static const double listThumbHeight = 108;
+  static const double detailHeroHeight = 320;
+  static const double episodeRowHeight = 70.9;
+  static const double avatarLarge = 72;
+  static const double calendarCell = 40;
+  static const double readerPageInset = 28;
+  static const double readerMaxWidth = 640;
+  static const double playerSurfaceHeight = 220;
+  static const double progressBarHeight = 3;
+  static const double iconSmall = 18;
+  static const double iconMedium = 20;
+  static const double listThumbRadius = 10.3;
+  static const double statusPillHeight = 22;
+  static const double progressTrack = 4;
+  static const double gridSpacing = 10.7;
+  static const double gridRowSpacing = 18;
+  static const double detailAction = 44;
+  static const double detailHeroScrim = 0.55;
+  static const double calendarDot = 5;
 
   static const double sheetGrabberWidth = 32;
   static const double sheetGrabberHeight = 3;
@@ -242,10 +290,6 @@ class AppSizes {
   static const double splashLoaderWidth = 120;
   static const double splashLoaderHeight = 3;
   static const double edgeSwipeWidth = 24;
-
-  /// Chat unread dot. The kit specifies a dot, not a diameter; this copies the
-  /// nearest 24 dp icon scale at one quarter. `[DERIVED] 06 §5.1`.
-  static const double unreadDot = 6;
 
   /// Accent swatch and appearance preview geometry retained from Phase 1.
   static const double accentSwatch = 44;
@@ -339,20 +383,20 @@ class AppText {
     letterSpacing: -0.2,
   );
 
+  /// Rail header. Reverted to the kit title token after the Phase 2.2 audit.
   static const TextStyle railTitle = TextStyle(
     color: AppColors.textPrimary,
-    fontSize: 16,
-    fontWeight: FontWeight.w700,
+    fontSize: 22,
+    fontWeight: FontWeight.w600,
     height: 1.15,
-    letterSpacing: -0.2,
+    letterSpacing: -0.3,
   );
 
   static const TextStyle seeAll = TextStyle(
     color: AppColors.accent,
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: FontWeight.w500,
-    height: 1.2,
-    letterSpacing: -0.1,
+    height: 1.3,
   );
 
   static const TextStyle quickLabel = TextStyle(
@@ -365,10 +409,9 @@ class AppText {
 
   static const TextStyle continueTitle = TextStyle(
     color: AppColors.textPrimary,
-    fontSize: 16,
+    fontSize: 17,
     fontWeight: FontWeight.w600,
-    height: 1.15,
-    letterSpacing: -0.2,
+    height: 1.2,
   );
 
   static const TextStyle continueSubtitle = TextStyle(
@@ -433,6 +476,29 @@ class AppText {
     letterSpacing: 0.8,
   );
 
+  /// Switcher section label, 10.5 sp / 700. `[OBSERVED]` proportion, tokenised.
+  static const TextStyle sectionOverline = TextStyle(
+    fontSize: 10.5,
+    fontWeight: FontWeight.w700,
+    letterSpacing: 0.8,
+  );
+
+  /// Rating label inside a poster badge, 11 sp / 600.
+  static const TextStyle ratingLabel = TextStyle(
+    color: AppColors.textPrimary,
+    fontSize: 11,
+    fontWeight: FontWeight.w600,
+    height: 1,
+  );
+
+  /// Onboarding body copy, 16 sp / 400.
+  static const TextStyle bodyLarge = TextStyle(
+    color: AppColors.textSecondary,
+    fontSize: 16,
+    fontWeight: FontWeight.w400,
+    height: 1.45,
+  );
+
   /// Settings card title, 18 sp / 600. `[KIT] 04 §5.3`.
   static const TextStyle rowTitle = TextStyle(
     color: AppColors.textPrimary,
@@ -463,6 +529,86 @@ class AppText {
     fontSize: 9,
     fontWeight: FontWeight.w700,
     letterSpacing: 0.5,
+  );
+
+  /// Reader body, 17 sp. `[KIT] S35`.
+  static const TextStyle readerBody = TextStyle(
+    color: AppColors.textPrimary,
+    fontSize: 17,
+    fontWeight: FontWeight.w400,
+    height: 1.6,
+  );
+
+  /// Search placeholder and chip label, 15 sp / 14 sp. `[KIT] S05`.
+  static const TextStyle searchHint = TextStyle(
+    color: AppColors.textTertiary,
+    fontSize: 15,
+    fontWeight: FontWeight.w400,
+  );
+
+  static const TextStyle chipLabel = TextStyle(
+    color: AppColors.textPrimary,
+    fontSize: 14,
+    fontWeight: FontWeight.w500,
+    height: 1.2,
+  );
+
+  /// Phase 3 list rows, detail metadata and pills. All sizes copy the kit
+  /// type scale; none is a measured screenshot value.
+  static const TextStyle listTitle = TextStyle(
+    color: AppColors.textPrimary,
+    fontSize: 16,
+    fontWeight: FontWeight.w600,
+    height: 1.25,
+  );
+
+  static const TextStyle listSubtitle = TextStyle(
+    color: AppColors.textSecondary,
+    fontSize: 13,
+    fontWeight: FontWeight.w400,
+    height: 1.3,
+  );
+
+  static const TextStyle detailTitle = TextStyle(
+    color: AppColors.textPrimary,
+    fontSize: 28,
+    fontWeight: FontWeight.w700,
+    height: 1.12,
+    letterSpacing: -0.4,
+  );
+
+  static const TextStyle detailMeta = TextStyle(
+    color: AppColors.textSecondary,
+    fontSize: 13,
+    fontWeight: FontWeight.w500,
+    height: 1.3,
+  );
+
+  static const TextStyle tabLabel = TextStyle(
+    fontSize: 14,
+    fontWeight: FontWeight.w600,
+    height: 1.2,
+  );
+
+  static const TextStyle pill = TextStyle(
+    fontSize: 11,
+    fontWeight: FontWeight.w600,
+    height: 1.1,
+    letterSpacing: 0.2,
+  );
+
+  static const TextStyle readerChapter = TextStyle(
+    color: AppColors.textTertiary,
+    fontSize: 13,
+    fontWeight: FontWeight.w500,
+    letterSpacing: 0.6,
+  );
+
+  static const TextStyle readerHeading = TextStyle(
+    color: AppColors.textPrimary,
+    fontSize: 22,
+    fontWeight: FontWeight.w700,
+    height: 1.25,
   );
 }
 
