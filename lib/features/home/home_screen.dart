@@ -12,6 +12,7 @@ import '../../core/ui/state_views.dart';
 import '../catalogue/data/mock_catalogue.dart';
 import '../detail/title_detail_screen.dart';
 import '../discovery/see_all_screen.dart';
+import '../senpai/senpai_screen.dart';
 import 'data/mock_home_repository.dart';
 import 'models/home_models.dart';
 import 'widgets/content_row.dart';
@@ -26,9 +27,14 @@ class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
     this.repository = const MockHomeRepository(),
+    this.onDockCollapsedChanged,
   });
 
   final MockHomeRepository repository;
+
+  /// CR-07: the shell collapses the glass pill once the Home feed scrolls
+  /// past the hero. The shell owns the animation; Home only reports the state.
+  final ValueChanged<bool>? onDockCollapsedChanged;
 
   @override
   State<HomeScreen> createState() => HomeScreenState();
@@ -45,6 +51,7 @@ class HomeScreenState extends State<HomeScreen> {
   bool _initialized = false;
   bool _reduceMotion = false;
   bool _topBarVisible = true;
+  bool _dockCollapsed = false;
   int _heroIndex = 0;
   Timer? _heroTimer;
 
@@ -52,7 +59,7 @@ class HomeScreenState extends State<HomeScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final AppSettingsController settings = AppSettingsScope.of(context);
-    _reduceMotion = settings.reduceMotion;
+    _reduceMotion = settings.motionDisabled;
     if (!_initialized) {
       _initialized = true;
       _activeType = settings.contentType;
@@ -80,13 +87,21 @@ class HomeScreenState extends State<HomeScreen> {
       context,
       selectedMode: _activeType,
       onSelectMode: settings.setContentType,
+      onOpenSenpai: () => AppNavigator.pushScreen(
+        context,
+        const SenpaiScreen(),
+      ),
     );
   }
 
-  /// Returns Home to the top and restores the top bar.
+  /// Returns Home to the top and restores the top bar and dock.
   void scrollToTop() {
     if (!_topBarVisible) {
       setState(() => _topBarVisible = true);
+    }
+    if (_dockCollapsed) {
+      setState(() => _dockCollapsed = false);
+      widget.onDockCollapsedChanged?.call(false);
     }
     if (_homeScrollController.hasClients &&
         _homeScrollController.offset > 0) {
@@ -114,7 +129,9 @@ class HomeScreenState extends State<HomeScreen> {
         _loading = false;
         _heroIndex = 0;
         _topBarVisible = true;
+        _dockCollapsed = false;
       });
+      widget.onDockCollapsedChanged?.call(false);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         if (_heroController.hasClients) {
@@ -160,8 +177,26 @@ class HomeScreenState extends State<HomeScreen> {
     final double delta = notification.scrollDelta ?? 0;
     if (delta.abs() < 2) return;
     final bool shouldShow = delta < 0 || notification.metrics.pixels <= 0;
-    if (shouldShow == _topBarVisible) return;
-    setState(() => _topBarVisible = shouldShow);
+    if (shouldShow != _topBarVisible) {
+      setState(() => _topBarVisible = shouldShow);
+    }
+
+    // CR-07: collapse only after the hero has left the screen; any upward
+    // scroll (or returning to the top) brings the pill back.
+    final double heroLimit =
+        MediaQuery.sizeOf(context).height * AppSizes.heroHeightFraction;
+    bool collapsed = _dockCollapsed;
+    if (notification.metrics.pixels <= 0) {
+      collapsed = false;
+    } else if (delta > 0 && notification.metrics.pixels > heroLimit) {
+      collapsed = true;
+    } else if (delta < 0) {
+      collapsed = false;
+    }
+    if (collapsed != _dockCollapsed) {
+      setState(() => _dockCollapsed = collapsed);
+      widget.onDockCollapsedChanged?.call(collapsed);
+    }
   }
 
   Future<void> _editList(MediaTitle media) async {
@@ -203,13 +238,16 @@ class HomeScreenState extends State<HomeScreen> {
     await _editList(media);
   }
 
-  void _openDetail(MediaTitle media) {
+  void _openDetail(MediaTitle media, {String? heroTag}) {
     final CatalogueEntry? entry = MockCatalogue.entryFor(media.id);
     if (entry == null) {
       AppNavigator.push(context, AppRoute.s29Detail);
       return;
     }
-    AppNavigator.pushScreen(context, TitleDetailScreen(entry: entry));
+    AppNavigator.pushScreen(
+      context,
+      TitleDetailScreen(entry: entry, heroTag: heroTag),
+    );
   }
 
   void _openSeeAll(HomeRow row) {
@@ -340,10 +378,14 @@ class HomeScreenState extends State<HomeScreen> {
             items: feed.heroes,
             controller: _heroController,
             index: _heroIndex,
+            reduceMotion: _reduceMotion,
             onPageChanged: (int page) {
               setState(() => _heroIndex = page);
             },
-            onOpen: _openDetail,
+            onOpen: (MediaTitle title) => _openDetail(
+              title,
+              heroTag: _reduceMotion ? null : 'home-hero-${title.id}',
+            ),
             onInfo: _openInfo,
           ),
           QuickActions(

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../settings/app_settings.dart';
 import '../theme/app_theme.dart';
 
 class AppEmptyView extends StatelessWidget {
@@ -119,12 +120,47 @@ class SkeletonBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    final AppPalette palette = AppPalette.of(context);
+    final Widget base = Container(
       width: width,
       height: height,
       decoration: BoxDecoration(
-        color: AppPalette.of(context).surface2,
+        color: palette.surface2,
         borderRadius: BorderRadius.circular(radius),
+      ),
+    );
+    final bool animate =
+        !(AppSettingsScope.maybeOf(context)?.motionDisabled ?? true);
+    if (!animate) return base;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: TweenAnimationBuilder<double>(
+        tween: Tween<double>(begin: -0.6, end: 1.6),
+        duration: AppDurations.skeletonPulse,
+        curve: Curves.easeInOut,
+        builder: (BuildContext context, double value, Widget? child) {
+          return ShaderMask(
+            blendMode: BlendMode.srcATop,
+            shaderCallback: (Rect bounds) {
+              return LinearGradient(
+                begin: Alignment.centerLeft,
+                end: Alignment.centerRight,
+                colors: <Color>[
+                  Colors.transparent,
+                  Colors.white.withValues(alpha: 0.10),
+                  Colors.transparent,
+                ],
+                stops: <double>[
+                  (value - 0.25).clamp(0.0, 1.0),
+                  value.clamp(0.0, 1.0),
+                  (value + 0.25).clamp(0.0, 1.0),
+                ],
+              ).createShader(bounds);
+            },
+            child: child,
+          );
+        },
+        child: base,
       ),
     );
   }

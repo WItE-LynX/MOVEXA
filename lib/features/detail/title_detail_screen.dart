@@ -23,9 +23,17 @@ import 'trailer_screen.dart';
 /// fictional catalogue. Playback, comments, tokens and Premium are later-phase
 /// surfaces and are not simulated here.
 class TitleDetailScreen extends StatefulWidget {
-  const TitleDetailScreen({super.key, required this.entry});
+  const TitleDetailScreen({
+    super.key,
+    required this.entry,
+    this.heroTag,
+  });
 
   final CatalogueEntry entry;
+
+  /// Set only when the detail was opened from the Home hero. Enables the
+  /// CR-13 shared-element transition without clashing with poster rails.
+  final String? heroTag;
 
   @override
   State<TitleDetailScreen> createState() => _TitleDetailScreenState();
@@ -162,7 +170,7 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
               ),
             ],
             flexibleSpace: FlexibleSpaceBar(
-              background: _Hero(entry: entry),
+              background: _Hero(entry: entry, heroTag: widget.heroTag),
             ),
           ),
           SliverToBoxAdapter(
@@ -310,23 +318,28 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
 }
 
 class _Hero extends StatelessWidget {
-  const _Hero({required this.entry});
+  const _Hero({required this.entry, this.heroTag});
 
   final CatalogueEntry entry;
+  final String? heroTag;
 
   @override
   Widget build(BuildContext context) {
+    Widget artwork = Artwork(
+      artIndex: entry.title.artIndex,
+      seed: entry.title.title,
+      asset: entry.title.artAsset,
+      glyphSize: AppSizes.heroGlyph,
+      glyphOpacity: 0.10,
+      glyphAlignment: Alignment.topRight,
+    );
+    if (heroTag != null) {
+      artwork = Hero(tag: heroTag!, child: artwork);
+    }
     return Stack(
       fit: StackFit.expand,
       children: <Widget>[
-        Artwork(
-          artIndex: entry.title.artIndex,
-          seed: entry.title.title,
-          asset: entry.title.artAsset,
-          glyphSize: AppSizes.heroGlyph,
-          glyphOpacity: 0.10,
-          glyphAlignment: Alignment.topRight,
-        ),
+        artwork,
         const DecoratedBox(
           decoration: BoxDecoration(
             gradient: LinearGradient(

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/ui/artwork.dart';
+import '../../../core/ui/press_scale.dart';
 
 class QuickActionItem {
   const QuickActionItem({
@@ -65,73 +66,78 @@ class _QuickTile extends StatelessWidget {
     return Semantics(
       button: true,
       label: item.label,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(AppSizes.quickTileRadius),
-        child: Stack(
-          fit: StackFit.expand,
-          children: <Widget>[
-            if (hasArt)
-              Artwork(
-                artIndex: item.artIndex!,
-                seed: item.label,
-                glyphSize: 86,
-                glyphOpacity: 0.10,
-                glyphAlignment: Alignment.centerRight,
-                dim: 0.28,
-              )
-            else
-              const ColoredBox(color: AppColors.surface),
-            if (hasArt)
+      child: PressScale(
+        haptic: true,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(AppSizes.quickTileRadius),
+          child: Stack(
+            fit: StackFit.expand,
+            children: <Widget>[
+              if (hasArt)
+                Artwork(
+                  artIndex: item.artIndex!,
+                  seed: item.label,
+                  glyphSize: 86,
+                  glyphOpacity: 0.10,
+                  glyphAlignment: Alignment.centerRight,
+                  dim: 0.28,
+                )
+              else
+                const ColoredBox(color: AppColors.surface),
+              if (hasArt)
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: <Color>[
+                        AppColors.accent.withValues(alpha: 0.34),
+                        AppColors.quickTileTint.withValues(alpha: 0.42),
+                      ],
+                    ),
+                  ),
+                ),
               DecoratedBox(
                 decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: <Color>[
-                      AppColors.accent.withValues(alpha: 0.34),
-                      AppColors.quickTileTint.withValues(alpha: 0.42),
-                    ],
+                  borderRadius:
+                      BorderRadius.circular(AppSizes.quickTileRadius),
+                  border: Border.all(
+                    color:
+                        Colors.white.withValues(alpha: hasArt ? 0.10 : 0.05),
                   ),
                 ),
               ),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(AppSizes.quickTileRadius),
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: hasArt ? 0.10 : 0.05),
-                ),
-              ),
-            ),
-            Material(
-              type: MaterialType.transparency,
-              child: InkWell(
-                key: ValueKey<String>('quick-${item.id}'),
-                borderRadius:
-                    BorderRadius.circular(AppSizes.quickTileRadius),
-                onTap: item.onTap,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: Row(
-                    children: <Widget>[
-                      Icon(item.icon, size: 17, color: Colors.white),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerLeft,
-                          child: Text(
-                            item.label,
-                            maxLines: 1,
-                            style: AppText.quickLabel,
+              Material(
+                type: MaterialType.transparency,
+                child: InkWell(
+                  key: ValueKey<String>('quick-${item.id}'),
+                  borderRadius:
+                      BorderRadius.circular(AppSizes.quickTileRadius),
+                  onTap: item.onTap,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Row(
+                      children: <Widget>[
+                        Icon(item.icon, size: 17, color: Colors.white),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              item.label,
+                              maxLines: 1,
+                              style: AppText.quickLabel,
+                            ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

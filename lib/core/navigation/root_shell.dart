@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import '../../features/home/home_screen.dart';
 import '../../features/library/my_list_screen.dart';
 import '../../features/profiles/profile_picker_screen.dart';
+import '../settings/app_settings.dart';
 import '../theme/app_theme.dart';
+import '../ui/press_scale.dart';
 import '../ui/shell_dock.dart';
 import 'app_route.dart';
 import 'route_stub_screen.dart';
@@ -26,6 +28,7 @@ class RootShellState extends State<RootShell> {
   final GlobalKey<HomeScreenState> _homeKey = GlobalKey<HomeScreenState>();
 
   late AppRoute _selected;
+  bool _dockCollapsed = false;
 
   @override
   void initState() {
@@ -51,6 +54,8 @@ class RootShellState extends State<RootShell> {
   }
 
   void _selectTab(DockTabInfo tab) {
+    AppHaptics.selection(context);
+    if (_dockCollapsed) setState(() => _dockCollapsed = false);
     if (_selected == tab.route) {
       if (tab.route == AppRoute.s04Home) {
         _homeKey.currentState?.scrollToTop();
@@ -61,6 +66,8 @@ class RootShellState extends State<RootShell> {
   }
 
   void _openSections() {
+    AppHaptics.selection(context);
+    if (_dockCollapsed) setState(() => _dockCollapsed = false);
     if (_selected != AppRoute.s04Home) {
       setState(() => _selected = AppRoute.s04Home);
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -71,9 +78,15 @@ class RootShellState extends State<RootShell> {
     _homeKey.currentState?.openSwitcher();
   }
 
+  void _setDockCollapsed(bool value) {
+    if (_dockCollapsed == value) return;
+    setState(() => _dockCollapsed = value);
+  }
+
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
+    final AppSettingsController settings = AppSettingsScope.of(context);
     final DockTabInfo selectedTab =
         dockTabByRoute(_selected) ?? dockTabInfos.first;
     final int selectedIndex = dockTabInfos.indexWhere(
@@ -108,6 +121,10 @@ class RootShellState extends State<RootShell> {
             selectedId: dockTabInfos[effectiveIndex].id,
             onSelect: _selectTab,
             onMenu: _openSections,
+            showLabels: false,
+            collapsed: _dockCollapsed,
+            reduceMotion: settings.motionDisabled,
+            glassIntensity: settings.glassIntensity,
           ),
         ),
       ),
@@ -117,7 +134,10 @@ class RootShellState extends State<RootShell> {
   Widget _screenForTab(DockTabInfo tab) {
     switch (tab.id) {
       case 'home':
-        return HomeScreen(key: _homeKey);
+        return HomeScreen(
+          key: _homeKey,
+          onDockCollapsedChanged: _setDockCollapsed,
+        );
       case 'myList':
         return const MyListScreen(isTab: true);
       case 'sources':

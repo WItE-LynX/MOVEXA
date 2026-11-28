@@ -21,9 +21,9 @@ class NavigationBarScreen extends StatelessWidget {
       children: <Widget>[
         const InfoBanner(
           message: 'The dock has four protected tabs: Home, My List, Sources '
-              'and Profile. A separate round button opens the six-section '
-              'switcher. Tabs cannot be hidden or reordered in v1, so this '
-              'screen is a preview rather than an editor.',
+              'and Profile. A separate round button opens the section '
+              'switcher plus Senpai. Tabs cannot be hidden or reordered in v1, '
+              'so this screen is a preview rather than an editor.',
         ),
         const SettingsSectionLabel('Preview'),
         Container(
@@ -94,12 +94,12 @@ class NavigationBarScreen extends StatelessWidget {
             SettingsTile(
               icon: Icons.straighten_rounded,
               title: 'Dock geometry',
-              subtitle: '261 × 62 dp pill + 45 dp menu · 24 dp icons',
+              subtitle: '367 × 62 dp pill + 51 dp menu · 27 dp icons',
             ),
             SettingsTile(
               icon: Icons.touch_app_outlined,
               title: 'Active tab',
-              subtitle: 'Violet icon and white label · no active pill',
+              subtitle: 'Violet icon · icon-only · no active pill',
             ),
           ],
         ),

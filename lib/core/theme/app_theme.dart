@@ -47,6 +47,13 @@ class AppColors {
   static const Color glass = Color(0x80101013);
   static const Color glassStrong = Color(0xB3101013);
 
+  /// CR-13 glass slider. Keeps the kit hue and blur, and scales only the tint
+  /// alpha around the CR-07 value. 1.0 is the default 0xB3 tint.
+  static Color glassTint(double intensity) {
+    final double alpha = (0xB3 / 255 * intensity).clamp(0.40, 0.88);
+    return const Color(0xFF101013).withValues(alpha: alpha);
+  }
+
   /// CR-07 USER-OVERRIDE: the dock tint drops from 0xCC to 0xB3 so more of
   /// the artwork shows through. The blur stays at the kit base of 24.
   static const double glassDockBlur = 24;
@@ -159,6 +166,10 @@ class AppSizes {
   static const double dockHeight = 62;
   static const double dockItemWidth = 72.4;
   static const double dockActiveHeight = 38;
+
+  /// CR-13 subtle horizontal hero parallax on page swipes. [DERIVED] from the
+  /// kit's 8 dp motion step; small enough to read as depth, not a slide.
+  static const double heroParallax = 24;
   static const double dockBottomMargin = 51.8;
   static const double dockIcon = 27;
   static const double dockLabel = 10;
@@ -621,6 +632,7 @@ class AppDurations {
   AppDurations._();
 
   static const Duration fast = Duration(milliseconds: 160);
+  static const Duration press = Duration(milliseconds: 120);
   static const Duration normal = Duration(milliseconds: 240);
   static const Duration slow = Duration(milliseconds: 380);
   static const Duration drawer = Duration(milliseconds: 320);

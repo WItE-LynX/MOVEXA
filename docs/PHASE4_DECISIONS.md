@@ -34,6 +34,22 @@ see why the code looks the way it does.
 | P4-D18 | Genre metadata was extended so the screen has many tiles: Anime 15, Movies & Series 13, Manga 13, Novels 12. All labels are original and local. | CR-05 "many genres"; the Phase 3 mock had only 6?9 per type. | `MockCatalogue` `genres:` lists. |
 | P4-D19 | Customise Home owns a content-type selector that changes only the editor. It lists all 13 rails, reorders with the shared order list and refuses to hide the last visible rail. | CR-04; switching the editor must not change the Home tab behind it. | `CustomiseHomeScreen`. |
 
-## M3?M6
+## M3 — dock collapse, Senpai shell, polish
+
+| ID | Decision | Why | Revert / revisit |
+|---|---|---|---|
+| P4-D20 | The dock pill slides and fades into the fixed hamburger once Home scrolls past the 50% hero; any upward scroll or returning to the top restores it. Only the pill moves; the hamburger never leaves its corner. | CR-07. Keeping the menu fixed means the escape hatch is always in the same place. | `HomeScreen._onScroll`, `ShellDock.collapsed`. |
+| P4-D21 | The bottom inset stays at 124 dp in both dock states. | CR-07 asks for a correct inset; changing it mid-scroll would jump the feed and fight the scroll position. | `AppSizes.shellBottomInset`. |
+| P4-D22 | Dock labels are icon-only (`showLabels: false`), matching `D-TOK-33`. The old labels remain available for the S43 preview. | Locked decision D-TOK-33. | `ShellDock.showLabels`. |
+| P4-D23 | The glass slider scales only the tint alpha around the CR-07 `0xB3` base (clamped 0.40–0.88) and keeps the 24 dp kit blur. Dock and switcher read it; reduce motion does not affect glass. | CR-13 asks for an intensity control without inventing a new blur. | `AppColors.glassTint`. |
+| P4-D24 | Senpai is the last row of the hamburger popup, under a divider, and is pushed as a normal route. It is not a `ContentType` and never appears in Home rails or the type tabs. | CR-08. | `SectionSwitcher.onOpenSenpai`, `SenpaiScreen`. |
+| P4-D25 | The Senpai shell shows four original placeholder cards: one Free, three “Unlock with tokens”. No roaming, touch reaction, idle animation or token spend exists. | CR-08 explicitly defers that logic. | `SenpaiScreen._slots`. |
+| P4-D26 | The hero artwork drifts up to 24 dp horizontally against the page swipe, using a 1.06 scale inside a clip. 24 dp = 3 × the kit 8 dp spacing step `[DERIVED]`. Reduce motion removes it. | CR-13 subtle parallax. | `AppSizes.heroParallax`, `_HeroPage.parallax`. |
+| P4-D27 | Only the Home hero and the detail header share a Hero tag (`home-hero-<id>`). Rail posters keep their existing tap transitions. Reduce motion passes no tag. | CR-13 shared element without duplicate tags when the same title appears in several rails. | `HomeScreen._openDetail`, `TitleDetailScreen.heroTag`. |
+| P4-D28 | `SkeletonBox` adds one 900 ms shimmer sweep (`AppDurations.skeletonPulse`, `easeInOut`). Reduce motion renders the flat placeholder. | CR-13; 900 ms is the existing kit skeleton token. | `SkeletonBox`. |
+| P4-D29 | Press feedback is a 120 ms 0.97 scale with an `easeOutBack` release on dock items, the hamburger, hero CTA and quick tiles. Haptics fire only when the new Appearance toggle is on. | CR-13 spring buttons and haptics. 120 ms is the kit press token. | `PressScale`, `AppHaptics`. |
+| P4-D30 | Appearance gains a “Haptic feedback” switch (default on). Reduce motion remains the master switch for every decorative effect added in M3. | CR-13 requires each effect to be controllable. | `app_settings.dart`, `appearance_screen.dart`. |
+
+## M4–M6
 
 Filled in as each milestone lands.

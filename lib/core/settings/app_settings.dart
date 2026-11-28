@@ -131,6 +131,7 @@ class AppSettingsController extends ChangeNotifier {
   bool _rotatingBackground = true;
   bool _kenBurns = true;
   bool _launchAnimation = true;
+  bool _hapticsEnabled = true;
   AppFace _appFace = AppFace.defaultFace;
   bool _profileSelected = false;
   bool _onboardingComplete = false;
@@ -229,6 +230,8 @@ class AppSettingsController extends ChangeNotifier {
     _kenBurns = _prefs.getBool('profile_prefs.kenBurns') ?? _kenBurns;
     _launchAnimation =
         _prefs.getBool('startup_prefs.launchAnimation') ?? _launchAnimation;
+    _hapticsEnabled =
+        _prefs.getBool('theme_prefs.haptics') ?? _hapticsEnabled;
 
     _appFace = AppFace.fromStorage(
       _prefs.getString('app_face_prefs.selected'),
@@ -432,6 +435,7 @@ class AppSettingsController extends ChangeNotifier {
   bool get rotatingBackground => _rotatingBackground;
   bool get kenBurns => _kenBurns;
   bool get launchAnimation => _launchAnimation;
+  bool get hapticsEnabled => _hapticsEnabled;
   AppFace get appFace => _appFace;
 
   /// True when decorative motion should be suppressed for any reason.
@@ -515,6 +519,13 @@ class AppSettingsController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setHapticsEnabled(bool value) {
+    if (_hapticsEnabled == value) return;
+    _hapticsEnabled = value;
+    _writeBool('theme_prefs.haptics', value);
+    notifyListeners();
+  }
+
   void setAppFace(AppFace value) {
     if (_appFace == value) return;
     _appFace = value;
@@ -532,6 +543,7 @@ class AppSettingsController extends ChangeNotifier {
     _rotatingBackground = true;
     _kenBurns = true;
     _launchAnimation = true;
+    _hapticsEnabled = true;
     _writeString('theme_prefs.mode', _themeMode.name);
     _writeBool('theme_prefs.amoled', false);
     _writeInt('theme_prefs.accent', _accentIndex);
@@ -542,6 +554,7 @@ class AppSettingsController extends ChangeNotifier {
     _writeBool('profile_prefs.rotatingBackground', true);
     _writeBool('profile_prefs.kenBurns', true);
     _writeBool('startup_prefs.launchAnimation', true);
+    _writeBool('theme_prefs.haptics', true);
     notifyListeners();
   }
 
@@ -845,6 +858,7 @@ class AppSettingsController extends ChangeNotifier {
         'rotatingBackground': _rotatingBackground,
         'kenBurns': _kenBurns,
         'launchAnimation': _launchAnimation,
+        'haptics': _hapticsEnabled,
       },
       'library': <Map<String, Object?>>[
         for (final LibraryEntry entry in _library.values) entry.toJson(),
@@ -968,6 +982,11 @@ class AppSettingsController extends ChangeNotifier {
         if (launch is bool) {
           _launchAnimation = launch;
           _writeBool('startup_prefs.launchAnimation', launch);
+        }
+        final Object? haptics = rawTheme['haptics'];
+        if (haptics is bool) {
+          _hapticsEnabled = haptics;
+          _writeBool('theme_prefs.haptics', haptics);
         }
       }
       final Object? recents = json['recentSearches'];
@@ -1435,5 +1454,13 @@ class AppSettingsScope extends InheritedNotifier<AppSettingsController> {
         context.dependOnInheritedWidgetOfExactType<AppSettingsScope>();
     assert(scope != null, 'AppSettingsScope is missing above this widget.');
     return scope!.notifier!;
+  }
+
+  /// Null outside the app scope, for reusable widgets that must still render
+  /// in isolation (for example golden or unit tests).
+  static AppSettingsController? maybeOf(BuildContext context) {
+    return context
+        .dependOnInheritedWidgetOfExactType<AppSettingsScope>()
+        ?.notifier;
   }
 }

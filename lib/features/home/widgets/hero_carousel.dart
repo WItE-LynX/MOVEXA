@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/ui/artwork.dart';
+import '../../../core/ui/press_scale.dart';
 import '../models/home_models.dart';
 
 /// Full-bleed cinematic hero from the Phase 2.2 reference.
@@ -18,6 +19,7 @@ class HeroCarousel extends StatelessWidget {
     required this.onPageChanged,
     required this.onOpen,
     required this.onInfo,
+    this.reduceMotion = false,
   });
 
   final List<MediaTitle> items;
@@ -26,6 +28,7 @@ class HeroCarousel extends StatelessWidget {
   final ValueChanged<int> onPageChanged;
   final ValueChanged<MediaTitle> onOpen;
   final ValueChanged<MediaTitle> onInfo;
+  final bool reduceMotion;
 
   @override
   Widget build(BuildContext context) {
@@ -37,17 +40,35 @@ class HeroCarousel extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: <Widget>[
-          PageView.builder(
-            controller: controller,
-            itemCount: items.length,
-            onPageChanged: onPageChanged,
-            itemBuilder: (BuildContext context, int page) {
-              final MediaTitle title = items[page];
-              return _HeroPage(
-                key: ValueKey<String>('hero-page-$page'),
-                title: title,
-                onOpen: () => onOpen(title),
-                onInfo: () => onInfo(title),
+          AnimatedBuilder(
+            animation: controller,
+            builder: (BuildContext context, Widget? _) {
+              double page = index.toDouble();
+              if (controller.hasClients &&
+                  controller.position.hasContentDimensions) {
+                page = controller.page ?? page;
+              }
+              return PageView.builder(
+                controller: controller,
+                itemCount: items.length,
+                onPageChanged: onPageChanged,
+                itemBuilder: (BuildContext context, int pageIndex) {
+                  final MediaTitle title = items[pageIndex];
+                  final double delta =
+                      (page - pageIndex).clamp(-1.0, 1.0).toDouble();
+                  return _HeroPage(
+                    key: ValueKey<String>('hero-page-$pageIndex'),
+                    title: title,
+                    parallax: reduceMotion
+                        ? 0
+                        : delta * AppSizes.heroParallax,
+                    heroTag: reduceMotion
+                        ? null
+                        : 'home-hero-${title.id}',
+                    onOpen: () => onOpen(title),
+                    onInfo: () => onInfo(title),
+                  );
+                },
               );
             },
           ),
@@ -89,17 +110,40 @@ class _HeroPage extends StatelessWidget {
     required this.title,
     required this.onOpen,
     required this.onInfo,
+    this.parallax = 0,
+    this.heroTag,
   });
 
   final MediaTitle title;
   final VoidCallback onOpen;
   final VoidCallback onInfo;
+  final double parallax;
+  final String? heroTag;
 
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
     final String genres = title.genres.take(2).join(' · ').toUpperCase();
     final String meta = '$genres · ${title.episodeLabel.toUpperCase()}';
+    Widget artwork = Artwork(
+      artIndex: title.artIndex,
+      asset: title.artAsset,
+      seed: title.title,
+      glyphSize: 220,
+      glyphOpacity: 0.09,
+      glyphAlignment: Alignment.topCenter,
+    );
+    if (parallax != 0) {
+      artwork = ClipRect(
+        child: Transform.translate(
+          offset: Offset(parallax, 0),
+          child: Transform.scale(scale: 1.06, child: artwork),
+        ),
+      );
+    }
+    if (heroTag != null) {
+      artwork = Hero(tag: heroTag!, child: artwork);
+    }
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onOpen,
@@ -107,14 +151,7 @@ class _HeroPage extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: <Widget>[
-          Artwork(
-            artIndex: title.artIndex,
-            asset: title.artAsset,
-            seed: title.title,
-            glyphSize: 220,
-            glyphOpacity: 0.09,
-            glyphAlignment: Alignment.topCenter,
-          ),
+          artwork,
           DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(
@@ -214,24 +251,27 @@ class _ViewDetailsButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.white,
-      shape: const StadiumBorder(),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        key: const ValueKey<String>('hero-view-details'),
-        customBorder: const StadiumBorder(),
-        onTap: onTap,
-        child: Container(
-          height: AppSizes.heroButtonHeight,
-          constraints: const BoxConstraints(
-            minWidth: AppSizes.heroButtonMinWidth,
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 18),
-          child: const Text(
-            'View Details',
-            textAlign: TextAlign.center,
-            style: AppText.heroButton,
+    return PressScale(
+      haptic: true,
+      child: Material(
+        color: Colors.white,
+        shape: const StadiumBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          key: const ValueKey<String>('hero-view-details'),
+          customBorder: const StadiumBorder(),
+          onTap: onTap,
+          child: Container(
+            height: AppSizes.heroButtonHeight,
+            constraints: const BoxConstraints(
+              minWidth: AppSizes.heroButtonMinWidth,
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 18),
+            child: const Text(
+              'View Details',
+              textAlign: TextAlign.center,
+              style: AppText.heroButton,
+            ),
           ),
         ),
       ),

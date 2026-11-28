@@ -149,6 +149,14 @@ class AppearanceScreen extends StatelessWidget {
               value: settings.launchAnimation,
               onChanged: settings.setLaunchAnimation,
             ),
+            SettingsSwitchTile(
+              key: const ValueKey<String>('appearance-haptics'),
+              icon: Icons.vibration_rounded,
+              title: 'Haptic feedback',
+              subtitle: 'A light tap on the dock, menu and primary actions',
+              value: settings.hapticsEnabled,
+              onChanged: settings.setHapticsEnabled,
+            ),
             Padding(
               padding: const EdgeInsets.fromLTRB(
                 AppSpacing.x5,

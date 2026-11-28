@@ -3,6 +3,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 
 import '../../../core/content/content_type.dart';
+import '../../../core/settings/app_settings.dart';
 import '../../../core/theme/app_theme.dart';
 
 /// Opens the four-section glass popup used by the Home hamburger.
@@ -14,6 +15,7 @@ Future<void> showSectionSwitcher(
   BuildContext context, {
   required ContentType selectedMode,
   required ValueChanged<ContentType> onSelectMode,
+  VoidCallback? onOpenSenpai,
 }) {
   return showGeneralDialog<void>(
     context: context,
@@ -42,6 +44,12 @@ Future<void> showSectionSwitcher(
                 Navigator.of(context).pop();
                 onSelectMode(mode);
               },
+              onOpenSenpai: onOpenSenpai == null
+                  ? null
+                  : () {
+                      Navigator.of(context).pop();
+                      onOpenSenpai();
+                    },
             ),
           ),
         ),
@@ -81,13 +89,17 @@ class SectionSwitcher extends StatelessWidget {
     super.key,
     required this.selectedMode,
     required this.onSelectMode,
+    this.onOpenSenpai,
   });
 
   final ContentType selectedMode;
   final ValueChanged<ContentType> onSelectMode;
+  final VoidCallback? onOpenSenpai;
 
   @override
   Widget build(BuildContext context) {
+    final double glassIntensity =
+        AppSettingsScope.maybeOf(context)?.glassIntensity ?? 1;
     return ClipRRect(
       borderRadius: BorderRadius.circular(AppSizes.switcherRadius),
       child: BackdropFilter(
@@ -96,7 +108,7 @@ class SectionSwitcher extends StatelessWidget {
           key: const ValueKey<String>('section-switcher'),
           width: AppSizes.switcherWidth,
           decoration: BoxDecoration(
-            color: AppColors.glassStrong,
+            color: AppColors.glassTint(glassIntensity),
             borderRadius: BorderRadius.circular(AppSizes.switcherRadius),
             border: Border.all(color: AppColors.glassBorder),
             gradient: LinearGradient(
@@ -145,8 +157,91 @@ class SectionSwitcher extends StatelessWidget {
                   selected: entry.mode == selectedMode,
                   onTap: () => onSelectMode(entry.mode),
                 ),
+              if (onOpenSenpai != null) ...<Widget>[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 4, 18, 4),
+                  child: Divider(
+                    height: 1,
+                    color: Colors.white.withValues(alpha: 0.10),
+                  ),
+                ),
+                _SenpaiRow(onTap: onOpenSenpai!),
+              ],
               const SizedBox(height: 8),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SenpaiRow extends StatelessWidget {
+  const _SenpaiRow({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      child: Material(
+        color: AppColors.transparent,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          key: const ValueKey<String>('section-senpai'),
+          borderRadius: BorderRadius.circular(12),
+          onTap: onTap,
+          child: SizedBox(
+            height: AppSizes.switcherRowHeight,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(
+                children: <Widget>[
+                  Icon(
+                    Icons.auto_awesome_rounded,
+                    size: 20,
+                    color: AppColors.accent,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      'Senpai',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppText.rowLabel.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.accent.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(AppRadius.pill),
+                    ),
+                    child: Text(
+                      'NEW',
+                      style: AppText.pill.copyWith(
+                        color: AppColors.accent,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.8,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: 18,
+                    color: Colors.white.withValues(alpha: 0.42),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
       ),
