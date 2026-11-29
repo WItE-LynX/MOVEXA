@@ -1337,8 +1337,8 @@ class _SavedPoster extends StatelessWidget {
                           end: Alignment.bottomCenter,
                           colors: <Color>[
                             AppColors.transparent,
-                            Color(0x33000000),
-                            Color(0xE6000000),
+                            AppColors.savedScrimMid,
+                            AppColors.savedScrimBottom,
                           ],
                           stops: <double>[0.32, 0.62, 1],
                         ),
@@ -1562,7 +1562,7 @@ class _ProgressRing extends StatelessWidget {
           Text(
             '${(clamped * 100).round()}%',
             style: AppText.badge.copyWith(
-              fontSize: 8.5,
+              fontSize: AppSizes.savedRingLabel,
               fontWeight: FontWeight.w700,
               color: Colors.white,
             ),

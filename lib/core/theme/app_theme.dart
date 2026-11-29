@@ -77,6 +77,10 @@ class AppColors {
   /// CR-20: soft drop shadow behind the glass.
   static const Color dockGlassShadow = Color(0x73000000);
 
+  /// CR-21: saved-poster scrim, derived from the detail hero scrim stops.
+  static const Color savedScrimMid = Color(0x33000000);
+  static const Color savedScrimBottom = Color(0xE6000000);
+
   /// CR-07 USER-OVERRIDE: the dock tint drops from 0xCC to 0xB3 so more of
   /// the artwork shows through. The blur stays at the kit base of 24.
   ///
@@ -370,6 +374,7 @@ class AppSizes {
   /// track and the 38 dp active pill.
   static const double savedRing = 34;
   static const double savedRingStroke = 3.2;
+  static const double savedRingLabel = 8.5;
   static const double detailAction = 44;
   static const double detailHeroScrim = 0.55;
   static const double calendarDot = 5;

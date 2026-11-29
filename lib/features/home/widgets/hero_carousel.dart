@@ -40,31 +40,21 @@ class HeroCarousel extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: <Widget>[
-          AnimatedBuilder(
-            animation: controller,
-            builder: (BuildContext context, Widget? _) {
-              double page = index.toDouble();
-              if (controller.hasClients &&
-                  controller.position.hasContentDimensions) {
-                page = controller.page ?? page;
-              }
-              return PageView.builder(
+          PageView.builder(
+            controller: controller,
+            itemCount: items.length,
+            onPageChanged: onPageChanged,
+            itemBuilder: (BuildContext context, int pageIndex) {
+              final MediaTitle title = items[pageIndex];
+              return _HeroPage(
+                key: ValueKey<String>('hero-page-$pageIndex'),
+                title: title,
                 controller: controller,
-                itemCount: items.length,
-                onPageChanged: onPageChanged,
-                itemBuilder: (BuildContext context, int pageIndex) {
-                  final MediaTitle title = items[pageIndex];
-                  final double delta =
-                      (page - pageIndex).clamp(-1.0, 1.0).toDouble();
-                  return _HeroPage(
-                    key: ValueKey<String>('hero-page-$pageIndex'),
-                    title: title,
-                    parallax: reduceMotion ? 0 : delta * AppSizes.heroParallax,
-                    heroTag: reduceMotion ? null : 'home-hero-${title.id}',
-                    onOpen: () => onOpen(title),
-                    onInfo: () => onInfo(title),
-                  );
-                },
+                pageIndex: pageIndex,
+                parallaxAmount: reduceMotion ? 0 : AppSizes.heroParallax,
+                heroTag: reduceMotion ? null : 'home-hero-${title.id}',
+                onOpen: () => onOpen(title),
+                onInfo: () => onInfo(title),
               );
             },
           ),
@@ -106,14 +96,18 @@ class _HeroPage extends StatelessWidget {
     required this.title,
     required this.onOpen,
     required this.onInfo,
-    this.parallax = 0,
+    this.controller,
+    this.pageIndex = 0,
+    this.parallaxAmount = 0,
     this.heroTag,
   });
 
   final MediaTitle title;
   final VoidCallback onOpen;
   final VoidCallback onInfo;
-  final double parallax;
+  final PageController? controller;
+  final int pageIndex;
+  final double parallaxAmount;
   final String? heroTag;
 
   @override
@@ -124,19 +118,36 @@ class _HeroPage extends StatelessWidget {
     // CR-19: cover fit plus 12% extra zoom at every position, including the
     // static/reduce-motion path. The parallax translation stays inside the
     // clip and moves the oversized artwork without exposing an edge.
-    Widget artwork = ClipRect(
-      child: Transform.translate(
-        offset: Offset(parallax, 0),
-        child: Transform.scale(
-          scale: AppSizes.heroArtworkZoom,
-          child: Artwork(
-            artIndex: title.artIndex,
-            asset: title.artAsset,
-            seed: title.title,
-            glyphSize: 220,
-            glyphOpacity: 0.09,
-            glyphAlignment: Alignment.topCenter,
+    //
+    // CR-22: only this artwork listens to the page controller. The PageView
+    // and the text/gradient layers are no longer rebuilt on every scroll tick.
+    Widget artwork = AnimatedBuilder(
+      animation: controller ?? const AlwaysStoppedAnimation<double>(0),
+      builder: (BuildContext context, Widget? child) {
+        double page = pageIndex.toDouble();
+        final PageController? pages = controller;
+        if (pages != null &&
+            pages.hasClients &&
+            pages.position.hasContentDimensions) {
+          page = pages.page ?? page;
+        }
+        final double delta = (page - pageIndex).clamp(-1.0, 1.0).toDouble();
+        return ClipRect(
+          child: Transform.translate(
+            offset: Offset(delta * parallaxAmount, 0),
+            child: child,
           ),
+        );
+      },
+      child: Transform.scale(
+        scale: AppSizes.heroArtworkZoom,
+        child: Artwork(
+          artIndex: title.artIndex,
+          asset: title.artAsset,
+          seed: title.title,
+          glyphSize: 220,
+          glyphOpacity: 0.09,
+          glyphAlignment: Alignment.topCenter,
         ),
       ),
     );
