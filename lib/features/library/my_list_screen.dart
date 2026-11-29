@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../core/content/content_type.dart';
@@ -6,7 +8,8 @@ import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/app_dialog.dart';
 import '../../core/ui/app_sheet.dart';
-import '../../core/ui/content_widgets.dart';
+import '../../core/ui/artwork.dart';
+import '../../core/ui/press_scale.dart';
 import '../../core/ui/state_views.dart';
 import '../catalogue/data/mock_catalogue.dart';
 import '../catalogue/data/mock_library.dart';
@@ -43,7 +46,8 @@ enum _ListSort {
   final String label;
 }
 
-class _MyListScreenState extends State<MyListScreen> {
+class _MyListScreenState extends State<MyListScreen>
+    with SingleTickerProviderStateMixin {
   ContentType? _type;
   ContentType? _lastHomeType;
   LibraryStatus? _status;
@@ -51,10 +55,22 @@ class _MyListScreenState extends State<MyListScreen> {
   bool _initialised = false;
   bool _searching = false;
   bool _editMode = false;
+  bool _gridReady = false;
+  bool _gateScheduled = false;
   String _query = '';
   _ListSort _sort = _ListSort.recentlySaved;
   final Set<String> _selected = <String>{};
   final TextEditingController _searchController = TextEditingController();
+  late final AnimationController _entrance;
+
+  @override
+  void initState() {
+    super.initState();
+    _entrance = AnimationController(
+      vsync: this,
+      duration: AppDurations.listEntrance,
+    );
+  }
 
   @override
   void didChangeDependencies() {
@@ -72,12 +88,37 @@ class _MyListScreenState extends State<MyListScreen> {
       _customListId = null;
       _selected.clear();
     }
+    if (!_gateScheduled) {
+      _gateScheduled = true;
+      if (settings.motionDisabled) {
+        _gridReady = true;
+      } else {
+        _entrance.duration = AppDurations.listEntrance * settings.motionScale;
+        _entrance.forward();
+        Future<void>.delayed(AppDurations.listSkeletonHold, () {
+          if (mounted) setState(() => _gridReady = true);
+        });
+      }
+    } else if (!settings.motionDisabled &&
+        !_entrance.isAnimating &&
+        _entrance.value == 0) {
+      _entrance.duration = AppDurations.listEntrance * settings.motionScale;
+      _entrance.forward();
+    }
   }
 
   @override
   void dispose() {
+    _entrance.dispose();
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _playEntrance() {
+    final AppSettingsController settings = AppSettingsScope.of(context);
+    if (settings.motionDisabled) return;
+    _entrance.duration = AppDurations.listEntrance * settings.motionScale;
+    _entrance.forward(from: 0);
   }
 
   List<CatalogueEntry> _visibleEntries(AppSettingsController settings) {
@@ -186,7 +227,9 @@ class _MyListScreenState extends State<MyListScreen> {
     final String? action = await showAppSheet<String>(
       context,
       title: 'My List options',
+      glass: true,
       child: Column(
+        key: const ValueKey<String>('my-list-sort-sheet'),
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Text(
@@ -196,23 +239,33 @@ class _MyListScreenState extends State<MyListScreen> {
               letterSpacing: 1.1,
             ),
           ),
-          const SizedBox(height: AppSpacing.x1),
-          for (final _ListSort sort in _ListSort.values)
-            ListTile(
-              key: ValueKey<String>('my-list-sort-${sort.name}'),
-              contentPadding: EdgeInsets.zero,
-              dense: true,
-              leading: Icon(
-                _sort == sort
-                    ? Icons.radio_button_checked_rounded
-                    : Icons.radio_button_off_rounded,
-                size: AppSizes.iconMedium,
-                color: _sort == sort ? palette.accent : palette.textTertiary,
-              ),
-              title: Text(sort.label, style: AppText.rowLabel),
-              onTap: () => Navigator.of(context).pop('sort:${sort.name}'),
-            ),
-          const Divider(),
+          const SizedBox(height: AppSpacing.x2),
+          LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints constraints) {
+              final double tileWidth =
+                  (constraints.maxWidth - AppSpacing.x2) / 2;
+              return Wrap(
+                spacing: AppSpacing.x2,
+                runSpacing: AppSpacing.x2,
+                children: <Widget>[
+                  for (final _ListSort sort in _ListSort.values)
+                    SizedBox(
+                      width: tileWidth,
+                      child: _SortTile(
+                        key: ValueKey<String>('my-list-sort-${sort.name}'),
+                        label: sort.label,
+                        selected: _sort == sort,
+                        onTap: () =>
+                            Navigator.of(context).pop('sort:${sort.name}'),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+          const SizedBox(height: AppSpacing.x4),
+          Divider(color: palette.divider, height: 1),
+          const SizedBox(height: AppSpacing.x2),
           if (_type != null)
             ListTile(
               key: const ValueKey<String>('my-list-new-list'),
@@ -378,6 +431,7 @@ class _MyListScreenState extends State<MyListScreen> {
       _customListId = null;
       _selected.clear();
     });
+    _playEntrance();
   }
 
   void _selectStatus(LibraryStatus? status) {
@@ -386,6 +440,7 @@ class _MyListScreenState extends State<MyListScreen> {
       _customListId = null;
       _selected.clear();
     });
+    _playEntrance();
   }
 
   void _selectCustomList(String id) {
@@ -394,6 +449,7 @@ class _MyListScreenState extends State<MyListScreen> {
       _status = null;
       _selected.clear();
     });
+    _playEntrance();
   }
 
   @override
@@ -405,165 +461,174 @@ class _MyListScreenState extends State<MyListScreen> {
         _customListId == null ? null : settings.customList(_customListId!);
     final List<CustomList> typeLists =
         _type == null ? const <CustomList>[] : settings.customListsFor(_type!);
+    final bool motion = !settings.motionDisabled;
 
     return Scaffold(
       key: const ValueKey<String>('my-list-screen'),
       backgroundColor: palette.bg,
-      body: SafeArea(
-        bottom: false,
-        child: Column(
-          children: <Widget>[
-            _TopPill(
-              isTab: widget.isTab,
-              searching: _searching,
-              onBack:
-                  widget.isTab ? null : () => Navigator.of(context).maybePop(),
-              onSearch: () {
-                setState(() {
-                  _searching = !_searching;
-                  if (!_searching) {
-                    _query = '';
-                    _searchController.clear();
-                  }
-                });
-              },
-              onOptions: _openOptions,
-            ),
-            if (_searching)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.pageInset,
-                  AppSpacing.x1,
-                  AppSpacing.pageInset,
-                  AppSpacing.x2,
-                ),
-                child: TextField(
-                  key: const ValueKey<String>('my-list-search-field'),
-                  controller: _searchController,
-                  autofocus: true,
-                  onChanged: (String value) => setState(() => _query = value),
-                  decoration: InputDecoration(
-                    hintText: 'Search saved titles',
-                    prefixIcon: const Icon(Icons.search_rounded),
-                    suffixIcon: _query.isEmpty
-                        ? null
-                        : IconButton(
-                            tooltip: 'Clear',
-                            onPressed: () {
-                              _searchController.clear();
-                              setState(() => _query = '');
-                            },
-                            icon: const Icon(Icons.close_rounded),
-                          ),
-                  ),
-                ),
-              ),
-            const SizedBox(height: AppSpacing.x2),
-            TypeFilterChips(
-                selected: _type, includeAll: true, onSelected: _selectType),
-            const SizedBox(height: AppSpacing.x2),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.pageInset,
-              ),
-              child: Row(
-                children: <Widget>[
-                  _ListChip(
-                    key: const ValueKey<String>('my-list-status-all'),
-                    label: 'All',
-                    selected: _status == null && _customListId == null,
-                    onTap: () => _selectStatus(null),
-                  ),
-                  for (final LibraryStatus status in _statusChips) ...<Widget>[
-                    const SizedBox(width: AppSizes.chipGap),
-                    _ListChip(
-                      key: ValueKey<String>('my-list-status-${status.name}'),
-                      label: status.label,
-                      selected: _status == status,
-                      onTap: () => _selectStatus(status),
-                    ),
-                  ],
-                  if (_type != null)
-                    for (final CustomList list in typeLists) ...<Widget>[
-                      const SizedBox(width: AppSizes.chipGap),
-                      _ListChip(
-                        key: ValueKey<String>('my-list-custom-${list.id}'),
-                        label: list.name,
-                        icon: Icons.list_alt_rounded,
-                        selected: _customListId == list.id,
-                        onTap: () => _selectCustomList(list.id),
-                      ),
+      body: Stack(
+        children: <Widget>[
+          Positioned(
+            top: -140,
+            left: -80,
+            right: -80,
+            height: 360,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: RadialGradient(
+                    colors: <Color>[
+                      palette.accent.withValues(alpha: 0.16),
+                      palette.accent.withValues(alpha: 0),
                     ],
-                ],
+                  ),
+                ),
               ),
             ),
-            const SizedBox(height: AppSpacing.x2),
-            Expanded(
-              child: entries.isEmpty
-                  ? _emptyView(context, custom)
-                  : GridView.builder(
-                      key: const ValueKey<String>('my-list-grid'),
-                      padding: const EdgeInsets.fromLTRB(
-                        AppSpacing.pageInset,
-                        AppSpacing.x2,
-                        AppSpacing.pageInset,
-                        AppSizes.shellBottomInset,
-                      ),
-                      itemCount: entries.length,
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 2,
-                        crossAxisSpacing: AppSizes.gridSpacing,
-                        mainAxisSpacing: AppSizes.gridRowSpacing,
-                        childAspectRatio: AppSizes.libraryGridAspect,
-                      ),
-                      itemBuilder: (BuildContext context, int index) {
-                        final CatalogueEntry entry = entries[index];
-                        final List<LibraryStatus> statuses =
-                            settings.statusesFor(entry.id);
-                        final String? statusLabel;
-                        if (custom != null) {
-                          statusLabel = custom.name;
-                        } else if (statuses.isEmpty) {
-                          statusLabel = null;
-                        } else if (statuses.length == 1) {
-                          statusLabel = statuses.first.label;
-                        } else {
-                          statusLabel =
-                              '${statuses.first.label} +${statuses.length - 1}';
-                        }
-                        final double progress = settings.progressFor(entry.id);
-                        return CataloguePoster(
-                          key: ValueKey<String>('my-list-${entry.id}'),
-                          entry: entry,
-                          saved: true,
-                          selected: _selected.contains(entry.id),
-                          progress: progress > 0 ? progress : null,
-                          statusLabel: statusLabel,
-                          onTap: () {
-                            if (_editMode) {
-                              _toggleSelected(entry.id);
-                              return;
-                            }
-                            Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => TitleDetailScreen(entry: entry),
-                              ),
-                            );
-                          },
-                          onLongPress: () {
-                            setState(() {
-                              _editMode = true;
-                              _toggleSelected(entry.id);
-                            });
-                          },
-                        );
-                      },
+          ),
+          SafeArea(
+            bottom: false,
+            child: Column(
+              children: <Widget>[
+                _GlassHeader(
+                  isTab: widget.isTab,
+                  searching: _searching,
+                  initials: settings.profileInitials,
+                  intensity: settings.glassIntensity,
+                  onBack: widget.isTab
+                      ? null
+                      : () => Navigator.of(context).maybePop(),
+                  onSearch: () {
+                    setState(() {
+                      _searching = !_searching;
+                      if (!_searching) {
+                        _query = '';
+                        _searchController.clear();
+                      }
+                    });
+                  },
+                  onOptions: _openOptions,
+                ),
+                if (_searching)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.pageInset,
+                      AppSpacing.x1,
+                      AppSpacing.pageInset,
+                      AppSpacing.x2,
                     ),
+                    child: TextField(
+                      key: const ValueKey<String>('my-list-search-field'),
+                      controller: _searchController,
+                      autofocus: true,
+                      onChanged: (String value) =>
+                          setState(() => _query = value),
+                      decoration: InputDecoration(
+                        hintText: 'Search saved titles',
+                        prefixIcon: const Icon(Icons.search_rounded),
+                        suffixIcon: _query.isEmpty
+                            ? null
+                            : IconButton(
+                                tooltip: 'Clear',
+                                onPressed: () {
+                                  _searchController.clear();
+                                  setState(() => _query = '');
+                                },
+                                icon: const Icon(Icons.close_rounded),
+                              ),
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: AppSpacing.x2),
+                _SlidingChipBar(
+                  indicatorKey:
+                      const ValueKey<String>('my-list-type-indicator'),
+                  motionDuration: motion ? AppDurations.fast : Duration.zero,
+                  selectedId:
+                      _type == null ? 'type-all' : 'type-${_type!.name}',
+                  chips: <_SlidingChip>[
+                    _SlidingChip(
+                      id: 'type-all',
+                      child: _SlidingChipButton(
+                        key: const ValueKey<String>('type-chip-all'),
+                        label: 'All',
+                        selected: _type == null,
+                        onTap: () => _selectType(null),
+                      ),
+                    ),
+                    for (final ContentType type in ContentType.values)
+                      _SlidingChip(
+                        id: 'type-${type.name}',
+                        child: _SlidingChipButton(
+                          key: ValueKey<String>('type-chip-${type.name}'),
+                          label: type.shortLabel,
+                          selected: _type == type,
+                          onTap: () => _selectType(type),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.x2),
+                _SlidingChipBar(
+                  indicatorKey:
+                      const ValueKey<String>('my-list-status-indicator'),
+                  motionDuration: motion ? AppDurations.fast : Duration.zero,
+                  selectedId: _customListId != null
+                      ? null
+                      : (_status == null
+                          ? 'status-all'
+                          : 'status-${_status!.name}'),
+                  chips: <_SlidingChip>[
+                    _SlidingChip(
+                      id: 'status-all',
+                      child: _SlidingChipButton(
+                        key: const ValueKey<String>('my-list-status-all'),
+                        label: 'All',
+                        selected: _status == null && _customListId == null,
+                        onTap: () => _selectStatus(null),
+                      ),
+                    ),
+                    for (final LibraryStatus status in _statusChips)
+                      _SlidingChip(
+                        id: 'status-${status.name}',
+                        child: _SlidingChipButton(
+                          key: ValueKey<String>(
+                            'my-list-status-${status.name}',
+                          ),
+                          label: status.label,
+                          selected: _status == status,
+                          onTap: () => _selectStatus(status),
+                        ),
+                      ),
+                    if (_type != null)
+                      for (final CustomList list in typeLists)
+                        _SlidingChip(
+                          id: 'custom-${list.id}',
+                          child: _SlidingChipButton(
+                            key: ValueKey<String>(
+                              'my-list-custom-${list.id}',
+                            ),
+                            label: list.name,
+                            icon: Icons.list_alt_rounded,
+                            selected: _customListId == list.id,
+                            onTap: () => _selectCustomList(list.id),
+                          ),
+                        ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.x2),
+                Expanded(
+                  child: entries.isEmpty
+                      ? _emptyView(context, custom)
+                      : (!_gridReady && motion
+                          ? const _MyListSkeleton()
+                          : _buildGrid(
+                              context, settings, entries, custom, motion)),
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
       bottomNavigationBar: _editMode
           ? SafeArea(
@@ -603,6 +668,90 @@ class _MyListScreenState extends State<MyListScreen> {
               ),
             )
           : null,
+    );
+  }
+
+  Widget _buildGrid(
+    BuildContext context,
+    AppSettingsController settings,
+    List<CatalogueEntry> entries,
+    CustomList? custom,
+    bool motion,
+  ) {
+    return GridView.builder(
+      key: const ValueKey<String>('my-list-grid'),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.pageInset,
+        AppSpacing.x2,
+        AppSpacing.pageInset,
+        AppSizes.shellBottomInset,
+      ),
+      itemCount: entries.length,
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        crossAxisSpacing: AppSizes.gridSpacing,
+        mainAxisSpacing: AppSizes.gridRowSpacing,
+        childAspectRatio: AppSizes.libraryGridAspect,
+      ),
+      itemBuilder: (BuildContext context, int index) {
+        final CatalogueEntry entry = entries[index];
+        final List<LibraryStatus> statuses = settings.statusesFor(entry.id);
+        final String? statusLabel;
+        if (custom != null) {
+          statusLabel = custom.name;
+        } else if (statuses.isEmpty) {
+          statusLabel = null;
+        } else if (statuses.length == 1) {
+          statusLabel = statuses.first.label;
+        } else {
+          statusLabel = '${statuses.first.label} +${statuses.length - 1}';
+        }
+        final double progress = settings.progressFor(entry.id);
+        final Widget card = _SavedPoster(
+          key: ValueKey<String>('my-list-${entry.id}'),
+          entry: entry,
+          progress: progress > 0 ? progress : null,
+          statusLabel: statusLabel,
+          selected: _selected.contains(entry.id),
+          onTap: () {
+            if (_editMode) {
+              _toggleSelected(entry.id);
+              return;
+            }
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => TitleDetailScreen(entry: entry),
+              ),
+            );
+          },
+          onLongPress: () {
+            setState(() {
+              _editMode = true;
+              _toggleSelected(entry.id);
+            });
+          },
+        );
+        if (!motion) return card;
+        final double start = (index * 0.05).clamp(0.0, 0.40).toDouble();
+        final Animation<double> curved = CurvedAnimation(
+          parent: _entrance,
+          curve: Interval(
+            start,
+            (start + 0.55).clamp(0.0, 1.0),
+            curve: AppCurves.standard,
+          ),
+        );
+        return FadeTransition(
+          opacity: curved,
+          child: SlideTransition(
+            position: Tween<Offset>(
+              begin: const Offset(0, 0.06),
+              end: Offset.zero,
+            ).animate(curved),
+            child: card,
+          ),
+        );
+      },
     );
   }
 
@@ -666,8 +815,7 @@ class _MyListScreenState extends State<MyListScreen> {
             ),
           ),
         Expanded(
-          child: AppEmptyView(
-            icon: Icons.bookmark_border_rounded,
+          child: _EmptyState(
             title: title,
             message: message,
             actionLabel: searching ? 'Clear search' : null,
@@ -684,10 +832,12 @@ class _MyListScreenState extends State<MyListScreen> {
   }
 }
 
-class _TopPill extends StatelessWidget {
-  const _TopPill({
+class _GlassHeader extends StatelessWidget {
+  const _GlassHeader({
     required this.isTab,
     required this.searching,
+    required this.initials,
+    required this.intensity,
     required this.onBack,
     required this.onSearch,
     required this.onOptions,
@@ -695,6 +845,8 @@ class _TopPill extends StatelessWidget {
 
   final bool isTab;
   final bool searching;
+  final String initials;
+  final double intensity;
   final VoidCallback? onBack;
   final VoidCallback onSearch;
   final VoidCallback onOptions;
@@ -702,6 +854,7 @@ class _TopPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
+    final bool hasInitials = initials.trim().isNotEmpty;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.pageInset,
@@ -710,12 +863,28 @@ class _TopPill extends StatelessWidget {
         AppSpacing.x2,
       ),
       child: Container(
+        key: const ValueKey<String>('my-list-header'),
         height: AppSizes.listTopPillHeight,
         padding: const EdgeInsets.only(left: AppSpacing.x2, right: 2),
         decoration: BoxDecoration(
-          color: palette.surface,
+          color: AppColors.dockGlassTint(intensity),
           borderRadius: BorderRadius.circular(AppRadius.pill),
-          border: Border.all(color: palette.divider),
+          border: Border.all(color: AppColors.dockGlassBorder),
+          gradient: const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: <Color>[
+              AppColors.dockGlassHighlightTop,
+              AppColors.dockGlassHighlightBottom,
+            ],
+          ),
+          boxShadow: const <BoxShadow>[
+            BoxShadow(
+              color: AppColors.dockGlassShadow,
+              blurRadius: 18,
+              offset: Offset(0, 8),
+            ),
+          ],
         ),
         child: Row(
           children: <Widget>[
@@ -731,25 +900,35 @@ class _TopPill extends StatelessWidget {
               key: const ValueKey<String>('my-list-avatar'),
               width: AppSizes.listTopPillAvatar,
               height: AppSizes.listTopPillAvatar,
+              alignment: Alignment.center,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                gradient: const LinearGradient(
+                gradient: LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                   colors: <Color>[
-                    AppColors.dockAvatarTop,
+                    palette.accent.withValues(alpha: 0.72),
                     AppColors.dockAvatarBottom,
                   ],
                 ),
                 border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.16),
+                  color: Colors.white.withValues(alpha: 0.22),
                 ),
               ),
-              child: Icon(
-                Icons.person_rounded,
-                size: 22,
-                color: Colors.white.withValues(alpha: 0.94),
-              ),
+              child: hasInitials
+                  ? Text(
+                      initials,
+                      style: AppText.chipLabel.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.2,
+                      ),
+                    )
+                  : Icon(
+                      Icons.person_rounded,
+                      size: 22,
+                      color: Colors.white.withValues(alpha: 0.94),
+                    ),
             ),
             const SizedBox(width: AppSpacing.x3),
             Expanded(
@@ -798,8 +977,211 @@ class _TopPill extends StatelessWidget {
   }
 }
 
-class _ListChip extends StatelessWidget {
-  const _ListChip({
+class _SortTile extends StatelessWidget {
+  const _SortTile({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    return Material(
+      color: selected
+          ? palette.accent.withValues(alpha: 0.18)
+          : palette.surface2.withValues(alpha: 0.55),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        side: BorderSide(
+          color: selected ? palette.accent : palette.divider,
+        ),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        onTap: onTap,
+        child: SizedBox(
+          height: AppSpacing.minTapTarget,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x2),
+            child: Row(
+              children: <Widget>[
+                Icon(
+                  selected
+                      ? Icons.radio_button_checked_rounded
+                      : Icons.radio_button_off_rounded,
+                  size: AppSizes.iconSmall,
+                  color: selected ? palette.accent : palette.textTertiary,
+                ),
+                const SizedBox(width: AppSpacing.x1),
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.chipLabel.copyWith(
+                      color: selected
+                          ? palette.textPrimary
+                          : palette.textSecondary,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SlidingChip {
+  const _SlidingChip({required this.id, required this.child});
+
+  final String id;
+  final Widget child;
+}
+
+class _SlidingChipBar extends StatefulWidget {
+  const _SlidingChipBar({
+    required this.chips,
+    required this.selectedId,
+    required this.motionDuration,
+    this.indicatorKey,
+  });
+
+  final List<_SlidingChip> chips;
+  final String? selectedId;
+  final Duration motionDuration;
+  final Key? indicatorKey;
+
+  @override
+  State<_SlidingChipBar> createState() => _SlidingChipBarState();
+}
+
+class _SlidingChipBarState extends State<_SlidingChipBar> {
+  final GlobalKey _stackKey = GlobalKey();
+  final Map<String, GlobalKey> _measureKeys = <String, GlobalKey>{};
+  Rect? _rect;
+  String? _measuredId;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncKeys();
+    _scheduleMeasure();
+  }
+
+  @override
+  void didUpdateWidget(covariant _SlidingChipBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncKeys();
+    if (oldWidget.selectedId != widget.selectedId ||
+        oldWidget.chips.length != widget.chips.length) {
+      _scheduleMeasure();
+    }
+  }
+
+  void _syncKeys() {
+    final Set<String> ids =
+        widget.chips.map((_SlidingChip chip) => chip.id).toSet();
+    _measureKeys.removeWhere(
+      (String id, GlobalKey key) => !ids.contains(id),
+    );
+    for (final _SlidingChip chip in widget.chips) {
+      _measureKeys.putIfAbsent(chip.id, () => GlobalKey());
+    }
+  }
+
+  void _scheduleMeasure() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final String? id = widget.selectedId;
+      if (id == null) {
+        if (_rect != null) {
+          setState(() {
+            _rect = null;
+            _measuredId = null;
+          });
+        }
+        return;
+      }
+      final RenderBox? stack =
+          _stackKey.currentContext?.findRenderObject() as RenderBox?;
+      final RenderBox? chip =
+          _measureKeys[id]?.currentContext?.findRenderObject() as RenderBox?;
+      if (stack == null || chip == null || !stack.hasSize || !chip.hasSize) {
+        return;
+      }
+      final Offset topLeft = chip.localToGlobal(Offset.zero, ancestor: stack);
+      final Rect rect = topLeft & chip.size;
+      if (_rect != rect || _measuredId != id) {
+        setState(() {
+          _rect = rect;
+          _measuredId = id;
+        });
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    final bool show = _rect != null && widget.selectedId == _measuredId;
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.pageInset),
+      child: Stack(
+        key: _stackKey,
+        children: <Widget>[
+          if (show)
+            AnimatedPositioned(
+              key: widget.indicatorKey,
+              duration: widget.motionDuration,
+              curve: AppCurves.drawer,
+              left: _rect!.left,
+              top: _rect!.top,
+              width: _rect!.width,
+              height: _rect!.height,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: palette.accent,
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                  boxShadow: <BoxShadow>[
+                    BoxShadow(
+                      color: palette.accent.withValues(alpha: 0.28),
+                      blurRadius: 14,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          Row(
+            children: <Widget>[
+              for (int i = 0; i < widget.chips.length; i++) ...<Widget>[
+                if (i > 0) const SizedBox(width: AppSizes.chipGap),
+                KeyedSubtree(
+                  key: _measureKeys[widget.chips[i].id],
+                  child: widget.chips[i].child,
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SlidingChipButton extends StatelessWidget {
+  const _SlidingChipButton({
     super.key,
     required this.label,
     required this.selected,
@@ -815,41 +1197,546 @@ class _ListChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
-    return Material(
-      color: selected ? palette.accent : palette.surface2,
-      shape: StadiumBorder(
-        side: BorderSide(
-          color: selected ? palette.accent : palette.divider,
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppRadius.pill),
+          onTap: onTap,
+          child: SizedBox(
+            height: AppSizes.chipHeight,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSizes.chipPaddingH,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  if (icon != null) ...<Widget>[
+                    Icon(
+                      icon,
+                      size: 14,
+                      color:
+                          selected ? palette.onAccent : palette.textSecondary,
+                    ),
+                    const SizedBox(width: 5),
+                  ],
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.chipLabel.copyWith(
+                      color:
+                          selected ? palette.onAccent : palette.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(AppRadius.pill),
-        onTap: onTap,
-        child: Container(
-          height: AppSizes.chipHeight,
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSizes.chipPaddingH,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              if (icon != null) ...<Widget>[
-                Icon(
-                  icon,
-                  size: 14,
-                  color: selected ? palette.onAccent : palette.textSecondary,
-                ),
-                const SizedBox(width: 5),
-              ],
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppText.chipLabel.copyWith(
-                  color: selected ? palette.onAccent : palette.textSecondary,
+    );
+  }
+}
+
+class _MyListSkeleton extends StatelessWidget {
+  const _MyListSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return GridView.builder(
+      key: const ValueKey<String>('my-list-skeleton'),
+      physics: const NeverScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.pageInset,
+        AppSpacing.x2,
+        AppSpacing.pageInset,
+        AppSizes.shellBottomInset,
+      ),
+      itemCount: 6,
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        crossAxisSpacing: AppSizes.gridSpacing,
+        mainAxisSpacing: AppSizes.gridRowSpacing,
+        childAspectRatio: AppSizes.libraryGridAspect,
+      ),
+      itemBuilder: (BuildContext context, int index) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            const AspectRatio(
+              aspectRatio:
+                  AppSizes.seeAllPosterWidth / AppSizes.seeAllPosterHeight,
+              child: SkeletonBox(radius: AppRadius.card),
+            ),
+            const SizedBox(height: AppSpacing.x2),
+            const SkeletonBox(width: 92, height: 12, radius: 4),
+            const SizedBox(height: AppSpacing.x1),
+            const SkeletonBox(width: 58, height: 9, radius: 4),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _SavedPoster extends StatelessWidget {
+  const _SavedPoster({
+    super.key,
+    required this.entry,
+    required this.progress,
+    required this.statusLabel,
+    required this.selected,
+    required this.onTap,
+    required this.onLongPress,
+  });
+
+  final CatalogueEntry entry;
+  final double? progress;
+  final String? statusLabel;
+  final bool selected;
+  final VoidCallback onTap;
+  final VoidCallback onLongPress;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    final String title = entry.title.title;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: '$title, saved',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          AspectRatio(
+            aspectRatio:
+                AppSizes.seeAllPosterWidth / AppSizes.seeAllPosterHeight,
+            child: PressScale(
+              scale: 0.975,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(AppRadius.card),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: <Widget>[
+                    Artwork(
+                      artIndex: entry.title.artIndex,
+                      seed: title,
+                      asset: entry.title.artAsset,
+                      glyphSize: AppSizes.posterGlyph,
+                      glyphOpacity: 0.18,
+                    ),
+                    const DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: <Color>[
+                            AppColors.transparent,
+                            Color(0x33000000),
+                            Color(0xE6000000),
+                          ],
+                          stops: <double>[0.32, 0.62, 1],
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      top: AppSpacing.x2,
+                      left: AppSpacing.x2,
+                      child: _PosterBadge(
+                        key: ValueKey<String>('my-list-saved-${entry.id}'),
+                        icon: Icons.bookmark_rounded,
+                        color: palette.accent,
+                      ),
+                    ),
+                    Positioned(
+                      top: AppSpacing.x2,
+                      right: AppSpacing.x2,
+                      child: _PosterBadge(
+                        icon: Icons.star_rounded,
+                        label: entry.title.ratingLabel,
+                        color: AppColors.rating,
+                      ),
+                    ),
+                    Positioned(
+                      left: AppSpacing.x2,
+                      right: AppSpacing.x2,
+                      bottom: AppSpacing.x2,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: <Widget>[
+                          if (statusLabel != null)
+                            Expanded(
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: _PosterStatusPill(label: statusLabel!),
+                              ),
+                            )
+                          else
+                            const Spacer(),
+                          if (progress != null)
+                            _ProgressRing(
+                              key: ValueKey<String>(
+                                'my-list-progress-${entry.id}',
+                              ),
+                              value: progress!,
+                            ),
+                        ],
+                      ),
+                    ),
+                    if (selected)
+                      Positioned.fill(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: palette.accent.withValues(alpha: 0.18),
+                            border: Border.all(
+                              color: palette.accent,
+                              width: 2,
+                            ),
+                            borderRadius: BorderRadius.circular(AppRadius.card),
+                          ),
+                          child: Center(
+                            child: Icon(
+                              Icons.check_circle_rounded,
+                              size: 30,
+                              color: palette.accent,
+                            ),
+                          ),
+                        ),
+                      ),
+                    Material(
+                      type: MaterialType.transparency,
+                      child: InkWell(
+                        onTap: onTap,
+                        onLongPress: onLongPress,
+                        child: const SizedBox.expand(),
+                      ),
+                    ),
+                  ],
                 ),
               ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.x2),
+          Text(
+            title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: AppText.caption.copyWith(
+              color: palette.textPrimary,
+              fontWeight: FontWeight.w600,
+              height: 1.25,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            '${entry.contentType.shortLabel} · ${entry.title.year}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppText.pill.copyWith(
+              color: palette.textTertiary,
+              fontWeight: FontWeight.w400,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PosterBadge extends StatelessWidget {
+  const _PosterBadge({
+    super.key,
+    required this.icon,
+    this.label,
+    this.color = Colors.white,
+  });
+
+  final IconData icon;
+  final String? label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 26,
+      padding: EdgeInsets.symmetric(horizontal: label == null ? 6 : 7),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.42),
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Icon(icon, size: 13, color: color),
+          if (label != null) ...<Widget>[
+            const SizedBox(width: 3),
+            Text(
+              label!,
+              style: AppText.badge.copyWith(
+                color: Colors.white,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _PosterStatusPill extends StatelessWidget {
+  const _PosterStatusPill({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    return Container(
+      height: 24,
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x2),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: palette.accent,
+            ),
+          ),
+          const SizedBox(width: 5),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppText.badge.copyWith(
+                color: Colors.white,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProgressRing extends StatelessWidget {
+  const _ProgressRing({super.key, required this.value});
+
+  final double value;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    final double clamped = value.clamp(0, 1).toDouble();
+    return SizedBox(
+      width: AppSizes.savedRing,
+      height: AppSizes.savedRing,
+      child: Stack(
+        alignment: Alignment.center,
+        children: <Widget>[
+          Positioned.fill(
+            child: CustomPaint(
+              painter: _RingPainter(
+                value: clamped,
+                track: Colors.white.withValues(alpha: 0.28),
+                color: palette.accent,
+              ),
+            ),
+          ),
+          Text(
+            '${(clamped * 100).round()}%',
+            style: AppText.badge.copyWith(
+              fontSize: 8.5,
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RingPainter extends CustomPainter {
+  const _RingPainter({
+    required this.value,
+    required this.track,
+    required this.color,
+  });
+
+  final double value;
+  final Color track;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const double stroke = AppSizes.savedRingStroke;
+    final Rect rect = Rect.fromLTWH(
+      stroke / 2,
+      stroke / 2,
+      size.width - stroke,
+      size.height - stroke,
+    );
+    final Paint base = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..color = track;
+    final Paint arc = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.round
+      ..color = color;
+    canvas.drawArc(rect, 0, math.pi * 2, false, base);
+    canvas.drawArc(rect, -math.pi / 2, math.pi * 2 * value, false, arc);
+  }
+
+  @override
+  bool shouldRepaint(covariant _RingPainter oldDelegate) {
+    return oldDelegate.value != value ||
+        oldDelegate.track != track ||
+        oldDelegate.color != color;
+  }
+}
+
+class _EmptyState extends StatelessWidget {
+  const _EmptyState({
+    required this.title,
+    required this.message,
+    this.actionLabel,
+    this.onAction,
+  });
+
+  final String title;
+  final String message;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    return Center(
+      key: const ValueKey<String>('my-list-empty'),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.pageInset,
+          AppSpacing.x4,
+          AppSpacing.pageInset,
+          AppSizes.shellBottomInset,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            SizedBox(
+              width: 190,
+              height: 142,
+              child: Stack(
+                alignment: Alignment.center,
+                children: <Widget>[
+                  Transform.rotate(
+                    angle: -0.14,
+                    child: const _EmptyPoster(
+                      tint: AppColors.quickTileTint,
+                      offset: Offset(-26, 6),
+                    ),
+                  ),
+                  Transform.rotate(
+                    angle: 0.12,
+                    child: const _EmptyPoster(
+                      tint: AppColors.profileAvatarPlaceholder,
+                      offset: Offset(26, 6),
+                    ),
+                  ),
+                  _EmptyPoster(
+                    tint: palette.accent,
+                    offset: Offset.zero,
+                    highlighted: true,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpacing.x5),
+            Text(title, style: AppText.title, textAlign: TextAlign.center),
+            const SizedBox(height: AppSpacing.x2),
+            Text(
+              message,
+              style: AppText.body.copyWith(color: palette.textSecondary),
+              textAlign: TextAlign.center,
+            ),
+            if (actionLabel != null && onAction != null) ...<Widget>[
+              const SizedBox(height: AppSpacing.x5),
+              FilledButton(
+                key: const ValueKey<String>('my-list-empty-action'),
+                onPressed: onAction,
+                child: Text(actionLabel!),
+              ),
             ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _EmptyPoster extends StatelessWidget {
+  const _EmptyPoster({
+    required this.tint,
+    required this.offset,
+    this.highlighted = false,
+  });
+
+  final Color tint;
+  final Offset offset;
+  final bool highlighted;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    return Transform.translate(
+      offset: offset,
+      child: Container(
+        width: 88,
+        height: 124,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(AppRadius.card),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: <Color>[
+              tint.withValues(alpha: highlighted ? 0.55 : 0.30),
+              palette.surface2,
+            ],
+          ),
+          border: Border.all(
+            color: Colors.white.withValues(alpha: highlighted ? 0.24 : 0.10),
+          ),
+          boxShadow: <BoxShadow>[
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.35),
+              blurRadius: 18,
+              offset: const Offset(0, 10),
+            ),
+          ],
+        ),
+        child: Center(
+          child: Icon(
+            Icons.bookmark_border_rounded,
+            size: 30,
+            color: Colors.white.withValues(alpha: highlighted ? 0.9 : 0.4),
           ),
         ),
       ),
