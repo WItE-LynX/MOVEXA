@@ -7,6 +7,7 @@ import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/artwork.dart';
 import '../../core/ui/content_widgets.dart';
+import '../../core/ui/state_views.dart';
 import '../catalogue/data/mock_catalogue.dart';
 import '../catalogue/data/mock_library.dart';
 import '../library/save_to_list_sheet.dart';
@@ -129,6 +130,18 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
   Widget build(BuildContext context) {
     final AppSettingsController settings = AppSettingsScope.of(context);
     final AppPalette palette = AppPalette.of(context);
+    if (settings.profileKidsMode && entry.title.adultRated) {
+      return Scaffold(
+        key: const ValueKey<String>('detail-kids-blocked'),
+        backgroundColor: palette.bg,
+        appBar: AppBar(title: Text(entry.title.title)),
+        body: const AppEmptyView(
+          icon: Icons.lock_outline_rounded,
+          title: 'Not available in Kids Mode',
+          message: 'Turn off Kids Mode in Edit profile to see this title.',
+        ),
+      );
+    }
     final bool saved = settings.isSaved(entry.id);
     final List<String> savedLabels = <String>[
       for (final LibraryStatus value in settings.statusesFor(entry.id))
@@ -414,9 +427,7 @@ class _Actions extends StatelessWidget {
         const SizedBox(width: AppSpacing.x2),
         _ActionButton(
           keyName: 'detail-list',
-          icon: saved
-              ? Icons.bookmark_rounded
-              : Icons.bookmark_border_rounded,
+          icon: saved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
           label: saved ? 'Saved' : 'My List',
           active: saved,
           onTap: onList,
@@ -462,9 +473,8 @@ class _ActionButton extends StatelessWidget {
     return Tooltip(
       message: label,
       child: Material(
-        color: active
-            ? palette.accent.withValues(alpha: 0.16)
-            : palette.surface2,
+        color:
+            active ? palette.accent.withValues(alpha: 0.16) : palette.surface2,
         borderRadius: BorderRadius.circular(AppRadius.button),
         child: InkWell(
           key: ValueKey<String>(keyName),
@@ -685,7 +695,12 @@ class _Relations extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final List<CatalogueEntry> related = MockCatalogue.forType(entry.contentType)
+    final bool kidsMode =
+        AppSettingsScope.maybeOf(context)?.profileKidsMode ?? false;
+    final List<CatalogueEntry> related = MockCatalogue.forType(
+      entry.contentType,
+      kidsMode: kidsMode,
+    )
         .where((title) => title.id != entry.id)
         .take(3)
         .map(

@@ -17,13 +17,13 @@ class MockHomeRepository {
   final HomeScenario scenario;
   final Duration delay;
 
-  Future<HomeFeed> load(ContentMode mode) async {
+  Future<HomeFeed> load(ContentMode mode, {bool kidsMode = false}) async {
     if (delay > Duration.zero) {
       await Future<void>.delayed(delay);
     }
     switch (scenario) {
       case HomeScenario.success:
-        return _feedFor(mode);
+        return _feedFor(mode, kidsMode: kidsMode);
       case HomeScenario.empty:
         return HomeFeed(
           mode: mode,
@@ -35,17 +35,22 @@ class MockHomeRepository {
     }
   }
 
-  HomeFeed _feedFor(ContentMode mode) {
-    final List<MediaTitle> titles = MockCatalogue.forType(mode);
+  HomeFeed _feedFor(ContentMode mode, {required bool kidsMode}) {
+    final List<MediaTitle> titles =
+        MockCatalogue.forType(mode, kidsMode: kidsMode);
+    if (titles.isEmpty) {
+      return HomeFeed(
+        mode: mode,
+        heroes: const <MediaTitle>[],
+        rows: const <HomeRow>[],
+      );
+    }
     final List<RailDefinition> rails = homeRailsFor(mode);
+    final int continueCount = titles.length < 3 ? titles.length : 3;
     return HomeFeed(
       mode: mode,
       heroes: titles.take(5).toList(growable: false),
-      watchList: <HomeRowItem>[
-        HomeRowItem(titles[3], progress: 0.35),
-        HomeRowItem(titles[4], progress: 0.72),
-        HomeRowItem(titles[5], progress: 0.15),
-      ],
+      watchList: _watchList(titles),
       rows: <HomeRow>[
         for (int index = 0; index < rails.length; index++)
           HomeRow(
@@ -53,9 +58,11 @@ class MockHomeRepository {
             title: rails[index].title,
             items: rails[index].id == 'continue'
                 ? <HomeRowItem>[
-                    HomeRowItem(titles[0], progress: 0.62),
-                    HomeRowItem(titles[1], progress: 0.28),
-                    HomeRowItem(titles[2], progress: 0.84),
+                    for (int item = 0; item < continueCount; item++)
+                      HomeRowItem(
+                        titles[item],
+                        progress: <double>[0.62, 0.28, 0.84][item],
+                      ),
                   ]
                 : rails[index].id == 'topRated'
                     ? _topRated(titles)
@@ -63,6 +70,18 @@ class MockHomeRepository {
           ),
       ],
     );
+  }
+
+  List<HomeRowItem> _watchList(List<MediaTitle> titles) {
+    const List<double> progress = <double>[0.35, 0.72, 0.15];
+    final int count = titles.length < 3 ? titles.length : 3;
+    return <HomeRowItem>[
+      for (int index = 0; index < count; index++)
+        HomeRowItem(
+          titles[(index + 3) % titles.length],
+          progress: progress[index],
+        ),
+    ];
   }
 
   List<HomeRowItem> _cycle(List<MediaTitle> titles, int offset) {

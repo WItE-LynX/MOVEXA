@@ -39,7 +39,15 @@ class RecycleBinScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppSettingsController settings = AppSettingsScope.of(context);
     final AppPalette palette = AppPalette.of(context);
-    final List<DeletedLibraryEntry> deleted = settings.recycleBin;
+    final List<DeletedLibraryEntry> allDeleted = settings.recycleBin;
+    final List<DeletedLibraryEntry> deleted = settings.profileKidsMode
+        ? allDeleted.where((DeletedLibraryEntry item) {
+            final CatalogueEntry? entry =
+                MockCatalogue.entryFor(item.entry.titleId);
+            return entry == null || !entry.title.adultRated;
+          }).toList(growable: false)
+        : allDeleted;
+    final bool hiddenByKids = deleted.length != allDeleted.length;
     return Scaffold(
       key: const ValueKey<String>('recycle-bin-screen'),
       backgroundColor: palette.bg,
@@ -64,11 +72,15 @@ class RecycleBinScreen extends StatelessWidget {
         ],
       ),
       body: deleted.isEmpty
-          ? const AppEmptyView(
+          ? AppEmptyView(
               icon: Icons.delete_outline_rounded,
-              title: 'Recycle Bin is empty',
-              message: 'Library items removed from My List appear here and can '
-                  'be restored. Download files are managed separately.',
+              title:
+                  hiddenByKids ? 'Hidden by Kids Mode' : 'Recycle Bin is empty',
+              message: hiddenByKids
+                  ? 'Turn off Kids Mode in Edit profile to see every deleted '
+                      'library item.'
+                  : 'Library items removed from My List appear here and can '
+                      'be restored. Download files are managed separately.',
             )
           : ListView(
               padding: const EdgeInsets.fromLTRB(

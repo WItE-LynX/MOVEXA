@@ -26,15 +26,21 @@ class SeeAllScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppSettingsController settings = AppSettingsScope.of(context);
     final AppPalette palette = AppPalette.of(context);
-    final Set<String> saved = settings.libraryEntries
-        .map((entry) => entry.titleId)
-        .toSet();
+    final Set<String> saved =
+        settings.libraryEntries.map((entry) => entry.titleId).toSet();
+    // Any source (Home row, genre grid or a future list) passes through the
+    // same Kids Mode gate.
+    final List<CatalogueEntry> visible = settings.profileKidsMode
+        ? entries
+            .where((CatalogueEntry entry) => !entry.title.adultRated)
+            .toList(growable: false)
+        : entries;
     return Scaffold(
       key: const ValueKey<String>('see-all-screen'),
       backgroundColor: palette.bg,
       appBar: AppBar(title: Text(title)),
       body: LocalLoader(
-        child: entries.isEmpty
+        child: visible.isEmpty
             ? const AppEmptyView(
                 icon: Icons.grid_off_rounded,
                 title: 'Nothing to show',
@@ -48,16 +54,15 @@ class SeeAllScreen extends StatelessWidget {
                   AppSizes.seeAllSideMargin,
                   AppSpacing.x8,
                 ),
-                itemCount: entries.length,
-                gridDelegate:
-                    const SliverGridDelegateWithFixedCrossAxisCount(
+                itemCount: visible.length,
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: 3,
                   crossAxisSpacing: AppSizes.seeAllGap,
                   mainAxisSpacing: AppSizes.gridRowSpacing,
                   childAspectRatio: 0.47,
                 ),
                 itemBuilder: (BuildContext context, int index) {
-                  final CatalogueEntry entry = entries[index];
+                  final CatalogueEntry entry = visible[index];
                   return CataloguePoster(
                     key: ValueKey<String>('see-all-${entry.id}'),
                     entry: entry,
@@ -79,6 +84,7 @@ class SeeAllScreen extends StatelessWidget {
 
 /// Builds a See-all grid for a genre inside one content type.
 SeeAllScreen seeAllForGenre(String genre, ContentType type) {
-  final List<CatalogueEntry> entries = MockCatalogue.forGenre(genre, type: type);
+  final List<CatalogueEntry> entries =
+      MockCatalogue.forGenre(genre, type: type);
   return SeeAllScreen(title: '$genre · ${type.label}', entries: entries);
 }

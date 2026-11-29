@@ -100,6 +100,7 @@ class _MyListScreenState extends State<MyListScreen> {
       }
       final CatalogueEntry? entry = MockCatalogue.entryFor(saved.titleId);
       if (entry == null) continue;
+      if (settings.profileKidsMode && entry.title.adultRated) continue;
       if (needle.isNotEmpty &&
           !entry.title.title.toLowerCase().contains(needle)) {
         continue;
@@ -117,9 +118,8 @@ class _MyListScreenState extends State<MyListScreen> {
     CatalogueEntry b,
     AppSettingsController settings,
   ) {
-    int byTitle() => a.title.title
-        .toLowerCase()
-        .compareTo(b.title.title.toLowerCase());
+    int byTitle() =>
+        a.title.title.toLowerCase().compareTo(b.title.title.toLowerCase());
 
     switch (_sort) {
       case _ListSort.recentlySaved:
@@ -145,9 +145,8 @@ class _MyListScreenState extends State<MyListScreen> {
         final int result = b.title.year.compareTo(a.title.year);
         return result != 0 ? result : byTitle();
       case _ListSort.progress:
-        final int result = settings
-            .progressFor(b.id)
-            .compareTo(settings.progressFor(a.id));
+        final int result =
+            settings.progressFor(b.id).compareTo(settings.progressFor(a.id));
         return result != 0 ? result : byTitle();
     }
   }
@@ -237,7 +236,8 @@ class _MyListScreenState extends State<MyListScreen> {
             ListTile(
               key: const ValueKey<String>('my-list-delete-list'),
               contentPadding: EdgeInsets.zero,
-              leading: Icon(Icons.delete_outline_rounded, color: palette.danger),
+              leading:
+                  Icon(Icons.delete_outline_rounded, color: palette.danger),
               title: Text(
                 'Delete "${custom.name}"',
                 style: AppText.rowLabel.copyWith(color: palette.danger),
@@ -403,9 +403,8 @@ class _MyListScreenState extends State<MyListScreen> {
     final List<CatalogueEntry> entries = _visibleEntries(settings);
     final CustomList? custom =
         _customListId == null ? null : settings.customList(_customListId!);
-    final List<CustomList> typeLists = _type == null
-        ? const <CustomList>[]
-        : settings.customListsFor(_type!);
+    final List<CustomList> typeLists =
+        _type == null ? const <CustomList>[] : settings.customListsFor(_type!);
 
     return Scaffold(
       key: const ValueKey<String>('my-list-screen'),
@@ -417,9 +416,8 @@ class _MyListScreenState extends State<MyListScreen> {
             _TopPill(
               isTab: widget.isTab,
               searching: _searching,
-              onBack: widget.isTab
-                  ? null
-                  : () => Navigator.of(context).maybePop(),
+              onBack:
+                  widget.isTab ? null : () => Navigator.of(context).maybePop(),
               onSearch: () {
                 setState(() {
                   _searching = !_searching;
@@ -461,7 +459,8 @@ class _MyListScreenState extends State<MyListScreen> {
                 ),
               ),
             const SizedBox(height: AppSpacing.x2),
-            TypeFilterChips(selected: _type, includeAll: true, onSelected: _selectType),
+            TypeFilterChips(
+                selected: _type, includeAll: true, onSelected: _selectType),
             const SizedBox(height: AppSpacing.x2),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
@@ -549,8 +548,7 @@ class _MyListScreenState extends State<MyListScreen> {
                             }
                             Navigator.of(context).push(
                               MaterialPageRoute<void>(
-                                builder: (_) =>
-                                    TitleDetailScreen(entry: entry),
+                                builder: (_) => TitleDetailScreen(entry: entry),
                               ),
                             );
                           },
@@ -660,7 +658,8 @@ class _MyListScreenState extends State<MyListScreen> {
                 Expanded(
                   child: Text(
                     '${custom.name} · ${custom.contentType.label}',
-                    style: AppText.caption.copyWith(color: palette.textSecondary),
+                    style:
+                        AppText.caption.copyWith(color: palette.textSecondary),
                   ),
                 ),
               ],

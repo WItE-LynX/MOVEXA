@@ -1,21 +1,25 @@
+import 'dart:io';
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 
 import '../../core/navigation/app_navigator.dart';
 import '../../core/navigation/app_route.dart';
+import '../../core/navigation/root_shell.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/app_dialog.dart';
 import '../../core/ui/brand_mark.dart';
+import '../../core/ui/press_scale.dart';
 import 'profile_picker_screen.dart';
+import 'profile_stats.dart';
 
 /// S38 — Profile tab (CR-17).
 ///
-/// Phase 4.1 replaces the old picker-in-a-tab with a profile dashboard:
-/// a cover banner, a username pill that opens Who's watching, a three-dot
-/// glass menu for settings/TV/Premium, and live local stats.
-///
-/// M1 wires the routing shell. M2 adds the real cover, avatar, bio, editing
-/// and live counts; the keys and structure are shared so the tests stay valid.
+/// A visual profile dashboard: cover banner, username pill, three-dot glass
+/// menu, identity block and three live local stats. Settings lives in the
+/// three-dot menu (D-TOK-43); the pill opens Who's watching (CR-16); the avatar
+/// and name open Edit profile (S90).
 class ProfileHomeScreen extends StatefulWidget {
   const ProfileHomeScreen({super.key});
 
@@ -23,14 +27,20 @@ class ProfileHomeScreen extends StatefulWidget {
   State<ProfileHomeScreen> createState() => _ProfileHomeScreenState();
 }
 
-class _ProfileHomeScreenState extends State<ProfileHomeScreen> {
+class _ProfileHomeScreenState extends State<ProfileHomeScreen>
+    with SingleTickerProviderStateMixin {
   final ScrollController _scrollController = ScrollController();
   final ValueNotifier<double> _scrollOffset = ValueNotifier<double>(0);
+  late final AnimationController _entrance;
 
   @override
   void initState() {
     super.initState();
     _scrollController.addListener(_onScroll);
+    _entrance = AnimationController(
+      vsync: this,
+      duration: AppDurations.profileEntrance,
+    )..forward();
   }
 
   @override
@@ -39,6 +49,7 @@ class _ProfileHomeScreenState extends State<ProfileHomeScreen> {
       ..removeListener(_onScroll)
       ..dispose();
     _scrollOffset.dispose();
+    _entrance.dispose();
     super.dispose();
   }
 
@@ -47,6 +58,7 @@ class _ProfileHomeScreenState extends State<ProfileHomeScreen> {
   }
 
   Future<void> _openWhoIsWatching() async {
+    AppHaptics.selection(context);
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => const ProfilePickerScreen(returnToProfile: true),
@@ -54,80 +66,126 @@ class _ProfileHomeScreenState extends State<ProfileHomeScreen> {
     );
   }
 
+  void _openEditor() {
+    AppHaptics.selection(context);
+    AppNavigator.push(context, AppRoute.s90EditProfile);
+  }
+
+  void _openMyList() {
+    AppHaptics.selection(context);
+    final RootShellState? shell = RootShell.rootShellKey.currentState;
+    if (shell != null) {
+      shell.select(AppRoute.s06MyList);
+      return;
+    }
+    AppNavigator.push(context, AppRoute.s06MyList);
+  }
+
   Future<void> _openMenu() async {
+    AppHaptics.selection(context);
     final AppPalette palette = AppPalette.of(context);
     await showModalBottomSheet<void>(
       context: context,
-      backgroundColor: palette.surface,
+      backgroundColor: Colors.transparent,
       barrierColor: AppColors.scrim,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(AppRadius.sheet),
-        ),
-      ),
       builder: (BuildContext sheetContext) {
         return SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              const SizedBox(height: AppSpacing.x3),
-              Container(
-                width: 32,
-                height: 3,
-                decoration: BoxDecoration(
-                  color: palette.textTertiary,
-                  borderRadius: BorderRadius.circular(AppRadius.pill),
+          top: false,
+          child: ClipRRect(
+            borderRadius: const BorderRadius.vertical(
+              top: Radius.circular(AppRadius.sheet),
+            ),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+              child: Material(
+                color: AppColors.glassStrong,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Container(height: 1, color: AppColors.glassBorder),
+                    const SizedBox(height: AppSpacing.x3),
+                    Container(
+                      width: 32,
+                      height: 3,
+                      decoration: BoxDecoration(
+                        color: palette.textTertiary,
+                        borderRadius: BorderRadius.circular(AppRadius.pill),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.x2),
+                    ListTile(
+                      key: const ValueKey<String>('profile-menu-settings'),
+                      leading: const Icon(Icons.settings_outlined),
+                      title: const Text('App settings'),
+                      onTap: () {
+                        Navigator.of(sheetContext).pop();
+                        AppNavigator.push(context, AppRoute.s40Settings);
+                      },
+                    ),
+                    ListTile(
+                      key: const ValueKey<String>('profile-menu-tv'),
+                      leading: const Icon(Icons.tv_outlined),
+                      title: const Text('TV pairing'),
+                      subtitle: const Text('Available in a later phase'),
+                      onTap: () {
+                        Navigator.of(sheetContext).pop();
+                        showAppDialog(
+                          context,
+                          title: 'TV pairing',
+                          message: 'TV pairing is part of a later phase. '
+                              'Nothing is sent from this device.',
+                          confirmLabel: 'OK',
+                          cancelLabel: 'Close',
+                        );
+                      },
+                    ),
+                    ListTile(
+                      key: const ValueKey<String>('profile-menu-premium'),
+                      leading: const Icon(Icons.workspace_premium_outlined),
+                      title: const Text('Premium subscription'),
+                      subtitle: const Text('Tokens and Premium, coming later'),
+                      onTap: () {
+                        Navigator.of(sheetContext).pop();
+                        showAppDialog(
+                          context,
+                          title: 'Premium subscription',
+                          message: 'Tokens and Premium, coming in a later '
+                              'phase. There is no purchase or balance in this '
+                              'build.',
+                          confirmLabel: 'OK',
+                          cancelLabel: 'Close',
+                        );
+                      },
+                    ),
+                    const SizedBox(height: AppSpacing.x4),
+                  ],
                 ),
               ),
-              const SizedBox(height: AppSpacing.x2),
-              ListTile(
-                key: const ValueKey<String>('profile-menu-settings'),
-                leading: const Icon(Icons.settings_outlined),
-                title: const Text('App settings'),
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  AppNavigator.push(context, AppRoute.s40Settings);
-                },
-              ),
-              ListTile(
-                key: const ValueKey<String>('profile-menu-tv'),
-                leading: const Icon(Icons.tv_outlined),
-                title: const Text('TV pairing'),
-                subtitle: const Text('Available in a later phase'),
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  showAppDialog(
-                    context,
-                    title: 'TV pairing',
-                    message: 'TV pairing is part of a later phase. Nothing is '
-                        'sent from this device.',
-                    confirmLabel: 'OK',
-                    cancelLabel: 'Close',
-                  );
-                },
-              ),
-              ListTile(
-                key: const ValueKey<String>('profile-menu-premium'),
-                leading: const Icon(Icons.workspace_premium_outlined),
-                title: const Text('Premium subscription'),
-                subtitle: const Text('Tokens and Premium, coming later'),
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  showAppDialog(
-                    context,
-                    title: 'Premium subscription',
-                    message: 'Tokens and Premium, coming in a later phase. '
-                        'There is no purchase or balance in this build.',
-                    confirmLabel: 'OK',
-                    cancelLabel: 'Close',
-                  );
-                },
-              ),
-              const SizedBox(height: AppSpacing.x4),
-            ],
+            ),
           ),
         );
       },
+    );
+  }
+
+  Widget _stagger(Widget child, double begin) {
+    final Animation<double> progress =
+        AppSettingsScope.of(context).motionDisabled
+            ? const AlwaysStoppedAnimation<double>(1)
+            : _entrance;
+    final Animation<double> curved = CurvedAnimation(
+      parent: progress,
+      curve: Interval(begin, 1, curve: AppCurves.standard),
+    );
+    return FadeTransition(
+      opacity: curved,
+      child: SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(0, 0.04),
+          end: Offset.zero,
+        ).animate(curved),
+        child: child,
+      ),
     );
   }
 
@@ -135,9 +193,11 @@ class _ProfileHomeScreenState extends State<ProfileHomeScreen> {
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
     final AppSettingsController settings = AppSettingsScope.of(context);
+    final ProfileStats stats = ProfileStats.of(settings);
     final Size screen = MediaQuery.sizeOf(context);
     final double bannerHeight = screen.height * 0.44;
-    final double avatarSize = AppSizes.profileAvatarLarge;
+    final double avatarSize = AppSizes.profileHeaderAvatar;
+    final bool reduceMotion = settings.motionDisabled;
 
     return Scaffold(
       key: const ValueKey<String>('profile-home-screen'),
@@ -155,26 +215,32 @@ class _ProfileHomeScreenState extends State<ProfileHomeScreen> {
                 children: <Widget>[
                   Positioned(
                     left: 0,
-                    top: 0,
+                    top: -24,
                     right: 0,
-                    height: bannerHeight,
-                    child: AnimatedBuilder(
-                      animation: _scrollOffset,
-                      builder: (BuildContext context, Widget? child) {
-                        final double offset = settings.motionDisabled
-                            ? 0
-                            : _scrollOffset.value.clamp(0, bannerHeight) * 0.25;
-                        return ClipRect(
-                          child: Transform.translate(
-                            offset: Offset(0, offset),
-                            child: child,
+                    height: bannerHeight + 24,
+                    child: _stagger(
+                      RepaintBoundary(
+                        child: AnimatedBuilder(
+                          animation: _scrollOffset,
+                          builder: (BuildContext context, Widget? child) {
+                            final double offset = reduceMotion
+                                ? 0
+                                : (_scrollOffset.value * 0.08).clamp(0, 24);
+                            return ClipRect(
+                              child: Transform.translate(
+                                offset: Offset(0, offset),
+                                child: child,
+                              ),
+                            );
+                          },
+                          child: _ProfileBanner(
+                            key: const ValueKey<String>('profile-banner'),
+                            height: bannerHeight + 24,
+                            coverPath: settings.profileCoverPath,
                           ),
-                        );
-                      },
-                      child: _ProfileBanner(
-                        key: const ValueKey<String>('profile-banner'),
-                        height: bannerHeight,
+                        ),
                       ),
+                      0,
                     ),
                   ),
                   Positioned(
@@ -214,55 +280,83 @@ class _ProfileHomeScreenState extends State<ProfileHomeScreen> {
                   Positioned(
                     left: AppSpacing.pageInset,
                     top: bannerHeight - avatarSize * 0.55,
-                    child: _ProfileAvatar(
-                      size: avatarSize,
-                      initials: settings.profileInitials,
-                      hasPicture: settings.profileAvatarPath != null,
+                    child: GestureDetector(
+                      key: const ValueKey<String>('profile-avatar'),
+                      onTap: _openEditor,
+                      child: _ProfileAvatar(
+                        size: avatarSize,
+                        initials: settings.profileInitials,
+                        path: settings.profileAvatarPath,
+                      ),
                     ),
                   ),
                 ],
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.pageInset,
-                AppSpacing.x3,
-                AppSpacing.pageInset,
-                0,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(
-                    settings.profileName,
-                    key: const ValueKey<String>('profile-name'),
-                    style: AppText.largeTitle,
-                  ),
-                  const SizedBox(height: AppSpacing.x1),
-                  Text(
-                    settings.profileBio.isEmpty
-                        ? 'Add a bio'
-                        : settings.profileBio,
-                    key: const ValueKey<String>('profile-bio'),
-                    style: AppText.body.copyWith(
-                      color: settings.profileBio.isEmpty
-                          ? palette.textTertiary
-                          : palette.textSecondary,
+            _stagger(
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.pageInset,
+                  AppSpacing.x3,
+                  AppSpacing.pageInset,
+                  0,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        Flexible(
+                          child: GestureDetector(
+                            key: const ValueKey<String>('profile-name'),
+                            onTap: _openEditor,
+                            child: Text(
+                              settings.profileName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppText.largeTitle,
+                            ),
+                          ),
+                        ),
+                        if (settings.profileKidsMode) ...<Widget>[
+                          const SizedBox(width: AppSpacing.x2),
+                          const _KidsBadge(),
+                        ],
+                      ],
                     ),
-                  ),
-                  if (settings.profileKidsMode) ...<Widget>[
-                    const SizedBox(height: AppSpacing.x2),
-                    const _KidsBadge(),
+                    const SizedBox(height: AppSpacing.x1),
+                    GestureDetector(
+                      onTap: _openEditor,
+                      child: Text(
+                        settings.profileBio.isEmpty
+                            ? 'Add a bio'
+                            : settings.profileBio,
+                        key: const ValueKey<String>('profile-bio'),
+                        style: AppText.body.copyWith(
+                          color: settings.profileBio.isEmpty
+                              ? palette.textTertiary
+                              : palette.textSecondary,
+                        ),
+                      ),
+                    ),
                   ],
-                  const SizedBox(height: AppSpacing.x5),
-                  _ProfileStats(
-                    myList: 0,
-                    inProgress: 0,
-                    completed: 0,
-                    onTap: () => AppNavigator.push(context, AppRoute.s06MyList),
-                  ),
-                ],
+                ),
               ),
+              0.15,
+            ),
+            const SizedBox(height: AppSpacing.x5),
+            _stagger(
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.pageInset,
+                ),
+                child: _ProfileStats(
+                  stats: stats,
+                  reduceMotion: reduceMotion,
+                  onTap: _openMyList,
+                ),
+              ),
+              0.30,
             ),
           ],
         ),
@@ -272,9 +366,14 @@ class _ProfileHomeScreenState extends State<ProfileHomeScreen> {
 }
 
 class _ProfileBanner extends StatelessWidget {
-  const _ProfileBanner({super.key, required this.height});
+  const _ProfileBanner({
+    super.key,
+    required this.height,
+    required this.coverPath,
+  });
 
   final double height;
+  final String? coverPath;
 
   @override
   Widget build(BuildContext context) {
@@ -285,19 +384,17 @@ class _ProfileBanner extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: <Widget>[
-          const DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: <Color>[
-                  Color(0xFF2B3140),
-                  Color(0xFF1B1E27),
-                  Color(0xFF101116),
-                ],
-              ),
+          if (coverPath == null)
+            const _MistyBackdrop()
+          else
+            Image.file(
+              File(coverPath!),
+              fit: BoxFit.cover,
+              alignment: Alignment.center,
+              errorBuilder:
+                  (BuildContext context, Object error, StackTrace? stack) =>
+                      const _MistyBackdrop(),
             ),
-          ),
           DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(
@@ -309,47 +406,73 @@ class _ProfileBanner extends StatelessWidget {
                   palette.bg.withValues(alpha: 0.55),
                   palette.bg,
                 ],
-                stops: const <double>[0, 0.45, 0.76, 1],
-              ),
-            ),
-          ),
-          // A soft mist so the empty banner is not a flat slab.
-          Positioned(
-            left: -60,
-            top: height * 0.18,
-            child: Container(
-              width: 240,
-              height: 160,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: <Color>[
-                    Colors.white.withValues(alpha: 0.10),
-                    Colors.transparent,
-                  ],
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            right: -40,
-            top: height * 0.05,
-            child: Container(
-              width: 220,
-              height: 220,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: <Color>[
-                    palette.accent.withValues(alpha: 0.12),
-                    Colors.transparent,
-                  ],
-                ),
+                stops: const <double>[0, 0.76, 0.90, 1],
               ),
             ),
           ),
         ],
       ),
+    );
+  }
+}
+
+class _MistyBackdrop extends StatelessWidget {
+  const _MistyBackdrop();
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    return Stack(
+      fit: StackFit.expand,
+      children: <Widget>[
+        const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: <Color>[
+                AppColors.profileMistTop,
+                AppColors.profileMistMid,
+                AppColors.profileMistBottom,
+              ],
+            ),
+          ),
+        ),
+        Positioned(
+          left: -60,
+          top: 70,
+          child: Container(
+            width: 240,
+            height: 160,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: RadialGradient(
+                colors: <Color>[
+                  Colors.white.withValues(alpha: 0.10),
+                  Colors.transparent,
+                ],
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          right: -40,
+          top: 18,
+          child: Container(
+            width: 220,
+            height: 220,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: RadialGradient(
+                colors: <Color>[
+                  palette.accent.withValues(alpha: 0.12),
+                  Colors.transparent,
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -405,51 +528,59 @@ class _ProfileAvatar extends StatelessWidget {
   const _ProfileAvatar({
     required this.size,
     required this.initials,
-    required this.hasPicture,
+    required this.path,
   });
 
   final double size;
   final String initials;
-  final bool hasPicture;
+  final String? path;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      key: const ValueKey<String>('profile-avatar'),
       width: size,
       height: size,
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
+      padding: const EdgeInsets.all(2),
+      decoration: const BoxDecoration(
         shape: BoxShape.circle,
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: <Color>[
             AppColors.accent,
-            AppColors.accent.withValues(alpha: 0.25),
-            Colors.white.withValues(alpha: 0.18),
+            AppColors.accent,
+            AppColors.profileRingHighlight,
           ],
         ),
       ),
-      child: Container(
-        decoration: const BoxDecoration(
-          shape: BoxShape.circle,
+      child: ClipOval(
+        child: Container(
           color: AppColors.profileAvatarPlaceholder,
-        ),
-        alignment: Alignment.center,
-        child: hasPicture
-            ? const Icon(
-                Icons.person_rounded,
-                size: 38,
-                color: Colors.white,
-              )
-            : Text(
-                initials,
-                style: AppText.largeTitle.copyWith(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w700,
+          alignment: Alignment.center,
+          child: path == null
+              ? Text(
+                  initials,
+                  style: AppText.largeTitle.copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                  ),
+                )
+              : Image.file(
+                  File(path!),
+                  width: size,
+                  height: size,
+                  fit: BoxFit.cover,
+                  errorBuilder:
+                      (BuildContext context, Object error, StackTrace? stack) =>
+                          Text(
+                    initials,
+                    style: AppText.largeTitle.copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                 ),
-              ),
+        ),
       ),
     );
   }
@@ -477,15 +608,13 @@ class _KidsBadge extends StatelessWidget {
 
 class _ProfileStats extends StatelessWidget {
   const _ProfileStats({
-    required this.myList,
-    required this.inProgress,
-    required this.completed,
+    required this.stats,
+    required this.reduceMotion,
     required this.onTap,
   });
 
-  final int myList;
-  final int inProgress;
-  final int completed;
+  final ProfileStats stats;
+  final bool reduceMotion;
   final VoidCallback onTap;
 
   @override
@@ -495,8 +624,9 @@ class _ProfileStats extends StatelessWidget {
         Expanded(
           child: _StatCard(
             key: const ValueKey<String>('profile-stat-myList'),
-            count: myList,
+            count: stats.saved,
             label: 'My List',
+            reduceMotion: reduceMotion,
             onTap: onTap,
           ),
         ),
@@ -504,8 +634,9 @@ class _ProfileStats extends StatelessWidget {
         Expanded(
           child: _StatCard(
             key: const ValueKey<String>('profile-stat-inProgress'),
-            count: inProgress,
+            count: stats.inProgress,
             label: 'In progress',
+            reduceMotion: reduceMotion,
             onTap: onTap,
           ),
         ),
@@ -513,8 +644,9 @@ class _ProfileStats extends StatelessWidget {
         Expanded(
           child: _StatCard(
             key: const ValueKey<String>('profile-stat-completed'),
-            count: completed,
+            count: stats.completed,
             label: 'Completed',
+            reduceMotion: reduceMotion,
             onTap: onTap,
           ),
         ),
@@ -528,16 +660,17 @@ class _StatCard extends StatelessWidget {
     super.key,
     required this.count,
     required this.label,
+    required this.reduceMotion,
     required this.onTap,
   });
 
   final int count;
   final String label;
+  final bool reduceMotion;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final AppPalette palette = AppPalette.of(context);
     return Material(
       color: Colors.white.withValues(alpha: 0.06),
       shape: RoundedRectangleBorder(
@@ -551,16 +684,20 @@ class _StatCard extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
           child: Column(
             children: <Widget>[
-              Text(
-                '$count',
-                style: AppText.title.copyWith(fontWeight: FontWeight.w700),
+              TweenAnimationBuilder<double>(
+                tween: Tween<double>(begin: 0, end: count.toDouble()),
+                duration: reduceMotion ? Duration.zero : AppDurations.countUp,
+                curve: AppCurves.standard,
+                builder: (BuildContext context, double value, Widget? child) {
+                  return Text('${value.round()}', style: AppText.statCount);
+                },
               ),
               const SizedBox(height: 2),
               Text(
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: AppText.caption.copyWith(color: palette.textSecondary),
+                style: AppText.statLabel,
               ),
             ],
           ),

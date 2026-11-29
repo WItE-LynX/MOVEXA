@@ -45,6 +45,7 @@ enum AppRoute {
   s37ProfilePicker,
   s38ProfileHome,
   s39ProfileEditor,
+  s90EditProfile,
   s40Settings,
   s41Appearance,
   s42AppFace,
@@ -460,6 +461,7 @@ const Map<AppRoute, AppRouteInfo> appRouteCatalog = <AppRoute, AppRouteInfo>{
     edges: <AppRoute>[
       AppRoute.s40Settings,
       AppRoute.s37ProfilePicker,
+      AppRoute.s90EditProfile,
       AppRoute.s57PairTv,
       AppRoute.s06MyList,
     ],
@@ -470,6 +472,14 @@ const Map<AppRoute, AppRouteInfo> appRouteCatalog = <AppRoute, AppRouteInfo>{
     title: 'Profile editor',
     implemented: false,
     edges: <AppRoute>[AppRoute.s37ProfilePicker],
+    dialogs: <String>['D11'],
+  ),
+  AppRoute.s90EditProfile: AppRouteInfo(
+    route: AppRoute.s90EditProfile,
+    id: 'S90',
+    title: 'Edit profile',
+    implemented: true,
+    edges: <AppRoute>[AppRoute.s38ProfileHome],
     dialogs: <String>['D11'],
   ),
   AppRoute.s40Settings: AppRouteInfo(

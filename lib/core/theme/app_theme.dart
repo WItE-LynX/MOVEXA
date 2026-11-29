@@ -124,6 +124,14 @@ class AppColors {
   ];
 
   static const Color profileAvatarPlaceholder = Color(0xFF24143F);
+
+  /// CR-17/CR-18 original misty placeholder, used when no cover/avatar exists.
+  static const Color profileMistTop = Color(0xFF2B3140);
+  static const Color profileMistMid = Color(0xFF1B1E27);
+  static const Color profileMistBottom = Color(0xFF101116);
+
+  /// Soft highlight at the end of the avatar gradient ring.
+  static const Color profileRingHighlight = Color(0x55FFFFFF);
 }
 
 class AccentOption {
@@ -248,6 +256,19 @@ class AppSizes {
   static const double switcherRadius = 22;
 
   static const double profileAvatarLarge = 112;
+
+  /// CR-17: Profile-tab header avatar (kit 72 dp + large tile, 88 dp).
+  static const double profileHeaderAvatar = 88;
+
+  /// CR-18: Edit-profile avatar (S90 96 dp).
+  static const double editProfileAvatar = 96;
+
+  /// CR-18: initials size inside the 96 dp avatar.
+  static const double editProfileInitials = 30;
+
+  /// CR-17/CR-18: 16:9 cover preview in Edit profile.
+  static const double profileCoverAspect = 16 / 9;
+
   static const double profileTileGap = 32;
   static const double profileTileRadius = 14;
   static const double profileTitleSize = 40;
@@ -426,6 +447,23 @@ class AppText {
     fontWeight: FontWeight.w600,
     height: 1.15,
     letterSpacing: -0.3,
+  );
+
+  /// CR-17 stat number, 24 sp `[DERIVED]` from the kit type scale.
+  static const TextStyle statCount = TextStyle(
+    color: AppColors.textPrimary,
+    fontSize: 24,
+    fontWeight: FontWeight.w700,
+    height: 1.1,
+    letterSpacing: -0.3,
+  );
+
+  /// CR-17 stat label, 12 sp `[DERIVED]` from the kit type scale.
+  static const TextStyle statLabel = TextStyle(
+    color: AppColors.textSecondary,
+    fontSize: 12,
+    fontWeight: FontWeight.w500,
+    height: 1.2,
   );
 
   /// Reference hero title, 28 sp / 700, centred over the artwork.
@@ -698,6 +736,13 @@ class AppDurations {
   static const Duration skeletonPulse = Duration(milliseconds: 900);
   static const Duration searchDebounce = Duration(milliseconds: 250);
   static const Duration errorBanner = Duration(milliseconds: 4000);
+
+  /// CR-17: live stat count-up `[DERIVED]` from the kit normal duration.
+  static const Duration countUp = Duration(milliseconds: 600);
+
+  /// CR-17: Profile-tab entrance stagger `[DERIVED]` from the kit normal
+  /// duration; reduce motion skips it.
+  static const Duration profileEntrance = Duration(milliseconds: 400);
 }
 
 /// Theme-aware semantic palette. Widgets read this instead of raw colours so

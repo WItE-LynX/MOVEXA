@@ -32,6 +32,7 @@ class _SearchScreenState extends State<SearchScreen> {
   bool _universal = false;
   bool _loading = false;
   bool _initialised = false;
+  bool _kidsMode = false;
   late ContentType _type;
   List<CatalogueEntry> _results = const <CatalogueEntry>[];
 
@@ -44,9 +45,21 @@ class _SearchScreenState extends State<SearchScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_initialised) return;
-    _initialised = true;
-    _type = AppSettingsScope.of(context).contentType;
+    final AppSettingsController settings = AppSettingsScope.of(context);
+    final bool kidsMode = settings.profileKidsMode;
+    if (!_initialised) {
+      _initialised = true;
+      _type = settings.contentType;
+      _kidsMode = kidsMode;
+      return;
+    }
+    if (_kidsMode != kidsMode) {
+      _kidsMode = kidsMode;
+      if (_query.trim().isNotEmpty) {
+        _loading = true;
+        _run(_query);
+      }
+    }
   }
 
   @override
@@ -77,6 +90,7 @@ class _SearchScreenState extends State<SearchScreen> {
     final List<CatalogueEntry> results = MockCatalogue.search(
       query,
       type: _universal ? null : _type,
+      kidsMode: _kidsMode,
     );
     await Future<void>.delayed(const Duration(milliseconds: 90));
     if (!mounted || _query.trim() != query) return;
@@ -152,7 +166,8 @@ class _SearchScreenState extends State<SearchScreen> {
                       onChanged: _onQueryChanged,
                       onSubmitted: _run,
                       decoration: InputDecoration(
-                        hintText: 'Search ${_universal ? 'all types' : _type.label}',
+                        hintText:
+                            'Search ${_universal ? 'all types' : _type.label}',
                         prefixIcon: const Icon(Icons.search_rounded),
                         suffixIcon: Row(
                           mainAxisSize: MainAxisSize.min,
@@ -397,7 +412,10 @@ class _Idle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
-    final List<String> suggestions = MockCatalogue.genres.take(8).toList();
+    final bool kidsMode =
+        AppSettingsScope.maybeOf(context)?.profileKidsMode ?? false;
+    final List<String> suggestions =
+        MockCatalogue.genresFor(kidsMode: kidsMode).take(8).toList();
     return ListView(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.pageInset,

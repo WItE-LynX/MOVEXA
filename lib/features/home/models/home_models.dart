@@ -21,6 +21,7 @@ class MediaTitle {
     this.source = 'Built-in demo source',
     this.artAsset,
     this.logoAsset,
+    this.adultRated = false,
   });
 
   final String id;
@@ -44,6 +45,9 @@ class MediaTitle {
 
   /// Optional local title logo for the hero. Text is used when this is null.
   final String? logoAsset;
+
+  /// CR-18: true for the mock titles that Kids Mode hides everywhere.
+  final bool adultRated;
 
   String get ratingLabel => rating.toStringAsFixed(1);
   String get episodeLabel => episodes == 1 ? 'Film' : '$episodes episodes';

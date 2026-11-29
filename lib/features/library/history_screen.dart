@@ -117,6 +117,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
     for (final HistoryEntry item in history) {
       final CatalogueEntry? entry = MockCatalogue.entryFor(item.titleId);
       if (entry == null) continue;
+      if (settings.profileKidsMode && entry.title.adultRated) continue;
       final String day = _dayLabel(item.viewedAt);
       if (day != lastDay) {
         lastDay = day;

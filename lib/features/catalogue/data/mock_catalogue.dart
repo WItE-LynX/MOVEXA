@@ -64,13 +64,13 @@ class MockCatalogue {
         rating: 8.1,
         genres: <String>['Mystery', 'Supernatural', 'Thriller'],
         artIndex: 3,
+        adultRated: true,
       ),
       MediaTitle(
         id: 'vermilion-sky',
         title: 'Vermilion Sky',
         tagline: 'The blade remembers what the hand forgets.',
-        synopsis:
-            'A swordsmith’s apprentice inherits a blade that carries the '
+        synopsis: 'A swordsmith’s apprentice inherits a blade that carries the '
             'memories of everyone it has ever protected.',
         type: 'Series',
         year: 2025,
@@ -82,8 +82,7 @@ class MockCatalogue {
         id: 'moonlit-diner',
         title: 'Moonlit Diner',
         tagline: 'Open late. Stories later.',
-        synopsis:
-            'Regulars at a twenty-four-hour diner trade tall tales over '
+        synopsis: 'Regulars at a twenty-four-hour diner trade tall tales over '
             'impossible omelettes, and the cook quietly keeps every promise.',
         type: 'Series',
         year: 2024,
@@ -123,6 +122,7 @@ class MockCatalogue {
         artIndex: 7,
         episodes: 8,
         audio: 'English',
+        adultRated: true,
       ),
       MediaTitle(
         id: 'orbit-of-us',
@@ -208,8 +208,7 @@ class MockCatalogue {
         id: 'lantern-keep',
         title: 'The Lantern Keep',
         tagline: 'Some ships sail between worlds.',
-        synopsis:
-            'A lighthouse keeper guides vessels that never appear on the '
+        synopsis: 'A lighthouse keeper guides vessels that never appear on the '
             'horizon. One night, a ship arrives carrying someone she knows.',
         type: 'Manga',
         year: 2025,
@@ -267,6 +266,7 @@ class MockCatalogue {
         status: 'Ongoing',
         audio: '—',
         subtitles: '—',
+        adultRated: true,
       ),
       MediaTitle(
         id: 'blue-hour',
@@ -317,6 +317,7 @@ class MockCatalogue {
         status: 'Complete',
         audio: '—',
         subtitles: '—',
+        adultRated: true,
       ),
       MediaTitle(
         id: 'winters-ledger',
@@ -370,8 +371,7 @@ class MockCatalogue {
         id: 'long-orbit',
         title: 'The Long Orbit',
         tagline: 'A generation ship votes on turning back.',
-        synopsis:
-            'The ship has been travelling for two hundred years. A new '
+        synopsis: 'The ship has been travelling for two hundred years. A new '
             'generation asks whether the destination was ever real.',
         type: 'Novel',
         year: 2025,
@@ -385,14 +385,28 @@ class MockCatalogue {
     ],
   };
 
-  static List<MediaTitle> forType(ContentType type) =>
-      byType[type] ?? const <MediaTitle>[];
+  /// Titles for one section. Kids Mode removes every adult-flagged title
+  /// before the feed, grid or detail list is built (CR-18).
+  static List<MediaTitle> forType(ContentType type, {bool kidsMode = false}) {
+    final List<MediaTitle> titles = byType[type] ?? const <MediaTitle>[];
+    if (!kidsMode) return titles;
+    return titles
+        .where((MediaTitle title) => !title.adultRated)
+        .toList(growable: false);
+  }
 
   static List<CatalogueEntry> get all => <CatalogueEntry>[
         for (final ContentType type in ContentType.values)
           for (final MediaTitle title in forType(type))
             CatalogueEntry(contentType: type, title: title),
       ];
+
+  static List<CatalogueEntry> visibleAll({bool kidsMode = false}) {
+    if (!kidsMode) return all;
+    return all
+        .where((CatalogueEntry entry) => !entry.title.adultRated)
+        .toList(growable: false);
+  }
 
   static CatalogueEntry? entryFor(String id) {
     for (final CatalogueEntry entry in all) {
@@ -401,13 +415,17 @@ class MockCatalogue {
     return null;
   }
 
-  static List<CatalogueEntry> search(String query, {ContentType? type}) {
+  static List<CatalogueEntry> search(
+    String query, {
+    ContentType? type,
+    bool kidsMode = false,
+  }) {
     final String needle = query.trim().toLowerCase();
     if (needle.isEmpty) return const <CatalogueEntry>[];
     final List<CatalogueEntry> pool = type == null
-        ? all
+        ? visibleAll(kidsMode: kidsMode)
         : <CatalogueEntry>[
-            for (final MediaTitle title in forType(type))
+            for (final MediaTitle title in forType(type, kidsMode: kidsMode))
               CatalogueEntry(contentType: type, title: title),
           ];
     final List<CatalogueEntry> scored = <CatalogueEntry>[];
@@ -439,17 +457,23 @@ class MockCatalogue {
     return scored;
   }
 
-  static List<String> get genres {
+  static List<String> get genres => genresFor();
+
+  static List<String> genresFor({bool kidsMode = false}) {
     final Set<String> values = <String>{};
-    for (final CatalogueEntry entry in all) {
+    for (final CatalogueEntry entry in visibleAll(kidsMode: kidsMode)) {
       values.addAll(entry.title.genres);
     }
     final List<String> sorted = values.toList()..sort();
     return sorted;
   }
 
-  static List<CatalogueEntry> forGenre(String genre, {ContentType? type}) {
-    return all
+  static List<CatalogueEntry> forGenre(
+    String genre, {
+    ContentType? type,
+    bool kidsMode = false,
+  }) {
+    return visibleAll(kidsMode: kidsMode)
         .where((CatalogueEntry entry) =>
             (type == null || entry.contentType == type) &&
             entry.title.genres.contains(genre))

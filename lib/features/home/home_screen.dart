@@ -50,6 +50,7 @@ class HomeScreenState extends State<HomeScreen> {
   bool _loading = true;
   bool _initialized = false;
   bool _reduceMotion = false;
+  bool _kidsMode = false;
   bool _topBarVisible = true;
   bool _dockCollapsed = false;
   int _heroIndex = 0;
@@ -60,12 +61,15 @@ class HomeScreenState extends State<HomeScreen> {
     super.didChangeDependencies();
     final AppSettingsController settings = AppSettingsScope.of(context);
     _reduceMotion = settings.motionDisabled;
+    final bool kidsMode = settings.profileKidsMode;
     if (!_initialized) {
       _initialized = true;
       _activeType = settings.contentType;
+      _kidsMode = kidsMode;
       _load();
-    } else if (_activeType != settings.contentType) {
+    } else if (_activeType != settings.contentType || _kidsMode != kidsMode) {
       _activeType = settings.contentType;
+      _kidsMode = kidsMode;
       _load();
     }
     _syncTimer();
@@ -103,8 +107,7 @@ class HomeScreenState extends State<HomeScreen> {
       setState(() => _dockCollapsed = false);
       widget.onDockCollapsedChanged?.call(false);
     }
-    if (_homeScrollController.hasClients &&
-        _homeScrollController.offset > 0) {
+    if (_homeScrollController.hasClients && _homeScrollController.offset > 0) {
       _homeScrollController.animateTo(
         0,
         duration: const Duration(milliseconds: 320),
@@ -121,7 +124,10 @@ class HomeScreenState extends State<HomeScreen> {
       });
     }
     try {
-      final HomeFeed feed = await widget.repository.load(_activeType);
+      final HomeFeed feed = await widget.repository.load(
+        _activeType,
+        kidsMode: _kidsMode,
+      );
       if (!mounted) return;
       setState(() {
         _feed = feed;
@@ -237,7 +243,8 @@ class HomeScreenState extends State<HomeScreen> {
   void _openSeeAll(HomeRow row) {
     final List<CatalogueEntry> entries = <CatalogueEntry>[
       for (final HomeRowItem item in row.items)
-        if (MockCatalogue.entryFor(item.title.id) case final CatalogueEntry entry)
+        if (MockCatalogue.entryFor(item.title.id)
+            case final CatalogueEntry entry)
           entry,
     ];
     AppNavigator.pushScreen(
@@ -378,16 +385,14 @@ class HomeScreenState extends State<HomeScreen> {
                 id: 'schedule',
                 label: 'Schedule & lists',
                 icon: Icons.calendar_month_rounded,
-                onTap: () =>
-                    AppNavigator.push(context, AppRoute.s13ListsHub),
+                onTap: () => AppNavigator.push(context, AppRoute.s13ListsHub),
               ),
               QuickActionItem(
                 id: 'genres',
                 label: 'Genres',
                 icon: Icons.sell_outlined,
                 artIndex: 0,
-                onTap: () =>
-                    AppNavigator.push(context, AppRoute.s10Genres),
+                onTap: () => AppNavigator.push(context, AppRoute.s10Genres),
               ),
             ],
           ),
@@ -395,8 +400,7 @@ class HomeScreenState extends State<HomeScreen> {
             ContinueRow(
               row: continueRow,
               onOpen: _openDetail,
-              onSeeAll: () =>
-                  AppNavigator.push(context, AppRoute.s08History),
+              onSeeAll: () => AppNavigator.push(context, AppRoute.s08History),
             ),
           for (final HomeRow row in posterRows)
             ContentRow(

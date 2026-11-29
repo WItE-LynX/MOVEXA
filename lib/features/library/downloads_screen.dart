@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../../core/content/content_type.dart';
+import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/app_dialog.dart';
 import '../../core/ui/content_widgets.dart';
 import '../../core/ui/settings_widgets.dart';
 import '../../core/ui/state_views.dart';
+import '../catalogue/data/mock_catalogue.dart';
 import '../catalogue/data/mock_library.dart';
 
 /// S07 - Downloads.
@@ -34,8 +36,16 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
     return _DownloadTab.video;
   }
 
-  List<_DownloadItem> get _visible {
-    return _items.where((item) => item.tab == _tab).toList(growable: false);
+  List<_DownloadItem> _visible(
+    AppSettingsController settings, {
+    bool allTabs = false,
+  }) {
+    return _items.where((item) {
+      if (!allTabs && item.tab != _tab) return false;
+      if (!settings.profileKidsMode) return true;
+      final entry = MockCatalogue.entryFor(item.id);
+      return entry == null || !entry.title.adultRated;
+    }).toList(growable: false);
   }
 
   void _toggle(_DownloadItem item) {
@@ -73,7 +83,9 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
-    final List<_DownloadItem> visible = _visible;
+    final AppSettingsController settings = AppSettingsScope.of(context);
+    final List<_DownloadItem> visible = _visible(settings);
+    final int visibleCount = _visible(settings, allTabs: true).length;
     return Scaffold(
       key: const ValueKey<String>('downloads-screen'),
       backgroundColor: palette.bg,
@@ -102,7 +114,7 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
                   ),
                 ),
                 MetaPill(
-                  label: '${_items.length}',
+                  label: '$visibleCount',
                   icon: Icons.download_done_rounded,
                   color: palette.accent,
                 ),

@@ -38,10 +38,17 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     MockLibrary.ensureSeeded(AppSettingsScope.of(context));
   }
 
-  List<MockRelease> get _allReleases => MockLibrary.releases();
+  List<MockRelease> _releases(AppSettingsController settings) {
+    final List<MockRelease> all = MockLibrary.releases();
+    if (!settings.profileKidsMode) return all;
+    return all.where((MockRelease release) {
+      final CatalogueEntry? entry = MockCatalogue.entryFor(release.id);
+      return entry == null || !entry.title.adultRated;
+    }).toList(growable: false);
+  }
 
-  bool _hasRelease(DateTime day) {
-    return _allReleases.any((release) => _sameDay(release.day, day));
+  bool _hasRelease(DateTime day, AppSettingsController settings) {
+    return _releases(settings).any((release) => _sameDay(release.day, day));
   }
 
   bool _sameDay(DateTime a, DateTime b) {
@@ -59,7 +66,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   Widget build(BuildContext context) {
     final AppSettingsController settings = AppSettingsScope.of(context);
     final AppPalette palette = AppPalette.of(context);
-    final List<MockRelease> releases = _allReleases.where((release) {
+    final List<MockRelease> releases = _releases(settings).where((release) {
       if (!_sameDay(release.day, _selected)) return false;
       if (_myListOnly && !settings.isSaved(release.id)) return false;
       return true;
@@ -77,8 +84,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               child: FilterChip(
                 key: const ValueKey<String>('schedule-mylist'),
                 selected: _myListOnly,
-                onSelected: (bool value) =>
-                    setState(() => _myListOnly = value),
+                onSelected: (bool value) => setState(() => _myListOnly = value),
                 label: const Text('My List'),
                 avatar: const Icon(Icons.bookmark_border_rounded, size: 16),
               ),
@@ -106,7 +112,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             _MonthGrid(
               month: _month,
               selected: _selected,
-              hasRelease: _hasRelease,
+              hasRelease: (DateTime day) => _hasRelease(day, settings),
               onSelected: (DateTime day) => setState(() => _selected = day),
             ),
             const SizedBox(height: AppSpacing.x4),

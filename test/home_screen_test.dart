@@ -14,12 +14,12 @@ class _FlakyHomeRepository extends MockHomeRepository {
   int calls = 0;
 
   @override
-  Future<HomeFeed> load(ContentMode mode) async {
+  Future<HomeFeed> load(ContentMode mode, {bool kidsMode = false}) async {
     calls++;
     if (calls == 1) {
       throw StateError('first load fails');
     }
-    return super.load(mode);
+    return super.load(mode, kidsMode: kidsMode);
   }
 }
 
@@ -67,7 +67,8 @@ void main() {
 
     expect(find.text('The Last Cartographer'), findsWidgets);
     expect(find.text('View Details'), findsWidgets);
-    expect(find.byKey(const ValueKey<String>('quick-schedule')), findsOneWidget);
+    expect(
+        find.byKey(const ValueKey<String>('quick-schedule')), findsOneWidget);
     expect(find.byKey(const ValueKey<String>('quick-genres')), findsOneWidget);
     expect(find.text('Schedule & lists'), findsOneWidget);
     expect(find.text('Genres'), findsOneWidget);
@@ -138,7 +139,8 @@ void main() {
     await _dispose(tester);
   });
 
-  testWidgets('Continue Watching See All opens S08', (WidgetTester tester) async {
+  testWidgets('Continue Watching See All opens S08',
+      (WidgetTester tester) async {
     await _pumpHome(tester);
     await scrollUntilFound(tester, find.text('Continue Watching'), homeScroll);
 

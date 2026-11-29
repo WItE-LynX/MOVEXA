@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/artwork.dart';
 import '../../core/ui/content_widgets.dart';
@@ -18,7 +19,13 @@ class PersonScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
-    final List<CatalogueEntry> works = person.related;
+    final bool kidsMode =
+        AppSettingsScope.maybeOf(context)?.profileKidsMode ?? false;
+    final List<CatalogueEntry> works = kidsMode
+        ? person.related
+            .where((CatalogueEntry entry) => !entry.title.adultRated)
+            .toList(growable: false)
+        : person.related;
     return Scaffold(
       key: const ValueKey<String>('person-screen'),
       backgroundColor: palette.bg,
@@ -92,4 +99,5 @@ class PersonScreen extends StatelessWidget {
 }
 
 /// Keeps the person route reachable by canonical id for tests and deep links.
-CatalogueEntry? catalogueEntryForPerson(String id) => MockCatalogue.entryFor(id);
+CatalogueEntry? catalogueEntryForPerson(String id) =>
+    MockCatalogue.entryFor(id);

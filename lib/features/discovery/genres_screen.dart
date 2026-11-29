@@ -28,8 +28,10 @@ class GenresScreen extends StatelessWidget {
     final AppSettingsController settings = AppSettingsScope.of(context);
     final AppPalette palette = AppPalette.of(context);
     final ContentType type = settings.contentType;
+    final bool kidsMode = settings.profileKidsMode;
     final List<String> genres = <String>{
-      for (final title in MockCatalogue.forType(type)) ...title.genres,
+      for (final title in MockCatalogue.forType(type, kidsMode: kidsMode))
+        ...title.genres,
     }.toList()
       ..sort();
 
@@ -66,8 +68,7 @@ class GenresScreen extends StatelessWidget {
                   AppSpacing.x8,
                 ),
                 itemCount: genres.length,
-                gridDelegate:
-                    const SliverGridDelegateWithFixedCrossAxisCount(
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: 2,
                   crossAxisSpacing: AppSizes.gridSpacing,
                   mainAxisSpacing: AppSizes.gridSpacing,
@@ -75,8 +76,11 @@ class GenresScreen extends StatelessWidget {
                 ),
                 itemBuilder: (BuildContext context, int index) {
                   final String genre = genres[index];
-                  final int count =
-                      MockCatalogue.forGenre(genre, type: type).length;
+                  final int count = MockCatalogue.forGenre(
+                    genre,
+                    type: type,
+                    kidsMode: kidsMode,
+                  ).length;
                   final List<Color> art = artFor(type, index);
                   return _GenreTile(
                     key: ValueKey<String>('genre-$genre'),
