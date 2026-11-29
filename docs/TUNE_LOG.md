@@ -2,6 +2,29 @@
 
 Running record of direct visual instructions and the values they changed. Newest first.
 
+## 2026-11-29 — Phase 4.1 hero zoom and dock glass (CR-19, CR-20)
+
+**Type:** USER-OVERRIDE (R8). CR-19 asks for a wide, slightly zoomed hero
+poster; CR-20 asks for clearly see-through dock and hamburger glass. The kit
+values stay listed so every change can be reverted.
+
+| Item | Old value | New value | Kit value | How to revert |
+|---|---|---|---|---|
+| Hero artwork zoom | 1.06, only while the parallax moved | **1.12 at every position** | cover fit (the kit has no extra zoom) | `AppSizes.heroArtworkZoom` |
+| Hero artwork clip | none on the static page | **ClipRect around the scaled artwork** | — | `HeroCarousel._HeroPage` |
+| Dock/hamburger tint | `0xB3101013` (70%) | **31% at 100%** via `dockGlassTint` | `0xCC101013` (80%) | `AppColors.dockGlassTint` |
+| Dock/hamburger blur | 24 | **14** | 24 (`blur.glass`) | `AppColors.glassDockBlur` |
+| Dock/hamburger border | `0x1FFFFFFF` (12%) | **`0x29FFFFFF` (16%)** | 12% | `AppColors.dockGlassBorder` |
+| Dock/hamburger top highlight | white 7% → 1.5% | **white 16% → 2%** | — | `dockGlassHighlightTop/Bottom` |
+| Dock/hamburger shadow | none | **`0x73000000`, blur 18, y 8** | — | `dockGlassShadow` |
+| Glass slider range | 60–140% | **0–140%, 0 = Off** | — | `appearance_screen.dart`, `setGlassIntensity` clamp |
+
+**Reason:** direct user instruction. The dock and the round hamburger button now
+use one BackdropFilter each inside a RepaintBoundary. Off keeps a 30% tinted
+surface with no blur. The section popup follows the same tint/blur so the Off
+state is consistent. Full rationale in `docs/PHASE4_1_DECISIONS.md`
+(P41-D14–P41-D16).
+
 ## 2026-11-28 — Home hero full-bleed 50% (CR-03)
 
 **Type:** USER-OVERRIDE (R8). CR-03 fixes the hero at half the screen and asks

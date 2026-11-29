@@ -100,77 +100,84 @@ class SectionSwitcher extends StatelessWidget {
   Widget build(BuildContext context) {
     final double glassIntensity =
         AppSettingsScope.maybeOf(context)?.glassIntensity ?? 1;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(AppSizes.switcherRadius),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
-        child: Container(
-          key: const ValueKey<String>('section-switcher'),
-          width: AppSizes.switcherWidth,
-          decoration: BoxDecoration(
-            color: AppColors.glassTint(glassIntensity),
-            borderRadius: BorderRadius.circular(AppSizes.switcherRadius),
-            border: Border.all(color: AppColors.glassBorder),
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: <Color>[
-                Colors.white.withValues(alpha: 0.08),
-                Colors.white.withValues(alpha: 0.015),
-              ],
-            ),
-            boxShadow: const <BoxShadow>[
-              BoxShadow(
-                color: AppColors.overlayBar,
-                blurRadius: 32,
-                offset: Offset(0, 14),
-              ),
-            ],
+    final double blur = AppColors.dockGlassBlur(glassIntensity);
+    Widget panel = Container(
+      key: const ValueKey<String>('section-switcher'),
+      width: AppSizes.switcherWidth,
+      decoration: BoxDecoration(
+        color: AppColors.dockGlassTint(glassIntensity),
+        borderRadius: BorderRadius.circular(AppSizes.switcherRadius),
+        border: Border.all(color: AppColors.dockGlassBorder),
+        gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[
+            AppColors.dockGlassHighlightTop,
+            AppColors.dockGlassHighlightBottom,
+          ],
+        ),
+        boxShadow: const <BoxShadow>[
+          BoxShadow(
+            color: AppColors.dockGlassShadow,
+            blurRadius: 18,
+            offset: Offset(0, 8),
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(18, 14, 18, 8),
-                child: Row(
-                  children: <Widget>[
-                    Text(
-                      'SECTIONS',
-                      style: AppText.sectionOverline.copyWith(
-                        color: Colors.white54,
-                        letterSpacing: 1.8,
-                      ),
-                    ),
-                    const Spacer(),
-                    Icon(
-                      Icons.layers_outlined,
-                      size: 15,
-                      color: Colors.white.withValues(alpha: 0.34),
-                    ),
-                  ],
-                ),
-              ),
-              for (final _SectionEntry entry in _entries)
-                _SectionRow(
-                  key: ValueKey<String>('section-${entry.id}'),
-                  entry: entry,
-                  selected: entry.mode == selectedMode,
-                  onTap: () => onSelectMode(entry.mode),
-                ),
-              if (onOpenSenpai != null) ...<Widget>[
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 4, 18, 4),
-                  child: Divider(
-                    height: 1,
-                    color: Colors.white.withValues(alpha: 0.10),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 14, 18, 8),
+            child: Row(
+              children: <Widget>[
+                Text(
+                  'SECTIONS',
+                  style: AppText.sectionOverline.copyWith(
+                    color: Colors.white54,
+                    letterSpacing: 1.8,
                   ),
                 ),
-                _SenpaiRow(onTap: onOpenSenpai!),
+                const Spacer(),
+                Icon(
+                  Icons.layers_outlined,
+                  size: 15,
+                  color: Colors.white.withValues(alpha: 0.34),
+                ),
               ],
-              const SizedBox(height: 8),
-            ],
+            ),
           ),
-        ),
+          for (final _SectionEntry entry in _entries)
+            _SectionRow(
+              key: ValueKey<String>('section-${entry.id}'),
+              entry: entry,
+              selected: entry.mode == selectedMode,
+              onTap: () => onSelectMode(entry.mode),
+            ),
+          if (onOpenSenpai != null) ...<Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 4, 18, 4),
+              child: Divider(
+                height: 1,
+                color: Colors.white.withValues(alpha: 0.10),
+              ),
+            ),
+            _SenpaiRow(onTap: onOpenSenpai!),
+          ],
+          const SizedBox(height: 8),
+        ],
+      ),
+    );
+    if (blur > 0) {
+      panel = BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+        child: panel,
+      );
+    }
+    return RepaintBoundary(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(AppSizes.switcherRadius),
+        child: panel,
       ),
     );
   }

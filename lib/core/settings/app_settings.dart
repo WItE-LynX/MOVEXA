@@ -231,7 +231,7 @@ class AppSettingsController extends ChangeNotifier {
     );
     _glassIntensity =
         (_prefs.getDouble('theme_prefs.glassIntensity') ?? _glassIntensity)
-            .clamp(0.6, 1.4)
+            .clamp(0.0, 1.4)
             .toDouble();
     _rotatingBackground = _prefs.getBool('profile_prefs.rotatingBackground') ??
         _rotatingBackground;
@@ -543,7 +543,7 @@ class AppSettingsController extends ChangeNotifier {
   }
 
   void setGlassIntensity(double value) {
-    final double clamped = value.clamp(0.6, 1.4).toDouble();
+    final double clamped = value.clamp(0.0, 1.4).toDouble();
     if (_glassIntensity == clamped) return;
     _glassIntensity = clamped;
     _writeDouble('theme_prefs.glassIntensity', clamped);
@@ -1291,7 +1291,7 @@ class AppSettingsController extends ChangeNotifier {
         }
         final Object? glass = rawTheme['glassIntensity'];
         if (glass is num) {
-          _glassIntensity = glass.toDouble().clamp(0.6, 1.4);
+          _glassIntensity = glass.toDouble().clamp(0.0, 1.4);
           _writeDouble('theme_prefs.glassIntensity', _glassIntensity);
         }
         final Object? rotating = rawTheme['rotatingBackground'];

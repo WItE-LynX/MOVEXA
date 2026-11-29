@@ -214,7 +214,9 @@ class AppearanceScreen extends StatelessWidget {
                         child: Text('Glass intensity', style: AppText.rowTitle),
                       ),
                       Text(
-                        '${(settings.glassIntensity * 100).round()}%',
+                        settings.glassIntensity <= 0
+                            ? 'Off'
+                            : '${(settings.glassIntensity * 100).round()}%',
                         style: AppText.rowSubtitle.copyWith(
                           color: palette.accent,
                           fontWeight: FontWeight.w600,
@@ -224,8 +226,9 @@ class AppearanceScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: AppSpacing.x1),
                   Text(
-                    'Controls the dock and sheet tint. The kit blur base stays '
-                    'fixed; lower values show more of the artwork.',
+                    'Controls the dock and hamburger glass. Set it to Off for a '
+                    'tinted surface without blur; lower values show more of the '
+                    'artwork.',
                     style: AppText.caption.copyWith(
                       color: palette.textSecondary,
                     ),
@@ -233,10 +236,12 @@ class AppearanceScreen extends StatelessWidget {
                   Slider(
                     key: const ValueKey<String>('appearance-glass-intensity'),
                     value: settings.glassIntensity,
-                    min: 0.6,
+                    min: 0,
                     max: 1.4,
-                    divisions: 8,
-                    label: '${(settings.glassIntensity * 100).round()}%',
+                    divisions: 7,
+                    label: settings.glassIntensity <= 0
+                        ? 'Off'
+                        : '${(settings.glassIntensity * 100).round()}%',
                     onChanged: settings.setGlassIntensity,
                   ),
                 ],

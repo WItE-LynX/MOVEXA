@@ -59,12 +59,8 @@ class HeroCarousel extends StatelessWidget {
                   return _HeroPage(
                     key: ValueKey<String>('hero-page-$pageIndex'),
                     title: title,
-                    parallax: reduceMotion
-                        ? 0
-                        : delta * AppSizes.heroParallax,
-                    heroTag: reduceMotion
-                        ? null
-                        : 'home-hero-${title.id}',
+                    parallax: reduceMotion ? 0 : delta * AppSizes.heroParallax,
+                    heroTag: reduceMotion ? null : 'home-hero-${title.id}',
                     onOpen: () => onOpen(title),
                     onInfo: () => onInfo(title),
                   );
@@ -125,22 +121,25 @@ class _HeroPage extends StatelessWidget {
     final AppPalette palette = AppPalette.of(context);
     final String genres = title.genres.take(2).join(' · ').toUpperCase();
     final String meta = '$genres · ${title.episodeLabel.toUpperCase()}';
-    Widget artwork = Artwork(
-      artIndex: title.artIndex,
-      asset: title.artAsset,
-      seed: title.title,
-      glyphSize: 220,
-      glyphOpacity: 0.09,
-      glyphAlignment: Alignment.topCenter,
-    );
-    if (parallax != 0) {
-      artwork = ClipRect(
-        child: Transform.translate(
-          offset: Offset(parallax, 0),
-          child: Transform.scale(scale: 1.06, child: artwork),
+    // CR-19: cover fit plus 12% extra zoom at every position, including the
+    // static/reduce-motion path. The parallax translation stays inside the
+    // clip and moves the oversized artwork without exposing an edge.
+    Widget artwork = ClipRect(
+      child: Transform.translate(
+        offset: Offset(parallax, 0),
+        child: Transform.scale(
+          scale: AppSizes.heroArtworkZoom,
+          child: Artwork(
+            artIndex: title.artIndex,
+            asset: title.artAsset,
+            seed: title.title,
+            glyphSize: 220,
+            glyphOpacity: 0.09,
+            glyphAlignment: Alignment.topCenter,
+          ),
         ),
-      );
-    }
+      ),
+    );
     if (heroTag != null) {
       artwork = Hero(tag: heroTag!, child: artwork);
     }

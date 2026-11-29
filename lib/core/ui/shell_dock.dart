@@ -55,48 +55,23 @@ class ShellDock extends StatelessWidget {
                     ignoring: collapsed,
                     child: Semantics(
                       hidden: collapsed,
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(AppRadius.pill),
-                        child: BackdropFilter(
-                          filter: ImageFilter.blur(
-                            sigmaX: AppColors.glassDockBlur,
-                            sigmaY: AppColors.glassDockBlur,
-                          ),
-                          child: Container(
-                            key: const ValueKey<String>('dock-pill'),
-                            height: AppSizes.dockHeight,
-                            decoration: BoxDecoration(
-                              color: AppColors.glassTint(glassIntensity),
-                              borderRadius:
-                                  BorderRadius.circular(AppRadius.pill),
-                              border:
-                                  Border.all(color: AppColors.glassBorder),
-                              gradient: LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: <Color>[
-                                  Colors.white.withValues(alpha: 0.07),
-                                  Colors.white.withValues(alpha: 0.015),
-                                ],
-                              ),
-                            ),
-                            child: Material(
-                              type: MaterialType.transparency,
-                              child: Row(
-                                children: <Widget>[
-                                  for (final DockTabInfo tab in dockTabInfos)
-                                    Expanded(
-                                      child: _DockItem(
-                                        tab: tab,
-                                        selected: tab.id == selectedId,
-                                        showLabel: showLabels,
-                                        interactive: interactive,
-                                        onTap: () => onSelect(tab),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
+                      child: _DockPillGlass(
+                        glassIntensity: glassIntensity,
+                        child: Material(
+                          type: MaterialType.transparency,
+                          child: Row(
+                            children: <Widget>[
+                              for (final DockTabInfo tab in dockTabInfos)
+                                Expanded(
+                                  child: _DockItem(
+                                    tab: tab,
+                                    selected: tab.id == selectedId,
+                                    showLabel: showLabels,
+                                    interactive: interactive,
+                                    onTap: () => onSelect(tab),
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
                       ),
@@ -113,6 +88,63 @@ class ShellDock extends StatelessWidget {
             glassIntensity: glassIntensity,
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _DockPillGlass extends StatelessWidget {
+  const _DockPillGlass({
+    required this.glassIntensity,
+    required this.child,
+  });
+
+  final double glassIntensity;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final double blur = AppColors.dockGlassBlur(glassIntensity);
+    Widget glass = Container(
+      key: const ValueKey<String>('dock-pill'),
+      height: AppSizes.dockHeight,
+      decoration: BoxDecoration(
+        color: AppColors.dockGlassTint(glassIntensity),
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+        border: Border.all(color: AppColors.dockGlassBorder),
+        gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[
+            AppColors.dockGlassHighlightTop,
+            AppColors.dockGlassHighlightBottom,
+          ],
+        ),
+      ),
+      child: child,
+    );
+    if (blur > 0) {
+      glass = BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+        child: glass,
+      );
+    }
+    return RepaintBoundary(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(AppRadius.pill),
+          boxShadow: const <BoxShadow>[
+            BoxShadow(
+              color: AppColors.dockGlassShadow,
+              blurRadius: 18,
+              offset: Offset(0, 8),
+            ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(AppRadius.pill),
+          child: glass,
+        ),
       ),
     );
   }
@@ -135,8 +167,7 @@ class _DockItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Color iconColor =
-        selected ? AppColors.accent : AppColors.textPrimary;
+    final Color iconColor = selected ? AppColors.accent : AppColors.textPrimary;
     final Color labelColor =
         selected ? AppColors.textPrimary : AppColors.dockInactive;
     return Semantics(
@@ -229,34 +260,60 @@ class _MenuButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ClipOval(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(
-          sigmaX: AppColors.glassDockBlur,
-          sigmaY: AppColors.glassDockBlur,
+    final double blur = AppColors.dockGlassBlur(glassIntensity);
+    Widget glass = Container(
+      width: AppSizes.dockMenu,
+      height: AppSizes.dockMenu,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: AppColors.dockGlassTint(glassIntensity),
+        border: Border.all(color: AppColors.dockGlassBorder),
+        gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[
+            AppColors.dockGlassHighlightTop,
+            AppColors.dockGlassHighlightBottom,
+          ],
         ),
-        child: Material(
-          color: AppColors.glassTint(glassIntensity),
-          shape: const CircleBorder(
-            side: BorderSide(color: AppColors.glassBorder),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: PressScale(
-            child: InkWell(
-              key: const ValueKey<String>('dock-menu'),
-              onTap: interactive ? onTap : null,
-              child: const SizedBox(
-                width: AppSizes.dockMenu,
-                height: AppSizes.dockMenu,
-                child: Icon(
-                  Icons.menu_rounded,
-                  size: 22,
-                  color: Colors.white,
-                ),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: PressScale(
+          child: InkWell(
+            key: const ValueKey<String>('dock-menu'),
+            customBorder: const CircleBorder(),
+            onTap: interactive ? onTap : null,
+            child: const SizedBox.expand(
+              child: Icon(
+                Icons.menu_rounded,
+                size: 22,
+                color: Colors.white,
               ),
             ),
           ),
         ),
+      ),
+    );
+    if (blur > 0) {
+      glass = BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+        child: glass,
+      );
+    }
+    return RepaintBoundary(
+      child: DecoratedBox(
+        decoration: const BoxDecoration(
+          shape: BoxShape.circle,
+          boxShadow: <BoxShadow>[
+            BoxShadow(
+              color: AppColors.dockGlassShadow,
+              blurRadius: 18,
+              offset: Offset(0, 8),
+            ),
+          ],
+        ),
+        child: ClipOval(child: glass),
       ),
     );
   }

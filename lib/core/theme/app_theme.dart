@@ -56,10 +56,38 @@ class AppColors {
     return const Color(0xFF101013).withValues(alpha: alpha);
   }
 
+  /// CR-20 dock/hamburger glass. The 1.0 value is about 31% tint, inside the
+  /// requested 25–35% band. `0` is the Off fallback: a tinted surface with no
+  /// blur, handled by [AppColors.dockGlassBlur].
+  static Color dockGlassTint(double intensity) {
+    if (intensity <= 0) {
+      return const Color(0xFF101013).withValues(alpha: 0.30);
+    }
+    final double alpha = 0.22 + (intensity.clamp(0, 1.4) / 1.4) * 0.13;
+    return const Color(0xFF101013).withValues(alpha: alpha);
+  }
+
+  /// CR-20: 1 px border at 16% white.
+  static const Color dockGlassBorder = Color(0x29FFFFFF);
+
+  /// CR-20: soft top highlight over the tint.
+  static const Color dockGlassHighlightTop = Color(0x29FFFFFF);
+  static const Color dockGlassHighlightBottom = Color(0x05FFFFFF);
+
+  /// CR-20: soft drop shadow behind the glass.
+  static const Color dockGlassShadow = Color(0x73000000);
+
   /// CR-07 USER-OVERRIDE: the dock tint drops from 0xCC to 0xB3 so more of
   /// the artwork shows through. The blur stays at the kit base of 24.
-  static const double glassDockBlur = 24;
+  ///
+  /// CR-20 USER-OVERRIDE: the dock/hamburger blur drops to 14 and the tint is
+  /// now [dockGlassTint]; the old kit values are kept in `docs/TUNE_LOG.md`.
+  static const double glassDockBlur = 14;
   static const Color glassBorder = Color(0x1FFFFFFF);
+
+  /// CR-20: Off (0) removes the blur but keeps the tinted fallback.
+  static double dockGlassBlur(double intensity) =>
+      intensity <= 0 ? 0 : glassDockBlur;
   static const Color rating = Color(0xFFFFC24B);
 
   static const Color danger = Color(0xFFFF4D57);
@@ -237,6 +265,7 @@ class AppSizes {
 
   static const double heroHeight = 416;
   static const double heroHeightFraction = 0.5;
+  static const double heroArtworkZoom = 1.12;
   static const double heroDotsHeight = 36;
   static const double heroTitleMaxWidth = 312;
   static const double heroButtonHeight = 38;
@@ -336,6 +365,11 @@ class AppSizes {
   static const double progressTrack = 4;
   static const double gridSpacing = 10.7;
   static const double gridRowSpacing = 18;
+
+  /// CR-21: saved-poster progress ring `[DERIVED]` from the kit 4 dp progress
+  /// track and the 38 dp active pill.
+  static const double savedRing = 34;
+  static const double savedRingStroke = 3.2;
   static const double detailAction = 44;
   static const double detailHeroScrim = 0.55;
   static const double calendarDot = 5;
@@ -743,6 +777,14 @@ class AppDurations {
   /// CR-17: Profile-tab entrance stagger `[DERIVED]` from the kit normal
   /// duration; reduce motion skips it.
   static const Duration profileEntrance = Duration(milliseconds: 400);
+
+  /// CR-21: My List card entrance `[DERIVED]` from the kit slow (380) plus
+  /// press (120) durations; reduce motion skips it.
+  static const Duration listEntrance = Duration(milliseconds: 500);
+
+  /// CR-21: My List local skeleton gate, matching the existing LocalLoader
+  /// 220 ms convention. Reduce motion removes the gate.
+  static const Duration listSkeletonHold = Duration(milliseconds: 220);
 }
 
 /// Theme-aware semantic palette. Widgets read this instead of raw colours so

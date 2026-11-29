@@ -28,11 +28,33 @@ see why the code looks the way it does.
 | P41-D12 | S90 uses the kit filled fields (surface2, 14 dp radius) with the theme's focus ring, a 96 dp gradient-ring avatar, a 16:9 cover preview, live `n/24` and `n/160` counters, and the shared dialog style. No decorative route transition is added, so reduce motion needs no special path. | S90 §2/§5 and CR-18; the screen stays usable under reduce motion. | `edit_profile_screen.dart`. |
 | P41-D13 | The profile menu keeps the existing glass bottom-sheet treatment but uses a `Material` surface under the ListTiles so ink and tile backgrounds paint correctly. | Flutter asserts when a ListTile sits under a decorated box with a colour; the menu must not throw in tests or on device. | `profile_home_screen.dart` `_openMenu`. |
 
+## M3 — Home hero ratio and dock/hamburger glass (CR-19/CR-20)
+
+| ID | Decision | Why | Revert / revisit |
+|---|---|---|---|
+| P41-D14 | The hero keeps the Phase 4 50% height and top-of-screen position. The artwork is now always wrapped in `ClipRect` + `Transform.scale(1.12)`, with the existing 24 dp parallax translated inside the clip. | CR-19 asks for cover fit with 8–15% extra zoom plus the parallax; applying the zoom on the static path too removes the size jump between pages. | `AppSizes.heroArtworkZoom`, `_HeroPage` in `hero_carousel.dart`. |
+| P41-D15 | Dock and hamburger use `dockGlassTint` (31% at 100%), blur 14, a 16% white border, a 16%→2% top highlight and a soft shadow. Each surface has exactly one `BackdropFilter` inside a `RepaintBoundary`. | CR-20's 25–35% tint / 12–16 blur / 16% border band. The previous 70% tint and 24 blur did not read as glass on the phone. | `AppColors.dockGlassTint`, `dockGlassBlur`, `dockGlassBorder`, `_DockPillGlass`. |
+| P41-D16 | Glass intensity now ranges 0–140%; 0 is Off and swaps the blur for a 30% tinted surface. The section popup uses the same tint/blur so the Off state is consistent. | CR-20 keeps the existing slider and asks for an Off fallback. | `setGlassIntensity` clamp, Appearance slider, `section_switcher.dart`. |
+
+## M4 — My List visual polish (CR-21)
+
+| ID | Decision | Why | Revert / revisit |
+|---|---|---|---|
+| P41-D17 | The top pill is a glass surface built from the CR-20 tint, border, highlight and shadow, with the profile initials in the avatar. It deliberately has no `BackdropFilter` because the pill sits on the flat page background; a blur would cost a layer and show nothing. | CR-21 asks for a glass header; CR-22 asks to cut backdrop filters. The tint/border/highlight still read as glass over the radial accent glow. | `_GlassHeader` in `my_list_screen.dart`. |
+| P41-D18 | Type and status chips share a `_SlidingChipBar`: one measured accent pill slides behind the selected chip with the kit fast duration. Measurement happens post-frame from `GlobalKey`s, so variable-width labels and horizontal scrolling both work. Reduce motion / animation Off uses `Duration.zero`. | CR-21's animated sliding indicator, without hard-coded chip widths. | `_SlidingChipBar`, `AppDurations.fast`. |
+| P41-D19 | Saved posters use a 14 dp card radius, a stronger bottom scrim, a bookmark badge, a rating badge, a status pill and a 34 dp progress ring (4 dp track derived to 3.2 dp). Cards use `PressScale` and a 500 ms fade/translate entrance with a 5% per-card stagger (capped at 40%). | CR-21's gradient scrim, saved badge, progress ring and staggered press/entrance. 500 ms = kit slow 380 + press 120. | `_SavedPoster`, `_ProgressRing`, `AppDurations.listEntrance`. |
+| P41-D20 | The first My List build shows a 6-card shimmer grid for the existing 220 ms `LocalLoader` convention, then the real grid. Reduce motion skips the gate and the entrance. | CR-21 asks for shimmer loading; the data is local and synchronous, so the gate is explicitly the app's established local-loader convention, not a network wait. | `_MyListSkeleton`, `AppDurations.listSkeletonHold`, `_gridReady`. |
+| P41-D21 | The sort sheet is the shared `showAppSheet` with `glass: true`: one blur in a `RepaintBoundary`, a readable 88% surface tint, glass sort tiles in a two-column wrap, and a transparent `Material` under the ListTiles. Other sheets keep the opaque surface. | CR-21's glass sort sheet; the `Material` fixes Flutter's "ListTile under DecoratedBox" assertion (same fix as P41-D13). | `showAppSheet(glass:)`, `_openOptions`. |
+| P41-D22 | Empty states use three fanned gradient poster cards with a bookmark glyph, the existing title/message copy and the Clear search action. | CR-21's designed empty states without changing any filter rule or copy. | `_EmptyState`, `_EmptyPoster`. |
+
 ## Open items carried into M6
 
 - **Q-113:** keep Profile lock gated (recommended) or build a local 4-digit PIN.
 - **Q-114:** confirm the stats definition above.
 - **Q-115:** confirm Settings moved into the Profile three-dot menu.
 - Cover/avatar crop policy is not in the kit; centre-crop is used.
-- Performance mode (CR-22) must also disable the S38 banner parallax; that
-  wiring lands in M5.
+- CR-20's final tint/blur must be evaluated over bright and dark posters on the
+  device in M6; adjust `dockGlassTint` / `glassDockBlur` and log the final
+  numbers in `docs/TUNE_LOG.md` if they change.
+- Performance mode (CR-22) must also disable the S38 banner parallax and the
+  My List entrance/shimmer; that wiring lands in M5.
