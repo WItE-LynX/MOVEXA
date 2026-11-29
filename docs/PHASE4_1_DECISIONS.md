@@ -56,15 +56,18 @@ see why the code looks the way it does.
 | P41-D25 | The performance audit found the debug APK contains 27.6 MB of zip holes from incremental `zipflinger` packaging. The Phase 3→4 byte comparison was therefore not a content measurement; the report uses a clean build plus the release split-per-ABI builds. | CR-23 asks why the APK did not grow. The 20 background JPEGs (4,508,836 B), `logo.png` (84,002 B) and launcher mipmaps are all present in the APK; genre art is painted in code, so it has no asset bytes. | `build_logs/apk_audit_before.txt`, `docs/PERFORMANCE_AND_SIZE_REPORT.md`. |
 | P41-D26 | `HeroCarousel` no longer wraps the whole `PageView` in an `AnimatedBuilder`. Each page listens to the `PageController` only around its artwork, so a page swipe rebuilds the clipped artwork transform instead of the PageView, title, gradients and button. | CR-22's whole-subtree rebuild candidate; the visual parallax is unchanged. | `hero_carousel.dart` `_HeroPage`. |
 
-## Open items carried into M6
+## User answers (29 November 2026)
 
-- **Q-113:** keep Profile lock gated (recommended) or build a local 4-digit PIN.
-- **Q-114:** confirm the stats definition above.
-- **Q-115:** confirm Settings moved into the Profile three-dot menu.
-- Cover/avatar crop policy is not in the kit; centre-crop is used.
-- CR-20's final tint/blur must be evaluated over bright and dark posters on the
-  device in M6; adjust `dockGlassTint` / `glassDockBlur` and log the final
-  numbers in `docs/TUNE_LOG.md` if they change.
+| ID | Answer | Effect |
+|---|---|---|
+| Q-113 | Profile lock stays gated; no PIN now. | S90 keeps the gated info state; no PIN storage or UI is added. |
+| Q-114 | Stats definition confirmed: My List = all saved; In progress = Watching or Reading; Completed = Completed; Kids Mode hidden titles excluded. | `profile_stats.dart` matches. `LibraryStatus` has no separate Reading value yet, so manga/novel reading still maps to Watching. |
+| Q-115 | Settings lives in the Profile three-dot menu; confirmed. | No gear on the Profile tab; D-TOK-43 stands. |
+| Q-116 | Centre-crop for cover and avatar accepted for now. | No crop UI is added; `BoxFit.cover` stands. |
+| Q-117 | Stays open until the device test. | Dock tint/blur is judged over bright and dark posters on the phone; log any change in `docs/TUNE_LOG.md`. |
+
+## Carried into M6
+
 - No Android device or emulator is attached in this session, so the CR-22
   before/after gfxinfo/meminfo tables and the CR-24 captures are
   UNVERIFIED-ON-DEVICE. The profile APK is built and ready to install.
