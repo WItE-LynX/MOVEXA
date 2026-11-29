@@ -70,6 +70,13 @@ see why the code looks the way it does.
 | P4-D39 | The wrapper is applied to S30 Trailer (the only video player surface built in Phase 4) and to S34/S35. The real S31/S62 player, still Phase 9, will reuse the same wrapper. | CR-12 names the player and readers; no Phase 9 playback code is added early. | The three `FullscreenLandscape` wraps. |
 | P4-D40 | Safe areas stay inside the child screens; the wrapper does not add padding. Landscape tests run at 844×390 with cutout padding and assert no overflow. | CR-12 safe-area requirement; the existing screens already use `SafeArea`. | `SafeArea` in each reader/trailer. |
 
-## M6
+## M6 — source-resolution and Senpai specs, reconciliation
 
-Filled in as the milestone lands.
+| ID | Decision | Why | Revert / revisit |
+|---|---|---|---|
+| P4-D41 | CR-11 is recorded as a deferred spec in `SPEC_V2\13_AUTO_SOURCE_RESOLUTION.md`: candidate model, hard filters, audio/dub/subtitle scoring, tie-breakers, fallback and acceptance criteria. No resolver, provider, scraper or network code is added and S16 stays a placeholder. | CR-11 asks for the requirement and data contract only. | `S16_Sources.md` §9. |
+| P4-D42 | Source origin remains **Q-103 NEEDS-USER-DECISION**. The recommendation is licensed or user-provided sources only; a built-in third-party catalogue is explicitly not recommended. | Rights and store-policy risk; no provider ecosystem is in Phase 4. | `06_OPEN_QUESTIONS.md` Q-103. |
+| P4-D43 | The Senpai spec in `S88_Senpai.md` now covers the companion model, free/token unlock, ownership, roaming bounds, touch reactions, idle animation, reduce motion, asset format and acceptance. The Phase 4 shell is unchanged. | CR-08 asks for the full spec without building the behaviour. | `SenpaiScreen`. |
+| P4-D44 | Senpai v1 is shell-only. The roaming overlay never appears on the player, readers or other pushed routes, and reduce motion shows a static pose. | Q-112 recommendation; avoids covering playback and reading controls. | S88 §5/§6. |
+| P4-D45 | Reconciliation keeps exactly four content types. Songs/Visuals are removed from S04, S05, S07, S14, S15, the design system colour table and the token-premium surface table; S66–S71 stay archived. | D-TOK-31 requires one consistent inventory. | The edited spec files. |
+| P4-D46 | The question register is recounted to 110 tracked ids. Q-101 is locked (D-TOK-32); Q-102, Q-104 and Q-105 are ASKs; Q-103 is NEEDS-USER-DECISION; Q-106–Q-112 are deferred-feature questions. | The old summary still described Q-101 as a recommendation and omitted Q-105. | `06_OPEN_QUESTIONS.md` summary. |
