@@ -307,11 +307,7 @@ class _MistyFallback extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: <Color>[
-            Color(0xFF2A1745),
-            Color(0xFF120C1E),
-            Color(0xFF000000),
-          ],
+          colors: AppColors.profileFallbackGradient,
         ),
       ),
     );

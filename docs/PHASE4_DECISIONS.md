@@ -80,3 +80,12 @@ see why the code looks the way it does.
 | P4-D44 | Senpai v1 is shell-only. The roaming overlay never appears on the player, readers or other pushed routes, and reduce motion shows a static pose. | Q-112 recommendation; avoids covering playback and reading controls. | S88 §5/§6. |
 | P4-D45 | Reconciliation keeps exactly four content types. Songs/Visuals are removed from S04, S05, S07, S14, S15, the design system colour table and the token-premium surface table; S66–S71 stay archived. | D-TOK-31 requires one consistent inventory. | The edited spec files. |
 | P4-D46 | The question register is recounted to 110 tracked ids. Q-101 is locked (D-TOK-32); Q-102, Q-104 and Q-105 are ASKs; Q-103 is NEEDS-USER-DECISION; Q-106–Q-112 are deferred-feature questions. | The old summary still described Q-101 as a recommendation and omitted Q-105. | `06_OPEN_QUESTIONS.md` summary. |
+
+## M7 — verification and report
+
+| ID | Decision | Why | Revert / revisit |
+|---|---|---|---|
+| P4-D47 | Genre art gradients and the profile fallback/avatar colours moved from screen files into `AppColors`. There are now **zero raw hex colours outside `app_theme.dart`**. | M7 scan rule; CR-05/CR-14 should not add screen-local colour literals. | `AppColors.genreArtSets`, `.profileFallbackGradient`, `.profileAvatarPlaceholder`. |
+| P4-D48 | `test/phase4_m7_test.dart` covers the CR-06 launcher/brand asset set at all densities and the CR-11 inert Sources placeholder. The suite is **101 tests**. | CR-06 is resource-level and CR-11 is spec-only, so both need a guard outside the screen tests. | The new test file. |
+| P4-D49 | The build identity moves to `Phase 4`, stamp `2026-11-29 09:17`; version stays `0.1.0 (1)`. The debug APK is the verification artefact. | The About screen must prove which binary is installed; no version policy changed. | `lib/core/build_info.dart`. |
+| P4-D50 | Visual capture is skipped because `adb devices` lists no device. The phone checklist is handed to the user instead of claiming screenshots. | R7 capture requires a connected, authorised device. | Run the checklist when a device is attached. |

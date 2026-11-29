@@ -84,8 +84,8 @@ class ProfilePickerScreen extends StatelessWidget {
                   colors: <Color>[
                     Colors.transparent,
                     Colors.transparent,
-                    Color(0xFF000000),
-                    Color(0xFF000000),
+                    AppColors.bg,
+                    AppColors.bg,
                   ],
                   stops: <double>[0, 0.34, 0.58, 1],
                 ),
@@ -326,7 +326,7 @@ class _ProfileTile extends StatelessWidget {
                   child: Stack(
                     fit: StackFit.expand,
                     children: <Widget>[
-                      const ColoredBox(color: Color(0xFF24143F)),
+                      const ColoredBox(color: AppColors.profileAvatarPlaceholder),
                       Center(
                         child: Icon(
                           icon,

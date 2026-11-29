@@ -73,8 +73,8 @@ class RouteStubScreen extends StatelessWidget {
             const SizedBox(height: AppSpacing.x2),
             Text(
               'This screen is part of the complete MOVEXA route tree. It is '
-              'intentionally inert in Phase 1 so the shell can be verified '
-              'without inventing feature behaviour.',
+              'intentionally inert so the shell can be verified without '
+              'inventing feature behaviour.',
               style: AppText.body,
             ),
             const SizedBox(height: AppSpacing.x6),

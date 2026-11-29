@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../content/content_type.dart';
+
 /// Central design tokens for the Flutter chrome.
 ///
 /// The native player palette (`#FF626D`) is deliberately absent: the native
@@ -83,6 +85,45 @@ class AppColors {
     <Color>[Color(0xFF4A1D3A), Color(0xFF291023), Color(0xFF0A0508)],
     <Color>[Color(0xFF23303D), Color(0xFF141D26), Color(0xFF06080A)],
   ];
+
+  /// CR-05 original genre art sets, one per content type. These are local
+  /// gradient placeholders, never third-party images.
+  static const Map<ContentType, List<List<Color>>> genreArtSets =
+      <ContentType, List<List<Color>>>{
+    ContentType.anime: <List<Color>>[
+      <Color>[Color(0xFF5A2A83), Color(0xFF160A26)],
+      <Color>[Color(0xFF1F5C73), Color(0xFF07171D)],
+      <Color>[Color(0xFF7A2B5A), Color(0xFF1C0714)],
+      <Color>[Color(0xFF3A3F8F), Color(0xFF0A0B24)],
+    ],
+    ContentType.movieTv: <List<Color>>[
+      <Color>[Color(0xFF7A2E2A), Color(0xFF1B0908)],
+      <Color>[Color(0xFF6B4A1F), Color(0xFF1A1206)],
+      <Color>[Color(0xFF2C4A63), Color(0xFF08131C)],
+      <Color>[Color(0xFF4C3550), Color(0xFF120B14)],
+    ],
+    ContentType.manga: <List<Color>>[
+      <Color>[Color(0xFF4A4A52), Color(0xFF0B0B0F)],
+      <Color>[Color(0xFF6B2F2F), Color(0xFF160808)],
+      <Color>[Color(0xFF3E4F45), Color(0xFF0A120E)],
+      <Color>[Color(0xFF5C4A2E), Color(0xFF161006)],
+    ],
+    ContentType.novel: <List<Color>>[
+      <Color>[Color(0xFF2E4A3A), Color(0xFF08130D)],
+      <Color>[Color(0xFF5A2F3A), Color(0xFF17080C)],
+      <Color>[Color(0xFF3A425C), Color(0xFF0A0D17)],
+      <Color>[Color(0xFF6B5326), Color(0xFF171105)],
+    ],
+  };
+
+  /// CR-14 fallback mist behind the Who's watching picture.
+  static const List<Color> profileFallbackGradient = <Color>[
+    Color(0xFF2A1745),
+    Color(0xFF120C1E),
+    Color(0xFF000000),
+  ];
+
+  static const Color profileAvatarPlaceholder = Color(0xFF24143F);
 }
 
 class AccentOption {
