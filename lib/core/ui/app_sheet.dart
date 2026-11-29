@@ -21,6 +21,8 @@ Future<T?> showAppSheet<T>(
   final AppPalette palette = AppPalette.of(context);
   final double intensity =
       AppSettingsScope.maybeOf(context)?.glassIntensity ?? 1;
+  final bool performanceMode =
+      AppSettingsScope.maybeOf(context)?.performanceModeOn ?? false;
   return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: true,
@@ -92,7 +94,8 @@ Future<T?> showAppSheet<T>(
       );
       if (!glass) return panel;
 
-      final double blur = AppColors.dockGlassBlur(intensity);
+      final double blur =
+          AppColors.dockGlassBlur(intensity) * (performanceMode ? 0.5 : 1);
       Widget glassPanel = DecoratedBox(
         decoration: BoxDecoration(
           color: sheetPalette.surface.withValues(alpha: 0.88),

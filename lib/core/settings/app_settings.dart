@@ -61,6 +61,22 @@ enum AppAnimationStyle {
   final String label;
 }
 
+/// CR-22 performance preset.
+///
+/// Auto keeps the visual defaults and relies on reduce motion. On trims the
+/// expensive layers (backdrop blur, parallax, shimmer and Ken Burns) without
+/// changing layout or content. Off keeps the full effects unless the user has
+/// also enabled reduce motion.
+enum PerformanceMode {
+  auto('Auto'),
+  on('On'),
+  off('Off');
+
+  const PerformanceMode(this.label);
+
+  final String label;
+}
+
 /// The nine local notification categories from S87.
 ///
 /// Account and security is locked on. Every other category is off by default
@@ -127,6 +143,7 @@ class AppSettingsController extends ChangeNotifier {
   String _fontFamily = 'Inter';
   bool _reduceMotion = false;
   AppAnimationStyle _animationStyle = AppAnimationStyle.standard;
+  PerformanceMode _performanceMode = PerformanceMode.auto;
   double _glassIntensity = 1;
   bool _rotatingBackground = true;
   bool _kenBurns = true;
@@ -228,6 +245,11 @@ class AppSettingsController extends ChangeNotifier {
       AppAnimationStyle.values,
       _prefs.getString('theme_prefs.animationStyle'),
       _animationStyle,
+    );
+    _performanceMode = _enumByName(
+      PerformanceMode.values,
+      _prefs.getString('theme_prefs.performanceMode'),
+      _performanceMode,
     );
     _glassIntensity =
         (_prefs.getDouble('theme_prefs.glassIntensity') ?? _glassIntensity)
@@ -481,6 +503,7 @@ class AppSettingsController extends ChangeNotifier {
   String get fontFamily => _fontFamily;
   bool get reduceMotion => _reduceMotion;
   AppAnimationStyle get animationStyle => _animationStyle;
+  PerformanceMode get performanceMode => _performanceMode;
   double get glassIntensity => _glassIntensity;
   bool get rotatingBackground => _rotatingBackground;
   bool get kenBurns => _kenBurns;
@@ -491,6 +514,21 @@ class AppSettingsController extends ChangeNotifier {
   /// True when decorative motion should be suppressed for any reason.
   bool get motionDisabled =>
       _reduceMotion || _animationStyle == AppAnimationStyle.off;
+
+  /// CR-22: Performance mode On trims blur, parallax, shimmer and Ken Burns.
+  bool get performanceModeOn => _performanceMode == PerformanceMode.on;
+
+  /// Half-sigma blur when Performance mode is On; full sigma otherwise.
+  double get glassBlurScale => performanceModeOn ? 0.5 : 1;
+
+  /// Ken Burns stays off when the user turned it off or asked for performance.
+  bool get kenBurnsActive => _kenBurns && !performanceModeOn;
+
+  /// Parallax, hero transitions and ambient timers respect both switches.
+  bool get ambientMotionEnabled => !motionDisabled && !performanceModeOn;
+
+  /// Shimmer is decorative; reduce motion and Performance mode both skip it.
+  bool get shimmerEnabled => !motionDisabled && !performanceModeOn;
 
   double get motionScale =>
       _reduceMotion || _animationStyle == AppAnimationStyle.off
@@ -539,6 +577,13 @@ class AppSettingsController extends ChangeNotifier {
     if (_animationStyle == value) return;
     _animationStyle = value;
     _writeString('theme_prefs.animationStyle', value.name);
+    notifyListeners();
+  }
+
+  void setPerformanceMode(PerformanceMode value) {
+    if (_performanceMode == value) return;
+    _performanceMode = value;
+    _writeString('theme_prefs.performanceMode', value.name);
     notifyListeners();
   }
 
@@ -591,6 +636,7 @@ class AppSettingsController extends ChangeNotifier {
     _fontFamily = 'Inter';
     _reduceMotion = false;
     _animationStyle = AppAnimationStyle.standard;
+    _performanceMode = PerformanceMode.auto;
     _glassIntensity = 1;
     _rotatingBackground = true;
     _kenBurns = true;
@@ -602,6 +648,7 @@ class AppSettingsController extends ChangeNotifier {
     _writeString('theme_prefs.font', _fontFamily);
     _writeBool('theme_prefs.reduceMotion', _reduceMotion);
     _writeString('theme_prefs.animationStyle', _animationStyle.name);
+    _writeString('theme_prefs.performanceMode', _performanceMode.name);
     _writeDouble('theme_prefs.glassIntensity', _glassIntensity);
     _writeBool('profile_prefs.rotatingBackground', true);
     _writeBool('profile_prefs.kenBurns', true);
@@ -1143,6 +1190,7 @@ class AppSettingsController extends ChangeNotifier {
         'font': _fontFamily,
         'reduceMotion': _reduceMotion,
         'animationStyle': _animationStyle.name,
+        'performanceMode': _performanceMode.name,
         'glassIntensity': _glassIntensity,
         'rotatingBackground': _rotatingBackground,
         'kenBurns': _kenBurns,
@@ -1288,6 +1336,15 @@ class AppSettingsController extends ChangeNotifier {
             _animationStyle,
           );
           _writeString('theme_prefs.animationStyle', _animationStyle.name);
+        }
+        final Object? performance = rawTheme['performanceMode'];
+        if (performance is String) {
+          _performanceMode = _enumByName(
+            PerformanceMode.values,
+            performance,
+            _performanceMode,
+          );
+          _writeString('theme_prefs.performanceMode', _performanceMode.name);
         }
         final Object? glass = rawTheme['glassIntensity'];
         if (glass is num) {

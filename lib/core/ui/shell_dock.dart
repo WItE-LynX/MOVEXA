@@ -22,6 +22,7 @@ class ShellDock extends StatelessWidget {
     this.collapsed = false,
     this.reduceMotion = false,
     this.glassIntensity = 1,
+    this.performanceMode = false,
   });
 
   final String selectedId;
@@ -32,6 +33,9 @@ class ShellDock extends StatelessWidget {
   final bool collapsed;
   final bool reduceMotion;
   final double glassIntensity;
+
+  /// CR-22: Performance mode On halves the backdrop blur on both surfaces.
+  final bool performanceMode;
 
   @override
   Widget build(BuildContext context) {
@@ -57,6 +61,7 @@ class ShellDock extends StatelessWidget {
                       hidden: collapsed,
                       child: _DockPillGlass(
                         glassIntensity: glassIntensity,
+                        performanceMode: performanceMode,
                         child: Material(
                           type: MaterialType.transparency,
                           child: Row(
@@ -86,6 +91,7 @@ class ShellDock extends StatelessWidget {
             onTap: onMenu,
             interactive: interactive,
             glassIntensity: glassIntensity,
+            performanceMode: performanceMode,
           ),
         ],
       ),
@@ -96,15 +102,18 @@ class ShellDock extends StatelessWidget {
 class _DockPillGlass extends StatelessWidget {
   const _DockPillGlass({
     required this.glassIntensity,
+    required this.performanceMode,
     required this.child,
   });
 
   final double glassIntensity;
+  final bool performanceMode;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final double blur = AppColors.dockGlassBlur(glassIntensity);
+    final double blur =
+        AppColors.dockGlassBlur(glassIntensity) * (performanceMode ? 0.5 : 1);
     Widget glass = Container(
       key: const ValueKey<String>('dock-pill'),
       height: AppSizes.dockHeight,
@@ -252,15 +261,18 @@ class _MenuButton extends StatelessWidget {
     required this.onTap,
     required this.interactive,
     required this.glassIntensity,
+    required this.performanceMode,
   });
 
   final VoidCallback onTap;
   final bool interactive;
   final double glassIntensity;
+  final bool performanceMode;
 
   @override
   Widget build(BuildContext context) {
-    final double blur = AppColors.dockGlassBlur(glassIntensity);
+    final double blur =
+        AppColors.dockGlassBlur(glassIntensity) * (performanceMode ? 0.5 : 1);
     Widget glass = Container(
       width: AppSizes.dockMenu,
       height: AppSizes.dockMenu,

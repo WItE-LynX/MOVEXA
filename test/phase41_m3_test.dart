@@ -107,7 +107,7 @@ void main() {
     settings.setGlassIntensity(0);
     await tester.pumpAndSettle();
     expect(settings.glassIntensity, 0);
-    expect(find.text('Off'), findsOneWidget);
+    expect(find.text('Off'), findsWidgets);
 
     final Slider slider = tester.widget<Slider>(
       find.byKey(const ValueKey<String>('appearance-glass-intensity')),

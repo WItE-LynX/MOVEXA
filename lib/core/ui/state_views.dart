@@ -130,7 +130,7 @@ class SkeletonBox extends StatelessWidget {
       ),
     );
     final bool animate =
-        !(AppSettingsScope.maybeOf(context)?.motionDisabled ?? true);
+        AppSettingsScope.maybeOf(context)?.shimmerEnabled ?? false;
     if (!animate) return base;
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),

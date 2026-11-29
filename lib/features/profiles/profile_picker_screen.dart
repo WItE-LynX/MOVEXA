@@ -77,8 +77,9 @@ class ProfilePickerScreen extends StatelessWidget {
             height: pictureHeight,
             child: RotatingProfileBackground(
               enabled: settings.rotatingBackground,
-              kenBurns: settings.kenBurns,
-              reduceMotion: settings.motionDisabled,
+              kenBurns: settings.kenBurnsActive,
+              reduceMotion:
+                  settings.motionDisabled || settings.performanceModeOn,
             ),
           ),
           const Positioned.fill(

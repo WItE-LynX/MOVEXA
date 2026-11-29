@@ -90,7 +90,7 @@ class _MyListScreenState extends State<MyListScreen>
     }
     if (!_gateScheduled) {
       _gateScheduled = true;
-      if (settings.motionDisabled) {
+      if (settings.motionDisabled || settings.performanceModeOn) {
         _gridReady = true;
       } else {
         _entrance.duration = AppDurations.listEntrance * settings.motionScale;
@@ -100,6 +100,7 @@ class _MyListScreenState extends State<MyListScreen>
         });
       }
     } else if (!settings.motionDisabled &&
+        !settings.performanceModeOn &&
         !_entrance.isAnimating &&
         _entrance.value == 0) {
       _entrance.duration = AppDurations.listEntrance * settings.motionScale;
@@ -116,7 +117,7 @@ class _MyListScreenState extends State<MyListScreen>
 
   void _playEntrance() {
     final AppSettingsController settings = AppSettingsScope.of(context);
-    if (settings.motionDisabled) return;
+    if (settings.motionDisabled || settings.performanceModeOn) return;
     _entrance.duration = AppDurations.listEntrance * settings.motionScale;
     _entrance.forward(from: 0);
   }
@@ -461,7 +462,7 @@ class _MyListScreenState extends State<MyListScreen>
         _customListId == null ? null : settings.customList(_customListId!);
     final List<CustomList> typeLists =
         _type == null ? const <CustomList>[] : settings.customListsFor(_type!);
-    final bool motion = !settings.motionDisabled;
+    final bool motion = !settings.motionDisabled && !settings.performanceModeOn;
 
     return Scaffold(
       key: const ValueKey<String>('my-list-screen'),

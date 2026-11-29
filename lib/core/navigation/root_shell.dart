@@ -125,6 +125,7 @@ class RootShellState extends State<RootShell> {
             collapsed: _dockCollapsed,
             reduceMotion: settings.motionDisabled,
             glassIntensity: settings.glassIntensity,
+            performanceMode: settings.performanceModeOn,
           ),
         ),
       ),

@@ -369,6 +369,10 @@ class _EditableAvatar extends StatelessWidget {
                   File(path!),
                   width: AppSizes.editProfileAvatar,
                   height: AppSizes.editProfileAvatar,
+                  cacheWidth: (AppSizes.editProfileAvatar * 3)
+                      .round()
+                      .clamp(96, 512)
+                      .toInt(),
                   fit: BoxFit.cover,
                   errorBuilder:
                       (BuildContext context, Object error, StackTrace? stack) =>
@@ -409,6 +413,11 @@ class _CoverPreview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
+    final int coverDecodeWidth = (MediaQuery.sizeOf(context).width *
+            MediaQuery.devicePixelRatioOf(context))
+        .round()
+        .clamp(320, 1440)
+        .toInt();
     return AspectRatio(
       key: const ValueKey<String>('edit-profile-cover'),
       aspectRatio: AppSizes.profileCoverAspect,
@@ -423,6 +432,7 @@ class _CoverPreview extends StatelessWidget {
               Image.file(
                 File(path!),
                 fit: BoxFit.cover,
+                cacheWidth: coverDecodeWidth,
                 errorBuilder:
                     (BuildContext context, Object error, StackTrace? stack) =>
                         _MistyCover(),

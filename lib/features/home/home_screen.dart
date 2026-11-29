@@ -60,7 +60,7 @@ class HomeScreenState extends State<HomeScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final AppSettingsController settings = AppSettingsScope.of(context);
-    _reduceMotion = settings.motionDisabled;
+    _reduceMotion = settings.motionDisabled || settings.performanceModeOn;
     final bool kidsMode = settings.profileKidsMode;
     if (!_initialized) {
       _initialized = true;

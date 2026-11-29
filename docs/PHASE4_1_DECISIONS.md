@@ -47,6 +47,14 @@ see why the code looks the way it does.
 | P41-D21 | The sort sheet is the shared `showAppSheet` with `glass: true`: one blur in a `RepaintBoundary`, a readable 88% surface tint, glass sort tiles in a two-column wrap, and a transparent `Material` under the ListTiles. Other sheets keep the opaque surface. | CR-21's glass sort sheet; the `Material` fixes Flutter's "ListTile under DecoratedBox" assertion (same fix as P41-D13). | `showAppSheet(glass:)`, `_openOptions`. |
 | P41-D22 | Empty states use three fanned gradient poster cards with a bookmark glyph, the existing title/message copy and the Clear search action. | CR-21's designed empty states without changing any filter rule or copy. | `_EmptyState`, `_EmptyPoster`. |
 
+## M5 — Performance and APK size (CR-22/CR-23)
+
+| ID | Decision | Why | Revert / revisit |
+|---|---|---|---|
+| P41-D23 | `PerformanceMode` is a persisted Appearance setting with Auto / On / Off (default Auto). On is the only state that changes effects: dock, hamburger and section-popup blur halve from 14 to 7; hero parallax, the auto-rotation timer, the S38 banner parallax/count-up/entrance, My List skeleton/entrance and SkeletonBox shimmer are skipped. Off is the normal build. | CR-22 asks for Auto/On/Off and lists blur, parallax, shimmer and Ken Burns. Reduce motion remains an accessibility override in every state. | `AppSettingsController.performanceMode`, `glassBlurScale`, `ambientMotionEnabled`, `shimmerEnabled`, `kenBurnsActive`; `appearance_screen.dart`. |
+| P41-D24 | Picked cover/avatar files are decoded with `cacheWidth`: cover clamped to the physical screen width (320–1440 px), avatar clamped to 96–512 px, instead of always decoding the stored 1440/512 px file. | CR-22's full-resolution decode candidate; the files are already downscaled on import, so this only removes the last oversize decode on small screens. | `profile_home_screen.dart`, `edit_profile_screen.dart` `Image.file(cacheWidth:)`. |
+| P41-D25 | The performance audit found the debug APK contains 27.6 MB of zip holes from incremental `zipflinger` packaging. The Phase 3→4 byte comparison was therefore not a content measurement; the report uses a clean build plus the release split-per-ABI builds. | CR-23 asks why the APK did not grow. The 20 background JPEGs (4,508,836 B), `logo.png` (84,002 B) and launcher mipmaps are all present in the APK; genre art is painted in code, so it has no asset bytes. | `build_logs/apk_audit_before.txt`, `docs/PERFORMANCE_AND_SIZE_REPORT.md`. |
+
 ## Open items carried into M6
 
 - **Q-113:** keep Profile lock gated (recommended) or build a local 4-digit PIN.
@@ -56,5 +64,6 @@ see why the code looks the way it does.
 - CR-20's final tint/blur must be evaluated over bright and dark posters on the
   device in M6; adjust `dockGlassTint` / `glassDockBlur` and log the final
   numbers in `docs/TUNE_LOG.md` if they change.
-- Performance mode (CR-22) must also disable the S38 banner parallax and the
-  My List entrance/shimmer; that wiring lands in M5.
+- No Android device or emulator is attached in this session, so the CR-22
+  before/after gfxinfo/meminfo tables and the CR-24 captures are
+  UNVERIFIED-ON-DEVICE. The profile APK is built and ready to install.

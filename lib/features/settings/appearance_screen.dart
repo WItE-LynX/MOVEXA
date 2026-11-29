@@ -249,6 +249,42 @@ class AppearanceScreen extends StatelessWidget {
             ),
           ],
         ),
+        const SettingsSectionLabel('Performance'),
+        SettingsCard(
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.all(AppSpacing.x4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text('Performance mode', style: AppText.rowTitle),
+                  const SizedBox(height: AppSpacing.x1),
+                  Text(
+                    'Auto keeps the visual effects. On halves the dock blur and '
+                    'turns off parallax, shimmer and the profile Ken Burns '
+                    'drift; Off keeps the full effects.',
+                    style: AppText.caption.copyWith(
+                      color: palette.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.x3),
+                  SettingsSegmented<PerformanceMode>(
+                    key: const ValueKey<String>('appearance-performance-mode'),
+                    options: <SettingsSegmentedOption<PerformanceMode>>[
+                      for (final PerformanceMode mode in PerformanceMode.values)
+                        SettingsSegmentedOption<PerformanceMode>(
+                          mode,
+                          mode.label,
+                        ),
+                    ],
+                    value: settings.performanceMode,
+                    onChanged: settings.setPerformanceMode,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
         const SettingsSectionLabel('Who’s watching'),
         SettingsCard(
           children: <Widget>[

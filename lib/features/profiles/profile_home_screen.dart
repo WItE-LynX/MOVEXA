@@ -84,6 +84,8 @@ class _ProfileHomeScreenState extends State<ProfileHomeScreen>
   Future<void> _openMenu() async {
     AppHaptics.selection(context);
     final AppPalette palette = AppPalette.of(context);
+    final AppSettingsController settings = AppSettingsScope.of(context);
+    final double menuBlur = 16 * (settings.performanceModeOn ? 0.5 : 1);
     await showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
@@ -96,7 +98,7 @@ class _ProfileHomeScreenState extends State<ProfileHomeScreen>
               top: Radius.circular(AppRadius.sheet),
             ),
             child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+              filter: ImageFilter.blur(sigmaX: menuBlur, sigmaY: menuBlur),
               child: Material(
                 color: AppColors.glassStrong,
                 child: Column(
@@ -169,8 +171,9 @@ class _ProfileHomeScreenState extends State<ProfileHomeScreen>
   }
 
   Widget _stagger(Widget child, double begin) {
+    final AppSettingsController settings = AppSettingsScope.of(context);
     final Animation<double> progress =
-        AppSettingsScope.of(context).motionDisabled
+        settings.motionDisabled || settings.performanceModeOn
             ? const AlwaysStoppedAnimation<double>(1)
             : _entrance;
     final Animation<double> curved = CurvedAnimation(
@@ -197,7 +200,8 @@ class _ProfileHomeScreenState extends State<ProfileHomeScreen>
     final Size screen = MediaQuery.sizeOf(context);
     final double bannerHeight = screen.height * 0.44;
     final double avatarSize = AppSizes.profileHeaderAvatar;
-    final bool reduceMotion = settings.motionDisabled;
+    final bool reduceMotion =
+        settings.motionDisabled || settings.performanceModeOn;
 
     return Scaffold(
       key: const ValueKey<String>('profile-home-screen'),
@@ -378,6 +382,11 @@ class _ProfileBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
+    final int coverDecodeWidth = (MediaQuery.sizeOf(context).width *
+            MediaQuery.devicePixelRatioOf(context))
+        .round()
+        .clamp(320, 1440)
+        .toInt();
     return SizedBox(
       height: height,
       width: double.infinity,
@@ -390,6 +399,7 @@ class _ProfileBanner extends StatelessWidget {
             Image.file(
               File(coverPath!),
               fit: BoxFit.cover,
+              cacheWidth: coverDecodeWidth,
               alignment: Alignment.center,
               errorBuilder:
                   (BuildContext context, Object error, StackTrace? stack) =>
@@ -569,6 +579,7 @@ class _ProfileAvatar extends StatelessWidget {
                   File(path!),
                   width: size,
                   height: size,
+                  cacheWidth: (size * 3).round().clamp(96, 512).toInt(),
                   fit: BoxFit.cover,
                   errorBuilder:
                       (BuildContext context, Object error, StackTrace? stack) =>
