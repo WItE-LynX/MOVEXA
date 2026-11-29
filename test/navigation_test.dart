@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:movexa/app.dart';
 import 'package:movexa/core/settings/app_settings.dart';
+import 'package:movexa/features/profiles/profile_picker_screen.dart';
 
 import 'test_harness.dart';
 
@@ -21,8 +22,9 @@ Future<void> _bootToShell(
   WidgetTester tester,
   AppSettingsController settings,
 ) async {
-  settings.selectProfile();
   await _bootToProfileGate(tester, settings);
+  await tester.tap(find.byKey(const ValueKey<String>('profile-you')));
+  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -98,10 +100,42 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey<String>('dock-profile')));
     await tester.pumpAndSettle();
-    expect(find.text('Who’s watching?'), findsOneWidget);
+    // CR-16: the Profile tab is the dashboard, not Who's watching.
+    expect(
+      find.byKey(const ValueKey<String>('profile-home-screen')),
+      findsOneWidget,
+    );
+    expect(find.text('Who’s watching?'), findsNothing);
     expect(find.byKey(const ValueKey<String>('dock-home')), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey<String>('profile-settings')));
+    // CR-16: the username pill opens Who's watching; back cancels.
+    await tester.tap(find.byKey(const ValueKey<String>('profile-pill')));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProfilePickerScreen), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey<String>('profile-back')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey<String>('profile-home-screen')),
+      findsOneWidget,
+    );
+
+    // CR-16: choosing from the pill returns to the Profile tab.
+    await tester.tap(find.byKey(const ValueKey<String>('profile-pill')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey<String>('profile-you')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey<String>('profile-home-screen')),
+      findsOneWidget,
+    );
+    expect(find.byType(ProfilePickerScreen), findsNothing);
+
+    // CR-17: App settings lives in the three-dot menu, not a gear.
+    await tester.tap(find.byKey(const ValueKey<String>('profile-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey<String>('profile-menu-settings')),
+    );
     await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey<String>('settings-search')),
@@ -111,7 +145,10 @@ void main() {
 
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.text('Who’s watching?'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('profile-home-screen')),
+      findsOneWidget,
+    );
 
     await tester.tap(find.byKey(const ValueKey<String>('dock-home')));
     await tester.pumpAndSettle();

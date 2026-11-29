@@ -9,23 +9,30 @@ import '../../core/ui/app_dialog.dart';
 import '../../core/ui/brand_mark.dart';
 import 'rotating_background.dart';
 
-/// S37 — Who's watching (CR-02, CR-14).
+/// S37 — Who's watching (CR-02, CR-14, CR-16).
 ///
 /// The top half is the user's rotating picture set fading into pure black.
 /// One guest profile "You" and an Add tile sit under the title, with a gated
-/// Log in button directly below. Kids Mode is gone from this screen; it
-/// becomes a profile setting in the account phase. Settings stays reachable
-/// from the gear.
+/// Log in button directly below. Kids Mode is gone from this screen; it is a
+/// profile setting in Edit profile (S90).
+///
+/// [returnToProfile] is true when the screen is pushed from the Profile tab's
+/// username pill. Selecting then pops back to that tab and keeps the profile
+/// active. At cold start the flag is false: selecting replaces the launch
+/// route with the shell, and there is no back arrow.
 class ProfilePickerScreen extends StatelessWidget {
-  const ProfilePickerScreen({super.key, this.isTab = false});
+  const ProfilePickerScreen({
+    super.key,
+    this.returnToProfile = false,
+  });
 
-  final bool isTab;
+  final bool returnToProfile;
 
   Future<void> _enterApp(BuildContext context) async {
     final AppSettingsController settings = AppSettingsScope.of(context);
     settings.selectProfile();
-    if (isTab) {
-      RootShell.rootShellKey.currentState?.select(AppRoute.s04Home);
+    if (returnToProfile) {
+      Navigator.of(context).pop();
       return;
     }
     Navigator.of(context).pushAndRemoveUntil(
@@ -99,6 +106,18 @@ class ProfilePickerScreen extends StatelessWidget {
                   padding: const EdgeInsets.fromLTRB(22, 8, 18, 0),
                   child: Row(
                     children: <Widget>[
+                      if (returnToProfile) ...<Widget>[
+                        GlassIconButton(
+                          key: const ValueKey<String>('profile-back'),
+                          icon: Icons.arrow_back_rounded,
+                          tooltip: 'Back',
+                          size: 40,
+                          iconSize: 20,
+                          background: AppColors.glassStrong,
+                          onTap: () => Navigator.of(context).maybePop(),
+                        ),
+                        const SizedBox(width: 10),
+                      ],
                       const BrandMark(size: 24),
                       const SizedBox(width: 10),
                       Text(
@@ -195,8 +214,7 @@ class ProfilePickerScreen extends StatelessWidget {
                     onPressed: () => _showGate(
                       context,
                       title: 'Profile management is a later phase',
-                      message:
-                          'Profile editing, avatar choices and account '
+                      message: 'Profile editing, avatar choices and account '
                           'ownership are part of the account phase. The local '
                           'profile never leaves this device.',
                     ),
@@ -326,7 +344,8 @@ class _ProfileTile extends StatelessWidget {
                   child: Stack(
                     fit: StackFit.expand,
                     children: <Widget>[
-                      const ColoredBox(color: AppColors.profileAvatarPlaceholder),
+                      const ColoredBox(
+                          color: AppColors.profileAvatarPlaceholder),
                       Center(
                         child: Icon(
                           icon,

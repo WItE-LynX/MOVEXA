@@ -40,7 +40,7 @@ void main() {
       AppRoute.s04Home,
       AppRoute.s06MyList,
       AppRoute.s16Sources,
-      AppRoute.s37ProfilePicker,
+      AppRoute.s38ProfileHome,
     ]);
     expect(dockTabInfos.length, 4);
     expect(
@@ -81,6 +81,7 @@ void main() {
       AppRoute.s35NovelReader,
       AppRoute.s36ChapterDownloads,
       AppRoute.s37ProfilePicker,
+      AppRoute.s38ProfileHome,
       AppRoute.s40Settings,
       AppRoute.s41Appearance,
       AppRoute.s42AppFace,

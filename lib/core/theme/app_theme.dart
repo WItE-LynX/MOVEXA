@@ -337,9 +337,10 @@ class AppSizes {
   /// full-width component. `[DERIVED] 06 §5.3`.
   static const double drawerWidth = settingsCardWidth;
 
-  /// Placeholder brand mark. No brand size exists; the kit 96 dp sheet inset
-  /// is the nearest scale token. `[DERIVED] 06 §2`.
-  static const double splashMark = 96;
+  /// CR-15: the Flutter launch mark matches the 160 dp X inside the Android
+  /// 12 system splash so the hand-off feels continuous. The 160 dp value is
+  /// `[DERIVED]` from the platform splash icon's 160 dp safe content.
+  static const double splashMark = 160;
 
   /// Top-bar placeholder symbol. The kit has no brand size; the dock icon is
   /// the nearest measured icon token. `[DERIVED] 06 §5.2`.
@@ -997,9 +998,7 @@ class AppTheme {
               : AppColors.textSecondary;
         }),
         trackColor: WidgetStateProperty.resolveWith<Color>((states) {
-          return states.contains(WidgetState.selected)
-              ? accent
-              : surface2;
+          return states.contains(WidgetState.selected) ? accent : surface2;
         }),
         trackOutlineColor: WidgetStatePropertyAll<Color>(
           AppColors.divider,

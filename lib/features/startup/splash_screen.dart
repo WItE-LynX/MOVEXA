@@ -2,18 +2,22 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../../core/navigation/root_shell.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/brand_mark.dart';
 import '../profiles/profile_picker_screen.dart';
 import 'boot_error_screen.dart';
 
-/// S01 — launch animation and boot gate (CR-01, CR-06).
+/// S01 — launch animation and boot gate (CR-15).
 ///
-/// The supplied X mark zooms into itself over the 1600 ms kit splash hold,
-/// then routes to Who's watching (or Home for a returning profile). Reduced
-/// motion swaps the zoom for a plain fade. A warm resume never replays it.
+/// The Android 12+ system splash shows the X mark on black. The first Flutter
+/// frame continues with the same mark at the same size and zooms it into
+/// itself over the 1600 ms kit splash hold. Every cold start then shows
+/// Who's watching, even when a profile was selected last time. Only a warm
+/// resume inside the same process skips the launch surfaces.
+///
+/// Reduce motion replaces the zoom with a short fade. The existing launch
+/// animation toggle can also turn the zoom off; the hold and route remain.
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key, this.bootGate, this.hold});
 
@@ -61,7 +65,8 @@ class _SplashScreenState extends State<SplashScreen>
       return;
     }
     if (state == AppLifecycleState.resumed && _warmResumed && !_routing) {
-      // CR-01: do not replay the launch animation on a warm resume.
+      // A warm resume never replays the launch surfaces. The shell is already
+      // below this route once the cold start has completed.
       _timer?.cancel();
       _controller.value = 1;
       _runBootGate();
@@ -75,11 +80,23 @@ class _SplashScreenState extends State<SplashScreen>
       await widget.bootGate?.call();
       if (!mounted) return;
       final AppSettingsController settings = AppSettingsScope.of(context);
-      final Widget next = settings.profileSelected
-          ? RootShell(key: RootShell.rootShellKey)
-          : const ProfilePickerScreen();
+      final Duration transition =
+          settings.motionDisabled ? Duration.zero : AppDurations.fast;
+      // CR-15/CR-16: every cold start goes through Who's watching, even when
+      // a profile was selected in a previous process.
       Navigator.of(context).pushReplacement(
-        MaterialPageRoute<void>(builder: (_) => next),
+        PageRouteBuilder<void>(
+          settings: const RouteSettings(name: 's37'),
+          transitionDuration: transition,
+          pageBuilder: (BuildContext context, Animation<double> animation,
+                  Animation<double> secondaryAnimation) =>
+              const ProfilePickerScreen(),
+          transitionsBuilder: (BuildContext context,
+                  Animation<double> animation,
+                  Animation<double> secondaryAnimation,
+                  Widget child) =>
+              FadeTransition(opacity: animation, child: child),
+        ),
       );
     } catch (_) {
       if (!mounted) return;
@@ -105,79 +122,31 @@ class _SplashScreenState extends State<SplashScreen>
           animation: _controller,
           builder: (BuildContext context, Widget? child) {
             final double t = _controller.value;
-            // [DERIVED] The kit has no ease-in curve. `easeInCubic` makes the
-            // mark accelerate into the screen; the 1600 ms duration is the kit
-            // splash hold.
+            // [DERIVED] No kit curve exists for “zoom into itself”. easeInCubic
+            // makes the mark accelerate into the screen over the 1600 ms hold.
             final double zoom = animate
                 ? Curves.easeInCubic.transform(
-                    const Interval(0.10, 0.92).transform(t),
+                    const Interval(0.05, 0.95).transform(t),
                   )
                 : 0;
             final double logoOpacity = animate
-                ? (1 - const Interval(0.42, 0.92).transform(t)).clamp(0, 1)
-                : (1 - const Interval(0.55, 1).transform(t)).clamp(0, 1);
-            final double lockupOpacity =
-                (1 - const Interval(0, 0.42).transform(t)).clamp(0, 1);
+                ? (1 - const Interval(0.72, 1).transform(t)).clamp(0, 1)
+                : reduceMotion
+                    ? const Interval(0, 0.18).transform(t).clamp(0, 1)
+                    : 1;
             return Stack(
               fit: StackFit.expand,
               children: <Widget>[
                 ColoredBox(color: palette.bg),
                 Center(
                   child: Transform.scale(
-                    scale: 1 + zoom * 1.9,
+                    scale: 1 + zoom * 1.1,
                     child: Opacity(
                       opacity: logoOpacity,
                       child: BrandMark(
                         key: const ValueKey<String>('splash-logo'),
                         size: AppSizes.splashMark,
                       ),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: MediaQuery.sizeOf(context).height * 0.20,
-                  child: Opacity(
-                    opacity: lockupOpacity,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        Text(
-                          'MOVEXA',
-                          textAlign: TextAlign.center,
-                          style: AppText.largeTitle.copyWith(
-                            letterSpacing: 6,
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.x2),
-                        Text(
-                          'Your Gateway to Endless Fantasies',
-                          textAlign: TextAlign.center,
-                          style: AppText.body.copyWith(
-                            color: palette.textSecondary,
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.x7),
-                        SizedBox(
-                          width: AppSizes.splashLoaderWidth,
-                          child: TweenAnimationBuilder<double>(
-                            key: const ValueKey<String>('splash-loader'),
-                            tween: Tween<double>(begin: 0, end: 1),
-                            duration: reduceMotion
-                                ? Duration.zero
-                                : AppDurations.brandLoader,
-                            builder: (BuildContext context, double value, _) {
-                              return LinearProgressIndicator(
-                                value: value,
-                                minHeight: AppSizes.splashLoaderHeight,
-                                backgroundColor: palette.surface2,
-                                color: palette.accent,
-                              );
-                            },
-                          ),
-                        ),
-                      ],
                     ),
                   ),
                 ),

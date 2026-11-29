@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../features/home/home_screen.dart';
+import '../../features/profiles/profile_home_screen.dart';
 import '../../features/profiles/profile_picker_screen.dart';
 import '../../features/settings/app_face_screen.dart';
 import '../../features/settings/appearance_screen.dart';
@@ -89,6 +90,8 @@ class AppNavigator {
         return const ListsHubScreen();
       case AppRoute.s37ProfilePicker:
         return const ProfilePickerScreen();
+      case AppRoute.s38ProfileHome:
+        return const ProfileHomeScreen();
       case AppRoute.s40Settings:
         return const SettingsScreen();
       case AppRoute.s41Appearance:

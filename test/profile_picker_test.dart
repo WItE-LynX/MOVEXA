@@ -121,4 +121,47 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
   });
+
+  testWidgets('S37 opened from Profile returns instead of replacing the shell',
+      (WidgetTester tester) async {
+    usePhoneSize(tester);
+    final AppSettingsController settings = await testSettings();
+    await tester.pumpWidget(
+      testApp(
+        Builder(
+          builder: (BuildContext context) => Scaffold(
+            body: Center(
+              child: ElevatedButton(
+                key: const ValueKey<String>('open-picker'),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) =>
+                        const ProfilePickerScreen(returnToProfile: true),
+                  ),
+                ),
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+        settings,
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey<String>('open-picker')));
+    await tester.pumpAndSettle();
+    expect(find.text('Who’s watching?'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('profile-back')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey<String>('profile-you')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey<String>('open-picker')), findsOneWidget);
+    expect(find.byType(RootShell), findsNothing);
+    expect(settings.profileSelected, isTrue);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
 }

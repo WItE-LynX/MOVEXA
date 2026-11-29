@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../features/home/home_screen.dart';
 import '../../features/library/my_list_screen.dart';
-import '../../features/profiles/profile_picker_screen.dart';
+import '../../features/profiles/profile_home_screen.dart';
 import '../settings/app_settings.dart';
 import '../theme/app_theme.dart';
 import '../ui/press_scale.dart';
@@ -146,7 +146,7 @@ class RootShellState extends State<RootShell> {
           isTab: true,
         );
       case 'profile':
-        return const ProfilePickerScreen(isTab: true);
+        return const ProfileHomeScreen();
       default:
         return const SizedBox.shrink();
     }

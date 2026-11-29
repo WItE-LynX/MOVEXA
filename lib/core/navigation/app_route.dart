@@ -99,8 +99,7 @@ class AppRouteInfo {
   final List<String> dialogs;
 }
 
-const Map<AppRoute, AppRouteInfo> appRouteCatalog =
-    <AppRoute, AppRouteInfo>{
+const Map<AppRoute, AppRouteInfo> appRouteCatalog = <AppRoute, AppRouteInfo>{
   AppRoute.s01Splash: AppRouteInfo(
     route: AppRoute.s01Splash,
     id: 'S01',
@@ -446,19 +445,23 @@ const Map<AppRoute, AppRouteInfo> appRouteCatalog =
     id: 'S37',
     title: 'Profile picker',
     implemented: true,
-    edges: <AppRoute>[AppRoute.s39ProfileEditor, AppRoute.s04Home],
+    edges: <AppRoute>[
+      AppRoute.s39ProfileEditor,
+      AppRoute.s38ProfileHome,
+      AppRoute.s04Home,
+    ],
     dialogs: <String>['D11', 'D12'],
   ),
   AppRoute.s38ProfileHome: AppRouteInfo(
     route: AppRoute.s38ProfileHome,
     id: 'S38',
     title: 'Profile home',
-    implemented: false,
+    implemented: true,
     edges: <AppRoute>[
       AppRoute.s40Settings,
       AppRoute.s37ProfilePicker,
       AppRoute.s57PairTv,
-      AppRoute.s56Donate,
+      AppRoute.s06MyList,
     ],
   ),
   AppRoute.s39ProfileEditor: AppRouteInfo(
@@ -762,7 +765,7 @@ const List<AppRoute> rootTabRoutes = <AppRoute>[
   AppRoute.s04Home,
   AppRoute.s06MyList,
   AppRoute.s16Sources,
-  AppRoute.s37ProfilePicker,
+  AppRoute.s38ProfileHome,
 ];
 
 /// Metadata for the four fixed Phase 2.2 dock tabs.
@@ -811,7 +814,7 @@ const List<DockTabInfo> dockTabInfos = <DockTabInfo>[
     id: 'profile',
     label: 'Profile',
     icon: Icons.person_rounded,
-    route: AppRoute.s37ProfilePicker,
+    route: AppRoute.s38ProfileHome,
   ),
 ];
 

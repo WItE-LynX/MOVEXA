@@ -136,6 +136,14 @@ class AppSettingsController extends ChangeNotifier {
   bool _profileSelected = false;
   bool _onboardingComplete = false;
 
+  /// Phase 4.1 local profile (CR-18). One profile in v1; the keys are already
+  /// namespaced so the later multi-profile flow can add an id suffix.
+  String _profileName = 'You';
+  String _profileBio = '';
+  String? _profileAvatarPath;
+  String? _profileCoverPath;
+  bool _profileKidsMode = false;
+
   /// The single v1 content-type holder. Persisted; Movies & Series is the
   /// default. Songs and Visuals are not part of this enum.
   ContentType _contentType = ContentType.movieTv;
@@ -225,20 +233,32 @@ class AppSettingsController extends ChangeNotifier {
         (_prefs.getDouble('theme_prefs.glassIntensity') ?? _glassIntensity)
             .clamp(0.6, 1.4)
             .toDouble();
-    _rotatingBackground =
-        _prefs.getBool('profile_prefs.rotatingBackground') ??
-            _rotatingBackground;
+    _rotatingBackground = _prefs.getBool('profile_prefs.rotatingBackground') ??
+        _rotatingBackground;
     _kenBurns = _prefs.getBool('profile_prefs.kenBurns') ?? _kenBurns;
     _launchAnimation =
         _prefs.getBool('startup_prefs.launchAnimation') ?? _launchAnimation;
-    _hapticsEnabled =
-        _prefs.getBool('theme_prefs.haptics') ?? _hapticsEnabled;
+    _hapticsEnabled = _prefs.getBool('theme_prefs.haptics') ?? _hapticsEnabled;
 
     _appFace = AppFace.fromStorage(
       _prefs.getString('app_face_prefs.selected'),
     );
     _profileSelected =
         _prefs.getBool('profile_prefs.selected') ?? _profileSelected;
+    _profileName = _prefs.getString('profile_prefs.name') ?? _profileName;
+    if (_profileName.trim().isEmpty || _profileName.trim().length > 24) {
+      _profileName = 'You';
+    } else {
+      _profileName = _profileName.trim();
+    }
+    _profileBio = _prefs.getString('profile_prefs.bio') ?? _profileBio;
+    if (_profileBio.length > 160) {
+      _profileBio = _profileBio.substring(0, 160);
+    }
+    _profileAvatarPath = _prefs.getString('profile_prefs.avatarPath');
+    _profileCoverPath = _prefs.getString('profile_prefs.coverPath');
+    _profileKidsMode =
+        _prefs.getBool('profile_prefs.kidsMode') ?? _profileKidsMode;
     _onboardingComplete =
         _prefs.getBool('onboarding_prefs.complete') ?? _onboardingComplete;
 
@@ -402,8 +422,7 @@ class AppSettingsController extends ChangeNotifier {
       final DeletedLibraryEntry? entry = DeletedLibraryEntry.fromJson(json);
       if (entry != null) _deleted.add(entry);
     }
-    _librarySeeded =
-        _prefs.getBool('library_prefs.seeded') ?? _librarySeeded;
+    _librarySeeded = _prefs.getBool('library_prefs.seeded') ?? _librarySeeded;
 
     // Drop memberships that point at a deleted list or at a list owned by a
     // different content type. This can only come from hand-edited storage or a
@@ -431,7 +450,8 @@ class AppSettingsController extends ChangeNotifier {
       final Object? value = jsonDecode(raw);
       if (value is! Map) return null;
       return value.map<String, Object?>(
-        (Object? key, Object? value) => MapEntry<String, Object?>('$key', value),
+        (Object? key, Object? value) =>
+            MapEntry<String, Object?>('$key', value),
       );
     } catch (_) {
       return null;
@@ -491,7 +511,9 @@ class AppSettingsController extends ChangeNotifier {
   }
 
   void setAccentIndex(int value) {
-    if (value < 0 || value >= AppAccents.options.length || value == _accentIndex) {
+    if (value < 0 ||
+        value >= AppAccents.options.length ||
+        value == _accentIndex) {
       return;
     }
     _accentIndex = value;
@@ -611,6 +633,77 @@ class AppSettingsController extends ChangeNotifier {
     notifyListeners();
   }
 
+  String get profileName => _profileName;
+  String get profileBio => _profileBio;
+  String? get profileAvatarPath => _profileAvatarPath;
+  String? get profileCoverPath => _profileCoverPath;
+  bool get profileKidsMode => _profileKidsMode;
+
+  /// Two-letter initials for the avatar fallback. “You” stays “Y”; a full
+  /// name uses the first letter of its first two words.
+  String get profileInitials {
+    final List<String> words = _profileName
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((String word) => word.isNotEmpty)
+        .toList();
+    if (words.isEmpty) return 'Y';
+    if (words.length == 1) {
+      return words.first.substring(0, 1).toUpperCase();
+    }
+    return (words[0].substring(0, 1) + words[1].substring(0, 1)).toUpperCase();
+  }
+
+  bool setProfileName(String value) {
+    final String next = value.trim();
+    if (next.isEmpty || next.length > 24 || next == _profileName) return false;
+    _profileName = next;
+    _writeString('profile_prefs.name', next);
+    notifyListeners();
+    return true;
+  }
+
+  bool setProfileBio(String value) {
+    final String next = value.trim();
+    if (next.length > 160 || next == _profileBio) return false;
+    _profileBio = next;
+    _writeString('profile_prefs.bio', next);
+    notifyListeners();
+    return true;
+  }
+
+  bool setProfileAvatarPath(String? value) {
+    if (value == _profileAvatarPath) return false;
+    _profileAvatarPath = value;
+    if (value == null) {
+      _prefs.remove('profile_prefs.avatarPath');
+    } else {
+      _writeString('profile_prefs.avatarPath', value);
+    }
+    notifyListeners();
+    return true;
+  }
+
+  bool setProfileCoverPath(String? value) {
+    if (value == _profileCoverPath) return false;
+    _profileCoverPath = value;
+    if (value == null) {
+      _prefs.remove('profile_prefs.coverPath');
+    } else {
+      _writeString('profile_prefs.coverPath', value);
+    }
+    notifyListeners();
+    return true;
+  }
+
+  bool setProfileKidsMode(bool value) {
+    if (value == _profileKidsMode) return false;
+    _profileKidsMode = value;
+    _writeBool('profile_prefs.kidsMode', value);
+    notifyListeners();
+    return true;
+  }
+
   // ---------------------------------------------------------------------------
   // Onboarding
   // ---------------------------------------------------------------------------
@@ -675,7 +768,8 @@ class AppSettingsController extends ChangeNotifier {
 
   List<LibraryEntry> get libraryEntries {
     final List<LibraryEntry> entries = _library.values.toList()
-      ..sort((LibraryEntry a, LibraryEntry b) => b.addedAt.compareTo(a.addedAt));
+      ..sort(
+          (LibraryEntry a, LibraryEntry b) => b.addedAt.compareTo(a.addedAt));
     return List<LibraryEntry>.unmodifiable(entries);
   }
 
@@ -688,8 +782,8 @@ class AppSettingsController extends ChangeNotifier {
   List<LibraryStatus> statusesFor(String titleId) =>
       _library[titleId]?.statuses ?? const <LibraryStatus>[];
 
-  Set<String> customListIdsFor(String titleId) =>
-      Set<String>.unmodifiable(_library[titleId]?.customListIds ?? const <String>{});
+  Set<String> customListIdsFor(String titleId) => Set<String>.unmodifiable(
+      _library[titleId]?.customListIds ?? const <String>{});
 
   /// Latest reading/watching progress for the Progress sort. Zero when the
   /// title has never been opened.
@@ -711,7 +805,8 @@ class AppSettingsController extends ChangeNotifier {
   // ---------------------------------------------------------------------------
   List<CustomList> get customLists {
     final List<CustomList> lists = _customLists.toList()
-      ..sort((CustomList a, CustomList b) => a.createdAt.compareTo(b.createdAt));
+      ..sort(
+          (CustomList a, CustomList b) => a.createdAt.compareTo(b.createdAt));
     return List<CustomList>.unmodifiable(lists);
   }
 
@@ -1026,8 +1121,7 @@ class AppSettingsController extends ChangeNotifier {
   // ---------------------------------------------------------------------------
   static const int backupSchema = 2;
 
-  String? get lastBackupEnvelope =>
-      _prefs.getString('backup_prefs.envelope');
+  String? get lastBackupEnvelope => _prefs.getString('backup_prefs.envelope');
 
   DateTime? get lastBackupAt =>
       DateTime.tryParse(_prefs.getString('backup_prefs.at') ?? '');
@@ -1081,7 +1175,8 @@ class AppSettingsController extends ChangeNotifier {
       final Object? decoded = jsonDecode(source);
       if (decoded is! Map) return false;
       final Map<String, Object?> json = decoded.map<String, Object?>(
-        (Object? key, Object? value) => MapEntry<String, Object?>('$key', value),
+        (Object? key, Object? value) =>
+            MapEntry<String, Object?>('$key', value),
       );
       final Object? rawSchema = json['schema'];
       if (rawSchema is! num ||
@@ -1266,7 +1361,8 @@ class AppSettingsController extends ChangeNotifier {
     return true;
   }
 
-  bool toggleHomeRowHidden(String id) => toggleHomeRowHiddenFor(contentType, id);
+  bool toggleHomeRowHidden(String id) =>
+      toggleHomeRowHiddenFor(contentType, id);
 
   void moveHomeRowFor(ContentType type, int index, int delta) {
     final List<String> order = _homeRowsOrderByType[type]!;
@@ -1278,7 +1374,8 @@ class AppSettingsController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void moveHomeRow(int index, int delta) => moveHomeRowFor(contentType, index, delta);
+  void moveHomeRow(int index, int delta) =>
+      moveHomeRowFor(contentType, index, delta);
 
   void resetHomeRowsFor(ContentType type) {
     _homeRowsOrderByType[type] = List<String>.of(defaultRailIdsFor(type));

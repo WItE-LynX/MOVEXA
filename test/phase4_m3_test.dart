@@ -24,6 +24,10 @@ Future<void> _bootToShell(
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 1600));
   await tester.pumpAndSettle();
+  // CR-15: every cold start shows Who's watching, even for a returning
+  // profile. Select the local profile to reach the shell.
+  await tester.tap(find.byKey(const ValueKey<String>('profile-you')));
+  await tester.pumpAndSettle();
   await tester.pump(const Duration(milliseconds: 600));
   await tester.pumpAndSettle();
 }
