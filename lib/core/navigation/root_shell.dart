@@ -1,8 +1,10 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../features/home/home_screen.dart';
 import '../../features/library/my_list_screen.dart';
 import '../../features/profiles/profile_home_screen.dart';
+import '../diagnostics/frame_timing_recorder.dart';
 import '../settings/app_settings.dart';
 import '../theme/app_theme.dart';
 import '../ui/press_scale.dart';
@@ -34,9 +36,32 @@ class RootShellState extends State<RootShell> {
   void initState() {
     super.initState();
     _selected = dockTabByRoute(widget.initialTab)?.route ?? AppRoute.s04Home;
+    if (kProfileMode) {
+      FrameTimingRecorder.instance.setScenario(
+        'tab-${dockTabByRoute(_selected)?.id ?? 'home'}',
+      );
+    }
   }
 
   bool isTabVisible(AppRoute route) => dockTabByRoute(route) != null;
+
+  /// F1: keeps the selected tab and Home's chrome in sync. IndexedStack keeps
+  /// Home alive, so selecting its tab must explicitly restore the top bar.
+  void _onTabSelected(AppRoute route) {
+    if (_selected != route) {
+      setState(() => _selected = route);
+    }
+    if (kProfileMode) {
+      FrameTimingRecorder.instance.setScenario(
+        'tab-${dockTabByRoute(route)?.id ?? 'home'}',
+      );
+    }
+    if (route == AppRoute.s04Home) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _homeKey.currentState?.onTabShown();
+      });
+    }
+  }
 
   /// Selects a dock tab. Returns false when the route is not a dock tab, so
   /// callers can push it as a normal route instead.
@@ -47,9 +72,7 @@ class RootShellState extends State<RootShell> {
     if (navigator.canPop()) {
       navigator.popUntil((Route<dynamic> route) => route.isFirst);
     }
-    if (_selected != route) {
-      setState(() => _selected = route);
-    }
+    _onTabSelected(route);
     return true;
   }
 
@@ -62,14 +85,14 @@ class RootShellState extends State<RootShell> {
       }
       return;
     }
-    setState(() => _selected = tab.route);
+    _onTabSelected(tab.route);
   }
 
   void _openSections() {
     AppHaptics.selection(context);
     if (_dockCollapsed) setState(() => _dockCollapsed = false);
     if (_selected != AppRoute.s04Home) {
-      setState(() => _selected = AppRoute.s04Home);
+      _onTabSelected(AppRoute.s04Home);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _homeKey.currentState?.openSwitcher();
       });

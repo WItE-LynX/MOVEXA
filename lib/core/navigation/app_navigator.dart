@@ -54,14 +54,20 @@ class AppNavigator {
       }
     }
     Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => screenFor(route)),
+      MaterialPageRoute<void>(
+        settings: RouteSettings(name: route.name),
+        builder: (_) => screenFor(route),
+      ),
     );
   }
 
   /// Pushes a concrete Phase 3 screen that carries a local fixture argument.
   static void pushScreen(BuildContext context, Widget screen) {
     Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => screen),
+      MaterialPageRoute<void>(
+        settings: RouteSettings(name: screen.runtimeType.toString()),
+        builder: (_) => screen,
+      ),
     );
   }
 

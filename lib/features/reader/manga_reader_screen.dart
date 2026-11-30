@@ -113,57 +113,63 @@ class _MangaReaderScreenState extends State<MangaReaderScreen> {
           child: Stack(
             children: <Widget>[
               Positioned.fill(
-                child: LayoutBuilder(
-                  builder: (BuildContext context, BoxConstraints constraints) {
-                    return GestureDetector(
-                      behavior: HitTestBehavior.translucent,
-                      onTapUp: (TapUpDetails details) => _handleZoneTap(
-                        details.localPosition.dx,
-                        constraints.maxWidth,
-                        settings,
-                      ),
-                      child: PageView.builder(
-                        key: const ValueKey<String>('manga-pages'),
-                        controller: _controller,
-                        reverse: reverse,
-                        scrollDirection:
-                            vertical ? Axis.vertical : Axis.horizontal,
-                        itemCount: MockReader.mangaPageCount + 1,
-                        onPageChanged: (int page) {
-                          setState(() => _page = page);
-                          if (page < MockReader.mangaPageCount) {
-                            _saveProgress();
-                          }
-                        },
-                        itemBuilder: (BuildContext context, int index) {
-                          if (index == MockReader.mangaPageCount) {
-                            return _EndCard(
-                              chapter: _chapter,
-                              ink: ink,
-                              onNext: () {
-                                setState(() {
-                                  _chapter += 1;
-                                  _page = 0;
-                                });
-                                _controller.jumpToPage(0);
-                                _saveProgress();
-                              },
+                child: Padding(
+                  padding: const EdgeInsets.only(
+                    top: AppSizes.readerTopBarHeight,
+                  ),
+                  child: LayoutBuilder(
+                    builder:
+                        (BuildContext context, BoxConstraints constraints) {
+                      return GestureDetector(
+                        behavior: HitTestBehavior.translucent,
+                        onTapUp: (TapUpDetails details) => _handleZoneTap(
+                          details.localPosition.dx,
+                          constraints.maxWidth,
+                          settings,
+                        ),
+                        child: PageView.builder(
+                          key: const ValueKey<String>('manga-pages'),
+                          controller: _controller,
+                          reverse: reverse,
+                          scrollDirection:
+                              vertical ? Axis.vertical : Axis.horizontal,
+                          itemCount: MockReader.mangaPageCount + 1,
+                          onPageChanged: (int page) {
+                            setState(() => _page = page);
+                            if (page < MockReader.mangaPageCount) {
+                              _saveProgress();
+                            }
+                          },
+                          itemBuilder: (BuildContext context, int index) {
+                            if (index == MockReader.mangaPageCount) {
+                              return _EndCard(
+                                chapter: _chapter,
+                                ink: ink,
+                                onNext: () {
+                                  setState(() {
+                                    _chapter += 1;
+                                    _page = 0;
+                                  });
+                                  _controller.jumpToPage(0);
+                                  _saveProgress();
+                                },
+                              );
+                            }
+                            return InteractiveViewer(
+                              minScale: 1,
+                              maxScale: 3,
+                              child: _MangaPage(
+                                page: index,
+                                chapter: _chapter,
+                                ink: ink,
+                                palette: palette,
+                              ),
                             );
-                          }
-                          return InteractiveViewer(
-                            minScale: 1,
-                            maxScale: 3,
-                            child: _MangaPage(
-                              page: index,
-                              chapter: _chapter,
-                              ink: ink,
-                              palette: palette,
-                            ),
-                          );
-                        },
-                      ),
-                    );
-                  },
+                          },
+                        ),
+                      );
+                    },
+                  ),
                 ),
               ),
               _Chrome(
@@ -415,56 +421,60 @@ class _TopChrome extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: <Color>[AppColors.overlayStrong, AppColors.transparent],
+    return SizedBox(
+      height: AppSizes.readerTopBarHeight,
+      child: Container(
+        key: const ValueKey<String>('manga-top-chrome'),
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: <Color>[AppColors.overlayStrong, AppColors.transparent],
+          ),
         ),
-      ),
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.x2,
-        AppSpacing.x2,
-        AppSpacing.x2,
-        AppSpacing.x5,
-      ),
-      child: Row(
-        children: <Widget>[
-          IconButton(
-            tooltip: 'Back',
-            onPressed: onBack,
-            icon: const Icon(Icons.arrow_back_rounded),
-          ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppText.rowLabel,
-                ),
-                Text(
-                  'Chapter $chapter · Manga',
-                  style: AppText.listSubtitle,
-                ),
-              ],
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.x2,
+          AppSpacing.x2,
+          AppSpacing.x2,
+          AppSpacing.x5,
+        ),
+        child: Row(
+          children: <Widget>[
+            IconButton(
+              tooltip: 'Back',
+              onPressed: onBack,
+              icon: const Icon(Icons.arrow_back_rounded),
             ),
-          ),
-          IconButton(
-            key: const ValueKey<String>('manga-translation'),
-            tooltip: 'Translation overlay',
-            onPressed: onTranslation,
-            icon: Icon(
-              translationOn
-                  ? Icons.translate_rounded
-                  : Icons.translate_outlined,
-              color: translationOn ? AppColors.accent : null,
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.rowLabel,
+                  ),
+                  Text(
+                    'Chapter $chapter · Manga',
+                    style: AppText.listSubtitle,
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+            IconButton(
+              key: const ValueKey<String>('manga-translation'),
+              tooltip: 'Translation overlay',
+              onPressed: onTranslation,
+              icon: Icon(
+                translationOn
+                    ? Icons.translate_rounded
+                    : Icons.translate_outlined,
+                color: translationOn ? AppColors.accent : null,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

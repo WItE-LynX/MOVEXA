@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:movexa/app.dart';
 import 'package:movexa/core/settings/app_settings.dart';
+import 'package:movexa/features/home/widgets/home_top_bar.dart';
 import 'package:movexa/features/profiles/profile_picker_screen.dart';
 
 import 'test_harness.dart';
@@ -229,6 +230,34 @@ void main() {
       find.byKey(const ValueKey<String>('home-top-bar')),
       findsOneWidget,
     );
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  testWidgets('returning to the Home tab restores a hidden top bar',
+      (WidgetTester tester) async {
+    usePhoneSize(tester);
+    final AppSettingsController settings = await testSettings();
+    await _bootToShell(tester, settings);
+
+    expect(tester.widget<HomeTopBar>(find.byType(HomeTopBar)).visible, isTrue);
+    await tester.drag(
+      find.byKey(const ValueKey<String>('home-scroll')),
+      const Offset(0, -140),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<HomeTopBar>(find.byType(HomeTopBar)).visible,
+      isFalse,
+    );
+
+    await tester.tap(find.byKey(const ValueKey<String>('dock-profile')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey<String>('dock-home')));
+    await tester.pumpAndSettle();
+
+    expect(tester.widget<HomeTopBar>(find.byType(HomeTopBar)).visible, isTrue);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();

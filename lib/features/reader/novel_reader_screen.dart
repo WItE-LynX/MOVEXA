@@ -119,7 +119,7 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
                         AppSizes.readerPageInset,
                         AppSpacing.x8,
                         AppSizes.readerPageInset,
-                        AppSpacing.x9,
+                        AppSizes.readerBottomBarHeight + AppSpacing.x4,
                       ),
                       child: Center(
                         child: ConstrainedBox(
@@ -353,78 +353,82 @@ class _NovelBottom extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.bottomCenter,
-          end: Alignment.topCenter,
-          colors: <Color>[AppColors.overlayHeavy, AppColors.transparent],
+    return SizedBox(
+      height: AppSizes.readerBottomBarHeight,
+      child: Container(
+        key: const ValueKey<String>('novel-bottom-chrome'),
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.bottomCenter,
+            end: Alignment.topCenter,
+            colors: <Color>[AppColors.overlayHeavy, AppColors.transparent],
+          ),
         ),
-      ),
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.x4,
-        AppSpacing.x5,
-        AppSpacing.x4,
-        AppSpacing.x3,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: <Widget>[
-              IconButton(
-                tooltip: 'Previous chapter',
-                onPressed: onPrevious,
-                icon: const Icon(Icons.skip_previous_rounded),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.x4,
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.x4,
+          AppSpacing.x5,
+          AppSpacing.x4,
+          AppSpacing.x3,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                IconButton(
+                  tooltip: 'Previous chapter',
+                  onPressed: onPrevious,
+                  icon: const Icon(Icons.skip_previous_rounded),
                 ),
-                child: Text(
-                  'Chapter $chapter',
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.x4,
+                  ),
+                  child: Text(
+                    'Chapter $chapter',
+                    style: AppText.caption.copyWith(
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Next chapter',
+                  onPressed: onNext,
+                  icon: const Icon(Icons.skip_next_rounded),
+                ),
+              ],
+            ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                IconButton(
+                  tooltip: 'Smaller text',
+                  onPressed: onSmaller,
+                  icon: const Icon(Icons.text_decrease_rounded),
+                ),
+                Text(
+                  '${fontSize.round()} sp',
                   style: AppText.caption.copyWith(
                     color: AppColors.textSecondary,
                   ),
                 ),
-              ),
-              IconButton(
-                tooltip: 'Next chapter',
-                onPressed: onNext,
-                icon: const Icon(Icons.skip_next_rounded),
-              ),
-            ],
-          ),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: <Widget>[
-              IconButton(
-                tooltip: 'Smaller text',
-                onPressed: onSmaller,
-                icon: const Icon(Icons.text_decrease_rounded),
-              ),
-              Text(
-                '${fontSize.round()} sp',
-                style: AppText.caption.copyWith(
-                  color: AppColors.textSecondary,
+                IconButton(
+                  tooltip: 'Larger text',
+                  onPressed: onLarger,
+                  icon: const Icon(Icons.text_increase_rounded),
                 ),
-              ),
-              IconButton(
-                tooltip: 'Larger text',
-                onPressed: onLarger,
-                icon: const Icon(Icons.text_increase_rounded),
-              ),
-              const SizedBox(width: AppSpacing.x3),
-              TextButton.icon(
-                key: const ValueKey<String>('novel-theme'),
-                onPressed: onTheme,
-                icon: const Icon(Icons.contrast_rounded, size: 18),
-                label: Text(themeLabel),
-              ),
-            ],
-          ),
-        ],
+                const SizedBox(width: AppSpacing.x3),
+                TextButton.icon(
+                  key: const ValueKey<String>('novel-theme'),
+                  onPressed: onTheme,
+                  icon: const Icon(Icons.contrast_rounded, size: 18),
+                  label: Text(themeLabel),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

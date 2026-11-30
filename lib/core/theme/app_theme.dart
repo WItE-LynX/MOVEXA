@@ -348,6 +348,12 @@ class AppSizes {
   static const double calendarCell = 40;
   static const double readerPageInset = 28;
   static const double readerMaxWidth = 640;
+
+  /// F2/F3: fixed chrome heights the readers reserve so page text and the
+  /// back arrow never sit under the bars. [DERIVED] 48 dp tap target plus the
+  /// kit's 8/20 dp and 20/12 dp vertical padding.
+  static const double readerTopBarHeight = 76;
+  static const double readerBottomBarHeight = 136;
   static const double playerSurfaceHeight = 220;
   static const double progressBarHeight = 3;
   static const double iconSmall = 18;

@@ -98,6 +98,20 @@ class HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  /// F1: called by the shell whenever Home becomes the visible tab. The Home
+  /// tab is kept alive in an IndexedStack, so a bar hidden before the tab
+  /// switch would otherwise stay hidden at offset 0.
+  void onTabShown() {
+    if (!mounted) return;
+    if (!_topBarVisible) {
+      setState(() => _topBarVisible = true);
+    }
+    if (_dockCollapsed) {
+      setState(() => _dockCollapsed = false);
+      widget.onDockCollapsedChanged?.call(false);
+    }
+  }
+
   /// Returns Home to the top and restores the top bar and dock.
   void scrollToTop() {
     if (!_topBarVisible) {
@@ -179,6 +193,11 @@ class HomeScreenState extends State<HomeScreen> {
   }
 
   void _onScroll(ScrollNotification notification) {
+    // F1: offset 0 always means the bar is visible, even when the final
+    // notification is a scroll-end rather than a scroll-update.
+    if (notification.metrics.pixels <= 0 && !_topBarVisible) {
+      setState(() => _topBarVisible = true);
+    }
     if (notification is! ScrollUpdateNotification) return;
     final double delta = notification.scrollDelta ?? 0;
     if (delta.abs() < 2) return;
