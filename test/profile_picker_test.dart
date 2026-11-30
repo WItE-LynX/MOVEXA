@@ -76,7 +76,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey<String>('profile-login')));
     await tester.pumpAndSettle();
-    expect(find.text('Not configured'), findsOneWidget);
+    expect(find.text('Not configured'), findsNWidgets(2));
     await tester.tap(find.text('Close'));
     await tester.pumpAndSettle();
 

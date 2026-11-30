@@ -85,9 +85,9 @@ void main() {
       final AppSettingsController settings = await testSettings();
       await tester.pumpWidget(
         testApp(
-          const Scaffold(
+          Scaffold(
             body: RotatingProfileBackground(
-              assets: <String>['assets/backgrounds/profile/profile_01.jpg'],
+              assets: <String>[profileBackgroundAssets.first],
             ),
           ),
           settings,

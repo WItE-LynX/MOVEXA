@@ -112,12 +112,27 @@ void main() {
       find.byKey(const ValueKey<String>('appearance-launch-animation')),
       appearanceScroll,
     );
-    expect(settings.launchAnimation, isTrue);
+    expect(settings.launchAnimationMode, LaunchAnimationMode.full);
     await tester.tap(
-      find.byKey(const ValueKey<String>('appearance-launch-animation')),
+      find.descendant(
+        of: find.byKey(
+          const ValueKey<String>('appearance-launch-animation'),
+        ),
+        matching: find.text('Off'),
+      ),
     );
     await tester.pumpAndSettle();
-    expect(settings.launchAnimation, isFalse);
+    expect(settings.launchAnimationMode, LaunchAnimationMode.off);
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(
+          const ValueKey<String>('appearance-launch-animation'),
+        ),
+        matching: find.text('Short'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(settings.launchAnimationMode, LaunchAnimationMode.short);
 
     await scrollUntilFound(
       tester,

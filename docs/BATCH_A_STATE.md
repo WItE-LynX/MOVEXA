@@ -2,7 +2,7 @@
 
 **Updated:** 1 December 2026
 **Task:** `D:\MOVEXA\prompts\BATCH_A_FINAL.md\TASK_ MOVEXA BATCH A FINAL_ fix the 3 de.txt`
-**Position:** STEP 0 DONE. Next: STEP 1 (plan). No later step has started.
+**Position:** STEP 0 DONE. STEP 1 DONE. STEP 2 M1 DONE. Next: STEP 2, milestone M2 (CR-27–CR-30).
 
 ## Baseline
 
@@ -34,15 +34,47 @@
 | Release split APKs | DONE | `app-armeabi-v7a-release.apk`, `app-arm64-v8a-release.apk`, `app-x86_64-release.apk` |
 | Milestone commit | DONE | `batch A: baseline and fixes` |
 
-## Next move (STEP 1 — PLAN)
+## STEP 1 — Plan and spec: DONE
 
-1. Read `SPEC_V2\07_PHASE_PLAN_V2.md`, the screen-spec index, `docs\PHASE4_1_REPORT.md` and `docs\DEVICE_TEST_REPORT.md`.
-2. Split every remaining screen/dialog/feature into (A) buildable now and (B) blocked on account/backend/provider/source/TV/Cast/Discord/AniList/payment.
-3. Record CR-25..CR-34 in `SPEC_V2\12_CHANGE_REQUESTS.md`, update affected screen specs and decision files, recompute counts, commit the spec.
-4. Write `docs\BATCH_A_PLAN.md` with milestones M1..M5+ and the visual-reference table.
-5. Continue immediately into STEP 2.
+| Item | Status | Evidence |
+|---|---|---|
+| A/B classification | DONE | `docs/BATCH_A_PLAN.md` §1 |
+| CR-25–CR-34 recorded | DONE | `SPEC_V2/12_CHANGE_REQUESTS.md`; 34 CR rows |
+| S91 Streaming provider | DONE | new spec; register counts 91 files / 85 active / 6 archived / 19 new |
+| Decisions | DONE | `SPEC_V2/00_DECISIONS_LOCKED.md` §8, D-TOK-46–55 |
+| Counts | DONE | `00_README.md` §6; 85 register rows match 85 active files |
+| Spec commit | DONE | `82fc973` — `batch A: plan and change requests` |
+| Milestone plan | DONE | `docs/BATCH_A_PLAN.md` M1–M5 + verification |
+
+## STEP 2 — M1 launch and Who’s watching: DONE
+
+| Item | Status | Evidence |
+|---|---|---|
+| CR-25 split launch mark | DONE | `lib/features/startup/launch_mark.dart`: hand-off X, two clipped halves arrive, 1.0→1.08 pop, accent glow, 2.5 dp shake for 120 ms, hold, 1.2× zoom |
+| CR-25 Full / Short / Off | DONE | `LaunchAnimationMode`; Full 2,600 ms, Short 1,400 ms, Off/static 1,600 ms; `AppDurations.launchFull/Short/Static` |
+| CR-25 reduce motion | DONE | Single fade of the final X; no split, glow, shake or haptic |
+| CR-25 warm resume | DONE | Pause/resume during the launch surfaces routes straight to Who’s watching without replaying |
+| CR-25 haptic | DONE | One tick when progress crosses the impact boundary; frame-drop safe; honours `hapticsEnabled` |
+| CR-25 setting migration | DONE | Old boolean true→Full, false→Off; explicit stored mode wins; backup export/import keeps both keys |
+| CR-26 title and tagline | DONE | Title 33 sp / w600; tagline `AppStrings.tagline` 12 dp below; `profile-tagline` key |
+| CR-26 You/Add gap | DONE | 42 dp vs old 32 dp (+31 %); `profile-tile-gap` key |
+| CR-26 glass Login pill | DONE | Blur + gradient border, login icon, “Log in”, static “Not configured” hint, press scale, semantics label |
+| CR-26 saved identity | DONE | Picker reads `profileName`, `profileInitials`, `profileAvatarPath`; missing file falls back to initials |
+| CR-26 backgrounds | DONE | All 60 user pictures bundled as 1080 px WebP q80, 8,545,886 B (8.15 MB); originals untouched |
+| Re-runnable optimiser | DONE | `tools/optimize_backgrounds.py` regenerates WebPs, `profile_background_assets.g.dart`, `PROFILE_BACKGROUND_MANIFEST.json` and the `ASSET_INDEX.md` section |
+| Tests | DONE | 149 passed, including `batch_a_m1_test.dart`, rewritten `startup_test.dart`, profile picker/settings updates |
+| `flutter analyze` | DONE | 0 issues |
+| Debug APK | DONE | `build\app\outputs\flutter-apk\app-debug.apk` (177,291,452 bytes) |
+| Milestone commit | DONE | `batch A: M1 launch and who's watching` |
+
+## Next move (STEP 2 — M2)
+
+1. CR-29: nine named rails per type, shared filter sheet, filters on Search/Genres/provider pages.
+2. CR-30: first-launch content-language sheet, badge placement, title suffix, varied mock availability.
+3. CR-28: per-profile progress store, type-scoped Continue Watching/Reading, resume/remove, readers/player writes, debug seed.
+4. CR-27: Home order, Streaming services row, See All grid, provider pages, original tiles and optional user logos.
+5. Run `flutter analyze`, `flutter test`, debug APK; commit `batch A: M2 home, rails and language`.
 
 ## Working tree
 
-STEP 0 code, tests and docs are committed in `batch A: baseline and fixes`.
-Captures and `build_logs\` remain uncommitted by design.
+STEP 0, STEP 1 and M1 are committed. Captures and `build_logs\` remain uncommitted by design.

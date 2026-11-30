@@ -1,34 +1,13 @@
 import 'dart:math';
 
-/// User-provided Who's watching backgrounds (CR-14).
+/// User-provided Who's watching backgrounds (CR-14, CR-26).
 ///
-/// The twenty bundled files are the highest-resolution subset of the thirty
-/// supplied pictures. The rest are listed in
-/// `docs/PROFILE_BACKGROUND_MANIFEST.json` and `docs/ASSET_INDEX.md`.
-/// Every file is marked `user-provided`; no third-party artwork is copied by
-/// the build itself.
-const List<String> profileBackgroundAssets = <String>[
-  'assets/backgrounds/profile/profile_01.jpg',
-  'assets/backgrounds/profile/profile_02.jpg',
-  'assets/backgrounds/profile/profile_03.jpg',
-  'assets/backgrounds/profile/profile_04.jpg',
-  'assets/backgrounds/profile/profile_05.jpg',
-  'assets/backgrounds/profile/profile_06.jpg',
-  'assets/backgrounds/profile/profile_07.jpg',
-  'assets/backgrounds/profile/profile_08.jpg',
-  'assets/backgrounds/profile/profile_09.jpg',
-  'assets/backgrounds/profile/profile_10.jpg',
-  'assets/backgrounds/profile/profile_11.jpg',
-  'assets/backgrounds/profile/profile_12.jpg',
-  'assets/backgrounds/profile/profile_13.jpg',
-  'assets/backgrounds/profile/profile_14.jpg',
-  'assets/backgrounds/profile/profile_15.jpg',
-  'assets/backgrounds/profile/profile_16.jpg',
-  'assets/backgrounds/profile/profile_17.jpg',
-  'assets/backgrounds/profile/profile_18.jpg',
-  'assets/backgrounds/profile/profile_19.jpg',
-  'assets/backgrounds/profile/profile_20.jpg',
-];
+/// Every picture under `user_assets/backgrounds` is bundled, with no 20-file
+/// cap. `tools/optimize_backgrounds.py` writes the WebP set and the generated
+/// asset list; the originals stay untouched. Every file is marked
+/// `user-provided`; no third-party artwork is copied by the build itself.
+export 'profile_background_assets.g.dart';
+
 
 /// Shuffled-bag order for the rotating background.
 ///

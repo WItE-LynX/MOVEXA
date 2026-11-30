@@ -141,13 +141,39 @@ class AppearanceScreen extends StatelessWidget {
               value: settings.reduceMotion,
               onChanged: settings.setReduceMotion,
             ),
-            SettingsSwitchTile(
+            Padding(
               key: const ValueKey<String>('appearance-launch-animation'),
-              icon: Icons.rocket_launch_outlined,
-              title: 'Launch animation',
-              subtitle: 'Zooms the logo into the app on a cold start',
-              value: settings.launchAnimation,
-              onChanged: settings.setLaunchAnimation,
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.x5,
+                AppSpacing.x3,
+                AppSpacing.x5,
+                AppSpacing.x4,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text('Launch animation', style: AppText.rowTitle),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Full runs the two-stroke fuse and zoom in 2.2–2.8 s. '
+                    'Short keeps the fuse and zoom. Off shows the static X.',
+                    style: AppText.rowSubtitle,
+                  ),
+                  const SizedBox(height: AppSpacing.x2),
+                  SettingsSegmented<LaunchAnimationMode>(
+                    options: <SettingsSegmentedOption<LaunchAnimationMode>>[
+                      for (final LaunchAnimationMode mode
+                          in LaunchAnimationMode.values)
+                        SettingsSegmentedOption<LaunchAnimationMode>(
+                          mode,
+                          mode.label,
+                        ),
+                    ],
+                    value: settings.launchAnimationMode,
+                    onChanged: settings.setLaunchAnimationMode,
+                  ),
+                ],
+              ),
             ),
             SettingsSwitchTile(
               key: const ValueKey<String>('appearance-haptics'),

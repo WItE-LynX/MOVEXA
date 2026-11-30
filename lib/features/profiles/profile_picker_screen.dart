@@ -1,5 +1,9 @@
+import 'dart:io';
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 
+import '../../core/app_strings.dart';
 import '../../core/navigation/app_navigator.dart';
 import '../../core/navigation/app_route.dart';
 import '../../core/navigation/root_shell.dart';
@@ -148,7 +152,7 @@ class ProfilePickerScreen extends StatelessWidget {
                 Expanded(
                   child: SingleChildScrollView(
                     key: const ValueKey<String>('profile-picker-scroll'),
-                    padding: EdgeInsets.only(top: screen.height * 0.32),
+                    padding: EdgeInsets.only(top: screen.height * 0.34),
                     child: Column(
                       children: <Widget>[
                         Text(
@@ -156,23 +160,38 @@ class ProfilePickerScreen extends StatelessWidget {
                           textAlign: TextAlign.center,
                           style: AppText.largeTitle.copyWith(
                             fontSize: AppSizes.profileTitleSize,
+                            fontWeight: FontWeight.w600,
                             color: Colors.white,
                           ),
                         ),
                         const SizedBox(height: AppSizes.profileTitleGap),
+                        Text(
+                          AppStrings.tagline,
+                          key: const ValueKey<String>('profile-tagline'),
+                          textAlign: TextAlign.center,
+                          style: AppText.body.copyWith(
+                            color: palette.textSecondary,
+                            fontSize: 14,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.x8),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: <Widget>[
                             _ProfileTile(
                               key: const ValueKey<String>('profile-you'),
-                              name: 'You',
-                              icon: Icons.person_rounded,
+                              name: settings.profileName,
+                              initials: settings.profileInitials,
+                              avatarPath: settings.profileAvatarPath,
                               size: AppSizes.profileAvatarLarge,
                               selected: settings.profileSelected,
                               onTap: () => _enterApp(context),
                             ),
-                            const SizedBox(width: AppSpacing.x8),
+                            const SizedBox(
+                              key: ValueKey<String>('profile-tile-gap'),
+                              width: AppSizes.profileTileGap,
+                            ),
                             _AddTile(
                               key: const ValueKey<String>('profile-add'),
                               size: AppSizes.profileAvatarLarge,
@@ -264,31 +283,111 @@ class ProfilePickerScreen extends StatelessWidget {
   }
 }
 
-class _LoginButton extends StatelessWidget {
+class _LoginButton extends StatefulWidget {
   const _LoginButton({required this.onTap});
 
   final VoidCallback onTap;
 
   @override
+  State<_LoginButton> createState() => _LoginButtonState();
+}
+
+class _LoginButtonState extends State<_LoginButton> {
+  bool _pressed = false;
+
+  void _setPressed(bool value) {
+    if (!mounted || _pressed == value) return;
+    setState(() => _pressed = value);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final AppSettingsController settings = AppSettingsScope.of(context);
+    final bool reduceMotion = settings.motionDisabled;
+    final double sigma = 10 * settings.glassBlurScale;
+
+    final Widget content = Container(
+      constraints: const BoxConstraints(
+        minHeight: AppSizes.profilePillHeight,
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x5),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          const Icon(Icons.login_rounded, size: 18, color: Colors.white),
+          const SizedBox(width: 8),
+          Text(
+            'Log in',
+            style: AppText.button.copyWith(
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              color: Colors.white,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Container(
+            width: 1,
+            height: 14,
+            color: Colors.white.withValues(alpha: 0.24),
+          ),
+          const SizedBox(width: 10),
+          Text(
+            'Not configured',
+            style: AppText.caption.copyWith(
+              fontSize: 11,
+              color: Colors.white.withValues(alpha: 0.62),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    final Widget glass = ClipRRect(
+      borderRadius: BorderRadius.circular(999),
+      child: sigma > 0.5
+          ? BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+              child: ColoredBox(
+                color: Colors.white.withValues(alpha: 0.08),
+                child: content,
+              ),
+            )
+          : ColoredBox(
+              color: Colors.white.withValues(alpha: 0.08),
+              child: content,
+            ),
+    );
+
     return Semantics(
       button: true,
       label: 'Log in. Not configured.',
-      child: OutlinedButton(
+      child: GestureDetector(
         key: const ValueKey<String>('profile-login'),
-        onPressed: onTap,
-        style: OutlinedButton.styleFrom(
-          foregroundColor: Colors.white,
-          side: BorderSide(color: Colors.white.withValues(alpha: 0.28)),
-          shape: const StadiumBorder(),
-          minimumSize: const Size(168, AppSizes.profilePillHeight),
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x6),
-          textStyle: AppText.button.copyWith(
-            fontSize: AppSizes.profilePillFont,
-            fontWeight: FontWeight.w600,
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        onTapDown: (_) => _setPressed(true),
+        onTapUp: (_) => _setPressed(false),
+        onTapCancel: () => _setPressed(false),
+        child: AnimatedScale(
+          scale: _pressed ? 0.97 : 1,
+          duration: reduceMotion ? Duration.zero : AppDurations.press,
+          curve: Curves.easeOut,
+          child: Container(
+            padding: const EdgeInsets.all(1),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(999),
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: <Color>[
+                  Colors.white.withValues(alpha: 0.34),
+                  Colors.white.withValues(alpha: 0.08),
+                ],
+              ),
+            ),
+            child: glass,
           ),
         ),
-        child: const Text('Log in'),
       ),
     );
   }
@@ -298,20 +397,38 @@ class _ProfileTile extends StatelessWidget {
   const _ProfileTile({
     super.key,
     required this.name,
-    required this.icon,
+    required this.initials,
+    required this.avatarPath,
     required this.size,
     required this.onTap,
     this.selected = false,
   });
 
   final String name;
-  final IconData icon;
+  final String initials;
+  final String? avatarPath;
   final double size;
   final VoidCallback onTap;
   final bool selected;
 
   @override
   Widget build(BuildContext context) {
+    final File? avatar = avatarPath != null && File(avatarPath!).existsSync()
+        ? File(avatarPath!)
+        : null;
+    final String label = initials.trim().isEmpty ? 'Y' : initials;
+    final Widget fallback = Center(
+      child: Text(
+        label,
+        maxLines: 1,
+        style: AppText.rowTitle.copyWith(
+          fontSize: size * 0.34,
+          fontWeight: FontWeight.w600,
+          color: Colors.white.withValues(alpha: 0.94),
+        ),
+      ),
+    );
+
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -342,20 +459,21 @@ class _ProfileTile extends StatelessWidget {
                   ],
                 ),
                 child: ClipOval(
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: <Widget>[
-                      const ColoredBox(
-                          color: AppColors.profileAvatarPlaceholder),
-                      Center(
-                        child: Icon(
-                          icon,
-                          size: AppSizes.profileAvatarIcon,
-                          color: Colors.white.withValues(alpha: 0.94),
+                  child: avatar != null
+                      ? Image.file(
+                          avatar,
+                          fit: BoxFit.cover,
+                          errorBuilder: (
+                            BuildContext context,
+                            Object error,
+                            StackTrace? stackTrace,
+                          ) =>
+                              fallback,
+                        )
+                      : ColoredBox(
+                          color: AppColors.profileAvatarPlaceholder,
+                          child: fallback,
                         ),
-                      ),
-                    ],
-                  ),
                 ),
               ),
               const SizedBox(height: AppSizes.profileLabelGap),

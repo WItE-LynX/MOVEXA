@@ -61,6 +61,29 @@ enum AppAnimationStyle {
   final String label;
 }
 
+/// CR-25 launch animation choice.
+///
+/// Full runs the two-stroke fuse, glow, shake, hold and zoom in 2.2-2.8 s.
+/// Short keeps the fuse and zoom in 1.2-1.6 s. Off shows the static X for the
+/// kit hold. Reduce motion still fades the final X regardless of this value.
+enum LaunchAnimationMode {
+  full('Full', 'Two-stroke fuse, glow and zoom'),
+  short('Short', 'Quick fuse and zoom'),
+  off('Off', 'Static mark, no launch motion');
+
+  const LaunchAnimationMode(this.label, this.description);
+
+  final String label;
+  final String description;
+
+  static LaunchAnimationMode fromStorage(String? value) {
+    for (final LaunchAnimationMode mode in LaunchAnimationMode.values) {
+      if (mode.name == value) return mode;
+    }
+    return LaunchAnimationMode.full;
+  }
+}
+
 /// CR-22 performance preset.
 ///
 /// Auto keeps the visual defaults and relies on reduce motion. On trims the
@@ -147,7 +170,7 @@ class AppSettingsController extends ChangeNotifier {
   double _glassIntensity = 1;
   bool _rotatingBackground = true;
   bool _kenBurns = true;
-  bool _launchAnimation = true;
+  LaunchAnimationMode _launchMode = LaunchAnimationMode.full;
   bool _hapticsEnabled = true;
   AppFace _appFace = AppFace.defaultFace;
   bool _profileSelected = false;
@@ -258,8 +281,19 @@ class AppSettingsController extends ChangeNotifier {
     _rotatingBackground = _prefs.getBool('profile_prefs.rotatingBackground') ??
         _rotatingBackground;
     _kenBurns = _prefs.getBool('profile_prefs.kenBurns') ?? _kenBurns;
-    _launchAnimation =
-        _prefs.getBool('startup_prefs.launchAnimation') ?? _launchAnimation;
+    final String? storedLaunchMode =
+        _prefs.getString('startup_prefs.launchAnimationMode');
+    if (storedLaunchMode != null) {
+      _launchMode = LaunchAnimationMode.fromStorage(storedLaunchMode);
+    } else {
+      // Migration from the Phase 4.1 boolean: on -> Full, off -> Off.
+      final bool? legacyLaunch =
+          _prefs.getBool('startup_prefs.launchAnimation');
+      if (legacyLaunch != null) {
+        _launchMode =
+            legacyLaunch ? LaunchAnimationMode.full : LaunchAnimationMode.off;
+      }
+    }
     _hapticsEnabled = _prefs.getBool('theme_prefs.haptics') ?? _hapticsEnabled;
 
     _appFace = AppFace.fromStorage(
@@ -507,7 +541,10 @@ class AppSettingsController extends ChangeNotifier {
   double get glassIntensity => _glassIntensity;
   bool get rotatingBackground => _rotatingBackground;
   bool get kenBurns => _kenBurns;
-  bool get launchAnimation => _launchAnimation;
+  LaunchAnimationMode get launchAnimationMode => _launchMode;
+
+  /// Legacy boolean view kept for older widgets and tests.
+  bool get launchAnimation => _launchMode != LaunchAnimationMode.off;
   bool get hapticsEnabled => _hapticsEnabled;
   AppFace get appFace => _appFace;
 
@@ -609,11 +646,21 @@ class AppSettingsController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setLaunchAnimation(bool value) {
-    if (_launchAnimation == value) return;
-    _launchAnimation = value;
-    _writeBool('startup_prefs.launchAnimation', value);
+  void setLaunchAnimationMode(LaunchAnimationMode value) {
+    if (_launchMode == value) return;
+    _launchMode = value;
+    _writeString('startup_prefs.launchAnimationMode', value.name);
+    _writeBool(
+      'startup_prefs.launchAnimation',
+      value != LaunchAnimationMode.off,
+    );
     notifyListeners();
+  }
+
+  void setLaunchAnimation(bool value) {
+    setLaunchAnimationMode(
+      value ? LaunchAnimationMode.full : LaunchAnimationMode.off,
+    );
   }
 
   void setHapticsEnabled(bool value) {
@@ -640,7 +687,7 @@ class AppSettingsController extends ChangeNotifier {
     _glassIntensity = 1;
     _rotatingBackground = true;
     _kenBurns = true;
-    _launchAnimation = true;
+    _launchMode = LaunchAnimationMode.full;
     _hapticsEnabled = true;
     _writeString('theme_prefs.mode', _themeMode.name);
     _writeBool('theme_prefs.amoled', false);
@@ -652,6 +699,7 @@ class AppSettingsController extends ChangeNotifier {
     _writeDouble('theme_prefs.glassIntensity', _glassIntensity);
     _writeBool('profile_prefs.rotatingBackground', true);
     _writeBool('profile_prefs.kenBurns', true);
+    _writeString('startup_prefs.launchAnimationMode', _launchMode.name);
     _writeBool('startup_prefs.launchAnimation', true);
     _writeBool('theme_prefs.haptics', true);
     notifyListeners();
@@ -1194,7 +1242,8 @@ class AppSettingsController extends ChangeNotifier {
         'glassIntensity': _glassIntensity,
         'rotatingBackground': _rotatingBackground,
         'kenBurns': _kenBurns,
-        'launchAnimation': _launchAnimation,
+        'launchAnimationMode': _launchMode.name,
+        'launchAnimation': launchAnimation,
         'haptics': _hapticsEnabled,
       },
       'library': <Map<String, Object?>>[
@@ -1361,10 +1410,26 @@ class AppSettingsController extends ChangeNotifier {
           _kenBurns = kenBurns;
           _writeBool('profile_prefs.kenBurns', kenBurns);
         }
-        final Object? launch = rawTheme['launchAnimation'];
-        if (launch is bool) {
-          _launchAnimation = launch;
-          _writeBool('startup_prefs.launchAnimation', launch);
+        final Object? launchMode = rawTheme['launchAnimationMode'];
+        if (launchMode is String) {
+          _launchMode = LaunchAnimationMode.fromStorage(launchMode);
+          _writeString('startup_prefs.launchAnimationMode', _launchMode.name);
+          _writeBool(
+            'startup_prefs.launchAnimation',
+            _launchMode != LaunchAnimationMode.off,
+          );
+        } else {
+          final Object? launch = rawTheme['launchAnimation'];
+          if (launch is bool) {
+            _launchMode = launch
+                ? LaunchAnimationMode.full
+                : LaunchAnimationMode.off;
+            _writeString(
+              'startup_prefs.launchAnimationMode',
+              _launchMode.name,
+            );
+            _writeBool('startup_prefs.launchAnimation', launch);
+          }
         }
         final Object? haptics = rawTheme['haptics'];
         if (haptics is bool) {

@@ -302,10 +302,14 @@ class AppSizes {
   /// CR-17/CR-18: 16:9 cover preview in Edit profile.
   static const double profileCoverAspect = 16 / 9;
 
-  static const double profileTileGap = 32;
+  /// CR-26: 42 dp is the old 32 dp gap plus 31 %, inside the 25-35 % band.
+  static const double profileTileGap = 42;
   static const double profileTileRadius = 14;
-  static const double profileTitleSize = 40;
-  static const double profileTitleGap = 56;
+
+  /// CR-26: 33 sp is 17.5 % smaller than the old 40 sp title.
+  static const double profileTitleSize = 33;
+  static const double profileTitleGap = 12;
+  static const double profileTaglineGap = 8;
   static const double profileLabelSize = 18;
   static const double profileLabelGap = 16;
   static const double profileAvatarIcon = 52;
@@ -775,7 +779,17 @@ class AppDurations {
   static const Duration drawer = Duration(milliseconds: 320);
   static const Duration splashHold = Duration(milliseconds: 1600);
   static const Duration brandLoader = Duration(milliseconds: 1100);
+
+  /// Legacy name kept for callers that still pass the kit hold.
   static const Duration launchZoom = Duration(milliseconds: 1600);
+
+  /// CR-25 totals. The system splash hands off to the first Flutter frame.
+  static const Duration launchFull = Duration(milliseconds: 2600);
+  static const Duration launchShort = Duration(milliseconds: 1400);
+  static const Duration launchStatic = Duration(milliseconds: 1600);
+
+  /// CR-25 impact window: 2-3 dp shake for 120 ms plus one haptic tick.
+  static const Duration launchShake = Duration(milliseconds: 120);
   static const Duration backgroundCrossfade = Duration(milliseconds: 700);
   static const Duration heroRotation = Duration(seconds: 5);
   static const Duration skeletonPulse = Duration(milliseconds: 900);

@@ -22,51 +22,120 @@ void main() {
 
     expect(find.byKey(const ValueKey<String>('splash-screen')), findsOneWidget);
     expect(find.byKey(const ValueKey<String>('splash-logo')), findsOneWidget);
-    // CR-15: the app launch surface is the same X on black as the system
+    expect(
+      find.byKey(const ValueKey<String>('launch-phase-handoff')),
+      findsOneWidget,
+    );
+    // CR-15/CR-25: the app launch surface is the same X on black as the system
     // splash. The old wordmark and loader would break the hand-off.
     expect(find.text('MOVEXA'), findsNothing);
     expect(find.byType(LinearProgressIndicator), findsNothing);
-    expect(
-      find.textContaining('Placeholder lockup'),
-      findsNothing,
-    );
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
   });
 
-  testWidgets('CR-01 zooms the logo and routes to Who’s watching',
+  testWidgets('CR-25 full sequence runs handoff, arrival, impact and zoom',
       (WidgetTester tester) async {
     usePhoneSize(tester);
     final AppSettingsController settings = await testSettings();
+    expect(settings.launchAnimationMode, LaunchAnimationMode.full);
     await tester.pumpWidget(
-      testApp(const SplashScreen(hold: Duration(milliseconds: 1600)), settings),
+      testApp(const SplashScreen(hold: Duration(milliseconds: 2600)), settings),
     );
     await tester.pump();
-    final Transform transform = tester.widget<Transform>(
-      find
-          .ancestor(
-            of: find.byKey(const ValueKey<String>('splash-logo')),
-            matching: find.byType(Transform),
-          )
-          .first,
-    );
-    expect(transform.transform.getMaxScaleOnAxis(), 1.0);
 
-    await tester.pump(const Duration(milliseconds: 1000));
-    final Transform zoomed = tester.widget<Transform>(
-      find
-          .ancestor(
-            of: find.byKey(const ValueKey<String>('splash-logo')),
-            matching: find.byType(Transform),
-          )
-          .first,
+    expect(
+      find.byKey(const ValueKey<String>('launch-phase-handoff')),
+      findsOneWidget,
     );
-    expect(zoomed.transform.getMaxScaleOnAxis(), greaterThan(1.05));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(
+      find.byKey(const ValueKey<String>('launch-phase-arrival')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('splash-arrival-left')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('splash-arrival-right')),
+      findsOneWidget,
+    );
 
-    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(
+      find.byKey(const ValueKey<String>('launch-phase-fuse')),
+      findsOneWidget,
+    );
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(
+      find.byKey(const ValueKey<String>('launch-phase-impact')),
+      findsOneWidget,
+    );
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(
+      find.byKey(const ValueKey<String>('launch-phase-hold')),
+      findsOneWidget,
+    );
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(
+      find.byKey(const ValueKey<String>('launch-phase-zoom')),
+      findsOneWidget,
+    );
+
+    await tester.pump(const Duration(milliseconds: 600));
     await tester.pumpAndSettle();
     expect(find.byType(ProfilePickerScreen), findsOneWidget);
+  });
+
+  testWidgets('CR-25 fires one haptic tick at the impact',
+      (WidgetTester tester) async {
+    usePhoneSize(tester);
+    final AppSettingsController settings = await testSettings();
+    int haptics = 0;
+    await tester.pumpWidget(
+      testApp(
+        SplashScreen(
+          hold: const Duration(milliseconds: 2600),
+          onHaptic: () => haptics++,
+        ),
+        settings,
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1000));
+    expect(haptics, 0);
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(haptics, 1);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(haptics, 1);
+  });
+
+  testWidgets('CR-25 Short uses the shorter envelope',
+      (WidgetTester tester) async {
+    usePhoneSize(tester);
+    final AppSettingsController settings = await testSettings();
+    settings.setLaunchAnimationMode(LaunchAnimationMode.short);
+    await tester.pumpWidget(
+      testApp(const SplashScreen(hold: Duration(milliseconds: 1400)), settings),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(
+      find.byKey(const ValueKey<String>('launch-phase-arrival')),
+      findsOneWidget,
+    );
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(
+      find.byKey(const ValueKey<String>('launch-phase-impact')),
+      findsOneWidget,
+    );
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(
+      find.byKey(const ValueKey<String>('launch-phase-zoom')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('cold start always shows Who’s watching, even with a profile',
@@ -89,46 +158,84 @@ void main() {
     expect(find.byType(RootShell), findsOneWidget);
   });
 
-  testWidgets('reduce motion keeps a plain fade', (WidgetTester tester) async {
+  testWidgets('CR-25 reduce motion fades the final X without the split',
+      (WidgetTester tester) async {
     usePhoneSize(tester);
     final AppSettingsController settings = await testSettings();
     settings.setReduceMotion(true);
     await tester.pumpWidget(
       testApp(const SplashScreen(hold: Duration(milliseconds: 600)), settings),
     );
-    await tester.pump(const Duration(milliseconds: 300));
-    final Transform transform = tester.widget<Transform>(
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey<String>('launch-phase-reducedMotion')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('splash-arrival-left')),
+      findsNothing,
+    );
+    final Opacity early = tester.widget<Opacity>(
       find
           .ancestor(
             of: find.byKey(const ValueKey<String>('splash-logo')),
-            matching: find.byType(Transform),
+            matching: find.byType(Opacity),
           )
           .first,
     );
-    expect(transform.transform.getMaxScaleOnAxis(), 1.0);
+    expect(early.opacity, lessThan(1));
+
+    await tester.pump(const Duration(milliseconds: 300));
+    final Opacity held = tester.widget<Opacity>(
+      find
+          .ancestor(
+            of: find.byKey(const ValueKey<String>('splash-logo')),
+            matching: find.byType(Opacity),
+          )
+          .first,
+    );
+    expect(held.opacity, 1);
+
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump(const Duration(milliseconds: 800));
     expect(find.byType(ProfilePickerScreen), findsOneWidget);
   });
 
-  testWidgets('the launch animation toggle turns the zoom off',
+  testWidgets('CR-25 Off keeps the static X for the kit hold',
       (WidgetTester tester) async {
     usePhoneSize(tester);
     final AppSettingsController settings = await testSettings();
-    settings.setLaunchAnimation(false);
+    settings.setLaunchAnimationMode(LaunchAnimationMode.off);
     await tester.pumpWidget(
       testApp(const SplashScreen(hold: Duration(milliseconds: 600)), settings),
     );
-    await tester.pump(const Duration(milliseconds: 300));
-    final Transform transform = tester.widget<Transform>(
-      find
-          .ancestor(
-            of: find.byKey(const ValueKey<String>('splash-logo')),
-            matching: find.byType(Transform),
-          )
-          .first,
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey<String>('launch-phase-staticMark')),
+      findsOneWidget,
     );
-    expect(transform.transform.getMaxScaleOnAxis(), 1.0);
+    expect(
+      find.byKey(const ValueKey<String>('splash-arrival-left')),
+      findsNothing,
+    );
+    expect(find.byKey(const ValueKey<String>('splash-logo')), findsOneWidget);
+  });
+
+  testWidgets('a warm resume skips the launch surfaces',
+      (WidgetTester tester) async {
+    usePhoneSize(tester);
+    final AppSettingsController settings = await testSettings();
+    await tester.pumpWidget(
+      testApp(const SplashScreen(hold: Duration(seconds: 30)), settings),
+    );
+    await tester.pump();
+    expect(find.byType(ProfilePickerScreen), findsNothing);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.byType(ProfilePickerScreen), findsOneWidget);
+    expect(find.byType(SplashScreen), findsNothing);
   });
 
   testWidgets('the app root boots splash, then Who’s watching, then the shell',
@@ -148,7 +255,7 @@ void main() {
     expect(find.byKey(const ValueKey<String>('splash-screen')), findsOneWidget);
     expect(find.byType(ProfilePickerScreen), findsNothing);
 
-    await tester.pump(const Duration(milliseconds: 1600));
+    await tester.pump(const Duration(milliseconds: 2600));
     await tester.pumpAndSettle();
     expect(find.byType(ProfilePickerScreen), findsOneWidget);
     expect(find.byType(RootShell), findsNothing);
