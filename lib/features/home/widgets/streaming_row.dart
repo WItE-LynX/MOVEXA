@@ -21,7 +21,6 @@ class StreamingRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (providers.isEmpty) return const SizedBox.shrink();
-    final AppPalette palette = AppPalette.of(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.x7),
       child: Column(
@@ -60,10 +59,7 @@ class StreamingRow extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.center,
-                          style: AppText.caption.copyWith(
-                            color: palette.textSecondary,
-                            fontSize: 10,
-                          ),
+                          style: AppText.tileCaption,
                         ),
                       ],
                     ),

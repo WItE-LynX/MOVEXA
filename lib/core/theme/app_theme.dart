@@ -66,6 +66,22 @@ class AppColors {
   static const Color glass = Color(0x80101013);
   static const Color glassStrong = Color(0xB3101013);
 
+  /// CR-33 user-selectable glass tints. Kept in the theme so feature screens
+  /// never carry raw colour literals.
+  static const Color glassTintNeutral = Color(0xFF101013);
+  static const Color glassTintViolet = Color(0xFF1A1030);
+  static const Color glassTintWarm = Color(0xFF2A1810);
+  static const Color glassTintCool = Color(0xFF0F1A24);
+  static const Color glassTintBlack = Color(0xFF000000);
+
+  static const List<(String, Color)> glassTintPresets = <(String, Color)>[
+    ('Neutral', glassTintNeutral),
+    ('Violet', glassTintViolet),
+    ('Warm', glassTintWarm),
+    ('Cool', glassTintCool),
+    ('Black', glassTintBlack),
+  ];
+
   /// CR-13 glass slider. Keeps the kit hue and blur, and scales only the tint
   /// alpha around the CR-07 value. 1.0 is the default 0xB3 tint.
   static Color glassTint(double intensity) {
@@ -741,6 +757,16 @@ class AppText {
     height: 1.3,
   );
 
+  /// CR-26 Who's watching tagline, 14 sp / 400.
+  static TextStyle get tagline => _adapt(_tagline);
+
+  static const TextStyle _tagline = TextStyle(
+    color: AppColors.textSecondary,
+    fontSize: 14,
+    fontWeight: FontWeight.w400,
+    height: 1.3,
+  );
+
   static TextStyle get overline => _adapt(_overline);
 
   static const TextStyle _overline = TextStyle(
@@ -757,6 +783,16 @@ class AppText {
     fontSize: 10.5,
     fontWeight: FontWeight.w700,
     letterSpacing: 0.8,
+  );
+
+  /// Streaming provider tile label, 10 sp / 500.
+  static TextStyle get tileCaption => _adapt(_tileCaption);
+
+  static const TextStyle _tileCaption = TextStyle(
+    color: AppColors.textSecondary,
+    fontSize: 10,
+    fontWeight: FontWeight.w500,
+    height: 1.2,
   );
 
   /// Rating label inside a poster badge, 11 sp / 600.

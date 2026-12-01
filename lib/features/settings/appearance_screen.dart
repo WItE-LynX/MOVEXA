@@ -21,14 +21,6 @@ class AppearanceScreen extends StatelessWidget {
     'Noto Sans',
   ];
 
-  static const List<(String, Color)> _glassTints = <(String, Color)>[
-    ('Neutral', Color(0xFF101013)),
-    ('Violet', Color(0xFF1A1030)),
-    ('Warm', Color(0xFF2A1810)),
-    ('Cool', Color(0xFF0F1A24)),
-    ('Black', Color(0xFF000000)),
-  ];
-
   @override
   Widget build(BuildContext context) {
     final AppSettingsController settings = AppSettingsScope.of(context);
@@ -394,7 +386,8 @@ class AppearanceScreen extends StatelessWidget {
                     spacing: AppSpacing.x3,
                     runSpacing: AppSpacing.x3,
                     children: <Widget>[
-                      for (final (String, Color) tint in _glassTints)
+                      for (final (String, Color) tint
+                          in AppColors.glassTintPresets)
                         _GlassTintSwatch(
                           name: tint.$1,
                           color: tint.$2,
@@ -724,7 +717,12 @@ class _ColourPickerState extends State<_ColourPicker> {
     if (cleaned.length != 6) return;
     final int? parsed = int.tryParse(cleaned, radix: 16);
     if (parsed == null) return;
-    final Color color = Color(0xFF000000 | parsed);
+    final Color color = Color.fromARGB(
+      255,
+      (parsed >> 16) & 0xFF,
+      (parsed >> 8) & 0xFF,
+      parsed & 0xFF,
+    );
     setState(() => _hsv = HSVColor.fromColor(color));
     widget.onChanged(color);
   }

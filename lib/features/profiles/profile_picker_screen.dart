@@ -169,10 +169,7 @@ class ProfilePickerScreen extends StatelessWidget {
                           AppStrings.tagline,
                           key: const ValueKey<String>('profile-tagline'),
                           textAlign: TextAlign.center,
-                          style: AppText.body.copyWith(
-                            color: palette.textSecondary,
-                            fontSize: 14,
-                          ),
+                          style: AppText.tagline,
                         ),
                         const SizedBox(height: AppSpacing.x8),
                         Row(
@@ -318,8 +315,7 @@ class _LoginButtonState extends State<_LoginButton> {
           const SizedBox(width: 8),
           Text(
             'Log in',
-            style: AppText.button.copyWith(
-              fontSize: 15,
+            style: AppText.rowLabel.copyWith(
               fontWeight: FontWeight.w600,
               color: Colors.white,
             ),
@@ -333,8 +329,8 @@ class _LoginButtonState extends State<_LoginButton> {
           const SizedBox(width: 10),
           Text(
             'Not configured',
-            style: AppText.caption.copyWith(
-              fontSize: 11,
+            style: AppText.ratingLabel.copyWith(
+              fontWeight: FontWeight.w400,
               color: Colors.white.withValues(alpha: 0.62),
             ),
           ),
