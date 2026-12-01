@@ -5,14 +5,18 @@ import 'package:flutter/material.dart';
 import '../../core/content/content_type.dart';
 import '../../core/navigation/app_navigator.dart';
 import '../../core/navigation/app_route.dart';
+import '../../core/progress/progress_models.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/state_views.dart';
 import '../catalogue/data/mock_catalogue.dart';
+import '../catalogue/data/mock_providers.dart';
 import '../detail/title_detail_screen.dart';
 import '../library/save_to_list_sheet.dart';
 import '../discovery/see_all_screen.dart';
 import '../senpai/senpai_screen.dart';
+import '../settings/content_language_sheet.dart';
+import '../settings/streaming_provider_screen.dart';
 import 'data/mock_home_repository.dart';
 import 'models/home_models.dart';
 import 'widgets/content_row.dart';
@@ -22,6 +26,7 @@ import 'widgets/home_sheets.dart';
 import 'widgets/home_top_bar.dart';
 import 'widgets/quick_actions.dart';
 import 'widgets/section_switcher.dart';
+import 'widgets/streaming_row.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
@@ -53,6 +58,7 @@ class HomeScreenState extends State<HomeScreen> {
   bool _kidsMode = false;
   bool _topBarVisible = true;
   bool _dockCollapsed = false;
+  bool _languageSheetShown = false;
   int _heroIndex = 0;
   Timer? _heroTimer;
 
@@ -73,6 +79,20 @@ class HomeScreenState extends State<HomeScreen> {
       _load();
     }
     _syncTimer();
+    _maybeShowLanguageSheet(settings);
+  }
+
+  void _maybeShowLanguageSheet(AppSettingsController settings) {
+    if (_languageSheetShown || settings.contentLanguageChosen) return;
+    _languageSheetShown = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      showContentLanguageSheet(context, firstLaunch: true).then((_) {
+        // Swiping the sheet away is treated as Skip so it never nags again.
+        if (!mounted || settings.contentLanguageChosen) return;
+        settings.skipContentLanguage();
+      });
+    });
   }
 
   @override
@@ -253,10 +273,69 @@ class HomeScreenState extends State<HomeScreen> {
       AppNavigator.push(context, AppRoute.s29Detail);
       return;
     }
+    final AppSettingsController settings = AppSettingsScope.of(context);
     AppNavigator.pushScreen(
       context,
-      TitleDetailScreen(entry: entry, heroTag: heroTag),
+      TitleDetailScreen(
+        entry: entry,
+        heroTag: heroTag,
+        resumeProgress: settings.progressForTitle(entry.id),
+      ),
     );
+  }
+
+  HomeRow? _continueRow(AppSettingsController settings) {
+    final List<HomeRowItem> items = <HomeRowItem>[];
+    for (final ProgressEntry progress
+        in settings.continueProgressFor(_activeType)) {
+      final CatalogueEntry? entry = MockCatalogue.entryFor(progress.titleId);
+      if (entry == null || entry.contentType != _activeType) continue;
+      if (_kidsMode && entry.title.adultRated) continue;
+      items.add(
+        HomeRowItem(
+          entry.title,
+          progress: progress.percent,
+          subtitle: '${progress.unit} · '
+              '${(progress.percent * 100).round()}%',
+        ),
+      );
+      if (items.length == 10) break;
+    }
+    if (items.isEmpty) return null;
+    return HomeRow(
+      id: 'continue',
+      title: _activeType.continueLabel,
+      items: items,
+    );
+  }
+
+  Future<void> _removeFromContinue(HomeRowItem item) async {
+    final AppSettingsController settings = AppSettingsScope.of(context);
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        return AlertDialog(
+          title: Text('Remove from ${_activeType.continueLabel}?'),
+          content: Text(
+            '${item.title.title} stays in your library. Only the saved '
+            'position is removed.',
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              key: const ValueKey<String>('continue-remove-confirm'),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Remove'),
+            ),
+          ],
+        );
+      },
+    );
+    if (!mounted || confirmed != true) return;
+    settings.removeProgress(item.title.id);
   }
 
   void _openSeeAll(HomeRow row) {
@@ -365,16 +444,8 @@ class HomeScreenState extends State<HomeScreen> {
       );
     }
 
-    final List<HomeRow> rows = _orderedRows(feed, settings);
-    HomeRow? continueRow;
-    final List<HomeRow> posterRows = <HomeRow>[];
-    for (final HomeRow row in rows) {
-      if (row.id == 'continue') {
-        continueRow = row;
-      } else {
-        posterRows.add(row);
-      }
-    }
+    final List<HomeRow> posterRows = _orderedRows(feed, settings);
+    final HomeRow? continueRow = _continueRow(settings);
 
     return RefreshIndicator(
       onRefresh: _refresh,
@@ -415,15 +486,33 @@ class HomeScreenState extends State<HomeScreen> {
               ),
             ],
           ),
+          if (_activeType == ContentType.movieTv)
+            StreamingRow(
+              providers: providersForType(ContentType.movieTv),
+              onOpen: (StreamingProvider provider) {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    settings: const RouteSettings(name: 's91'),
+                    builder: (_) =>
+                        StreamingProviderScreen(provider: provider),
+                  ),
+                );
+              },
+              onSeeAll: () =>
+                  AppNavigator.push(context, AppRoute.s52StreamingServices),
+            ),
           if (continueRow != null)
             ContinueRow(
               row: continueRow,
+              type: _activeType,
               onOpen: _openDetail,
               onSeeAll: () => AppNavigator.push(context, AppRoute.s08History),
+              onRemove: _removeFromContinue,
             ),
           for (final HomeRow row in posterRows)
             ContentRow(
               row: row,
+              type: _activeType,
               showTitle: settings.showPosterTitle,
               showRating: settings.showPosterRating,
               onOpen: _openDetail,

@@ -1,12 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../content/content_type.dart';
 import '../content/rail_catalogue.dart';
 import '../library/library_models.dart';
+import '../progress/progress_models.dart';
 import '../theme/app_theme.dart';
 
 /// App-face choices. The native launcher-alias switch is a later phase.
@@ -190,11 +192,17 @@ class AppSettingsController extends ChangeNotifier {
 
   final Map<String, LibraryEntry> _library = <String, LibraryEntry>{};
   final List<HistoryEntry> _history = <HistoryEntry>[];
+  final List<ProgressEntry> _progress = <ProgressEntry>[];
   final List<DeletedLibraryEntry> _deleted = <DeletedLibraryEntry>[];
   final List<CustomList> _customLists = <CustomList>[];
   final List<String> _recentSearches = <String>[];
   bool _incognito = false;
   bool _librarySeeded = false;
+
+  /// CR-30: chosen content language and whether the first-launch sheet has
+  /// been answered (choice or Skip). `English` is the neutral default.
+  String _contentLanguage = 'English';
+  bool _contentLanguageChosen = false;
 
   /// Per-type rail order. CR-04 makes the Home catalogue configurable for
   /// each content type, so a change to Anime never reshuffles Movies.
@@ -321,8 +329,14 @@ class AppSettingsController extends ChangeNotifier {
     _contentType = ContentTypeInfo.fromStorage(
       _prefs.getString('content_prefs.type'),
     );
+    _contentLanguage =
+        _prefs.getString('content_prefs.language') ?? _contentLanguage;
+    _contentLanguageChosen =
+        _prefs.getBool('content_prefs.languageChosen') ??
+            _contentLanguageChosen;
 
     _readLibrary();
+    _readProgress();
     _recentSearches
       ..clear()
       ..addAll(_prefs.getStringList('search_prefs.recent') ?? <String>[]);
@@ -448,8 +462,7 @@ class AppSettingsController extends ChangeNotifier {
     _library.clear();
     _history.clear();
     _deleted.clear();
-    _customLists.clear();
-    for (final String raw
+    _customLists.clear();    for (final String raw
         in _prefs.getStringList('library_prefs.custom_lists') ??
             const <String>[]) {
       final Map<String, Object?>? json = _decodeJson(raw);
@@ -499,6 +512,20 @@ class AppSettingsController extends ChangeNotifier {
         _library[id] = updated;
       }
     }
+  }
+
+  void _readProgress() {
+    _progress.clear();
+    for (final String raw
+        in _prefs.getStringList('progress_prefs.entries') ?? const <String>[]) {
+      final Map<String, Object?>? json = _decodeJson(raw);
+      if (json == null) continue;
+      final ProgressEntry? entry = ProgressEntry.fromJson(json);
+      if (entry != null) _progress.add(entry);
+    }
+    _progress.sort(
+      (ProgressEntry a, ProgressEntry b) => b.updatedAt.compareTo(a.updatedAt),
+    );
   }
 
   static Map<String, Object?>? _decodeJson(String raw) {
@@ -831,6 +858,34 @@ class AppSettingsController extends ChangeNotifier {
   }
 
   // ---------------------------------------------------------------------------
+  // Content language (CR-30)
+  // ---------------------------------------------------------------------------
+  String get contentLanguage => _contentLanguage;
+
+  bool get contentLanguageChosen => _contentLanguageChosen;
+
+  /// Marks the first-launch sheet as answered without changing the default.
+  void skipContentLanguage() {
+    if (_contentLanguageChosen) return;
+    _contentLanguageChosen = true;
+    _writeBool('content_prefs.languageChosen', true);
+    notifyListeners();
+  }
+
+  void setContentLanguage(String language) {
+    final String trimmed = language.trim();
+    if (trimmed.isEmpty) return;
+    final bool changed =
+        _contentLanguage != trimmed || !_contentLanguageChosen;
+    _contentLanguage = trimmed;
+    _contentLanguageChosen = true;
+    if (!changed) return;
+    _writeString('content_prefs.language', trimmed);
+    _writeBool('content_prefs.languageChosen', true);
+    notifyListeners();
+  }
+
+  // ---------------------------------------------------------------------------
   // Local search history
   // ---------------------------------------------------------------------------
   List<String> get recentSearches => List<String>.unmodifiable(_recentSearches);
@@ -1148,9 +1203,43 @@ class AppSettingsController extends ChangeNotifier {
   }
 
   // ---------------------------------------------------------------------------
-  // History
+  // History and local progress (CR-28)
   // ---------------------------------------------------------------------------
+  static const String localProfileId = 'local';
+
+  /// One local profile exists in v1. Progress rows are already namespaced by
+  /// profile id so a later profile picker can keep separate rows.
+  String get activeProfileId => localProfileId;
+
   List<HistoryEntry> get history => List<HistoryEntry>.unmodifiable(_history);
+
+  List<ProgressEntry> get progressEntries {
+    final List<ProgressEntry> rows = _progress
+        .where((ProgressEntry entry) => entry.profileId == activeProfileId)
+        .toList()
+      ..sort(
+        (ProgressEntry a, ProgressEntry b) =>
+            b.updatedAt.compareTo(a.updatedAt),
+      );
+    return List<ProgressEntry>.unmodifiable(rows);
+  }
+
+  ProgressEntry? progressForTitle(String titleId) {
+    for (final ProgressEntry entry in progressEntries) {
+      if (entry.titleId == titleId) return entry;
+    }
+    return null;
+  }
+
+  /// Only 5-95 % entries for [type] belong in Continue Watching/Reading.
+  List<ProgressEntry> continueProgressFor(ContentType type) {
+    return progressEntries
+        .where(
+          (ProgressEntry entry) =>
+              entry.contentType == type && entry.inContinueRange,
+        )
+        .toList(growable: false);
+  }
 
   bool get incognito => _incognito;
 
@@ -1168,6 +1257,106 @@ class AppSettingsController extends ChangeNotifier {
     required double progress,
   }) {
     if (_incognito) return;
+    _upsertHistory(
+      titleId: titleId,
+      contentType: contentType,
+      unit: unit,
+      progress: progress,
+      viewedAt: DateTime.now(),
+    );
+    _writeHistory();
+    notifyListeners();
+  }
+
+  /// Writes the local position and mirrors it into History in one notify.
+  void recordProgress({
+    required String titleId,
+    required ContentType contentType,
+    required String unit,
+    required double percent,
+    int positionSeconds = 0,
+    int? chapter,
+    int? page,
+  }) {
+    if (_incognito) return;
+    final DateTime now = DateTime.now();
+    final double clamped = percent.clamp(0, 1).toDouble();
+    _progress.removeWhere(
+      (ProgressEntry entry) =>
+          entry.profileId == activeProfileId && entry.titleId == titleId,
+    );
+    _progress.insert(
+      0,
+      ProgressEntry(
+        profileId: activeProfileId,
+        titleId: titleId,
+        contentType: contentType,
+        unit: unit,
+        percent: clamped,
+        updatedAt: now,
+        positionSeconds: positionSeconds,
+        chapter: chapter,
+        page: page,
+      ),
+    );
+    if (_progress.length > 100) {
+      _progress.removeRange(100, _progress.length);
+    }
+    _upsertHistory(
+      titleId: titleId,
+      contentType: contentType,
+      unit: unit,
+      progress: clamped,
+      viewedAt: now,
+    );
+    _writeProgress();
+    _writeHistory();
+    notifyListeners();
+  }
+
+  void removeProgress(String titleId) {
+    final int before = _progress.length;
+    _progress.removeWhere(
+      (ProgressEntry entry) =>
+          entry.profileId == activeProfileId && entry.titleId == titleId,
+    );
+    if (_progress.length == before) return;
+    _writeProgress();
+    notifyListeners();
+  }
+
+  void clearProgress() {
+    if (_progress.isEmpty) return;
+    _progress.clear();
+    _writeProgress();
+    notifyListeners();
+  }
+
+  /// Debug-build helper used by Settings > Developer tools. Release builds
+  /// ignore it, so the row can never seed fake progress for a user.
+  bool debugSeedProgress(List<ProgressEntry> seeds) {
+    if (!kDebugMode) return false;
+    _progress.removeWhere(
+      (ProgressEntry entry) => entry.profileId == activeProfileId,
+    );
+    _progress.addAll(
+      seeds.where((ProgressEntry entry) => entry.profileId == activeProfileId),
+    );
+    _progress.sort(
+      (ProgressEntry a, ProgressEntry b) => b.updatedAt.compareTo(a.updatedAt),
+    );
+    _writeProgress();
+    notifyListeners();
+    return true;
+  }
+
+  void _upsertHistory({
+    required String titleId,
+    required ContentType contentType,
+    required String unit,
+    required double progress,
+    required DateTime viewedAt,
+  }) {
     _history.removeWhere((HistoryEntry entry) => entry.titleId == titleId);
     _history.insert(
       0,
@@ -1176,39 +1365,45 @@ class AppSettingsController extends ChangeNotifier {
         contentType: contentType,
         unit: unit,
         progress: progress.clamp(0, 1).toDouble(),
-        viewedAt: DateTime.now(),
+        viewedAt: viewedAt,
       ),
     );
     if (_history.length > 50) {
       _history.removeRange(50, _history.length);
     }
-    _writeStringList(
-      'library_prefs.history',
-      <String>[
-        for (final HistoryEntry entry in _history) jsonEncode(entry.toJson()),
-      ],
-    );
-    notifyListeners();
   }
 
   void removeHistory(String titleId) {
     final int before = _history.length;
     _history.removeWhere((HistoryEntry entry) => entry.titleId == titleId);
     if (_history.length == before) return;
-    _writeStringList(
-      'library_prefs.history',
-      <String>[
-        for (final HistoryEntry entry in _history) jsonEncode(entry.toJson()),
-      ],
-    );
+    _writeHistory();
     notifyListeners();
   }
 
   void clearHistory() {
     if (_history.isEmpty) return;
     _history.clear();
-    _writeStringList('library_prefs.history', const <String>[]);
+    _writeHistory();
     notifyListeners();
+  }
+
+  void _writeHistory() {
+    _writeStringList(
+      'library_prefs.history',
+      <String>[
+        for (final HistoryEntry entry in _history) jsonEncode(entry.toJson()),
+      ],
+    );
+  }
+
+  void _writeProgress() {
+    _writeStringList(
+      'progress_prefs.entries',
+      <String>[
+        for (final ProgressEntry entry in _progress) jsonEncode(entry.toJson()),
+      ],
+    );
   }
 
   // ---------------------------------------------------------------------------

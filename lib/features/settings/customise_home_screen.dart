@@ -84,14 +84,29 @@ class _CustomiseHomeScreenState extends State<CustomiseHomeScreen> {
           ],
         ),
         const SettingsSectionLabel('Fixed rows'),
-        const SettingsCard(
+        SettingsCard(
           children: <Widget>[
-            SettingsTile(
+            const SettingsTile(
               icon: Icons.slideshow_rounded,
               title: 'Hero carousel',
               subtitle: 'Always first · cannot be hidden',
               trailing: Icon(Icons.lock_outline_rounded),
             ),
+            SettingsTile(
+              icon: type.isReading
+                  ? Icons.menu_book_rounded
+                  : Icons.play_circle_outline_rounded,
+              title: type.continueLabel,
+              subtitle: 'Shown only when a title is 5–95 % complete',
+              trailing: const Icon(Icons.lock_outline_rounded),
+            ),
+            if (type == ContentType.movieTv)
+              const SettingsTile(
+                icon: Icons.live_tv_outlined,
+                title: 'Streaming services',
+                subtitle: 'Movies & Series only · local provider catalogues',
+                trailing: Icon(Icons.lock_outline_rounded),
+              ),
           ],
         ),
         SettingsSectionLabel('${type.label} rails'),

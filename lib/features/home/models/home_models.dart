@@ -22,6 +22,12 @@ class MediaTitle {
     this.artAsset,
     this.logoAsset,
     this.adultRated = false,
+    this.origin = 'United States',
+    this.releaseDate = '',
+    this.dubLanguages = const <String>[],
+    this.subtitleLanguages = const <String>[],
+    this.translationLanguages = const <String>[],
+    this.providerIds = const <String>[],
   });
 
   final String id;
@@ -49,15 +55,40 @@ class MediaTitle {
   /// CR-18: true for the mock titles that Kids Mode hides everywhere.
   final bool adultRated;
 
+  /// CR-29: country of origin, used by the shared filter sheet.
+  final String origin;
+
+  /// CR-29: ISO `yyyy-mm-dd` release date. Falls back to [year] when empty.
+  final String releaseDate;
+
+  /// CR-30: languages with a dub/audio track (Anime and Movies & Series).
+  final List<String> dubLanguages;
+
+  /// CR-30: subtitle languages (Anime and Movies & Series).
+  final List<String> subtitleLanguages;
+
+  /// CR-30: languages with a translation (Manga and Novels).
+  final List<String> translationLanguages;
+
+  /// CR-27: local mock provider ids that carry this title.
+  final List<String> providerIds;
+
+  DateTime? get releaseDateTime => DateTime.tryParse(releaseDate);
+
+  int get releaseYear => releaseDateTime?.year ?? year;
+
   String get ratingLabel => rating.toStringAsFixed(1);
   String get episodeLabel => episodes == 1 ? 'Film' : '$episodes episodes';
 }
 
 class HomeRowItem {
-  const HomeRowItem(this.title, {this.progress});
+  const HomeRowItem(this.title, {this.progress, this.subtitle});
 
   final MediaTitle title;
   final double? progress;
+
+  /// CR-28 resume label (`Episode 2 · 42%`) on the wide Continue card.
+  final String? subtitle;
 }
 
 class HomeRow {

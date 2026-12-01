@@ -22,14 +22,14 @@ void main() {
     expect(settings.reduceMotion, isFalse);
     expect(settings.appFace, AppFace.defaultFace);
     expect(settings.profileSelected, isFalse);
-    expect(settings.homeRowsOrder.length, 13);
+    expect(settings.homeRowsOrder.length, 9);
     expect(
       settings.homeRowsOrder.take(5),
-      <String>['continue', 'recent', 'trending', 'popular', 'topRated'],
+      <String>['trending', 'newReleases', 'popular', 'topRated', 'coming'],
     );
-    expect(settings.homeRowsOrderFor(ContentType.anime).length, 13);
-    expect(settings.homeRowsOrderFor(ContentType.manga).length, 13);
-    expect(settings.homeRowsOrderFor(ContentType.novel).length, 13);
+    expect(settings.homeRowsOrderFor(ContentType.anime).length, 9);
+    expect(settings.homeRowsOrderFor(ContentType.manga).length, 9);
+    expect(settings.homeRowsOrderFor(ContentType.novel).length, 9);
     expect(settings.posterStyle, PosterStyle.poster);
     expect(settings.showPosterTitle, isTrue);
     expect(settings.showPosterRating, isTrue);
@@ -301,14 +301,14 @@ void main() {
     expect(settings.fontFamily, 'Inter');
     expect(settings.appFace, AppFace.defaultFace);
     expect(settings.posterStyle, PosterStyle.poster);
-    expect(settings.homeRowsOrder.length, 13);
-    expect(settings.homeRowsOrder.toSet().length, 13);
-    expect(settings.homeRowsHidden.length, 5);
+    expect(settings.homeRowsOrder.length, 9);
+    expect(settings.homeRowsOrder.toSet().length, 9);
+    expect(settings.homeRowsHidden.length, 3);
     expect(
       settings.homeRowsOrder
           .where((String id) => !settings.homeRowsHidden.contains(id))
           .length,
-      8,
+      6,
     );
     expect(
       settings.isNotificationEnabled(NotificationCategory.accountSecurity),

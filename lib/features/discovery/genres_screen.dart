@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/content/content_filters.dart';
 import '../../core/content/content_type.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
@@ -9,12 +10,14 @@ import '../../core/ui/state_views.dart';
 import '../catalogue/data/mock_catalogue.dart';
 import 'see_all_screen.dart';
 
-/// S10 - Genres (CR-05).
+/// S10 - Genres (CR-05) with the shared CR-29 filter sheet.
 ///
 /// The active content section selects a distinct original art set. Every tile
 /// is a local gradient placeholder; the `colors` override on [Artwork] is the
 /// drop-in point for owned genre images later. No third-party image is used.
-class GenresScreen extends StatelessWidget {
+/// Filters narrow the titles behind the genre counts and carry into the
+/// genre's See All grid.
+class GenresScreen extends StatefulWidget {
   const GenresScreen({super.key});
 
   static List<Color> artFor(ContentType type, int index) {
@@ -24,14 +27,38 @@ class GenresScreen extends StatelessWidget {
   }
 
   @override
+  State<GenresScreen> createState() => _GenresScreenState();
+}
+
+class _GenresScreenState extends State<GenresScreen> {
+  ContentFilters _filters = const ContentFilters();
+
+  Future<void> _openFilters(List<CatalogueEntry> entries) async {
+    final ContentFilters? result = await showContentFilterSheet(
+      context,
+      initial: _filters,
+      entries: entries,
+      title: 'Filter genres',
+    );
+    if (!mounted || result == null) return;
+    setState(() => _filters = result);
+  }
+
+  @override
   Widget build(BuildContext context) {
     final AppSettingsController settings = AppSettingsScope.of(context);
     final AppPalette palette = AppPalette.of(context);
     final ContentType type = settings.contentType;
     final bool kidsMode = settings.profileKidsMode;
+    final List<CatalogueEntry> all = MockCatalogue.visibleAll(
+      kidsMode: kidsMode,
+    ).where((CatalogueEntry entry) => entry.contentType == type).toList(
+          growable: false,
+        );
+    final List<CatalogueEntry> filtered =
+        applyContentFilters(all, _filters, now: DateTime.now());
     final List<String> genres = <String>{
-      for (final title in MockCatalogue.forType(type, kidsMode: kidsMode))
-        ...title.genres,
+      for (final CatalogueEntry entry in filtered) ...entry.title.genres,
     }.toList()
       ..sort();
 
@@ -41,6 +68,16 @@ class GenresScreen extends StatelessWidget {
       appBar: AppBar(
         title: const Text('Genres'),
         actions: <Widget>[
+          IconButton(
+            key: const ValueKey<String>('genres-filter'),
+            tooltip: 'Filters',
+            onPressed: () => _openFilters(all),
+            icon: Badge(
+              isLabelVisible: _filters.activeCount > 0,
+              label: Text('${_filters.activeCount}'),
+              child: const Icon(Icons.tune_rounded),
+            ),
+          ),
           Padding(
             padding: const EdgeInsets.only(right: AppSpacing.x4),
             child: Center(
@@ -54,49 +91,86 @@ class GenresScreen extends StatelessWidget {
         ],
       ),
       body: LocalLoader(
-        child: genres.isEmpty
-            ? const AppEmptyView(
-                icon: Icons.sell_outlined,
-                title: 'No genres',
-                message: 'This section has no local genre metadata yet.',
-              )
-            : GridView.builder(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.pageInset,
-                  AppSpacing.x2,
-                  AppSpacing.pageInset,
-                  AppSpacing.x8,
-                ),
-                itemCount: genres.length,
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  crossAxisSpacing: AppSizes.gridSpacing,
-                  mainAxisSpacing: AppSizes.gridSpacing,
-                  childAspectRatio: 1.25,
-                ),
-                itemBuilder: (BuildContext context, int index) {
-                  final String genre = genres[index];
-                  final int count = MockCatalogue.forGenre(
-                    genre,
-                    type: type,
-                    kidsMode: kidsMode,
-                  ).length;
-                  final List<Color> art = artFor(type, index);
-                  return _GenreTile(
-                    key: ValueKey<String>('genre-$genre'),
-                    genre: genre,
-                    count: count,
-                    colors: art,
-                    onTap: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => seeAllForGenre(genre, type),
-                        ),
-                      );
-                    },
-                  );
-                },
-              ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            const SizedBox(height: AppSpacing.x2),
+            ContentFilterBar(
+              filters: _filters,
+              count: filtered.length,
+              onChanged: (ContentFilters next) =>
+                  setState(() => _filters = next),
+              onOpen: () => _openFilters(all),
+            ),
+            Expanded(
+              child: genres.isEmpty
+                  ? AppEmptyView(
+                      icon: Icons.sell_outlined,
+                      title: _filters.isActive
+                          ? 'No genres match these filters'
+                          : 'No genres',
+                      message: _filters.isActive
+                          ? 'Reset the filters to see the full local genre '
+                              'set.'
+                          : 'This section has no local genre metadata yet.',
+                      actionLabel: _filters.isActive ? 'Reset filters' : null,
+                      onAction: _filters.isActive
+                          ? () => setState(
+                                () => _filters = const ContentFilters(),
+                              )
+                          : null,
+                    )
+                  : GridView.builder(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.pageInset,
+                        AppSpacing.x2,
+                        AppSpacing.pageInset,
+                        AppSpacing.x8,
+                      ),
+                      itemCount: genres.length,
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 2,
+                        crossAxisSpacing: AppSizes.gridSpacing,
+                        mainAxisSpacing: AppSizes.gridSpacing,
+                        childAspectRatio: 1.25,
+                      ),
+                      itemBuilder: (BuildContext context, int index) {
+                        final String genre = genres[index];
+                        final int count = filtered
+                            .where(
+                              (CatalogueEntry entry) =>
+                                  entry.title.genres.contains(genre),
+                            )
+                            .length;
+                        final List<Color> art = GenresScreen.artFor(
+                          type,
+                          index,
+                        );
+                        return _GenreTile(
+                          key: ValueKey<String>('genre-$genre'),
+                          genre: genre,
+                          count: count,
+                          colors: art,
+                          onTap: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                settings:
+                                    const RouteSettings(name: 's11'),
+                                builder: (_) => seeAllForGenre(
+                                  genre,
+                                  type,
+                                  filters: _filters,
+                                ),
+                              ),
+                            );
+                          },
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
       ),
     );
   }

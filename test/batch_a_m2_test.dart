@@ -1,0 +1,888 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:movexa/core/content/content_filters.dart';
+import 'package:movexa/core/content/content_type.dart';
+import 'package:movexa/core/content/languages.dart';
+import 'package:movexa/core/content/title_language.dart';
+import 'package:movexa/core/progress/progress_models.dart';
+import 'package:movexa/core/settings/app_settings.dart';
+import 'package:movexa/features/catalogue/data/mock_catalogue.dart';
+import 'package:movexa/features/catalogue/data/mock_providers.dart';
+import 'package:movexa/features/detail/title_detail_screen.dart';
+import 'package:movexa/features/discovery/genres_screen.dart';
+import 'package:movexa/features/discovery/search_screen.dart';
+import 'package:movexa/features/discovery/see_all_screen.dart';
+import 'package:movexa/features/home/data/mock_home_repository.dart';
+import 'package:movexa/features/home/home_screen.dart';
+import 'package:movexa/features/settings/content_language_sheet.dart';
+import 'package:movexa/features/settings/customise_home_screen.dart';
+import 'package:movexa/features/settings/settings_screen.dart';
+import 'package:movexa/features/settings/streaming_provider_screen.dart';
+import 'package:movexa/features/settings/streaming_services_screen.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'test_harness.dart';
+
+List<CatalogueEntry> _entriesOf(ContentType type) {
+  return MockCatalogue.visibleAll()
+      .where((CatalogueEntry entry) => entry.contentType == type)
+      .toList(growable: false);
+}
+
+Future<AppSettingsController> _pumpHome(
+  WidgetTester tester, {
+  AppSettingsController? settings,
+}) async {
+  usePhoneSize(tester);
+  final AppSettingsController controller = settings ?? await testSettings();
+  await tester.pumpWidget(
+    testApp(
+      const HomeScreen(repository: MockHomeRepository(delay: Duration.zero)),
+      controller,
+    ),
+  );
+  await tester.pumpAndSettle();
+  return controller;
+}
+
+void main() {
+  group('CR-27 streaming providers', () {
+    test('Movies & Series sees every provider and other types see none', () {
+      final List<String> movieIds = providersForType(ContentType.movieTv)
+          .map((StreamingProvider provider) => provider.id)
+          .toList();
+      expect(movieIds.length, kStreamingProviders.length - 1);
+      expect(movieIds, isNot(contains('crunchyroll')));
+
+      final List<String> animeIds = providersForType(ContentType.anime)
+          .map((StreamingProvider provider) => provider.id)
+          .toList();
+      expect(animeIds, contains('crunchyroll'));
+      expect(animeIds, isNot(contains('hbo')));
+      expect(providersForType(ContentType.manga), isEmpty);
+      expect(providersForType(ContentType.novel), isEmpty);
+    });
+
+    test('provider catalogues never show a type the provider lacks', () {
+      final List<CatalogueEntry> crunchyroll = titlesForProvider(
+        providerById('crunchyroll')!,
+      );
+      expect(crunchyroll, isNotEmpty);
+      expect(
+        crunchyroll.every(
+          (CatalogueEntry entry) => entry.contentType == ContentType.anime,
+        ),
+        isTrue,
+      );
+
+      final List<CatalogueEntry> hbo = titlesForProvider(providerById('hbo')!);
+      expect(hbo, isNotEmpty);
+      expect(
+        hbo.any(
+          (CatalogueEntry entry) => entry.contentType == ContentType.anime,
+        ),
+        isFalse,
+      );
+    });
+
+    test('provider tiles stay neutral and bundle no third-party logo', () {
+      for (final StreamingProvider provider in kStreamingProviders) {
+        expect(provider.initial, provider.name.substring(0, 1));
+        final File logo =
+            File('assets/streaming_logos/${provider.id}.png');
+        expect(logo.existsSync(), isFalse, reason: provider.id);
+      }
+    });
+
+    testWidgets('Streaming services is a real grid only in Movies & Series',
+        (WidgetTester tester) async {
+      usePhoneSize(tester);
+      final AppSettingsController settings = await testSettings();
+      await tester.pumpWidget(
+        testApp(const StreamingServicesScreen(), settings),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey<String>('streaming-provider-crunchyroll')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('streaming-provider-zee5')),
+        findsOneWidget,
+      );
+
+      settings.setContentType(ContentType.anime);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Streaming services live in Movies & Series'),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('streaming-provider-crunchyroll')),
+        findsNothing,
+      );
+    });
+
+    testWidgets('provider page splits new releases and more, anime only',
+        (WidgetTester tester) async {
+      usePhoneSize(tester);
+      final AppSettingsController settings = await testSettings();
+      await tester.pumpWidget(
+        testApp(
+          StreamingProviderScreen(
+            provider: providerById('crunchyroll')!,
+            loadingDelay: Duration.zero,
+          ),
+          settings,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('New releases'), findsOneWidget);
+      expect(find.text('More from Crunchyroll'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('provider-title-astra-vale')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(
+          const ValueKey<String>('provider-title-last-cartographer'),
+        ),
+        findsNothing,
+      );
+    });
+
+    testWidgets('Home and Customise Home gate the row to Movies & Series',
+        (WidgetTester tester) async {
+      final AppSettingsController settings = await _pumpHome(tester);
+      final HomeScreenState state =
+          tester.state<HomeScreenState>(find.byType(HomeScreen));
+
+      expect(find.text('Streaming services'), findsOneWidget);
+
+      state.openSwitcher();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey<String>('section-manga')));
+      await tester.pumpAndSettle();
+      expect(find.text('Streaming services'), findsNothing);
+
+      await tester.pumpWidget(
+        testApp(const CustomiseHomeScreen(), settings),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Streaming services'), findsNothing);
+
+      settings.setContentType(ContentType.movieTv);
+      await tester.pumpAndSettle();
+      expect(find.text('Streaming services'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+    testWidgets('Settings hides Streaming services outside Movies & Series',
+        (WidgetTester tester) async {
+      usePhoneSize(tester);
+      final AppSettingsController settings = await testSettings(
+        <String, Object>{'content_prefs.type': 'manga'},
+      );
+      await tester.pumpWidget(testApp(const SettingsScreen(), settings));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('settings-search')),
+        'streaming',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Streaming services'), findsNothing);
+
+      settings.setContentType(ContentType.movieTv);
+      await tester.pumpAndSettle();
+      expect(find.text('Streaming services'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+  });
+
+  group('CR-28 local progress', () {
+    test('only 5-95 % entries of the current type continue', () async {
+      final AppSettingsController settings = await testSettings();
+      settings.recordProgress(
+        titleId: 'astra-vale',
+        contentType: ContentType.anime,
+        unit: 'Episode 1',
+        percent: 0.42,
+      );
+      settings.recordProgress(
+        titleId: 'last-cartographer',
+        contentType: ContentType.movieTv,
+        unit: 'Episode 3',
+        percent: 0.50,
+      );
+      settings.recordProgress(
+        titleId: 'neon-koi',
+        contentType: ContentType.anime,
+        unit: 'Episode 2',
+        percent: 0.02,
+      );
+      settings.recordProgress(
+        titleId: 'glass-horizon',
+        contentType: ContentType.anime,
+        unit: 'Episode 5',
+        percent: 0.97,
+      );
+
+      expect(
+        settings
+            .continueProgressFor(ContentType.anime)
+            .map((ProgressEntry entry) => entry.titleId),
+        <String>['astra-vale'],
+      );
+      expect(
+        settings
+            .continueProgressFor(ContentType.movieTv)
+            .map((ProgressEntry entry) => entry.titleId),
+        <String>['last-cartographer'],
+      );
+      expect(settings.continueProgressFor(ContentType.manga), isEmpty);
+    });
+
+    test('the 5 % and 95 % boundaries are inclusive', () {
+      ProgressEntry at(double percent) => ProgressEntry(
+            profileId: AppSettingsController.localProfileId,
+            titleId: 'boundary',
+            contentType: ContentType.movieTv,
+            unit: 'Episode 1',
+            percent: percent,
+            updatedAt: DateTime(2026),
+          );
+      expect(at(0.05).inContinueRange, isTrue);
+      expect(at(0.95).inContinueRange, isTrue);
+      expect(at(0.0499).inContinueRange, isFalse);
+      expect(at(0.9501).inContinueRange, isFalse);
+    });
+
+    test('progress persists chapter and page across a restart', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final AppSettingsController first = AppSettingsController(prefs);
+      first.recordProgress(
+        titleId: 'ink-and-iron',
+        contentType: ContentType.manga,
+        unit: 'Chapter 4 · page 7',
+        percent: 0.30,
+        chapter: 4,
+        page: 7,
+      );
+
+      final AppSettingsController second = AppSettingsController(prefs);
+      final ProgressEntry? restored = second.progressForTitle('ink-and-iron');
+      expect(restored, isNotNull);
+      expect(restored!.chapter, 4);
+      expect(restored.page, 7);
+      expect(restored.unit, 'Chapter 4 · page 7');
+      expect(restored.percent, closeTo(0.30, 0.0001));
+      expect(restored.contentType, ContentType.manga);
+    });
+
+    test('removeProgress drops only the selected title', () async {
+      final AppSettingsController settings = await testSettings();
+      settings.recordProgress(
+        titleId: 'astra-vale',
+        contentType: ContentType.anime,
+        unit: 'Episode 1',
+        percent: 0.4,
+      );
+      settings.recordProgress(
+        titleId: 'neon-koi',
+        contentType: ContentType.anime,
+        unit: 'Episode 2',
+        percent: 0.5,
+      );
+      settings.removeProgress('astra-vale');
+      expect(settings.progressForTitle('astra-vale'), isNull);
+      expect(settings.progressForTitle('neon-koi'), isNotNull);
+      expect(settings.continueProgressFor(ContentType.anime).length, 1);
+    });
+
+    test('the debug seed replaces rows for the active profile', () async {
+      final AppSettingsController settings = await testSettings();
+      final bool seeded = settings.debugSeedProgress(<ProgressEntry>[
+        ProgressEntry(
+          profileId: AppSettingsController.localProfileId,
+          titleId: 'astra-vale',
+          contentType: ContentType.anime,
+          unit: 'Episode 2',
+          percent: 0.35,
+          updatedAt: DateTime(2026, 1, 1),
+        ),
+        ProgressEntry(
+          profileId: 'someone-else',
+          titleId: 'neon-koi',
+          contentType: ContentType.anime,
+          unit: 'Episode 1',
+          percent: 0.4,
+          updatedAt: DateTime(2026, 1, 2),
+        ),
+      ]);
+      expect(seeded, isTrue);
+      expect(settings.progressForTitle('astra-vale'), isNotNull);
+      expect(settings.progressForTitle('neon-koi'), isNull);
+    });
+
+    testWidgets('long-press removes a Continue card after confirmation',
+        (WidgetTester tester) async {
+      final AppSettingsController settings = await testSettings();
+      final String id = MockCatalogue.forType(ContentType.movieTv).first.id;
+      settings.recordProgress(
+        titleId: id,
+        contentType: ContentType.movieTv,
+        unit: 'Episode 2',
+        percent: 0.42,
+      );
+      await _pumpHome(tester, settings: settings);
+      await scrollUntilFound(
+        tester,
+        find.byKey(const ValueKey<String>('continue-card-0')),
+        const ValueKey<String>('home-scroll'),
+      );
+      // ensureVisible parks the card at the top edge, under the Home top bar.
+      // Pull the list back down so the card sits in the clear.
+      await tester.drag(
+        find.byKey(const ValueKey<String>('home-scroll')),
+        const Offset(0, 160),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.longPress(
+        find.byKey(const ValueKey<String>('continue-card-0')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Remove from Continue Watching?'), findsOneWidget);
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('continue-remove-confirm')),
+      );
+      await tester.pumpAndSettle();
+      expect(settings.progressForTitle(id), isNull);
+      expect(
+        find.byKey(const ValueKey<String>('continue-card-0')),
+        findsNothing,
+      );
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+
+    testWidgets('Resume keeps the saved position when the detail writes it',
+        (WidgetTester tester) async {
+      usePhoneSize(tester);
+      final AppSettingsController settings = await testSettings();
+      final CatalogueEntry entry = MockCatalogue.entryFor('last-cartographer')!;
+      final ProgressEntry saved = ProgressEntry(
+        profileId: AppSettingsController.localProfileId,
+        titleId: entry.id,
+        contentType: ContentType.movieTv,
+        unit: 'Episode 3',
+        percent: 0.42,
+        updatedAt: DateTime(2026, 1, 1),
+      );
+      settings.recordProgress(
+        titleId: saved.titleId,
+        contentType: saved.contentType,
+        unit: saved.unit,
+        percent: saved.percent,
+      );
+
+      await tester.pumpWidget(
+        testApp(
+          TitleDetailScreen(entry: entry, resumeProgress: saved),
+          settings,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Resume'), findsOneWidget);
+      expect(find.textContaining('Saved position: Episode 3'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey<String>('detail-primary')));
+      await tester.pumpAndSettle();
+      final ProgressEntry? after = settings.progressForTitle(entry.id);
+      expect(after, isNotNull);
+      expect(after!.percent, closeTo(0.42, 0.0001));
+      expect(after.unit, 'Episode 3');
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+  });
+
+  group('CR-29 shared filters', () {
+    test('language filtering uses dubs for watching and translations for reading',
+        () {
+      final List<CatalogueEntry> anime = applyContentFilters(
+        _entriesOf(ContentType.anime),
+        const ContentFilters(language: 'Hindi'),
+      );
+      final List<String> animeIds =
+          anime.map((CatalogueEntry entry) => entry.id).toList();
+      expect(animeIds, contains('astra-vale'));
+      expect(animeIds, isNot(contains('neon-koi')));
+      // Glass Horizon carries Hindi subtitles, not a Hindi dub.
+      expect(animeIds, isNot(contains('glass-horizon')));
+
+      final List<String> mangaIds = applyContentFilters(
+        _entriesOf(ContentType.manga),
+        const ContentFilters(language: 'Spanish'),
+      ).map((CatalogueEntry entry) => entry.id).toList();
+      expect(mangaIds, <String>['lantern-keep']);
+    });
+
+    test('origin, release presets and custom ranges narrow the grid', () {
+      final List<CatalogueEntry> movies = _entriesOf(ContentType.movieTv);
+      final List<String> japan = applyContentFilters(
+        _entriesOf(ContentType.anime),
+        const ContentFilters(origin: 'Japan'),
+      ).map((CatalogueEntry entry) => entry.title.origin).toSet().toList();
+      expect(japan, <String>['Japan']);
+
+      final List<int> thisYear = applyContentFilters(
+        movies,
+        const ContentFilters(release: ReleasePreset.thisYear),
+        now: DateTime(2026, 12, 1),
+      ).map((CatalogueEntry entry) => entry.title.releaseYear).toSet().toList();
+      expect(thisYear, <int>[2026]);
+
+      final List<int> custom = applyContentFilters(
+        movies,
+        const ContentFilters(
+          release: ReleasePreset.custom,
+          fromYear: 2024,
+          toYear: 2025,
+        ),
+        now: DateTime(2026, 12, 1),
+      ).map((CatalogueEntry entry) => entry.title.releaseYear).toList();
+      expect(custom, isNotEmpty);
+      expect(custom.every((int year) => year >= 2024 && year <= 2025), isTrue);
+    });
+
+    test('sort orders stay deterministic', () {
+      final List<CatalogueEntry> movies = _entriesOf(ContentType.movieTv);
+      final List<CatalogueEntry> newest = applyContentFilters(
+        movies,
+        const ContentFilters(sort: ContentSort.newest),
+        now: DateTime(2026, 12, 1),
+      );
+      for (int index = 1; index < newest.length; index++) {
+        expect(
+          newest[index - 1].title.releaseYear,
+          greaterThanOrEqualTo(newest[index].title.releaseYear),
+        );
+      }
+
+      final List<CatalogueEntry> rating = applyContentFilters(
+        movies,
+        const ContentFilters(sort: ContentSort.rating),
+      );
+      for (int index = 1; index < rating.length; index++) {
+        expect(
+          rating[index - 1].title.rating,
+          greaterThanOrEqualTo(rating[index].title.rating),
+        );
+      }
+
+      final List<CatalogueEntry> az = applyContentFilters(
+        movies,
+        const ContentFilters(sort: ContentSort.az),
+      );
+      for (int index = 1; index < az.length; index++) {
+        expect(
+          az[index - 1].title.title.toLowerCase().compareTo(
+                az[index].title.title.toLowerCase(),
+              ),
+          lessThanOrEqualTo(0),
+        );
+      }
+    });
+
+    test('active filters are counted for the badge and the bar', () {
+      const ContentFilters filters = ContentFilters(
+        language: 'Hindi',
+        origin: 'Japan',
+        release: ReleasePreset.thisYear,
+        sort: ContentSort.newest,
+      );
+      expect(filters.isActive, isTrue);
+      expect(filters.activeCount, 4);
+      expect(filters.cleared().isActive, isFalse);
+      expect(filters.cleared().activeCount, 0);
+    });
+
+    testWidgets('See All shows the filter bar, chips and a filtered empty state',
+        (WidgetTester tester) async {
+      usePhoneSize(tester);
+      final AppSettingsController settings = await testSettings();
+      final List<CatalogueEntry> entries = _entriesOf(ContentType.movieTv);
+
+      await tester.pumpWidget(
+        testApp(
+          SeeAllScreen(
+            title: 'Movies',
+            entries: entries,
+            initialFilters: const ContentFilters(
+              language: 'Hindi',
+              sort: ContentSort.az,
+            ),
+          ),
+          settings,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Filters · 2'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('filter-chip-language')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('filter-chip-sort')),
+        findsOneWidget,
+      );
+
+      await tester.pumpWidget(
+        testApp(
+          SeeAllScreen(
+            key: const ValueKey<String>('see-all-filtered'),
+            title: 'Movies',
+            entries: entries,
+            initialFilters: const ContentFilters(origin: 'Atlantis'),
+          ),
+          settings,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('No titles match these filters'), findsOneWidget);
+
+      await tester.tap(find.text('Reset filters'));
+      await tester.pumpAndSettle();
+      expect(find.text('No titles match these filters'), findsNothing);
+      expect(
+        find.byKey(ValueKey<String>('see-all-${entries.first.id}')),
+        findsOneWidget,
+      );
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+
+    testWidgets('Genres, Search and provider pages open the same sheet',
+        (WidgetTester tester) async {
+      usePhoneSize(tester);
+      final AppSettingsController settings = await testSettings();
+
+      await tester.pumpWidget(testApp(const GenresScreen(), settings));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey<String>('genres-filter')));
+      await tester.pumpAndSettle();
+      expect(find.text('Filter genres'), findsOneWidget);
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+
+      await tester.pumpWidget(testApp(const SearchScreen(), settings));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('search-field')),
+        'the',
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey<String>('search-filter')));
+      await tester.pumpAndSettle();
+      expect(find.text('Filter results'), findsOneWidget);
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+
+      await tester.pumpWidget(
+        testApp(
+          StreamingProviderScreen(
+            provider: providerById('netflix')!,
+            loadingDelay: Duration.zero,
+          ),
+          settings,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey<String>('provider-filter')));
+      await tester.pumpAndSettle();
+      expect(find.text('Filter Netflix'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+  });
+
+  group('CR-30 content language', () {
+    test('badges prefer the chosen dub, then DUB/SUB, then a translation', () {
+      final CatalogueEntry astra = MockCatalogue.entryFor('astra-vale')!;
+      expect(
+        posterLanguageBadge(astra.title, ContentType.anime, 'Hindi'),
+        'Hindi',
+      );
+      expect(
+        posterLanguageBadge(astra.title, ContentType.anime, 'Tamil'),
+        'DUB',
+      );
+
+      final CatalogueEntry subtitled = MockCatalogue.entryFor('static-bloom')!;
+      expect(
+        posterLanguageBadge(subtitled.title, ContentType.anime, 'English'),
+        'SUB',
+      );
+
+      final CatalogueEntry ink = MockCatalogue.entryFor('ink-and-iron')!;
+      expect(
+        posterLanguageBadge(ink.title, ContentType.manga, 'Hindi'),
+        'Hindi',
+      );
+      expect(
+        posterLanguageBadge(ink.title, ContentType.manga, 'German'),
+        'English',
+      );
+
+      final CatalogueEntry noTranslations =
+          MockCatalogue.entryFor('thornfield')!;
+      expect(
+        posterLanguageBadge(
+          noTranslations.title,
+          ContentType.manga,
+          'English',
+        ),
+        isNull,
+      );
+    });
+
+    test('the title suffix appears only when the language is available', () {
+      final CatalogueEntry astra = MockCatalogue.entryFor('astra-vale')!;
+      expect(
+        titleWithLanguage(astra.title, ContentType.anime, 'Hindi'),
+        'Astra Vale [Hindi]',
+      );
+      expect(
+        titleWithLanguage(astra.title, ContentType.anime, 'Tamil'),
+        'Astra Vale',
+      );
+
+      final CatalogueEntry ink = MockCatalogue.entryFor('ink-and-iron')!;
+      expect(
+        titleWithLanguage(ink.title, ContentType.manga, 'Hindi'),
+        'Ink & Iron [Hindi]',
+      );
+      expect(
+        titleWithLanguage(ink.title, ContentType.manga, 'French'),
+        'Ink & Iron',
+      );
+    });
+
+    test('the picker lists common languages first with native names', () {
+      expect(kCommonContentLanguages.length, greaterThanOrEqualTo(20));
+      expect(kContentLanguages.length, greaterThan(kCommonContentLanguages.length));
+      expect(kCommonContentLanguages.first.name, 'English');
+      expect(
+        kCommonContentLanguages
+            .map((ContentLanguage language) => language.name),
+        containsAll(<String>['Hindi', 'Japanese', 'Spanish']),
+      );
+      final ContentLanguage? hindi = contentLanguageByName('Hindi');
+      expect(hindi, isNotNull);
+      expect(hindi!.nativeName, isNot('Hindi'));
+      expect(
+        searchContentLanguages('japan')
+            .map((ContentLanguage language) => language.name),
+        contains('Japanese'),
+      );
+      expect(searchContentLanguages('zzzzz'), isEmpty);
+    });
+
+    test('the choice persists across a controller restart', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final AppSettingsController first = AppSettingsController(prefs);
+      expect(first.contentLanguageChosen, isFalse);
+      first.setContentLanguage('Hindi');
+
+      final AppSettingsController second = AppSettingsController(prefs);
+      expect(second.contentLanguage, 'Hindi');
+      expect(second.contentLanguageChosen, isTrue);
+
+      second.skipContentLanguage();
+      final AppSettingsController third = AppSettingsController(prefs);
+      expect(third.contentLanguage, 'Hindi');
+      expect(third.contentLanguageChosen, isTrue);
+    });
+
+    testWidgets('the first-launch sheet appears once and Skip is remembered',
+        (WidgetTester tester) async {
+      usePhoneSize(tester);
+      final AppSettingsController settings = await testSettings(
+        <String, Object>{'content_prefs.languageChosen': false},
+      );
+      await tester.pumpWidget(
+        testApp(
+          const HomeScreen(
+            repository: MockHomeRepository(delay: Duration.zero),
+          ),
+          settings,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Choose your content language'), findsOneWidget);
+      await tester.tap(
+        find.byKey(const ValueKey<String>('content-language-skip')),
+      );
+      await tester.pumpAndSettle();
+      expect(settings.contentLanguageChosen, isTrue);
+      expect(find.text('Choose your content language'), findsNothing);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      await tester.pumpWidget(
+        testApp(
+          const HomeScreen(
+            repository: MockHomeRepository(delay: Duration.zero),
+          ),
+          settings,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Choose your content language'), findsNothing);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+
+    testWidgets('picking a language stores it and closes the sheet',
+        (WidgetTester tester) async {
+      usePhoneSize(tester);
+      final AppSettingsController settings = await testSettings(
+        <String, Object>{'content_prefs.languageChosen': false},
+      );
+      await tester.pumpWidget(
+        testApp(
+          const HomeScreen(
+            repository: MockHomeRepository(delay: Duration.zero),
+          ),
+          settings,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('content-language-Hindi')),
+      );
+      await tester.pumpAndSettle();
+      expect(settings.contentLanguage, 'Hindi');
+      expect(settings.contentLanguageChosen, isTrue);
+      expect(find.text('Choose your content language'), findsNothing);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+
+    testWidgets('list rows carry the title suffix too',
+        (WidgetTester tester) async {
+      usePhoneSize(tester);
+      final AppSettingsController settings = await testSettings();
+      await tester.pumpWidget(
+        testApp(const SearchScreen(initialUniversal: true), settings),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('search-field')),
+        'astra',
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pumpAndSettle();
+      expect(find.text('Astra Vale'), findsOneWidget);
+      expect(find.text(' [English]'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+
+    testWidgets('the picker search filters by English and native names',
+        (WidgetTester tester) async {
+      usePhoneSize(tester);
+      final AppSettingsController settings = await testSettings();
+      await tester.pumpWidget(
+        testApp(const ContentLanguageListHarness(), settings),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('content-language-search')),
+        'japan',
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey<String>('content-language-Japanese')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('content-language-English')),
+        findsNothing,
+      );
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+
+    testWidgets('Settings search finds Content language and opens it',
+        (WidgetTester tester) async {
+      usePhoneSize(tester);
+      final AppSettingsController settings = await testSettings();
+      await tester.pumpWidget(testApp(const SettingsScreen(), settings));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('settings-search')),
+        'content language',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Content language'), findsOneWidget);
+
+      await tester.tap(find.text('Content language'));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey<String>('content-language-screen')),
+        findsOneWidget,
+      );
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+  });
+}
+
+/// Keeps the picker in a real Scaffold for the widget test.
+class ContentLanguageListHarness extends StatelessWidget {
+  const ContentLanguageListHarness({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: <Widget>[
+          ContentLanguageList(
+            selected: 'English',
+            onSelected: _ignore,
+            showHeaders: false,
+          ),
+        ],
+      ),
+    );
+  }
+
+  static void _ignore(String _) {}
+}

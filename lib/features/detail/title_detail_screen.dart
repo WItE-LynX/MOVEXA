@@ -3,10 +3,12 @@ import 'package:flutter/services.dart';
 
 import '../../core/content/content_type.dart';
 import '../../core/library/library_models.dart';
+import '../../core/progress/progress_models.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/artwork.dart';
 import '../../core/ui/content_widgets.dart';
+import '../../core/ui/poster_badges.dart';
 import '../../core/ui/state_views.dart';
 import '../catalogue/data/mock_catalogue.dart';
 import '../catalogue/data/mock_library.dart';
@@ -28,6 +30,7 @@ class TitleDetailScreen extends StatefulWidget {
     super.key,
     required this.entry,
     this.heroTag,
+    this.resumeProgress,
   });
 
   final CatalogueEntry entry;
@@ -35,6 +38,10 @@ class TitleDetailScreen extends StatefulWidget {
   /// Set only when the detail was opened from the Home hero. Enables the
   /// CR-13 shared-element transition without clashing with poster rails.
   final String? heroTag;
+
+  /// CR-28 saved position. The reader resumes at the stored chapter/page and
+  /// the primary action becomes `Resume`.
+  final ProgressEntry? resumeProgress;
 
   @override
   State<TitleDetailScreen> createState() => _TitleDetailScreenState();
@@ -61,10 +68,15 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
   }
 
   void _openPrimary() {
+    final ProgressEntry? resume = widget.resumeProgress;
     if (type == ContentType.manga) {
       Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) => MangaReaderScreen(entry: entry, chapter: 1),
+          builder: (_) => MangaReaderScreen(
+            entry: entry,
+            chapter: resume?.chapter ?? 1,
+            initialPage: resume?.page ?? 0,
+          ),
         ),
       );
       return;
@@ -72,20 +84,27 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
     if (type == ContentType.novel) {
       Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) => NovelReaderScreen(entry: entry, chapter: 1),
+          builder: (_) => NovelReaderScreen(
+            entry: entry,
+            chapter: resume?.chapter ?? 1,
+          ),
         ),
       );
       return;
     }
-    AppSettingsScope.of(context).recordHistory(
+    AppSettingsScope.of(context).recordProgress(
       titleId: entry.id,
       contentType: type,
-      unit: 'Episode 1',
-      progress: 0.02,
+      unit: resume?.unit ?? 'Episode 1',
+      percent: resume?.percent ?? 0.02,
+      positionSeconds: resume?.positionSeconds ?? 0,
     );
     _snack(
-      'Playback is a Phase 9 surface. Your local position was saved for '
-      'History.',
+      resume == null
+          ? 'Playback is a Phase 9 surface. Your local position was saved '
+              'for History.'
+          : 'Playback is a Phase 9 surface. Resumed from your saved '
+              'position.',
     );
   }
 
@@ -189,7 +208,12 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Text(entry.title.title, style: AppText.detailTitle),
+                  PosterTitleText(
+                    mediaTitle: entry.title,
+                    type: type,
+                    maxLines: 2,
+                    style: AppText.detailTitle,
+                  ),
                   const SizedBox(height: AppSpacing.x2),
                   Wrap(
                     spacing: AppSpacing.x3,
@@ -241,7 +265,9 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
                   ),
                   const SizedBox(height: AppSpacing.x4),
                   _Actions(
-                    primaryLabel: isReading ? 'Read' : 'Play',
+                    primaryLabel: widget.resumeProgress != null
+                        ? 'Resume'
+                        : (isReading ? 'Read' : 'Play'),
                     primaryIcon: isReading
                         ? Icons.menu_book_rounded
                         : Icons.play_arrow_rounded,
@@ -250,6 +276,14 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
                     onList: _toggleList,
                     onDownload: _openDownload,
                   ),
+                  if (widget.resumeProgress != null) ...<Widget>[
+                    const SizedBox(height: AppSpacing.x2),
+                    Text(
+                      'Saved position: ${widget.resumeProgress!.unit} · '
+                      '${(widget.resumeProgress!.percent * 100).round()}%',
+                      style: AppText.caption.copyWith(color: palette.accent),
+                    ),
+                  ],
                   if (!isReading) ...<Widget>[
                     const SizedBox(height: AppSpacing.x3),
                     OutlinedButton.icon(

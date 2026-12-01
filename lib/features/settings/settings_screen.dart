@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../config/app_config.dart';
 import '../../core/build_info.dart';
+import '../../core/content/content_type.dart';
 import '../../core/navigation/app_route.dart';
 import '../../core/navigation/route_stub_screen.dart';
 import '../../core/services/service_gate.dart';
@@ -14,6 +15,7 @@ import 'app_face_screen.dart';
 import 'appearance_screen.dart';
 import 'backup_screen.dart';
 import 'companion_artwork_screen.dart';
+import 'content_language_screen.dart';
 import 'contributors_screen.dart';
 import 'customise_home_screen.dart';
 import 'discord_settings_screen.dart';
@@ -173,7 +175,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             Text(
               'Phase 2 stores every preference on this device only. Service '
               'rows stay gated while their credentials are placeholders. '
-              'English is the only language in v1.',
+              'Content language changes poster badges and title suffixes.',
               textAlign: TextAlign.center,
               style: AppText.caption.copyWith(color: palette.textTertiary),
             ),
@@ -237,6 +239,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
         subtitle: 'Five fixed tabs and dock preview',
         icon: Icons.space_dashboard_outlined,
         onTap: () => _open(context, const NavigationBarScreen()),
+      ),
+      _SettingsEntry(
+        section: 'Appearance & navigation',
+        title: 'Content language',
+        subtitle: '${settings.contentLanguage} · badges and title suffixes',
+        icon: Icons.translate_rounded,
+        onTap: () => _open(context, const ContentLanguageScreen()),
       ),
       _SettingsEntry(
         section: 'Appearance & navigation',
@@ -348,17 +357,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
         trailing: const ServiceStatusPill(service: ServiceKind.anilist),
         onTap: () => _open(context, const TrackerSettingsScreen()),
       ),
-      _SettingsEntry(
-        section: 'Sources & trackers',
-        title: 'Streaming services',
-        subtitle: 'Not available in this build',
-        icon: Icons.live_tv_outlined,
-        trailing: const StatusPill(
-          label: 'Not available',
-          configured: false,
+      // CR-27: provider browsing only exists in Movies & Series mode.
+      if (settings.contentType == ContentType.movieTv)
+        _SettingsEntry(
+          section: 'Sources & trackers',
+          title: 'Streaming services',
+          subtitle: 'Browse local provider catalogues · Movies & Series',
+          icon: Icons.live_tv_outlined,
+          trailing: const StatusPill(label: 'Local', configured: true),
+          onTap: () => _open(context, const StreamingServicesScreen()),
         ),
-        onTap: () => _open(context, const StreamingServicesScreen()),
-      ),
       _SettingsEntry(
         section: 'Sources & trackers',
         title: 'Discord',

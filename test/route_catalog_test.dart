@@ -4,7 +4,7 @@ import 'package:movexa/core/navigation/app_route.dart';
 void main() {
   test('catalogue covers every enum value exactly once', () {
     expect(appRouteCatalog.length, AppRoute.values.length);
-    expect(appRouteCatalog.length, 74);
+    expect(appRouteCatalog.length, 75);
     for (final AppRoute route in AppRoute.values) {
       expect(appRouteCatalog.containsKey(route), isTrue, reason: route.name);
     }
@@ -83,6 +83,7 @@ void main() {
       AppRoute.s37ProfilePicker,
       AppRoute.s38ProfileHome,
       AppRoute.s90EditProfile,
+      AppRoute.s91StreamingProvider,
       AppRoute.s40Settings,
       AppRoute.s41Appearance,
       AppRoute.s42AppFace,

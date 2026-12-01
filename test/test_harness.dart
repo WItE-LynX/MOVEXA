@@ -8,7 +8,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 Future<AppSettingsController> testSettings([
   Map<String, Object> values = const <String, Object>{},
 ]) async {
-  SharedPreferences.setMockInitialValues(values);
+  // Most widget tests exercise an established profile. The CR-30 first-launch
+  // sheet would otherwise sit over every screen; tests that cover it pass
+  // `content_prefs.languageChosen: false` explicitly.
+  SharedPreferences.setMockInitialValues(<String, Object>{
+    'content_prefs.languageChosen': true,
+    ...values,
+  });
   final SharedPreferences prefs = await SharedPreferences.getInstance();
   return AppSettingsController(prefs);
 }

@@ -1,19 +1,22 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/content/content_type.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/ui/artwork.dart';
+import '../../../core/ui/poster_badges.dart';
 import '../models/home_models.dart';
 import 'section_header.dart';
 
 /// Horizontal poster rail from the Phase 2.2 reference.
 ///
-/// Posters use the kit 106.7 × 163.8 dp card with a rating pill in the
-/// top-right corner and a two-line title underneath. See All opens the
-/// matching catalogue grid.
+/// Posters use the kit 106.7 × 163.8 dp card. CR-30 moves the rating to the
+/// top-left, adds the language/DUB/SUB badge top-right and keeps the title
+/// suffix visible. See All opens the matching catalogue grid.
 class ContentRow extends StatelessWidget {
   const ContentRow({
     super.key,
     required this.row,
+    required this.type,
     required this.showTitle,
     required this.showRating,
     required this.onOpen,
@@ -21,6 +24,7 @@ class ContentRow extends StatelessWidget {
   });
 
   final HomeRow row;
+  final ContentType type;
   final bool showTitle;
   final bool showRating;
   final ValueChanged<MediaTitle> onOpen;
@@ -61,6 +65,7 @@ class ContentRow extends StatelessWidget {
                 return _PosterTile(
                   key: ValueKey<String>('${row.id}-poster-$index'),
                   title: item.title,
+                  type: type,
                   showTitle: showTitle,
                   showRating: showRating,
                   onTap: () => onOpen(item.title),
@@ -78,12 +83,14 @@ class _PosterTile extends StatelessWidget {
   const _PosterTile({
     super.key,
     required this.title,
+    required this.type,
     required this.showTitle,
     required this.showRating,
     required this.onTap,
   });
 
   final MediaTitle title;
+  final ContentType type;
   final bool showTitle;
   final bool showRating;
   final VoidCallback onTap;
@@ -126,43 +133,27 @@ class _PosterTile extends StatelessWidget {
                     if (showRating)
                       Positioned(
                         top: 6,
-                        right: 6,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.64),
-                            borderRadius: BorderRadius.circular(7),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: <Widget>[
-                              const Icon(
-                                Icons.star_rounded,
-                                size: 10,
-                                color: AppColors.rating,
-                              ),
-                              const SizedBox(width: 3),
-                              Text(
-                                title.ratingLabel,
-                                style: AppText.ratingLabel,
-                              ),
-                            ],
-                          ),
-                        ),
+                        left: 6,
+                        child: PosterRatingPill(rating: title.rating),
                       ),
+                    Positioned(
+                      top: 6,
+                      right: 6,
+                      child: PosterLanguageBadge(
+                        mediaTitle: title,
+                        type: type,
+                      ),
+                    ),
                   ],
                 ),
               ),
             ),
             if (showTitle) ...<Widget>[
               const SizedBox(height: AppSizes.posterTitleGap),
-              Text(
-                title.title,
+              PosterTitleText(
+                mediaTitle: title,
+                type: type,
                 maxLines: 2,
-                overflow: TextOverflow.ellipsis,
                 style: AppText.posterTitle,
               ),
             ],

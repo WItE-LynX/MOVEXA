@@ -84,6 +84,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey<String>('manga-pages')), findsOneWidget);
     expect(settings.history.single.titleId, 'ink-and-iron');
-    expect(settings.history.single.unit, 'Chapter 1');
+    expect(settings.history.single.unit, 'Chapter 1 · page 1');
+    expect(settings.progressEntries.single.titleId, 'ink-and-iron');
   });
 }

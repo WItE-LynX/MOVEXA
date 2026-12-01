@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../core/content/content_filters.dart';
 import '../../core/content/content_type.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
@@ -35,6 +36,7 @@ class _SearchScreenState extends State<SearchScreen> {
   bool _kidsMode = false;
   late ContentType _type;
   List<CatalogueEntry> _results = const <CatalogueEntry>[];
+  ContentFilters _filters = const ContentFilters();
 
   @override
   void initState() {
@@ -114,9 +116,25 @@ class _SearchScreenState extends State<SearchScreen> {
     if (_query.trim().isNotEmpty) settings.addRecentSearch(_query);
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => TitleDetailScreen(entry: entry),
+        settings: const RouteSettings(name: 's29'),
+        builder: (_) => TitleDetailScreen(
+          entry: entry,
+          resumeProgress: settings.progressForTitle(entry.id),
+        ),
       ),
     );
+  }
+
+  Future<void> _openFilters() async {
+    if (_results.isEmpty) return;
+    final ContentFilters? result = await showContentFilterSheet(
+      context,
+      initial: _filters,
+      entries: _results,
+      title: 'Filter results',
+    );
+    if (!mounted || result == null) return;
+    setState(() => _filters = result);
   }
 
   void _voice() {
@@ -136,6 +154,8 @@ class _SearchScreenState extends State<SearchScreen> {
   Widget build(BuildContext context) {
     final AppSettingsController settings = AppSettingsScope.of(context);
     final AppPalette palette = AppPalette.of(context);
+    final List<CatalogueEntry> filtered =
+        applyContentFilters(_results, _filters, now: DateTime.now());
     return Scaffold(
       key: const ValueKey<String>('search-screen'),
       backgroundColor: palette.bg,
@@ -194,6 +214,16 @@ class _SearchScreenState extends State<SearchScreen> {
                       ),
                     ),
                   ),
+                  IconButton(
+                    key: const ValueKey<String>('search-filter'),
+                    tooltip: 'Filters',
+                    onPressed: _results.isEmpty ? null : _openFilters,
+                    icon: Badge(
+                      isLabelVisible: _filters.activeCount > 0,
+                      label: Text('${_filters.activeCount}'),
+                      child: const Icon(Icons.tune_rounded),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -228,14 +258,29 @@ class _SearchScreenState extends State<SearchScreen> {
               ),
             ),
             const SizedBox(height: AppSpacing.x3),
-            Expanded(child: _body(settings)),
+            if (_query.trim().isNotEmpty &&
+                !_loading &&
+                _results.isNotEmpty) ...<Widget>[
+              ContentFilterBar(
+                filters: _filters,
+                count: filtered.length,
+                onChanged: (ContentFilters next) =>
+                    setState(() => _filters = next),
+                onOpen: _openFilters,
+              ),
+              const SizedBox(height: AppSpacing.x1),
+            ],
+            Expanded(child: _body(settings, filtered)),
           ],
         ),
       ),
     );
   }
 
-  Widget _body(AppSettingsController settings) {
+  Widget _body(
+    AppSettingsController settings,
+    List<CatalogueEntry> filtered,
+  ) {
     if (_query.trim().isEmpty) {
       return _Idle(
         recents: settings.recentSearches,
@@ -265,6 +310,16 @@ class _SearchScreenState extends State<SearchScreen> {
             'title, a genre or switch to all four types.',
       );
     }
+    if (filtered.isEmpty) {
+      return AppEmptyView(
+        icon: Icons.filter_alt_off_rounded,
+        title: 'No results match these filters',
+        message: 'Reset the filters to see all ${_results.length} local '
+            '${_results.length == 1 ? 'result' : 'results'}.',
+        actionLabel: 'Reset filters',
+        onAction: () => setState(() => _filters = const ContentFilters()),
+      );
+    }
     if (!_universal) {
       return ListView.separated(
         padding: const EdgeInsets.fromLTRB(
@@ -273,17 +328,17 @@ class _SearchScreenState extends State<SearchScreen> {
           AppSpacing.pageInset,
           AppSpacing.x8,
         ),
-        itemCount: _results.length,
+        itemCount: filtered.length,
         separatorBuilder: (BuildContext context, int index) =>
             const SizedBox(height: AppSpacing.x2),
         itemBuilder: (BuildContext context, int index) {
-          return _ResultRow(entry: _results[index], onTap: _open);
+          return _ResultRow(entry: filtered[index], onTap: _open);
         },
       );
     }
     final List<Widget> groups = <Widget>[];
     for (final ContentType type in ContentType.values) {
-      final List<CatalogueEntry> group = _results
+      final List<CatalogueEntry> group = filtered
           .where((CatalogueEntry entry) => entry.contentType == type)
           .toList(growable: false);
       if (group.isEmpty) continue;

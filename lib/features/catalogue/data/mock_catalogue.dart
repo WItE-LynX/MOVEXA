@@ -15,6 +15,12 @@ class MockCatalogue {
     ContentType.anime: <MediaTitle>[
       MediaTitle(
         id: 'astra-vale',
+        origin: 'Japan',
+        releaseDate: '2025-04-06',
+        dubLanguages: <String>['English', 'Hindi'],
+        subtitleLanguages: <String>['English', 'Hindi', 'Spanish'],
+        translationLanguages: <String>[],
+        providerIds: <String>['crunchyroll', 'netflix'],
         title: 'Astra Vale',
         tagline: 'Every dawn, the map redraws itself.',
         synopsis:
@@ -28,6 +34,12 @@ class MockCatalogue {
       ),
       MediaTitle(
         id: 'neon-koi',
+        origin: 'Japan',
+        releaseDate: '2024-10-12',
+        dubLanguages: <String>['English', 'Japanese'],
+        subtitleLanguages: <String>['English', 'Spanish', 'Portuguese'],
+        translationLanguages: <String>[],
+        providerIds: <String>['crunchyroll', 'prime'],
         title: 'Neon Koi',
         tagline: 'A stolen song is still a clue.',
         synopsis:
@@ -41,6 +53,12 @@ class MockCatalogue {
       ),
       MediaTitle(
         id: 'glass-horizon',
+        origin: 'Japan',
+        releaseDate: '2026-01-09',
+        dubLanguages: <String>['English'],
+        subtitleLanguages: <String>['English', 'Hindi', 'French'],
+        translationLanguages: <String>[],
+        providerIds: <String>['crunchyroll', 'disney'],
         title: 'Glass Horizon',
         tagline: 'The last observatory is still listening.',
         synopsis:
@@ -54,6 +72,12 @@ class MockCatalogue {
       ),
       MediaTitle(
         id: 'static-bloom',
+        origin: 'Japan',
+        releaseDate: '2023-07-21',
+        dubLanguages: <String>[],
+        subtitleLanguages: <String>['English', 'Japanese'],
+        translationLanguages: <String>[],
+        providerIds: <String>['crunchyroll', 'hulu'],
         title: 'Static Bloom',
         tagline: 'The call is coming from a town that vanished.',
         synopsis:
@@ -68,6 +92,12 @@ class MockCatalogue {
       ),
       MediaTitle(
         id: 'vermilion-sky',
+        origin: 'Japan',
+        releaseDate: '2025-08-15',
+        dubLanguages: <String>['English', 'Hindi', 'Tamil'],
+        subtitleLanguages: <String>['English', 'Hindi', 'Tamil', 'Telugu'],
+        translationLanguages: <String>[],
+        providerIds: <String>['crunchyroll', 'jiohotstar'],
         title: 'Vermilion Sky',
         tagline: 'The blade remembers what the hand forgets.',
         synopsis: 'A swordsmith’s apprentice inherits a blade that carries the '
@@ -80,6 +110,12 @@ class MockCatalogue {
       ),
       MediaTitle(
         id: 'moonlit-diner',
+        origin: 'Japan',
+        releaseDate: '2024-03-02',
+        dubLanguages: <String>['English'],
+        subtitleLanguages: <String>['English', 'Japanese'],
+        translationLanguages: <String>[],
+        providerIds: <String>['crunchyroll', 'netflix'],
         title: 'Moonlit Diner',
         tagline: 'Open late. Stories later.',
         synopsis: 'Regulars at a twenty-four-hour diner trade tall tales over '
@@ -94,6 +130,12 @@ class MockCatalogue {
     ContentType.movieTv: <MediaTitle>[
       MediaTitle(
         id: 'last-cartographer',
+        origin: 'United Kingdom',
+        releaseDate: '2025-11-07',
+        dubLanguages: <String>['English', 'Hindi', 'French'],
+        subtitleLanguages: <String>['English', 'Hindi'],
+        translationLanguages: <String>[],
+        providerIds: <String>['netflix', 'prime', 'paramount', 'sonyliv'],
         title: 'The Last Cartographer',
         tagline: 'Some borders are drawn in memory.',
         synopsis:
@@ -110,6 +152,12 @@ class MockCatalogue {
       ),
       MediaTitle(
         id: 'midnight-transit',
+        origin: 'United States',
+        releaseDate: '2024-09-20',
+        dubLanguages: <String>['English'],
+        subtitleLanguages: <String>['English', 'Spanish'],
+        translationLanguages: <String>[],
+        providerIds: <String>['netflix', 'hbo', 'peacock'],
         title: 'Midnight Transit',
         tagline: 'The last train knows where you live.',
         synopsis:
@@ -126,6 +174,12 @@ class MockCatalogue {
       ),
       MediaTitle(
         id: 'orbit-of-us',
+        origin: 'United States',
+        releaseDate: '2026-02-14',
+        dubLanguages: <String>['English', 'Hindi'],
+        subtitleLanguages: <String>['English', 'Hindi', 'German'],
+        translationLanguages: <String>[],
+        providerIds: <String>['prime', 'apple', 'disney', 'sonyliv', 'jiohotstar'],
         title: 'Orbit of Us',
         tagline: 'Two people, one long way home.',
         synopsis:
@@ -142,6 +196,12 @@ class MockCatalogue {
       ),
       MediaTitle(
         id: 'salt-and-starlight',
+        origin: 'United Kingdom',
+        releaseDate: '2023-06-11',
+        dubLanguages: <String>['English'],
+        subtitleLanguages: <String>['English'],
+        translationLanguages: <String>[],
+        providerIds: <String>['hulu', 'peacock', 'zee5'],
         title: 'Salt & Starlight',
         tagline: 'A coastal town keeps its own time.',
         synopsis:
@@ -157,6 +217,12 @@ class MockCatalogue {
       ),
       MediaTitle(
         id: 'quiet-engine',
+        origin: 'United States',
+        releaseDate: '2025-05-30',
+        dubLanguages: <String>['English', 'Hindi', 'Japanese'],
+        subtitleLanguages: <String>['English', 'Hindi'],
+        translationLanguages: <String>[],
+        providerIds: <String>['netflix', 'paramount', 'apple', 'zee5'],
         title: 'The Quiet Engine',
         tagline: 'The machine only works when no one watches.',
         synopsis:
@@ -173,6 +239,12 @@ class MockCatalogue {
       ),
       MediaTitle(
         id: 'hollow-season',
+        origin: 'United States',
+        releaseDate: '2024-10-31',
+        dubLanguages: <String>[],
+        subtitleLanguages: <String>['English', 'Spanish'],
+        translationLanguages: <String>[],
+        providerIds: <String>['hbo', 'hulu'],
         title: 'Hollow Season',
         tagline: 'The town is empty. The festival is not.',
         synopsis:
@@ -190,6 +262,12 @@ class MockCatalogue {
     ContentType.manga: <MediaTitle>[
       MediaTitle(
         id: 'ink-and-iron',
+        origin: 'Japan',
+        releaseDate: '2024-02-18',
+        dubLanguages: <String>[],
+        subtitleLanguages: <String>[],
+        translationLanguages: <String>['English', 'Hindi'],
+        providerIds: <String>[],
         title: 'Ink & Iron',
         tagline: 'Every tattoo tells the truth.',
         synopsis:
@@ -206,6 +284,12 @@ class MockCatalogue {
       ),
       MediaTitle(
         id: 'lantern-keep',
+        origin: 'Japan',
+        releaseDate: '2025-01-25',
+        dubLanguages: <String>[],
+        subtitleLanguages: <String>[],
+        translationLanguages: <String>['English', 'Spanish'],
+        providerIds: <String>[],
         title: 'The Lantern Keep',
         tagline: 'Some ships sail between worlds.',
         synopsis: 'A lighthouse keeper guides vessels that never appear on the '
@@ -221,6 +305,12 @@ class MockCatalogue {
       ),
       MediaTitle(
         id: 'paper-dragons',
+        origin: 'Japan',
+        releaseDate: '2023-11-03',
+        dubLanguages: <String>[],
+        subtitleLanguages: <String>[],
+        translationLanguages: <String>['English'],
+        providerIds: <String>[],
         title: 'Paper Dragons',
         tagline: 'Fold a wish. Wake a beast.',
         synopsis:
@@ -237,6 +327,12 @@ class MockCatalogue {
       ),
       MediaTitle(
         id: 'afterglow-alley',
+        origin: 'Japan',
+        releaseDate: '2024-06-08',
+        dubLanguages: <String>[],
+        subtitleLanguages: <String>[],
+        translationLanguages: <String>['English', 'Hindi', 'French'],
+        providerIds: <String>[],
         title: 'Afterglow Alley',
         tagline: 'A bowl of noodles, a spoonful of memory.',
         synopsis:
@@ -253,6 +349,12 @@ class MockCatalogue {
       ),
       MediaTitle(
         id: 'thornfield',
+        origin: 'Japan',
+        releaseDate: '2025-09-19',
+        dubLanguages: <String>[],
+        subtitleLanguages: <String>[],
+        translationLanguages: <String>[],
+        providerIds: <String>[],
         title: 'Thornfield',
         tagline: 'The school grows a new corridor every term.',
         synopsis:
@@ -270,6 +372,12 @@ class MockCatalogue {
       ),
       MediaTitle(
         id: 'blue-hour',
+        origin: 'Japan',
+        releaseDate: '2026-03-27',
+        dubLanguages: <String>[],
+        subtitleLanguages: <String>[],
+        translationLanguages: <String>['English', 'Hindi'],
+        providerIds: <String>[],
         title: 'Blue Hour',
         tagline: 'Capture the city before sunrise.',
         synopsis:
@@ -288,6 +396,12 @@ class MockCatalogue {
     ContentType.novel: <MediaTitle>[
       MediaTitle(
         id: 'ashes-of-aether',
+        origin: 'United States',
+        releaseDate: '2025-07-04',
+        dubLanguages: <String>[],
+        subtitleLanguages: <String>[],
+        translationLanguages: <String>['English', 'Hindi', 'German'],
+        providerIds: <String>[],
         title: 'Ashes of Aether',
         tagline: 'The last bottle is never for sale.',
         synopsis:
@@ -304,6 +418,12 @@ class MockCatalogue {
       ),
       MediaTitle(
         id: 'ninth-door',
+        origin: 'United Kingdom',
+        releaseDate: '2024-04-13',
+        dubLanguages: <String>[],
+        subtitleLanguages: <String>[],
+        translationLanguages: <String>['English'],
+        providerIds: <String>[],
         title: 'The Ninth Door',
         tagline: 'Eight doors. One guest too many.',
         synopsis:
@@ -321,6 +441,12 @@ class MockCatalogue {
       ),
       MediaTitle(
         id: 'winters-ledger',
+        origin: 'United Kingdom',
+        releaseDate: '2023-12-01',
+        dubLanguages: <String>[],
+        subtitleLanguages: <String>[],
+        translationLanguages: <String>['English', 'French'],
+        providerIds: <String>[],
         title: 'Winter’s Ledger',
         tagline: 'Some debts outlive the ledger.',
         synopsis:
@@ -337,6 +463,12 @@ class MockCatalogue {
       ),
       MediaTitle(
         id: 'silent-fleet',
+        origin: 'United States',
+        releaseDate: '2026-05-22',
+        dubLanguages: <String>[],
+        subtitleLanguages: <String>[],
+        translationLanguages: <String>['English', 'Hindi'],
+        providerIds: <String>[],
         title: 'The Silent Fleet',
         tagline: 'The ships came back without their crews.',
         synopsis:
@@ -353,6 +485,12 @@ class MockCatalogue {
       ),
       MediaTitle(
         id: 'field-of-copper',
+        origin: 'Canada',
+        releaseDate: '2024-08-16',
+        dubLanguages: <String>[],
+        subtitleLanguages: <String>[],
+        translationLanguages: <String>[],
+        providerIds: <String>[],
         title: 'A Field of Copper',
         tagline: 'The orchard grows metal instead of fruit.',
         synopsis:
@@ -369,6 +507,12 @@ class MockCatalogue {
       ),
       MediaTitle(
         id: 'long-orbit',
+        origin: 'United States',
+        releaseDate: '2025-02-28',
+        dubLanguages: <String>[],
+        subtitleLanguages: <String>[],
+        translationLanguages: <String>['English', 'Spanish', 'Hindi'],
+        providerIds: <String>[],
         title: 'The Long Orbit',
         tagline: 'A generation ship votes on turning back.',
         synopsis: 'The ship has been travelling for two hundred years. A new '

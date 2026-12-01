@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../../features/home/models/home_models.dart';
+import '../content/content_type.dart';
 import '../settings/app_settings.dart';
 import '../theme/app_theme.dart';
+import 'poster_badges.dart';
 
 /// Shared poster card used by Home rows and the S45 preview.
 ///
@@ -11,6 +14,8 @@ class PosterCard extends StatelessWidget {
     super.key,
     required this.title,
     required this.artIndex,
+    this.mediaTitle,
+    this.contentType,
     this.rating,
     this.progress,
     this.style = PosterStyle.poster,
@@ -23,6 +28,11 @@ class PosterCard extends StatelessWidget {
 
   final String title;
   final int artIndex;
+
+  /// When set, CR-30 language badge and title suffix are resolved from the
+  /// real mock title instead of the plain [title] string.
+  final MediaTitle? mediaTitle;
+  final ContentType? contentType;
   final double? rating;
   final double? progress;
   final PosterStyle style;
@@ -120,30 +130,22 @@ class PosterCard extends StatelessWidget {
                     if (showRating && rating != null)
                       Positioned(
                         top: AppSpacing.x2,
+                        left: AppSpacing.x2,
+                        child: PosterRatingPill(rating: rating!),
+                      ),
+                    if (mediaTitle != null && contentType != null)
+                      Positioned(
+                        top: AppSpacing.x2,
                         right: AppSpacing.x2,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.x1,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.scrim,
-                            borderRadius: BorderRadius.circular(
-                              AppRadius.badge,
-                            ),
-                          ),
-                          child: Text(
-                            rating!.toStringAsFixed(1),
-                            style: AppText.badge.copyWith(
-                              color: palette.textPrimary,
-                            ),
-                          ),
+                        child: PosterLanguageBadge(
+                          mediaTitle: mediaTitle!,
+                          type: contentType!,
                         ),
                       ),
                     if (onBookmark != null)
                       Positioned(
-                        top: 0,
-                        left: 0,
+                        bottom: AppSpacing.x2,
+                        left: AppSpacing.x2,
                         child: IconButton(
                           tooltip: saved
                               ? 'Change list status'
@@ -165,6 +167,21 @@ class PosterCard extends StatelessWidget {
                             color: saved
                                 ? palette.accent
                                 : palette.textPrimary,
+                          ),
+                        ),
+                      ),
+                    if (onBookmark == null && saved)
+                      Positioned(
+                        bottom: AppSpacing.x2,
+                        left: AppSpacing.x2,
+                        child: DecoratedBox(
+                          decoration: const BoxDecoration(
+                            color: AppColors.scrim,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(3),
+                            child: PosterSavedMark(saved: true),
                           ),
                         ),
                       ),
@@ -190,16 +207,28 @@ class PosterCard extends StatelessWidget {
           ),
           if (showTitle) ...<Widget>[
             const SizedBox(height: AppSpacing.x2),
-            Text(
-              title,
-              maxLines: style == PosterStyle.poster ? 2 : 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppText.caption.copyWith(
-                color: palette.textPrimary,
-                fontWeight: FontWeight.w600,
-                height: 1.25,
+            if (mediaTitle != null && contentType != null)
+              PosterTitleText(
+                mediaTitle: mediaTitle!,
+                type: contentType!,
+                maxLines: style == PosterStyle.poster ? 2 : 1,
+                style: AppText.caption.copyWith(
+                  color: palette.textPrimary,
+                  fontWeight: FontWeight.w600,
+                  height: 1.25,
+                ),
+              )
+            else
+              Text(
+                title,
+                maxLines: style == PosterStyle.poster ? 2 : 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppText.caption.copyWith(
+                  color: palette.textPrimary,
+                  fontWeight: FontWeight.w600,
+                  height: 1.25,
+                ),
               ),
-            ),
           ],
         ],
       ),

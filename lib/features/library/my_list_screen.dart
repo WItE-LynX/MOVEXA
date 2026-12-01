@@ -11,6 +11,7 @@ import '../../core/ui/app_sheet.dart';
 import '../../core/ui/artwork.dart';
 import '../../core/ui/press_scale.dart';
 import '../../core/ui/state_views.dart';
+import '../../core/ui/poster_badges.dart';
 import '../catalogue/data/mock_catalogue.dart';
 import '../catalogue/data/mock_library.dart';
 import '../detail/title_detail_screen.dart';
@@ -1347,23 +1348,28 @@ class _SavedPoster extends StatelessWidget {
                     Positioned(
                       top: AppSpacing.x2,
                       left: AppSpacing.x2,
-                      child: _PosterBadge(
-                        key: ValueKey<String>('my-list-saved-${entry.id}'),
-                        icon: Icons.bookmark_rounded,
-                        color: palette.accent,
-                      ),
+                      child: PosterRatingPill(rating: entry.title.rating),
                     ),
                     Positioned(
                       top: AppSpacing.x2,
                       right: AppSpacing.x2,
-                      child: _PosterBadge(
-                        icon: Icons.star_rounded,
-                        label: entry.title.ratingLabel,
-                        color: AppColors.rating,
+                      child: PosterLanguageBadge(
+                        mediaTitle: entry.title,
+                        type: entry.contentType,
                       ),
                     ),
                     Positioned(
                       left: AppSpacing.x2,
+                      bottom: AppSpacing.x2,
+                      child: PosterSavedMark(
+                        key: ValueKey<String>('my-list-saved-${entry.id}'),
+                        saved: true,
+                        selected: selected,
+                        size: AppSizes.iconMedium,
+                      ),
+                    ),
+                    Positioned(
+                      left: AppSpacing.x2 + AppSizes.iconMedium + 2,
                       right: AppSpacing.x2,
                       bottom: AppSpacing.x2,
                       child: Row(
@@ -1390,20 +1396,16 @@ class _SavedPoster extends StatelessWidget {
                     ),
                     if (selected)
                       Positioned.fill(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: palette.accent.withValues(alpha: 0.18),
-                            border: Border.all(
-                              color: palette.accent,
-                              width: 2,
-                            ),
-                            borderRadius: BorderRadius.circular(AppRadius.card),
-                          ),
-                          child: Center(
-                            child: Icon(
-                              Icons.check_circle_rounded,
-                              size: 30,
-                              color: palette.accent,
+                        child: IgnorePointer(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: palette.accent.withValues(alpha: 0.18),
+                              border: Border.all(
+                                color: palette.accent,
+                                width: 2,
+                              ),
+                              borderRadius:
+                                  BorderRadius.circular(AppRadius.card),
                             ),
                           ),
                         ),
@@ -1422,10 +1424,10 @@ class _SavedPoster extends StatelessWidget {
             ),
           ),
           const SizedBox(height: AppSpacing.x2),
-          Text(
-            title,
+          PosterTitleText(
+            mediaTitle: entry.title,
+            type: entry.contentType,
             maxLines: 2,
-            overflow: TextOverflow.ellipsis,
             style: AppText.caption.copyWith(
               color: palette.textPrimary,
               fontWeight: FontWeight.w600,
@@ -1442,48 +1444,6 @@ class _SavedPoster extends StatelessWidget {
               fontWeight: FontWeight.w400,
             ),
           ),
-        ],
-      ),
-    );
-  }
-}
-
-class _PosterBadge extends StatelessWidget {
-  const _PosterBadge({
-    super.key,
-    required this.icon,
-    this.label,
-    this.color = Colors.white,
-  });
-
-  final IconData icon;
-  final String? label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 26,
-      padding: EdgeInsets.symmetric(horizontal: label == null ? 6 : 7),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.42),
-        borderRadius: BorderRadius.circular(AppRadius.pill),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          Icon(icon, size: 13, color: color),
-          if (label != null) ...<Widget>[
-            const SizedBox(width: 3),
-            Text(
-              label!,
-              style: AppText.badge.copyWith(
-                color: Colors.white,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
         ],
       ),
     );

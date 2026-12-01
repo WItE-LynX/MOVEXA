@@ -2,7 +2,7 @@
 
 **Updated:** 1 December 2026
 **Task:** `D:\MOVEXA\prompts\BATCH_A_FINAL.md\TASK_ MOVEXA BATCH A FINAL_ fix the 3 de.txt`
-**Position:** STEP 0 DONE. STEP 1 DONE. STEP 2 M1 DONE. Next: STEP 2, milestone M2 (CR-27–CR-30).
+**Position:** STEP 0 DONE. STEP 1 DONE. STEP 2 M1 DONE. STEP 2 M2 DONE. Next: STEP 2, milestone M3 (CR-31–CR-33).
 
 ## Baseline
 
@@ -67,14 +67,38 @@
 | Debug APK | DONE | `build\app\outputs\flutter-apk\app-debug.apk` (177,291,452 bytes) |
 | Milestone commit | DONE | `batch A: M1 launch and who's watching` |
 
-## Next move (STEP 2 — M2)
+## STEP 2 — M2 home, rails and language: DONE
 
-1. CR-29: nine named rails per type, shared filter sheet, filters on Search/Genres/provider pages.
-2. CR-30: first-launch content-language sheet, badge placement, title suffix, varied mock availability.
-3. CR-28: per-profile progress store, type-scoped Continue Watching/Reading, resume/remove, readers/player writes, debug seed.
-4. CR-27: Home order, Streaming services row, See All grid, provider pages, original tiles and optional user logos.
-5. Run `flutter analyze`, `flutter test`, debug APK; commit `batch A: M2 home, rails and language`.
+| Item | Status | Evidence |
+|---|---|---|
+| CR-29 nine named rails | DONE | `lib/core/content/rail_catalogue.dart`: exactly nine unique rails per type with the requested names; `phase4_m2_test.dart` covers counts, per-type order and the Phase 3 five-row migration |
+| CR-29 Customise Home | DONE | Show/hide and reorder per type; fixed Hero, Continue and (Movies & Series only) Streaming rows listed above the editable rails |
+| CR-29 shared filter sheet | DONE | `lib/core/content/content_filters.dart`: Language, Origin, Release presets + custom years, Sort, removable chips, Reset, count and filtered empty state |
+| CR-29 filter wiring | DONE | Same sheet on See All, Genres, Search results and provider pages; `batch_a_m2_test.dart` opens each one |
+| CR-29 mock model | DONE | `MediaTitle` origin, release date, dub/subtitle/translation languages and provider ids; 24 titles updated |
+| CR-30 first-launch sheet | DONE | Searchable 25 common languages first, native names, one choice, Skip, persisted `content_prefs.languageChosen`; shown once from Home |
+| CR-30 Settings entry | DONE | Settings > Content language screen + Settings search row; choice persists |
+| CR-30 badges | DONE | Rating top-left, language/DUB/SUB top-right, saved bottom-left; shared widgets in `poster_badges.dart` |
+| CR-30 title suffix | DONE | ` [Language]` only when available; `PosterTitleText` measures the suffix so it stays visible; applied to rails, See All, My List, provider pages, detail header and list rows |
+| CR-30 varied availability | DONE | Mock titles include Hindi dubs, subtitle-only titles and titles with no translation; rule tests cover every branch |
+| CR-28 progress store | DONE | Per-profile/per-title `ProgressEntry` with type, unit, percent, position/chapter/page and updatedAt; persisted in `progress_prefs.entries` |
+| CR-28 Continue row | DONE | 5–95 % only, current type only, hidden when empty, label per type, wide cards with progress bar, tap resumes, long-press removes with confirmation |
+| CR-28 writers + seed | DONE | Manga/novel readers save chapter/page; detail saves the video position; debug-only seed helper in Settings > Developer tools |
+| CR-27 Home order | DONE | Hero → Schedule/Genres → Streaming services → Continue Watching → rails |
+| CR-27 providers | DONE | 12 local mock providers, neutral gradient tiles with initials, optional `user_assets/streaming_logos`; Home row, S52 grid, S91 provider page with type chips, filters, new releases/more, loading and empty states |
+| CR-27 gating | DONE | Row, Settings tile and provider surfaces only in Movies & Series; provider pages intentionally show their own types |
+| Tests | DONE | 178 passed; `batch_a_m2_test.dart` adds 29 CR-27–CR-30 tests |
+| `flutter analyze` | DONE | 0 issues |
+| Debug APK | DONE | `build\app\outputs\flutter-apk\app-debug.apk` (177,363,034 bytes) |
+| Milestone commit | DONE | `batch A: M2 home, rails and language` |
+
+## Next move (STEP 2 — M3)
+
+1. CR-31: lift the profile picture, name, bio and stats 4–6 % of screen height; banner untouched.
+2. CR-32: write `docs/DESIGN_AUDIT.md`, build the shared page scaffold/header/tile/card/chip/sheet/dialog/state blocks, retrofit every screen, add cheap reduce-motion-aware effects with Animation level and Performance mode.
+3. CR-33: 16+ extra accents, HSV/hex picker, gradient accent, dynamic-colour fallback, System/Light/Dark/AMOLED/Dim, Glass/Flat/Elevated, roundness, card/poster options, glass intensity/tint, text scale/density, bundled fonts only, badge accent switch, live preview, complete Light theme.
+4. Run `flutter analyze`, `flutter test`, debug APK; commit `batch A: M3 design and theme`.
 
 ## Working tree
 
-STEP 0, STEP 1 and M1 are committed. Captures and `build_logs\` remain uncommitted by design.
+STEP 0, STEP 1, M1 and M2 are committed. Captures and `build_logs\` remain uncommitted by design.

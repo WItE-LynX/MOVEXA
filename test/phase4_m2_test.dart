@@ -15,14 +15,19 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('CR-04 rail catalogue', () {
-    test('every content type has at least twelve unique rails', () {
+    test('every content type has exactly nine unique rails', () {
       for (final ContentType type in ContentType.values) {
         final List<RailDefinition> rails = homeRailsFor(type);
-        expect(rails.length, greaterThanOrEqualTo(12), reason: type.name);
+        expect(rails.length, 9, reason: type.name);
         expect(
           rails.map((RailDefinition rail) => rail.id).toSet().length,
           rails.length,
           reason: '${type.name} rail ids must be unique',
+        );
+        expect(
+          rails.any((RailDefinition rail) => rail.id == 'continue'),
+          isFalse,
+          reason: 'Continue is a fixed Home block, not a configurable rail',
         );
       }
     });
@@ -76,7 +81,11 @@ void main() {
       );
       expect(
         settings.homeRowsOrderFor(ContentType.movieTv).take(5),
-        <String>['topRated', 'popular', 'trending', 'recent', 'continue'],
+        <String>['topRated', 'popular', 'trending', 'newReleases', 'coming'],
+      );
+      expect(
+        settings.homeRowsOrderFor(ContentType.movieTv).length,
+        9,
       );
       expect(
         settings.homeRowsHiddenFor(ContentType.movieTv),
@@ -100,12 +109,11 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.textContaining('13 rails are available for Movies & Series'),
+        find.textContaining('9 rails are available for Movies & Series'),
         findsOneWidget,
       );
-      expect(find.text('Continue Watching'), findsOneWidget);
-      expect(find.text('Critically Acclaimed'), findsOneWidget);
-      expect(find.text('Weekly Shonen'), findsNothing);
+      expect(find.text('Top Movies'), findsOneWidget);
+      expect(find.text('Latest Chapters'), findsNothing);
 
       await tester.tap(
         find.descendant(
@@ -116,11 +124,11 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.textContaining('13 rails are available for Manga'),
+        find.textContaining('9 rails are available for Manga'),
         findsOneWidget,
       );
-      expect(find.text('Weekly Shonen'), findsOneWidget);
-      expect(find.text('Critically Acclaimed'), findsNothing);
+      expect(find.text('Latest Chapters'), findsOneWidget);
+      expect(find.text('Top Movies'), findsNothing);
       expect(
         settings.contentType,
         ContentType.movieTv,

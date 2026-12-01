@@ -22,31 +22,25 @@ class RailDefinition {
   final IconData icon;
 }
 
-/// The Phase 4 rail catalogue: thirteen rails per content type.
+/// CR-29: exactly nine content rails per type.
 ///
-/// CR-04 asks for at least twelve. The first five Movies & Series ids match the
-/// Phase 3 order so existing `home_rows_prefs.order` values migrate without
-/// losing the user's arrangement.
+/// Continue Watching/Reading and Streaming services are fixed Home blocks and
+/// are deliberately not in this list. The names are the task's recommended set;
+/// every one is short enough to read at a glance.
 const Map<ContentType, List<RailDefinition>> _catalogue =
     <ContentType, List<RailDefinition>>{
   ContentType.movieTv: <RailDefinition>[
-    RailDefinition(
-      id: 'continue',
-      title: 'Continue Watching',
-      subtitle: 'Resume films and series',
-      icon: Icons.play_circle_outline_rounded,
-    ),
-    RailDefinition(
-      id: 'recent',
-      title: 'Recently Added',
-      subtitle: 'New films and seasons',
-      icon: Icons.new_releases_outlined,
-    ),
     RailDefinition(
       id: 'trending',
       title: 'Trending Now',
       subtitle: 'What is popular today',
       icon: Icons.trending_up_rounded,
+    ),
+    RailDefinition(
+      id: 'newReleases',
+      title: 'New Releases',
+      subtitle: 'Fresh in the local catalogue',
+      icon: Icons.fiber_new_outlined,
     ),
     RailDefinition(
       id: 'popular',
@@ -61,22 +55,22 @@ const Map<ContentType, List<RailDefinition>> _catalogue =
       icon: Icons.star_outline_rounded,
     ),
     RailDefinition(
-      id: 'newReleases',
-      title: 'New Releases',
-      subtitle: 'Fresh in the local catalogue',
-      icon: Icons.fiber_new_outlined,
+      id: 'coming',
+      title: 'Coming Soon',
+      subtitle: 'Announced for this catalogue',
+      icon: Icons.event_outlined,
     ),
     RailDefinition(
-      id: 'because',
-      title: 'Because You Watched',
-      subtitle: 'Picked from your local history',
-      icon: Icons.history_rounded,
+      id: 'topMovies',
+      title: 'Top Movies',
+      subtitle: 'Feature-length picks',
+      icon: Icons.movie_outlined,
     ),
     RailDefinition(
-      id: 'acclaimed',
-      title: 'Critically Acclaimed',
-      subtitle: 'Festival and review favourites',
-      icon: Icons.workspace_premium_outlined,
+      id: 'topSeries',
+      title: 'Top Series',
+      subtitle: 'Shows worth following',
+      icon: Icons.live_tv_outlined,
     ),
     RailDefinition(
       id: 'action',
@@ -85,46 +79,28 @@ const Map<ContentType, List<RailDefinition>> _catalogue =
       icon: Icons.bolt_outlined,
     ),
     RailDefinition(
-      id: 'scifi',
-      title: 'Sci-Fi & Fantasy',
-      subtitle: 'Other worlds and futures',
+      id: 'recommended',
+      title: 'Recommended For You',
+      subtitle: 'Picked from your local taste',
       icon: Icons.auto_awesome_outlined,
-    ),
-    RailDefinition(
-      id: 'gems',
-      title: 'Hidden Gems',
-      subtitle: 'Quiet titles worth finding',
-      icon: Icons.diamond_outlined,
-    ),
-    RailDefinition(
-      id: 'rewatch',
-      title: 'Watch It Again',
-      subtitle: 'Return to a favourite',
-      icon: Icons.replay_rounded,
-    ),
-    RailDefinition(
-      id: 'coming',
-      title: 'Coming Soon',
-      subtitle: 'Announced for this catalogue',
-      icon: Icons.event_outlined,
     ),
   ],
   ContentType.anime: <RailDefinition>[
     RailDefinition(
-      id: 'continue',
-      title: 'Continue Watching',
-      subtitle: 'Resume anime episodes',
-      icon: Icons.play_circle_outline_rounded,
+      id: 'airing',
+      title: 'Airing Now',
+      subtitle: 'Currently broadcasting',
+      icon: Icons.podcasts_rounded,
     ),
     RailDefinition(
       id: 'newEpisodes',
       title: 'New Episodes',
-      subtitle: 'Latest simulcast drops',
+      subtitle: 'Latest local episode drops',
       icon: Icons.fiber_new_outlined,
     ),
     RailDefinition(
       id: 'trending',
-      title: 'Trending Anime',
+      title: 'Trending Now',
       subtitle: 'What is popular today',
       icon: Icons.trending_up_rounded,
     ),
@@ -141,34 +117,16 @@ const Map<ContentType, List<RailDefinition>> _catalogue =
       icon: Icons.star_outline_rounded,
     ),
     RailDefinition(
-      id: 'simulcast',
-      title: 'Simulcasts',
-      subtitle: 'Same-day local episodes',
-      icon: Icons.schedule_outlined,
+      id: 'nextSeason',
+      title: 'Coming Next Season',
+      subtitle: 'Announced for the next slate',
+      icon: Icons.event_outlined,
     ),
     RailDefinition(
-      id: 'dubbed',
-      title: 'Dubs & Subs',
-      subtitle: 'Audio and subtitle choices',
-      icon: Icons.translate_rounded,
-    ),
-    RailDefinition(
-      id: 'studio',
-      title: 'Studio Spotlight',
-      subtitle: 'A local studio collection',
-      icon: Icons.camera_outlined,
-    ),
-    RailDefinition(
-      id: 'isekai',
-      title: 'Isekai & Fantasy',
-      subtitle: 'Other worlds and magic',
-      icon: Icons.auto_awesome_outlined,
-    ),
-    RailDefinition(
-      id: 'slice',
-      title: 'Slice of Life',
-      subtitle: 'Quiet, character-led stories',
-      icon: Icons.local_cafe_outlined,
+      id: 'allTime',
+      title: 'All-Time Favourites',
+      subtitle: 'The local hall of fame',
+      icon: Icons.workspace_premium_outlined,
     ),
     RailDefinition(
       id: 'animeMovies',
@@ -177,34 +135,22 @@ const Map<ContentType, List<RailDefinition>> _catalogue =
       icon: Icons.movie_outlined,
     ),
     RailDefinition(
-      id: 'classics',
-      title: 'Classic Series',
-      subtitle: 'Older catalogue highlights',
-      icon: Icons.history_rounded,
-    ),
-    RailDefinition(
-      id: 'shorts',
-      title: 'Short Episodes',
-      subtitle: 'Bite-sized runs',
-      icon: Icons.timelapse_rounded,
+      id: 'recommended',
+      title: 'Recommended For You',
+      subtitle: 'Picked from your local taste',
+      icon: Icons.auto_awesome_outlined,
     ),
   ],
   ContentType.manga: <RailDefinition>[
     RailDefinition(
-      id: 'continue',
-      title: 'Continue Reading',
-      subtitle: 'Resume manga chapters',
-      icon: Icons.play_circle_outline_rounded,
-    ),
-    RailDefinition(
-      id: 'newChapters',
-      title: 'New Chapters',
-      subtitle: 'Latest local chapter drops',
+      id: 'latestChapters',
+      title: 'Latest Chapters',
+      subtitle: 'Newest local chapter drops',
       icon: Icons.fiber_new_outlined,
     ),
     RailDefinition(
       id: 'trending',
-      title: 'Trending Manga',
+      title: 'Trending Now',
       subtitle: 'What readers open today',
       icon: Icons.trending_up_rounded,
     ),
@@ -227,64 +173,40 @@ const Map<ContentType, List<RailDefinition>> _catalogue =
       icon: Icons.menu_book_outlined,
     ),
     RailDefinition(
-      id: 'shonen',
-      title: 'Weekly Shonen',
-      subtitle: 'Action-led serials',
-      icon: Icons.sports_martial_arts_outlined,
-    ),
-    RailDefinition(
-      id: 'shojo',
-      title: 'Shojo & Josei',
-      subtitle: 'Romance and character drama',
-      icon: Icons.favorite_border_rounded,
-    ),
-    RailDefinition(
-      id: 'seinen',
-      title: 'Seinen',
-      subtitle: 'Mature, slower-burn stories',
-      icon: Icons.nightlight_outlined,
-    ),
-    RailDefinition(
-      id: 'oneShots',
-      title: 'One-Shots',
-      subtitle: 'Complete in one sitting',
-      icon: Icons.auto_stories_outlined,
-    ),
-    RailDefinition(
       id: 'completed',
       title: 'Completed Series',
       subtitle: 'Read from start to finish',
       icon: Icons.done_all_rounded,
     ),
     RailDefinition(
-      id: 'digital',
-      title: 'Digital First',
-      subtitle: 'Local digital-first picks',
-      icon: Icons.tablet_android_outlined,
+      id: 'coming',
+      title: 'Coming Soon',
+      subtitle: 'Announced for this catalogue',
+      icon: Icons.event_outlined,
     ),
     RailDefinition(
-      id: 'staffPicks',
-      title: 'Staff Picks',
-      subtitle: 'Curated by the local editors',
-      icon: Icons.workspace_premium_outlined,
+      id: 'action',
+      title: 'Action & Adventure',
+      subtitle: 'Chases, quests and heists',
+      icon: Icons.bolt_outlined,
+    ),
+    RailDefinition(
+      id: 'recommended',
+      title: 'Recommended For You',
+      subtitle: 'Picked from your local taste',
+      icon: Icons.auto_awesome_outlined,
     ),
   ],
   ContentType.novel: <RailDefinition>[
     RailDefinition(
-      id: 'continue',
-      title: 'Continue Reading',
-      subtitle: 'Resume novel chapters',
-      icon: Icons.play_circle_outline_rounded,
-    ),
-    RailDefinition(
-      id: 'newChapters',
-      title: 'New Chapters',
-      subtitle: 'Latest local chapter drops',
+      id: 'latestChapters',
+      title: 'Latest Chapters',
+      subtitle: 'Newest local chapter drops',
       icon: Icons.fiber_new_outlined,
     ),
     RailDefinition(
       id: 'trending',
-      title: 'Trending Novels',
+      title: 'Trending Now',
       subtitle: 'What readers open today',
       icon: Icons.trending_up_rounded,
     ),
@@ -307,46 +229,28 @@ const Map<ContentType, List<RailDefinition>> _catalogue =
       icon: Icons.auto_stories_outlined,
     ),
     RailDefinition(
-      id: 'fantasy',
-      title: 'Fantasy',
-      subtitle: 'Magic, maps and other worlds',
-      icon: Icons.auto_awesome_outlined,
-    ),
-    RailDefinition(
-      id: 'romance',
-      title: 'Romance',
-      subtitle: 'Slow burns and second chances',
-      icon: Icons.favorite_border_rounded,
-    ),
-    RailDefinition(
-      id: 'mystery',
-      title: 'Mystery & Thriller',
-      subtitle: 'Clues, twists and tension',
-      icon: Icons.search_rounded,
-    ),
-    RailDefinition(
-      id: 'scifi',
-      title: 'Sci-Fi',
-      subtitle: 'Futures, signals and machines',
-      icon: Icons.rocket_launch_outlined,
-    ),
-    RailDefinition(
-      id: 'shortReads',
-      title: 'Short Reads',
-      subtitle: 'Finish in an evening',
-      icon: Icons.timelapse_rounded,
-    ),
-    RailDefinition(
       id: 'completed',
-      title: 'Completed',
+      title: 'Completed Novels',
       subtitle: 'Read from start to finish',
       icon: Icons.done_all_rounded,
     ),
     RailDefinition(
-      id: 'award',
-      title: 'Award Winners',
-      subtitle: 'Local prize-list picks',
-      icon: Icons.workspace_premium_outlined,
+      id: 'coming',
+      title: 'Coming Soon',
+      subtitle: 'Announced for this catalogue',
+      icon: Icons.event_outlined,
+    ),
+    RailDefinition(
+      id: 'fantasy',
+      title: 'Fantasy Picks',
+      subtitle: 'Magic, maps and other worlds',
+      icon: Icons.auto_awesome_outlined,
+    ),
+    RailDefinition(
+      id: 'recommended',
+      title: 'Recommended For You',
+      subtitle: 'Picked from your local taste',
+      icon: Icons.auto_awesome_outlined,
     ),
   ],
 };

@@ -15,25 +15,29 @@ class MangaReaderScreen extends StatefulWidget {
     super.key,
     required this.entry,
     this.chapter = 1,
+    this.initialPage = 0,
   });
 
   final CatalogueEntry entry;
   final int chapter;
+  final int initialPage;
 
   @override
   State<MangaReaderScreen> createState() => _MangaReaderScreenState();
 }
 
 class _MangaReaderScreenState extends State<MangaReaderScreen> {
-  final PageController _controller = PageController();
+  late final PageController _controller;
   late int _chapter = widget.chapter;
-  int _page = 0;
+  late int _page =
+      widget.initialPage.clamp(0, MockReader.mangaPageCount).toInt();
   bool _chrome = true;
   bool _translation = false;
 
   @override
   void initState() {
     super.initState();
+    _controller = PageController(initialPage: _page);
     WidgetsBinding.instance.addPostFrameCallback((_) => _saveProgress());
   }
 
@@ -45,11 +49,18 @@ class _MangaReaderScreenState extends State<MangaReaderScreen> {
 
   void _saveProgress() {
     if (!mounted) return;
-    AppSettingsScope.of(context).recordHistory(
+    final int totalChapters =
+        widget.entry.title.episodes <= 0 ? 1 : widget.entry.title.episodes;
+    final double within = (_page + 1) / MockReader.mangaPageCount;
+    final double percent =
+        (((_chapter - 1) + within) / totalChapters).clamp(0, 1).toDouble();
+    AppSettingsScope.of(context).recordProgress(
       titleId: widget.entry.id,
       contentType: widget.entry.contentType,
-      unit: 'Chapter $_chapter',
-      progress: (_page + 1) / MockReader.mangaPageCount,
+      unit: 'Chapter $_chapter · page ${_page + 1}',
+      percent: percent,
+      chapter: _chapter,
+      page: _page,
     );
   }
 

@@ -46,6 +46,7 @@ enum AppRoute {
   s38ProfileHome,
   s39ProfileEditor,
   s90EditProfile,
+  s91StreamingProvider,
   s40Settings,
   s41Appearance,
   s42AppFace,
@@ -481,6 +482,16 @@ const Map<AppRoute, AppRouteInfo> appRouteCatalog = <AppRoute, AppRouteInfo>{
     implemented: true,
     edges: <AppRoute>[AppRoute.s38ProfileHome],
     dialogs: <String>['D11'],
+  ),
+  AppRoute.s91StreamingProvider: AppRouteInfo(
+    route: AppRoute.s91StreamingProvider,
+    id: 'S91',
+    title: 'Streaming provider',
+    implemented: true,
+    edges: <AppRoute>[
+      AppRoute.s52StreamingServices,
+      AppRoute.s04Home,
+    ],
   ),
   AppRoute.s40Settings: AppRouteInfo(
     route: AppRoute.s40Settings,

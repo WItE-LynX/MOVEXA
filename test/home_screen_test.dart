@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:movexa/core/content/content_type.dart';
 import 'package:movexa/core/settings/app_settings.dart';
 import 'package:movexa/core/ui/state_views.dart';
+import 'package:movexa/features/catalogue/data/mock_catalogue.dart';
 import 'package:movexa/features/home/data/mock_home_repository.dart';
 import 'package:movexa/features/home/home_screen.dart';
 import 'package:movexa/features/home/models/home_models.dart';
@@ -44,12 +46,25 @@ Future<void> _dispose(WidgetTester tester) async {
   await tester.pump();
 }
 
+/// CR-28: Continue is built from real local progress, not a fake feed row.
+void _seedContinue(AppSettingsController settings) {
+  final String id = MockCatalogue.forType(ContentType.movieTv).first.id;
+  settings.recordProgress(
+    titleId: id,
+    contentType: ContentType.movieTv,
+    unit: 'Episode 2',
+    percent: 0.42,
+  );
+}
+
 void main() {
   const Key homeScroll = ValueKey<String>('home-scroll');
 
   testWidgets('Home renders the reference top bar, hero and rails',
       (WidgetTester tester) async {
-    await _pumpHome(tester);
+    final AppSettingsController settings = await testSettings();
+    _seedContinue(settings);
+    await _pumpHome(tester, settings: settings);
 
     expect(
       find.byKey(const ValueKey<String>('home-top-bar')),
@@ -63,7 +78,7 @@ void main() {
     expect(find.byKey(const ValueKey<String>('top-search')), findsOneWidget);
     expect(find.byKey(const ValueKey<String>('home-watch-list')), findsNothing);
     expect(find.text('Watch List'), findsNothing);
-    expect(find.text('Streaming services'), findsNothing);
+    expect(find.text('Streaming services'), findsOneWidget);
 
     expect(find.text('The Last Cartographer'), findsWidgets);
     expect(find.text('View Details'), findsWidgets);
@@ -75,10 +90,10 @@ void main() {
 
     await scrollUntilFound(tester, find.text('Continue Watching'), homeScroll);
     expect(find.text('Continue Watching'), findsOneWidget);
-    await scrollUntilFound(tester, find.text('Recently Added'), homeScroll);
-    expect(find.text('Recently Added'), findsOneWidget);
     await scrollUntilFound(tester, find.text('Trending Now'), homeScroll);
     expect(find.text('Trending Now'), findsOneWidget);
+    await scrollUntilFound(tester, find.text('New Releases'), homeScroll);
+    expect(find.text('New Releases'), findsOneWidget);
     await scrollUntilFound(tester, find.text('Popular This Week'), homeScroll);
     expect(find.text('Popular This Week'), findsOneWidget);
     await scrollUntilFound(tester, find.text('Top Rated'), homeScroll);
@@ -141,7 +156,9 @@ void main() {
 
   testWidgets('Continue Watching See All opens S08',
       (WidgetTester tester) async {
-    await _pumpHome(tester);
+    final AppSettingsController settings = await testSettings();
+    _seedContinue(settings);
+    await _pumpHome(tester, settings: settings);
     await scrollUntilFound(tester, find.text('Continue Watching'), homeScroll);
 
     await tester.tap(find.byKey(const ValueKey<String>('see-all-continue')));
@@ -156,15 +173,17 @@ void main() {
 
   testWidgets('poster rail See All opens S11', (WidgetTester tester) async {
     await _pumpHome(tester);
-    await scrollUntilFound(tester, find.text('Recently Added'), homeScroll);
+    await scrollUntilFound(tester, find.text('New Releases'), homeScroll);
 
-    await tester.tap(find.byKey(const ValueKey<String>('see-all-recent')));
+    await tester.tap(
+      find.byKey(const ValueKey<String>('see-all-newReleases')),
+    );
     await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey<String>('see-all-screen')),
       findsOneWidget,
     );
-    expect(find.text('Recently Added'), findsOneWidget);
+    expect(find.text('New Releases'), findsWidgets);
 
     await _dispose(tester);
   });
@@ -264,6 +283,7 @@ void main() {
   testWidgets('Home respects hidden rows and poster label settings',
       (WidgetTester tester) async {
     final AppSettingsController settings = await testSettings();
+    _seedContinue(settings);
     settings.toggleHomeRowHidden('popular');
     settings.setShowPosterTitle(false);
     settings.setShowPosterRating(false);

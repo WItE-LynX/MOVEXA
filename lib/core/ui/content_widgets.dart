@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../content/content_type.dart';
 import '../theme/app_theme.dart';
 import 'artwork.dart';
+import 'poster_badges.dart';
 import 'state_views.dart';
 import '../../features/catalogue/data/mock_catalogue.dart';
 
@@ -231,67 +232,32 @@ class CataloguePoster extends StatelessWidget {
                   if (showRating)
                     Positioned(
                       top: AppSpacing.x2,
-                      right: AppSpacing.x2,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.x1,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.scrim,
-                          borderRadius: BorderRadius.circular(
-                            AppRadius.badge,
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            const Icon(
-                              Icons.star_rounded,
-                              size: 10,
-                              color: AppColors.rating,
-                            ),
-                            const SizedBox(width: 2),
-                            Text(
-                              entry.title.ratingLabel,
-                              style: AppText.badge,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  if (saved)
-                    Positioned(
-                      top: AppSpacing.x2,
                       left: AppSpacing.x2,
-                      child: Icon(
-                        Icons.bookmark_rounded,
-                        size: AppSizes.iconSmall,
-                        color: palette.accent,
-                      ),
+                      child: PosterRatingPill(rating: entry.title.rating),
                     ),
-                  if (selected)
-                    Positioned.fill(
+                  Positioned(
+                    top: AppSpacing.x2,
+                    right: AppSpacing.x2,
+                    child: PosterLanguageBadge(
+                      mediaTitle: entry.title,
+                      type: entry.contentType,
+                    ),
+                  ),
+                  if (saved || selected)
+                    Positioned(
+                      left: AppSpacing.x2,
+                      bottom: AppSpacing.x2,
                       child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: palette.accent.withValues(alpha: 0.22),
-                          border: Border.all(
-                            color: palette.accent,
-                            width: 2,
-                          ),
-                          borderRadius: BorderRadius.circular(
-                            AppSizes.seeAllRadius,
-                          ),
+                        decoration: const BoxDecoration(
+                          color: AppColors.scrim,
+                          shape: BoxShape.circle,
                         ),
-                        child: Align(
-                          alignment: Alignment.topRight,
-                          child: Padding(
-                            padding: const EdgeInsets.all(AppSpacing.x1),
-                            child: Icon(
-                              Icons.check_circle_rounded,
-                              size: AppSizes.iconMedium,
-                              color: palette.accent,
-                            ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(2),
+                          child: PosterSavedMark(
+                            saved: saved,
+                            selected: selected,
+                            size: AppSizes.iconMedium,
                           ),
                         ),
                       ),
@@ -314,10 +280,10 @@ class CataloguePoster extends StatelessWidget {
           ),
           if (showTitle) ...<Widget>[
             const SizedBox(height: AppSpacing.x2),
-            Text(
-              title,
+            PosterTitleText(
+              mediaTitle: entry.title,
+              type: entry.contentType,
               maxLines: 2,
-              overflow: TextOverflow.ellipsis,
               style: AppText.caption.copyWith(
                 color: palette.textPrimary,
                 fontWeight: FontWeight.w600,
@@ -460,10 +426,10 @@ class LibraryRow extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
-                    Text(
-                      entry.title.title,
+                    PosterTitleText(
+                      mediaTitle: entry.title,
+                      type: entry.contentType,
                       maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
                       style: AppText.listTitle,
                     ),
                     const SizedBox(height: 3),

@@ -32,16 +32,25 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _save(0.02));
+    WidgetsBinding.instance.addPostFrameCallback((_) => _save(0));
   }
 
-  void _save(double progress) {
+  int get _totalChapters =>
+      widget.entry.title.episodes <= 0 ? 1 : widget.entry.title.episodes;
+
+  /// [withinChapter] is 0 at the start and 1 at the end of this chapter.
+  void _save(double withinChapter) {
     if (!mounted) return;
-    AppSettingsScope.of(context).recordHistory(
+    final double percent =
+        (((_chapter - 1) + withinChapter.clamp(0, 1)) / _totalChapters)
+            .clamp(0, 1)
+            .toDouble();
+    AppSettingsScope.of(context).recordProgress(
       titleId: widget.entry.id,
       contentType: widget.entry.contentType,
       unit: 'Chapter $_chapter',
-      progress: progress.clamp(0, 1).toDouble(),
+      percent: percent,
+      chapter: _chapter,
     );
   }
 
@@ -50,7 +59,7 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
       _chapter += 1;
       _savedEnd = false;
     });
-    _save(0.02);
+    _save(0);
   }
 
   void _previousChapter() {
@@ -59,7 +68,7 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
       _chapter -= 1;
       _savedEnd = false;
     });
-    _save(0.02);
+    _save(0);
   }
 
   void _cycleTheme(AppSettingsController settings) {

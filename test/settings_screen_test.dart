@@ -255,7 +255,9 @@ void main() {
 
     await tester.pumpWidget(testApp(const StreamingServicesScreen(), settings));
     await tester.pumpAndSettle();
-    expect(find.text('Not available in this build'), findsOneWidget);
+    expect(find.text('Streaming services'), findsOneWidget);
+    expect(find.textContaining('Browsing only'), findsOneWidget);
+    expect(find.text('Netflix'), findsOneWidget);
 
     await tester.pumpWidget(testApp(const TorrentSettingsScreen(), settings));
     await tester.pumpAndSettle();
@@ -300,13 +302,24 @@ void main() {
 
     await tester.pumpWidget(testApp(const CustomiseHomeScreen(), settings));
     await tester.pumpAndSettle();
-    expect(find.text('Continue Watching'), findsOneWidget);
-    expect(find.text('Top Rated'), findsOneWidget);
     expect(find.text('Hero carousel'), findsOneWidget);
+    expect(find.text('Continue Watching'), findsOneWidget);
     expect(
       find.byKey(const ValueKey<String>('customise-home-type')),
       findsOneWidget,
     );
+    await scrollUntilFound(
+      tester,
+      find.text('Trending Now'),
+      const ValueKey<String>('settings-page-Customise Home'),
+    );
+    expect(find.text('Trending Now'), findsOneWidget);
+    await scrollUntilFound(
+      tester,
+      find.text('Top Rated'),
+      const ValueKey<String>('settings-page-Customise Home'),
+    );
+    expect(find.text('Top Rated'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
   });
