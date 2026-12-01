@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/artwork.dart';
+import '../../core/ui/page_scaffold.dart';
 
 /// S88 — Senpai companions (shell only).
 ///
@@ -38,10 +39,9 @@ class SenpaiScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
-    return Scaffold(
+    return AppPageScaffold(
       key: const ValueKey<String>('senpai-screen'),
-      backgroundColor: palette.bg,
-      appBar: AppBar(title: const Text('Senpai')),
+      title: 'Senpai',
       body: ListView(
         padding: const EdgeInsets.fromLTRB(
           AppSpacing.pageInset,

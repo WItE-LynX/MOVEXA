@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../core/theme/app_theme.dart';
+import '../../core/ui/page_scaffold.dart';
 import '../../core/ui/settings_widgets.dart';
 
 class SigningInfoScreen extends StatelessWidget {
@@ -7,10 +9,15 @@ class SigningInfoScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Release signing')),
+    return AppPageScaffold(
+      title: 'Release signing',
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.pageInset,
+          AppSpacing.x4,
+          AppSpacing.pageInset,
+          AppSpacing.x8,
+        ),
         children: const <Widget>[
           InfoBanner(
             message: 'Release signing is read from android/key.properties. The '

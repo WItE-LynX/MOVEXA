@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../config/app_config.dart';
 import '../theme/app_theme.dart';
+import '../ui/page_scaffold.dart';
 
 /// Full-screen gate for a route or feature that needs an external service.
 ///
@@ -66,85 +67,83 @@ class ServiceNotConfiguredScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
-    return Scaffold(
-      appBar: AppBar(title: Text(title ?? service.displayName)),
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(AppSpacing.pageInset),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 520),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Container(
-                    width: 48,
-                    height: 48,
-                    decoration: BoxDecoration(
-                      color: palette.accent.withValues(alpha: 0.13),
-                      borderRadius: BorderRadius.circular(AppRadius.small),
-                    ),
-                    child: Icon(
-                      Icons.link_off_rounded,
-                      size: 26,
-                      color: palette.accent,
-                    ),
+    return AppPageScaffold(
+      title: title ?? service.displayName,
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(AppSpacing.pageInset),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: palette.accent.withValues(alpha: 0.13),
+                    borderRadius: BorderRadius.circular(AppRadius.small),
                   ),
-                  const SizedBox(height: AppSpacing.x4),
-                  Text('Not configured', style: AppText.title),
-                  const SizedBox(height: AppSpacing.x2),
-                  Text(
-                    '${service.displayName} is disabled because its credentials '
-                    'are still placeholders.',
-                    style: AppText.body,
+                  child: Icon(
+                    Icons.link_off_rounded,
+                    size: 26,
+                    color: palette.accent,
                   ),
-                  const SizedBox(height: AppSpacing.x2),
-                  Text(
-                    service.purpose,
-                    style: AppText.caption.copyWith(
-                      color: palette.textSecondary,
-                    ),
+                ),
+                const SizedBox(height: AppSpacing.x4),
+                Text('Not configured', style: AppText.title),
+                const SizedBox(height: AppSpacing.x2),
+                Text(
+                  '${service.displayName} is disabled because its credentials '
+                  'are still placeholders.',
+                  style: AppText.body,
+                ),
+                const SizedBox(height: AppSpacing.x2),
+                Text(
+                  service.purpose,
+                  style: AppText.caption.copyWith(
+                    color: palette.textSecondary,
                   ),
-                  const SizedBox(height: AppSpacing.x6),
-                  Text(
-                    'Required keys in ${service.configFileName}',
-                    style: AppText.rowLabel,
-                  ),
-                  const SizedBox(height: AppSpacing.x2),
-                  for (final String key in service.requiredKeys)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: AppSpacing.x1),
-                      child: Row(
-                        children: <Widget>[
-                          Icon(
-                            Icons.key_outlined,
-                            size: 18,
+                ),
+                const SizedBox(height: AppSpacing.x6),
+                Text(
+                  'Required keys in ${service.configFileName}',
+                  style: AppText.rowLabel,
+                ),
+                const SizedBox(height: AppSpacing.x2),
+                for (final String key in service.requiredKeys)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: AppSpacing.x1),
+                    child: Row(
+                      children: <Widget>[
+                        Icon(
+                          Icons.key_outlined,
+                          size: 18,
+                          color: palette.textSecondary,
+                        ),
+                        const SizedBox(width: AppSpacing.x2),
+                        Text(
+                          key,
+                          style: AppText.caption.copyWith(
+                            fontFamily: 'monospace',
                             color: palette.textSecondary,
                           ),
-                          const SizedBox(width: AppSpacing.x2),
-                          Text(
-                            key,
-                            style: AppText.caption.copyWith(
-                              fontFamily: 'monospace',
-                              color: palette.textSecondary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  const SizedBox(height: AppSpacing.x5),
-                  Text(
-                    'Replace the placeholders in ${service.configFileName} with '
-                    'your own values, then rebuild. No secret is bundled in this '
-                    'build and no network request is made.',
-                    style: AppText.caption.copyWith(
-                      color: palette.textSecondary,
-                      height: 1.4,
+                        ),
+                      ],
                     ),
                   ),
-                ],
-              ),
+                const SizedBox(height: AppSpacing.x5),
+                Text(
+                  'Replace the placeholders in ${service.configFileName} with '
+                  'your own values, then rebuild. No secret is bundled in this '
+                  'build and no network request is made.',
+                  style: AppText.caption.copyWith(
+                    color: palette.textSecondary,
+                    height: 1.4,
+                  ),
+                ),
+              ],
             ),
           ),
         ),

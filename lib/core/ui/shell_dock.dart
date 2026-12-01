@@ -112,13 +112,17 @@ class _DockPillGlass extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppShapes shapes = AppShapes.of(context);
     final double blur =
         AppColors.dockGlassBlur(glassIntensity) * (performanceMode ? 0.5 : 1);
     Widget glass = Container(
       key: const ValueKey<String>('dock-pill'),
       height: AppSizes.dockHeight,
       decoration: BoxDecoration(
-        color: AppColors.dockGlassTint(glassIntensity),
+        color: AppColors.dockGlassTint(
+          glassIntensity,
+          tint: shapes.glassTint,
+        ),
         borderRadius: BorderRadius.circular(AppRadius.pill),
         border: Border.all(color: AppColors.dockGlassBorder),
         gradient: const LinearGradient(
@@ -176,9 +180,10 @@ class _DockItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Color iconColor = selected ? AppColors.accent : AppColors.textPrimary;
+    final AppPalette palette = AppPalette.of(context);
+    final Color iconColor = selected ? palette.accent : palette.textPrimary;
     final Color labelColor =
-        selected ? AppColors.textPrimary : AppColors.dockInactive;
+        selected ? palette.textPrimary : AppColors.dockInactive;
     return Semantics(
       button: true,
       selected: selected,
@@ -222,6 +227,7 @@ class _DockGlyph extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
     if (tab.id == 'profile') {
       return Container(
         width: AppSizes.dockIcon,
@@ -229,7 +235,7 @@ class _DockGlyph extends StatelessWidget {
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           border: Border.all(
-            color: selected ? AppColors.accent : AppColors.glassBorder,
+            color: selected ? palette.accent : AppColors.glassBorder,
             width: 1.2,
           ),
           gradient: const LinearGradient(
@@ -271,6 +277,7 @@ class _MenuButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppShapes shapes = AppShapes.of(context);
     final double blur =
         AppColors.dockGlassBlur(glassIntensity) * (performanceMode ? 0.5 : 1);
     Widget glass = Container(
@@ -278,7 +285,10 @@ class _MenuButton extends StatelessWidget {
       height: AppSizes.dockMenu,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: AppColors.dockGlassTint(glassIntensity),
+        color: AppColors.dockGlassTint(
+          glassIntensity,
+          tint: shapes.glassTint,
+        ),
         border: Border.all(color: AppColors.dockGlassBorder),
         gradient: const LinearGradient(
           begin: Alignment.topCenter,

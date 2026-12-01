@@ -27,6 +27,23 @@ class AppColors {
   static const Color textSecondary = Color(0xFFC7C7C7);
   static const Color textTertiary = Color(0xFF8A8A93);
 
+  /// CR-33: light-theme surfaces and text. The accent is darkened from the kit
+  /// violet so text and icons keep AA contrast on white.
+  static const Color lightBg = Color(0xFFF5F4F8);
+  static const Color lightSurface = Color(0xFFFFFFFF);
+  static const Color lightSurface2 = Color(0xFFEDEAF3);
+  static const Color lightTextPrimary = Color(0xFF17131F);
+  static const Color lightTextSecondary = Color(0xFF4B4657);
+  static const Color lightTextTertiary = Color(0xFF6E687C);
+  static const Color lightAccent = Color(0xFF6B46D6);
+  static const Color lightDivider = Color(0x2417131F);
+  static const Color lightShadow = Color(0x1F17131F);
+
+  /// CR-33 Dim: a low-luminance grey theme that keeps white text.
+  static const Color dimBg = Color(0xFF15161A);
+  static const Color dimSurface = Color(0xFF1E2026);
+  static const Color dimSurface2 = Color(0xFF282A32);
+
   static const Color divider = Color(0x1FFFFFFF);
   static const Color scrim = Color(0x8A000000);
   static const Color shadow = Color(0x66000000);
@@ -59,12 +76,15 @@ class AppColors {
   /// CR-20 dock/hamburger glass. The 1.0 value is about 31% tint, inside the
   /// requested 25–35% band. `0` is the Off fallback: a tinted surface with no
   /// blur, handled by [AppColors.dockGlassBlur].
-  static Color dockGlassTint(double intensity) {
+  static Color dockGlassTint(
+    double intensity, {
+    Color tint = const Color(0xFF101013),
+  }) {
     if (intensity <= 0) {
-      return const Color(0xFF101013).withValues(alpha: 0.30);
+      return tint.withValues(alpha: 0.30);
     }
     final double alpha = 0.22 + (intensity.clamp(0, 1.4) / 1.4) * 0.13;
-    return const Color(0xFF101013).withValues(alpha: alpha);
+    return tint.withValues(alpha: alpha);
   }
 
   /// CR-20: 1 px border at 16% white.
@@ -179,6 +199,7 @@ class AppAccents {
   /// Violet is the Phase 2.2 reference default.
   static const int defaultIndex = 2;
 
+  /// CR-33: the eight kit presets stay first; sixteen more named presets follow.
   static const List<AccentOption> options = <AccentOption>[
     AccentOption('Coral', Color(0xFFFF4D57)),
     AccentOption('Blue', Color(0xFF4D8DFF)),
@@ -188,6 +209,22 @@ class AppAccents {
     AccentOption('Rose', Color(0xFFFF5FA2)),
     AccentOption('Cyan', Color(0xFF3DD6D0)),
     AccentOption('Crimson', Color(0xFFF04438)),
+    AccentOption('Ocean', Color(0xFF2E7DD1)),
+    AccentOption('Teal', Color(0xFF14B8A6)),
+    AccentOption('Mint', Color(0xFF5EE0A0)),
+    AccentOption('Lime', Color(0xFFA3D93C)),
+    AccentOption('Olive', Color(0xFF8A9A3B)),
+    AccentOption('Sand', Color(0xFFD8B978)),
+    AccentOption('Peach', Color(0xFFFF9A6B)),
+    AccentOption('Orange', Color(0xFFFF7A1A)),
+    AccentOption('Rust', Color(0xFFC25A34)),
+    AccentOption('Magenta', Color(0xFFE04FC4)),
+    AccentOption('Fuchsia', Color(0xFFB84DFF)),
+    AccentOption('Lavender', Color(0xFFB8A6FF)),
+    AccentOption('Indigo', Color(0xFF5C6BFF)),
+    AccentOption('Steel', Color(0xFF7C8FA6)),
+    AccentOption('Graphite', Color(0xFF9AA0A8)),
+    AccentOption('Gold', Color(0xFFE8C45A)),
   ];
 }
 
@@ -292,6 +329,10 @@ class AppSizes {
 
   /// CR-17: Profile-tab header avatar (kit 72 dp + large tile, 88 dp).
   static const double profileHeaderAvatar = 88;
+
+  /// CR-31: the Profile tab lifts its avatar, name, bio and stats by this
+  /// fraction of the screen height. The banner geometry is not affected.
+  static const double profileTabLiftFraction = 0.05;
 
   /// CR-18: Edit-profile avatar (S90 96 dp).
   static const double editProfileAvatar = 96;
@@ -480,9 +521,47 @@ class AppOpacity {
 }
 
 class AppText {
+  /// CR-33: light mode maps the kit's semantic text colours without touching
+  /// every call site. Dark mode returns the shared const style unchanged.
+  static bool _light = false;
+  static final Map<TextStyle, TextStyle> _lightCache = <TextStyle, TextStyle>{};
+
+  static void applyBrightness(Brightness brightness) {
+    _light = brightness == Brightness.light;
+  }
+
+  static TextStyle _adapt(TextStyle style) {
+    if (!_light) return style;
+    return _lightCache.putIfAbsent(style, () {
+      final Color? source = style.color;
+      final Color mapped;
+      if (source == AppColors.textPrimary) {
+        mapped = AppColors.lightTextPrimary;
+      } else if (source == AppColors.textSecondary) {
+        mapped = AppColors.lightTextSecondary;
+      } else if (source == AppColors.textTertiary) {
+        mapped = AppColors.lightTextTertiary;
+      } else if (source == AppColors.accent) {
+        mapped = AppColors.lightAccent;
+      } else if (source == const Color(0xFFC7C7C7) ||
+          source == const Color(0xFFC9C9C9)) {
+        mapped = AppColors.lightTextSecondary;
+      } else if (source == const Color(0xFF9A9A9A)) {
+        mapped = AppColors.lightTextTertiary;
+      } else if (source == AppColors.onAccent) {
+        mapped = AppColors.onAccent;
+      } else {
+        return style;
+      }
+      return style.copyWith(color: mapped);
+    });
+  }
+
   AppText._();
 
-  static const TextStyle largeTitle = TextStyle(
+  static TextStyle get largeTitle => _adapt(_largeTitle);
+
+  static const TextStyle _largeTitle = TextStyle(
     color: AppColors.textPrimary,
     fontSize: 32,
     fontWeight: FontWeight.w700,
@@ -490,7 +569,9 @@ class AppText {
     letterSpacing: -0.5,
   );
 
-  static const TextStyle title = TextStyle(
+  static TextStyle get title => _adapt(_title);
+
+  static const TextStyle _title = TextStyle(
     color: AppColors.textPrimary,
     fontSize: 22,
     fontWeight: FontWeight.w600,
@@ -499,7 +580,9 @@ class AppText {
   );
 
   /// CR-17 stat number, 24 sp `[DERIVED]` from the kit type scale.
-  static const TextStyle statCount = TextStyle(
+  static TextStyle get statCount => _adapt(_statCount);
+
+  static const TextStyle _statCount = TextStyle(
     color: AppColors.textPrimary,
     fontSize: 24,
     fontWeight: FontWeight.w700,
@@ -508,7 +591,9 @@ class AppText {
   );
 
   /// CR-17 stat label, 12 sp `[DERIVED]` from the kit type scale.
-  static const TextStyle statLabel = TextStyle(
+  static TextStyle get statLabel => _adapt(_statLabel);
+
+  static const TextStyle _statLabel = TextStyle(
     color: AppColors.textSecondary,
     fontSize: 12,
     fontWeight: FontWeight.w500,
@@ -516,7 +601,9 @@ class AppText {
   );
 
   /// Reference hero title, 28 sp / 700, centred over the artwork.
-  static const TextStyle heroTitle = TextStyle(
+  static TextStyle get heroTitle => _adapt(_heroTitle);
+
+  static const TextStyle _heroTitle = TextStyle(
     color: AppColors.textPrimary,
     fontSize: 28,
     fontWeight: FontWeight.w700,
@@ -524,7 +611,9 @@ class AppText {
     letterSpacing: -0.4,
   );
 
-  static const TextStyle heroMeta = TextStyle(
+  static TextStyle get heroMeta => _adapt(_heroMeta);
+
+  static const TextStyle _heroMeta = TextStyle(
     color: Color(0xFFC9C9C9),
     fontSize: 12,
     fontWeight: FontWeight.w500,
@@ -532,7 +621,9 @@ class AppText {
     letterSpacing: 2.2,
   );
 
-  static const TextStyle heroButton = TextStyle(
+  static TextStyle get heroButton => _adapt(_heroButton);
+
+  static const TextStyle _heroButton = TextStyle(
     color: Color(0xFF000000),
     fontSize: 16,
     fontWeight: FontWeight.w600,
@@ -541,7 +632,9 @@ class AppText {
   );
 
   /// Rail header. Reverted to the kit title token after the Phase 2.2 audit.
-  static const TextStyle railTitle = TextStyle(
+  static TextStyle get railTitle => _adapt(_railTitle);
+
+  static const TextStyle _railTitle = TextStyle(
     color: AppColors.textPrimary,
     fontSize: 22,
     fontWeight: FontWeight.w600,
@@ -549,14 +642,18 @@ class AppText {
     letterSpacing: -0.3,
   );
 
-  static const TextStyle seeAll = TextStyle(
+  static TextStyle get seeAll => _adapt(_seeAll);
+
+  static const TextStyle _seeAll = TextStyle(
     color: AppColors.accent,
     fontSize: 13,
     fontWeight: FontWeight.w500,
     height: 1.3,
   );
 
-  static const TextStyle quickLabel = TextStyle(
+  static TextStyle get quickLabel => _adapt(_quickLabel);
+
+  static const TextStyle _quickLabel = TextStyle(
     color: AppColors.textPrimary,
     fontSize: 15,
     fontWeight: FontWeight.w600,
@@ -564,21 +661,27 @@ class AppText {
     letterSpacing: -0.2,
   );
 
-  static const TextStyle continueTitle = TextStyle(
+  static TextStyle get continueTitle => _adapt(_continueTitle);
+
+  static const TextStyle _continueTitle = TextStyle(
     color: AppColors.textPrimary,
     fontSize: 17,
     fontWeight: FontWeight.w600,
     height: 1.2,
   );
 
-  static const TextStyle continueSubtitle = TextStyle(
+  static TextStyle get continueSubtitle => _adapt(_continueSubtitle);
+
+  static const TextStyle _continueSubtitle = TextStyle(
     color: Color(0xFFC7C7C7),
     fontSize: 13,
     fontWeight: FontWeight.w400,
     height: 1.2,
   );
 
-  static const TextStyle posterTitle = TextStyle(
+  static TextStyle get posterTitle => _adapt(_posterTitle);
+
+  static const TextStyle _posterTitle = TextStyle(
     color: AppColors.textPrimary,
     fontSize: 15,
     fontWeight: FontWeight.w500,
@@ -586,47 +689,61 @@ class AppText {
     letterSpacing: -0.1,
   );
 
-  static const TextStyle dockLabel = TextStyle(
+  static TextStyle get dockLabel => _adapt(_dockLabel);
+
+  static const TextStyle _dockLabel = TextStyle(
     color: Color(0xFF9A9A9A),
     fontSize: 10,
     fontWeight: FontWeight.w500,
     height: 1.1,
   );
 
-  static const TextStyle barTitle = TextStyle(
+  static TextStyle get barTitle => _adapt(_barTitle);
+
+  static const TextStyle _barTitle = TextStyle(
     color: AppColors.textPrimary,
     fontSize: 18,
     fontWeight: FontWeight.w700,
   );
 
-  static const TextStyle headline = TextStyle(
+  static TextStyle get headline => _adapt(_headline);
+
+  static const TextStyle _headline = TextStyle(
     color: AppColors.textPrimary,
     fontSize: 17,
     fontWeight: FontWeight.w600,
     height: 1.2,
   );
 
-  static const TextStyle button = TextStyle(
+  static TextStyle get button => _adapt(_button);
+
+  static const TextStyle _button = TextStyle(
     fontSize: 16,
     fontWeight: FontWeight.w600,
     letterSpacing: -0.2,
   );
 
-  static const TextStyle body = TextStyle(
+  static TextStyle get body => _adapt(_body);
+
+  static const TextStyle _body = TextStyle(
     color: AppColors.textSecondary,
     fontSize: 15,
     fontWeight: FontWeight.w400,
     height: 1.35,
   );
 
-  static const TextStyle caption = TextStyle(
+  static TextStyle get caption => _adapt(_caption);
+
+  static const TextStyle _caption = TextStyle(
     color: AppColors.textTertiary,
     fontSize: 13,
     fontWeight: FontWeight.w500,
     height: 1.3,
   );
 
-  static const TextStyle overline = TextStyle(
+  static TextStyle get overline => _adapt(_overline);
+
+  static const TextStyle _overline = TextStyle(
     color: AppColors.textSecondary,
     fontSize: 12,
     fontWeight: FontWeight.w700,
@@ -634,14 +751,18 @@ class AppText {
   );
 
   /// Switcher section label, 10.5 sp / 700. `[OBSERVED]` proportion, tokenised.
-  static const TextStyle sectionOverline = TextStyle(
+  static TextStyle get sectionOverline => _adapt(_sectionOverline);
+
+  static const TextStyle _sectionOverline = TextStyle(
     fontSize: 10.5,
     fontWeight: FontWeight.w700,
     letterSpacing: 0.8,
   );
 
   /// Rating label inside a poster badge, 11 sp / 600.
-  static const TextStyle ratingLabel = TextStyle(
+  static TextStyle get ratingLabel => _adapt(_ratingLabel);
+
+  static const TextStyle _ratingLabel = TextStyle(
     color: AppColors.textPrimary,
     fontSize: 11,
     fontWeight: FontWeight.w600,
@@ -649,7 +770,9 @@ class AppText {
   );
 
   /// Onboarding body copy, 16 sp / 400.
-  static const TextStyle bodyLarge = TextStyle(
+  static TextStyle get bodyLarge => _adapt(_bodyLarge);
+
+  static const TextStyle _bodyLarge = TextStyle(
     color: AppColors.textSecondary,
     fontSize: 16,
     fontWeight: FontWeight.w400,
@@ -657,7 +780,9 @@ class AppText {
   );
 
   /// Settings card title, 18 sp / 600. `[KIT] 04 §5.3`.
-  static const TextStyle rowTitle = TextStyle(
+  static TextStyle get rowTitle => _adapt(_rowTitle);
+
+  static const TextStyle _rowTitle = TextStyle(
     color: AppColors.textPrimary,
     fontSize: 18,
     fontWeight: FontWeight.w600,
@@ -665,7 +790,9 @@ class AppText {
   );
 
   /// Settings card subtitle, 14 sp / 400. `[KIT] 04 §5.3` (14–15 sp).
-  static const TextStyle rowSubtitle = TextStyle(
+  static TextStyle get rowSubtitle => _adapt(_rowSubtitle);
+
+  static const TextStyle _rowSubtitle = TextStyle(
     color: AppColors.textSecondary,
     fontSize: 14,
     fontWeight: FontWeight.w400,
@@ -673,7 +800,9 @@ class AppText {
   );
 
   /// Sheet and compact row label, 15 sp / 500. `[KIT] 04 §5.8` (15–16 sp).
-  static const TextStyle rowLabel = TextStyle(
+  static TextStyle get rowLabel => _adapt(_rowLabel);
+
+  static const TextStyle _rowLabel = TextStyle(
     color: AppColors.textPrimary,
     fontSize: 15,
     fontWeight: FontWeight.w500,
@@ -681,7 +810,9 @@ class AppText {
   );
 
   /// Rating badge text, 9 sp / 700, tracking 0.5. `[KIT] 04 §5.9`.
-  static const TextStyle badge = TextStyle(
+  static TextStyle get badge => _adapt(_badge);
+
+  static const TextStyle _badge = TextStyle(
     color: AppColors.textPrimary,
     fontSize: 9,
     fontWeight: FontWeight.w700,
@@ -689,7 +820,9 @@ class AppText {
   );
 
   /// Reader body, 17 sp. `[KIT] S35`.
-  static const TextStyle readerBody = TextStyle(
+  static TextStyle get readerBody => _adapt(_readerBody);
+
+  static const TextStyle _readerBody = TextStyle(
     color: AppColors.textPrimary,
     fontSize: 17,
     fontWeight: FontWeight.w400,
@@ -697,13 +830,17 @@ class AppText {
   );
 
   /// Search placeholder and chip label, 15 sp / 14 sp. `[KIT] S05`.
-  static const TextStyle searchHint = TextStyle(
+  static TextStyle get searchHint => _adapt(_searchHint);
+
+  static const TextStyle _searchHint = TextStyle(
     color: AppColors.textTertiary,
     fontSize: 15,
     fontWeight: FontWeight.w400,
   );
 
-  static const TextStyle chipLabel = TextStyle(
+  static TextStyle get chipLabel => _adapt(_chipLabel);
+
+  static const TextStyle _chipLabel = TextStyle(
     color: AppColors.textPrimary,
     fontSize: 14,
     fontWeight: FontWeight.w500,
@@ -712,21 +849,27 @@ class AppText {
 
   /// Phase 3 list rows, detail metadata and pills. All sizes copy the kit
   /// type scale; none is a measured screenshot value.
-  static const TextStyle listTitle = TextStyle(
+  static TextStyle get listTitle => _adapt(_listTitle);
+
+  static const TextStyle _listTitle = TextStyle(
     color: AppColors.textPrimary,
     fontSize: 16,
     fontWeight: FontWeight.w600,
     height: 1.25,
   );
 
-  static const TextStyle listSubtitle = TextStyle(
+  static TextStyle get listSubtitle => _adapt(_listSubtitle);
+
+  static const TextStyle _listSubtitle = TextStyle(
     color: AppColors.textSecondary,
     fontSize: 13,
     fontWeight: FontWeight.w400,
     height: 1.3,
   );
 
-  static const TextStyle detailTitle = TextStyle(
+  static TextStyle get detailTitle => _adapt(_detailTitle);
+
+  static const TextStyle _detailTitle = TextStyle(
     color: AppColors.textPrimary,
     fontSize: 28,
     fontWeight: FontWeight.w700,
@@ -734,34 +877,44 @@ class AppText {
     letterSpacing: -0.4,
   );
 
-  static const TextStyle detailMeta = TextStyle(
+  static TextStyle get detailMeta => _adapt(_detailMeta);
+
+  static const TextStyle _detailMeta = TextStyle(
     color: AppColors.textSecondary,
     fontSize: 13,
     fontWeight: FontWeight.w500,
     height: 1.3,
   );
 
-  static const TextStyle tabLabel = TextStyle(
+  static TextStyle get tabLabel => _adapt(_tabLabel);
+
+  static const TextStyle _tabLabel = TextStyle(
     fontSize: 14,
     fontWeight: FontWeight.w600,
     height: 1.2,
   );
 
-  static const TextStyle pill = TextStyle(
+  static TextStyle get pill => _adapt(_pill);
+
+  static const TextStyle _pill = TextStyle(
     fontSize: 11,
     fontWeight: FontWeight.w600,
     height: 1.1,
     letterSpacing: 0.2,
   );
 
-  static const TextStyle readerChapter = TextStyle(
+  static TextStyle get readerChapter => _adapt(_readerChapter);
+
+  static const TextStyle _readerChapter = TextStyle(
     color: AppColors.textTertiary,
     fontSize: 13,
     fontWeight: FontWeight.w500,
     letterSpacing: 0.6,
   );
 
-  static const TextStyle readerHeading = TextStyle(
+  static TextStyle get readerHeading => _adapt(_readerHeading);
+
+  static const TextStyle _readerHeading = TextStyle(
     color: AppColors.textPrimary,
     fontSize: 22,
     fontWeight: FontWeight.w700,
@@ -829,6 +982,8 @@ class AppPalette extends ThemeExtension<AppPalette> {
     required this.danger,
     required this.success,
     required this.warning,
+    this.isLight = false,
+    this.shadow = AppColors.shadow,
   });
 
   final Color bg;
@@ -843,6 +998,8 @@ class AppPalette extends ThemeExtension<AppPalette> {
   final Color danger;
   final Color success;
   final Color warning;
+  final bool isLight;
+  final Color shadow;
 
   static const AppPalette fallback = AppPalette(
     bg: AppColors.bg,
@@ -858,6 +1015,42 @@ class AppPalette extends ThemeExtension<AppPalette> {
     success: AppColors.success,
     warning: AppColors.warning,
   );
+
+  static AppPalette light({Color accent = AppColors.lightAccent}) {
+    return AppPalette(
+      bg: AppColors.lightBg,
+      surface: AppColors.lightSurface,
+      surface2: AppColors.lightSurface2,
+      accent: accent,
+      onAccent: AppColors.onAccent,
+      textPrimary: AppColors.lightTextPrimary,
+      textSecondary: AppColors.lightTextSecondary,
+      textTertiary: AppColors.lightTextTertiary,
+      divider: AppColors.lightDivider,
+      danger: AppColors.danger,
+      success: Color(0xFF137A4A),
+      warning: Color(0xFF9A5B00),
+      isLight: true,
+      shadow: AppColors.lightShadow,
+    );
+  }
+
+  static AppPalette dim({Color accent = AppColors.accent}) {
+    return AppPalette(
+      bg: AppColors.dimBg,
+      surface: AppColors.dimSurface,
+      surface2: AppColors.dimSurface2,
+      accent: accent,
+      onAccent: AppColors.onAccent,
+      textPrimary: AppColors.textPrimary,
+      textSecondary: AppColors.textSecondary,
+      textTertiary: AppColors.textTertiary,
+      divider: AppColors.divider,
+      danger: AppColors.danger,
+      success: AppColors.success,
+      warning: AppColors.warning,
+    );
+  }
 
   static AppPalette of(BuildContext context) {
     return Theme.of(context).extension<AppPalette>() ?? fallback;
@@ -877,6 +1070,8 @@ class AppPalette extends ThemeExtension<AppPalette> {
     Color? danger,
     Color? success,
     Color? warning,
+    bool? isLight,
+    Color? shadow,
   }) {
     return AppPalette(
       bg: bg ?? this.bg,
@@ -891,6 +1086,8 @@ class AppPalette extends ThemeExtension<AppPalette> {
       danger: danger ?? this.danger,
       success: success ?? this.success,
       warning: warning ?? this.warning,
+      isLight: isLight ?? this.isLight,
+      shadow: shadow ?? this.shadow,
     );
   }
 
@@ -912,8 +1109,85 @@ class AppPalette extends ThemeExtension<AppPalette> {
       danger: Color.lerp(danger, other.danger, t)!,
       success: Color.lerp(success, other.success, t)!,
       warning: Color.lerp(warning, other.warning, t)!,
+      isLight: t < 0.5 ? isLight : other.isLight,
+      shadow: Color.lerp(shadow, other.shadow, t)!,
     );
   }
+}
+
+/// CR-33 surface treatment. Glass keeps translucent panels, Flat removes
+/// elevation, Elevated adds a soft shadow.
+enum SurfaceStyle {
+  glass('Glass'),
+  flat('Flat'),
+  elevated('Elevated');
+
+  const SurfaceStyle(this.label);
+
+  final String label;
+}
+
+/// CR-33 corner roundness. Multiplies the kit radii in the theme layer.
+enum AppCornerStyle {
+  sharp('Sharp', 0.35),
+  standard('Default', 1),
+  round('Round', 1.5),
+  extraRound('Extra round', 2.1);
+
+  const AppCornerStyle(this.label, this.scale);
+
+  final String label;
+  final double scale;
+}
+
+/// CR-33 card treatment inside a surface style.
+enum CardStyle {
+  flat('Flat'),
+  elevated('Elevated'),
+  outlined('Outlined');
+
+  const CardStyle(this.label);
+
+  final String label;
+}
+
+/// CR-33 text density, applied through Material visual density and the shared
+/// page inset.
+enum TextDensity {
+  compact('Compact', -2),
+  comfortable('Comfortable', 0),
+  spacious('Spacious', 2);
+
+  const TextDensity(this.label, this.visualDensity);
+
+  final String label;
+  final double visualDensity;
+}
+
+/// CR-33 accent source.
+enum AccentMode {
+  preset('Preset'),
+  custom('Custom'),
+  gradient('Gradient'),
+  dynamic('Dynamic');
+
+  const AccentMode(this.label);
+
+  final String label;
+}
+
+/// CR-33 poster corner option. The existing Poster/Compact/Wide styles still
+/// own the aspect ratio; this only changes the corner.
+enum PosterCorner {
+  sharp('Sharp', 0.3),
+  standard('Default', 1),
+  round('Round', 1.6),
+  extraRound('Extra round', 2.2);
+
+  const PosterCorner(this.label, this.scale);
+
+  final String label;
+  final double scale;
 }
 
 class AppTheme {
@@ -927,30 +1201,90 @@ class AppTheme {
   static const Color textSecondary = AppColors.textSecondary;
   static const Color textTertiary = AppColors.textTertiary;
 
-  static ThemeData dark({
-    Color accent = AppColors.accent,
+  static ThemeData build({
+    required bool light,
+    bool dim = false,
     bool amoled = false,
+    required Color accent,
+    Color? accentSecond,
+    bool gradientAccent = false,
+    SurfaceStyle surfaceStyle = SurfaceStyle.glass,
+    CardStyle cardStyle = CardStyle.flat,
+    AppCornerStyle corners = AppCornerStyle.standard,
+    PosterCorner posterCorner = PosterCorner.standard,
+    TextDensity density = TextDensity.comfortable,
+    double textScale = 1,
     String? fontFamily,
+    double glassIntensity = 1,
+    Color glassTint = const Color(0xFF101013),
   }) {
-    final Color background = amoled ? AppColors.bgAmoled : AppColors.bg;
-    final Color surface = amoled ? AppColors.surfaceAmoled : AppColors.surface;
-    final Color surface2 =
-        amoled ? AppColors.surface2Amoled : AppColors.surface2;
+    final Brightness brightness = light ? Brightness.light : Brightness.dark;
+    AppText.applyBrightness(brightness);
+    final AppPalette palette;
+    if (light) {
+      palette = AppPalette.light(accent: accent);
+    } else if (dim) {
+      palette = AppPalette.dim(accent: accent);
+    } else {
+      palette = AppPalette.fallback.copyWith(
+        accent: accent,
+        bg: amoled ? AppColors.bgAmoled : AppColors.bg,
+        surface: amoled ? AppColors.surfaceAmoled : AppColors.surface,
+        surface2: amoled ? AppColors.surface2Amoled : AppColors.surface2,
+      );
+    }
 
-    final ColorScheme scheme = ColorScheme.dark(
-      primary: accent,
-      onPrimary: AppColors.onAccent,
-      secondary: accent,
-      onSecondary: AppColors.onAccent,
-      surface: surface,
-      onSurface: AppColors.textPrimary,
-      surfaceContainerHighest: surface2,
-      error: AppColors.danger,
-      onError: AppColors.textPrimary,
-      outline: AppColors.divider,
+    final double radius = corners.scale;
+    final bool glass = surfaceStyle == SurfaceStyle.glass;
+    final Color surface = glass
+        ? palette.surface.withValues(alpha: light ? 0.86 : 0.78)
+        : palette.surface;
+    final Color surface2 = glass
+        ? palette.surface2.withValues(alpha: light ? 0.9 : 0.82)
+        : palette.surface2;
+    final double cardElevation =
+        surfaceStyle == SurfaceStyle.elevated || cardStyle == CardStyle.elevated
+            ? 4
+            : 0;
+    final BorderSide cardBorder = BorderSide(
+      color: cardStyle == CardStyle.outlined
+          ? palette.divider
+          : glass
+              ? palette.textPrimary.withValues(alpha: light ? 0.06 : 0.08)
+              : AppColors.transparent,
+    );
+    final RoundedRectangleBorder cardShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(AppRadius.card * radius),
+      side: cardBorder,
     );
 
-    final TextTheme textTheme = const TextTheme(
+    final ColorScheme scheme = light
+        ? ColorScheme.light(
+            primary: accent,
+            onPrimary: AppColors.onAccent,
+            secondary: accent,
+            onSecondary: AppColors.onAccent,
+            surface: surface,
+            onSurface: palette.textPrimary,
+            surfaceContainerHighest: surface2,
+            error: palette.danger,
+            onError: AppColors.onAccent,
+            outline: palette.divider,
+          )
+        : ColorScheme.dark(
+            primary: accent,
+            onPrimary: AppColors.onAccent,
+            secondary: accent,
+            onSecondary: AppColors.onAccent,
+            surface: surface,
+            onSurface: palette.textPrimary,
+            surfaceContainerHighest: surface2,
+            error: palette.danger,
+            onError: AppColors.textPrimary,
+            outline: palette.divider,
+          );
+
+    final TextTheme textTheme = TextTheme(
       displayLarge: AppText.largeTitle,
       displayMedium: AppText.largeTitle,
       displaySmall: AppText.largeTitle,
@@ -968,82 +1302,76 @@ class AppTheme {
       labelSmall: AppText.overline,
     ).apply(
       fontFamily: fontFamily,
-      bodyColor: AppColors.textSecondary,
-      displayColor: AppColors.textPrimary,
+      bodyColor: palette.textSecondary,
+      displayColor: palette.textPrimary,
     );
 
     final TextTheme primaryTextTheme = textTheme.apply(
-      bodyColor: AppColors.textPrimary,
-      displayColor: AppColors.textPrimary,
+      bodyColor: palette.textPrimary,
+      displayColor: palette.textPrimary,
     );
 
     return ThemeData(
       useMaterial3: true,
-      brightness: Brightness.dark,
+      brightness: brightness,
       fontFamily: fontFamily,
-      scaffoldBackgroundColor: background,
-      canvasColor: background,
+      scaffoldBackgroundColor: palette.bg,
+      canvasColor: palette.bg,
       colorScheme: scheme,
+      visualDensity: VisualDensity(
+        horizontal: density.visualDensity,
+        vertical: density.visualDensity,
+      ),
       extensions: <ThemeExtension<dynamic>>[
-        AppPalette(
-          bg: background,
-          surface: surface,
-          surface2: surface2,
-          accent: accent,
-          onAccent: AppColors.onAccent,
-          textPrimary: AppColors.textPrimary,
-          textSecondary: AppColors.textSecondary,
-          textTertiary: AppColors.textTertiary,
-          divider: AppColors.divider,
-          danger: AppColors.danger,
-          success: AppColors.success,
-          warning: AppColors.warning,
+        palette,
+        AppShapes(
+          radiusScale: radius,
+          posterScale: posterCorner.scale,
+          surfaceStyle: surfaceStyle,
+          cardStyle: cardStyle,
+          textScale: textScale,
+          glassIntensity: glassIntensity,
+          glassTint: glassTint,
+          gradientAccent: gradientAccent,
+          accentSecond: accentSecond,
         ),
       ],
       textTheme: textTheme,
       primaryTextTheme: primaryTextTheme,
       appBarTheme: AppBarTheme(
-        backgroundColor: background,
-        foregroundColor: AppColors.textPrimary,
+        backgroundColor: palette.bg,
+        foregroundColor: palette.textPrimary,
         surfaceTintColor: AppColors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
         toolbarHeight: AppSizes.appBarHeight,
         titleTextStyle: AppText.barTitle.copyWith(fontFamily: fontFamily),
-        iconTheme: const IconThemeData(
-          color: AppColors.textPrimary,
-          size: 24,
-        ),
-        actionsIconTheme: const IconThemeData(
-          color: AppColors.textPrimary,
-          size: 24,
-        ),
+        iconTheme: IconThemeData(color: palette.textPrimary, size: 24),
+        actionsIconTheme: IconThemeData(color: palette.textPrimary, size: 24),
       ),
-      iconTheme: const IconThemeData(
-        color: AppColors.textSecondary,
-        size: 24,
-      ),
-      dividerTheme: const DividerThemeData(
-        color: AppColors.divider,
+      iconTheme: IconThemeData(color: palette.textSecondary, size: 24),
+      dividerTheme: DividerThemeData(
+        color: palette.divider,
         thickness: 1,
         space: 1,
       ),
       cardTheme: CardThemeData(
         color: surface,
         surfaceTintColor: AppColors.transparent,
-        elevation: 0,
+        elevation: cardElevation,
+        shadowColor: palette.shadow,
         margin: EdgeInsets.zero,
         clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.card),
-        ),
+        shape: cardShape,
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: surface,
         surfaceTintColor: AppColors.transparent,
+        elevation: cardElevation,
+        shadowColor: palette.shadow,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.dialog),
+          borderRadius: BorderRadius.circular(AppRadius.dialog * radius),
         ),
         titleTextStyle: AppText.title.copyWith(fontFamily: fontFamily),
         contentTextStyle: AppText.body.copyWith(fontFamily: fontFamily),
@@ -1052,9 +1380,9 @@ class AppTheme {
         backgroundColor: surface,
         surfaceTintColor: AppColors.transparent,
         modalBackgroundColor: surface,
-        shape: const RoundedRectangleBorder(
+        shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(
-            top: Radius.circular(AppRadius.sheet),
+            top: Radius.circular(AppRadius.sheet * radius),
           ),
         ),
       ),
@@ -1062,28 +1390,28 @@ class AppTheme {
         backgroundColor: surface,
         surfaceTintColor: AppColors.transparent,
         width: AppSizes.drawerWidth,
-        shape: const RoundedRectangleBorder(
+        shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.horizontal(
-            right: Radius.circular(AppRadius.sheet),
+            right: Radius.circular(AppRadius.sheet * radius),
           ),
         ),
       ),
       snackBarTheme: SnackBarThemeData(
         backgroundColor: surface2,
         contentTextStyle: AppText.body.copyWith(
-          color: AppColors.textPrimary,
+          color: palette.textPrimary,
           fontFamily: fontFamily,
         ),
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.small),
+          borderRadius: BorderRadius.circular(AppRadius.small * radius),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: surface2,
         hintStyle: AppText.body.copyWith(
-          color: AppColors.textTertiary,
+          color: palette.textTertiary,
           fontFamily: fontFamily,
         ),
         contentPadding: const EdgeInsets.symmetric(
@@ -1091,15 +1419,15 @@ class AppTheme {
           vertical: AppSpacing.x3,
         ),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppRadius.field),
+          borderRadius: BorderRadius.circular(AppRadius.field * radius),
           borderSide: BorderSide.none,
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppRadius.field),
+          borderRadius: BorderRadius.circular(AppRadius.field * radius),
           borderSide: BorderSide.none,
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppRadius.field),
+          borderRadius: BorderRadius.circular(AppRadius.field * radius),
           borderSide: BorderSide(color: accent, width: 1.5),
         ),
       ),
@@ -1107,14 +1435,12 @@ class AppTheme {
         thumbColor: WidgetStateProperty.resolveWith<Color>((states) {
           return states.contains(WidgetState.selected)
               ? AppColors.onAccent
-              : AppColors.textSecondary;
+              : palette.textSecondary;
         }),
         trackColor: WidgetStateProperty.resolveWith<Color>((states) {
           return states.contains(WidgetState.selected) ? accent : surface2;
         }),
-        trackOutlineColor: WidgetStatePropertyAll<Color>(
-          AppColors.divider,
-        ),
+        trackOutlineColor: WidgetStatePropertyAll<Color>(palette.divider),
       ),
       sliderTheme: SliderThemeData(
         activeTrackColor: accent,
@@ -1127,10 +1453,10 @@ class AppTheme {
         backgroundColor: surface,
         selectedColor: accent.withValues(alpha: 0.13),
         secondarySelectedColor: accent.withValues(alpha: 0.13),
-        side: const BorderSide(color: AppColors.divider),
+        side: BorderSide(color: palette.divider),
         shape: const StadiumBorder(),
         labelStyle: AppText.body.copyWith(
-          color: AppColors.textPrimary,
+          color: palette.textPrimary,
           fontSize: 14,
           fontFamily: fontFamily,
         ),
@@ -1139,9 +1465,9 @@ class AppTheme {
           vertical: AppSpacing.x1,
         ),
       ),
-      listTileTheme: const ListTileThemeData(
-        iconColor: AppColors.textSecondary,
-        textColor: AppColors.textPrimary,
+      listTileTheme: ListTileThemeData(
+        iconColor: palette.textSecondary,
+        textColor: palette.textPrimary,
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
@@ -1150,19 +1476,19 @@ class AppTheme {
           minimumSize: const Size(0, AppSpacing.minTapTarget),
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x5),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.button),
+            borderRadius: BorderRadius.circular(AppRadius.button * radius),
           ),
           textStyle: AppText.button.copyWith(fontFamily: fontFamily),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: AppColors.textPrimary,
+          foregroundColor: palette.textPrimary,
           minimumSize: const Size(0, AppSpacing.minTapTarget),
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x5),
-          side: const BorderSide(color: AppColors.divider),
+          side: BorderSide(color: palette.divider),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.button),
+            borderRadius: BorderRadius.circular(AppRadius.button * radius),
           ),
           textStyle: AppText.button.copyWith(fontFamily: fontFamily),
         ),
@@ -1179,6 +1505,127 @@ class AppTheme {
       ),
       progressIndicatorTheme: ProgressIndicatorThemeData(color: accent),
       splashFactory: InkRipple.splashFactory,
+    );
+  }
+
+  /// Compatibility entry point used by the test harness and older call sites.
+  static ThemeData dark({
+    Color accent = AppColors.accent,
+    bool amoled = false,
+    String? fontFamily,
+  }) {
+    return build(
+      light: false,
+      amoled: amoled,
+      accent: accent,
+      fontFamily: fontFamily,
+    );
+  }
+}
+
+/// CR-33 shape/effect tokens carried in the theme so widgets never hard-code
+/// appearance values.
+@immutable
+class AppShapes extends ThemeExtension<AppShapes> {
+  const AppShapes({
+    required this.radiusScale,
+    required this.posterScale,
+    required this.surfaceStyle,
+    required this.cardStyle,
+    required this.textScale,
+    required this.glassIntensity,
+    required this.gradientAccent,
+    this.glassTint = const Color(0xFF101013),
+    this.accentSecond,
+  });
+
+  final double radiusScale;
+  final double posterScale;
+  final SurfaceStyle surfaceStyle;
+  final CardStyle cardStyle;
+  final double textScale;
+  final double glassIntensity;
+  final bool gradientAccent;
+  final Color glassTint;
+  final Color? accentSecond;
+
+  /// Applies the accent gradient when enabled, otherwise the solid accent.
+  BoxDecoration accentDecoration({
+    required Color accent,
+    BorderRadius? borderRadius,
+    Border? border,
+    List<BoxShadow>? boxShadow,
+  }) {
+    final Color? second = accentSecond;
+    return BoxDecoration(
+      color: gradientAccent && second != null ? null : accent,
+      gradient: gradientAccent && second != null
+          ? LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: <Color>[accent, second],
+            )
+          : null,
+      borderRadius: borderRadius,
+      border: border,
+      boxShadow: boxShadow,
+    );
+  }
+
+  static const AppShapes fallback = AppShapes(
+    radiusScale: 1,
+    posterScale: 1,
+    surfaceStyle: SurfaceStyle.glass,
+    cardStyle: CardStyle.flat,
+    textScale: 1,
+    glassIntensity: 1,
+    gradientAccent: false,
+  );
+
+  static AppShapes of(BuildContext context) =>
+      Theme.of(context).extension<AppShapes>() ?? fallback;
+
+  double radius(double base) => base * radiusScale;
+
+  @override
+  AppShapes copyWith({
+    double? radiusScale,
+    double? posterScale,
+    SurfaceStyle? surfaceStyle,
+    CardStyle? cardStyle,
+    double? textScale,
+    double? glassIntensity,
+    bool? gradientAccent,
+    Color? glassTint,
+    Color? accentSecond,
+  }) {
+    return AppShapes(
+      radiusScale: radiusScale ?? this.radiusScale,
+      posterScale: posterScale ?? this.posterScale,
+      surfaceStyle: surfaceStyle ?? this.surfaceStyle,
+      cardStyle: cardStyle ?? this.cardStyle,
+      textScale: textScale ?? this.textScale,
+      glassIntensity: glassIntensity ?? this.glassIntensity,
+      gradientAccent: gradientAccent ?? this.gradientAccent,
+      glassTint: glassTint ?? this.glassTint,
+      accentSecond: accentSecond ?? this.accentSecond,
+    );
+  }
+
+  @override
+  AppShapes lerp(covariant AppShapes? other, double t) {
+    if (other == null) return this;
+    return AppShapes(
+      radiusScale: radiusScale + (other.radiusScale - radiusScale) * t,
+      posterScale: posterScale + (other.posterScale - posterScale) * t,
+      surfaceStyle: t < 0.5 ? surfaceStyle : other.surfaceStyle,
+      cardStyle: t < 0.5 ? cardStyle : other.cardStyle,
+      textScale: textScale + (other.textScale - textScale) * t,
+      glassIntensity:
+          glassIntensity + (other.glassIntensity - glassIntensity) * t,
+      gradientAccent: t < 0.5 ? gradientAccent : other.gradientAccent,
+      glassTint: Color.lerp(glassTint, other.glassTint, t)!,
+      accentSecond: Color.lerp(accentSecond, other.accentSecond, t),
     );
   }
 }

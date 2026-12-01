@@ -98,6 +98,7 @@ class SectionSwitcher extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppShapes shapes = AppShapes.of(context);
     final double glassIntensity =
         AppSettingsScope.maybeOf(context)?.glassIntensity ?? 1;
     final bool performanceMode =
@@ -108,7 +109,10 @@ class SectionSwitcher extends StatelessWidget {
       key: const ValueKey<String>('section-switcher'),
       width: AppSizes.switcherWidth,
       decoration: BoxDecoration(
-        color: AppColors.dockGlassTint(glassIntensity),
+        color: AppColors.dockGlassTint(
+          glassIntensity,
+          tint: shapes.glassTint,
+        ),
         borderRadius: BorderRadius.circular(AppSizes.switcherRadius),
         border: Border.all(color: AppColors.dockGlassBorder),
         gradient: const LinearGradient(

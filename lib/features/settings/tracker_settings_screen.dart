@@ -5,6 +5,7 @@ import '../../core/services/service_gate.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/app_dialog.dart';
+import '../../core/ui/page_scaffold.dart';
 import '../../core/ui/settings_widgets.dart';
 
 class TrackerSettingsScreen extends StatelessWidget {
@@ -36,8 +37,8 @@ class TrackerSettingsScreen extends StatelessWidget {
         builder: (BuildContext context) {
           final AppSettingsController settings = AppSettingsScope.of(context);
           final AppPalette palette = AppPalette.of(context);
-          return Scaffold(
-            appBar: AppBar(title: const Text('Tracker settings')),
+          return AppPageScaffold(
+            title: 'Tracker settings',
             body: ListView(
               padding: const EdgeInsets.fromLTRB(
                 AppSpacing.pageInset,

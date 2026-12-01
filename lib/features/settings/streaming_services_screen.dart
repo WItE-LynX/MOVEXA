@@ -4,6 +4,7 @@ import '../../core/content/content_type.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/content_widgets.dart';
+import '../../core/ui/page_scaffold.dart';
 import '../../core/ui/provider_tile.dart';
 import '../../core/ui/state_views.dart';
 import '../catalogue/data/mock_providers.dart';
@@ -21,12 +22,10 @@ class StreamingServicesScreen extends StatelessWidget {
     final AppSettingsController settings = AppSettingsScope.of(context);
     final AppPalette palette = AppPalette.of(context);
     final bool movieMode = settings.contentType == ContentType.movieTv;
-    return Scaffold(
+    return AppPageScaffold(
       key: const ValueKey<String>('streaming-services-screen'),
-      backgroundColor: palette.bg,
-      appBar: AppBar(title: const Text('Streaming services')),
-      body: SafeArea(
-        child: !movieMode
+      title: 'Streaming services',
+      body: !movieMode
             ? AppEmptyView(
                 icon: Icons.live_tv_outlined,
                 title: 'Streaming services live in Movies & Series',
@@ -87,7 +86,6 @@ class StreamingServicesScreen extends StatelessWidget {
                   ],
                 ),
               ),
-      ),
     );
   }
 }

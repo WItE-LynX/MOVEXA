@@ -5,6 +5,7 @@ import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/app_dialog.dart';
 import '../../core/ui/content_widgets.dart';
+import '../../core/ui/page_scaffold.dart';
 import '../../core/ui/settings_widgets.dart';
 import '../../core/ui/state_views.dart';
 import '../catalogue/data/mock_catalogue.dart';
@@ -86,10 +87,9 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
     final AppSettingsController settings = AppSettingsScope.of(context);
     final List<_DownloadItem> visible = _visible(settings);
     final int visibleCount = _visible(settings, allTabs: true).length;
-    return Scaffold(
+    return AppPageScaffold(
       key: const ValueKey<String>('downloads-screen'),
-      backgroundColor: palette.bg,
-      appBar: AppBar(title: const Text('Downloads')),
+      title: 'Downloads',
       body: Column(
         children: <Widget>[
           Padding(

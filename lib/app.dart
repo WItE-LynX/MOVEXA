@@ -21,6 +21,11 @@ class MovexaApp extends StatelessWidget {
     return AnimatedBuilder(
       animation: settings,
       builder: (BuildContext context, Widget? child) {
+        final Brightness platform =
+            WidgetsBinding.instance.platformDispatcher.platformBrightness;
+        final bool light = settings.themeMode == AppThemeMode.light ||
+            (settings.themeMode == AppThemeMode.system &&
+                platform == Brightness.light);
         return AppSettingsScope(
           settings: settings,
           child: MaterialApp(
@@ -29,12 +34,32 @@ class MovexaApp extends StatelessWidget {
             navigatorObservers: kProfileMode
                 ? <NavigatorObserver>[FrameTimingNavigatorObserver()]
                 : const <NavigatorObserver>[],
-            theme: AppTheme.dark(
-              accent: settings.accent,
+            theme: AppTheme.build(
+              light: light,
+              dim: settings.dim,
               amoled: settings.amoled,
+              accent: settings.accent,
+              accentSecond: settings.accentSecond,
+              gradientAccent: settings.gradientAccent,
+              surfaceStyle: settings.surfaceStyle,
+              cardStyle: settings.cardStyle,
+              corners: settings.cornerStyle,
+              posterCorner: settings.posterCorner,
+              density: settings.textDensity,
+              textScale: settings.textScale,
+              glassIntensity: settings.glassIntensity,
+              glassTint: settings.glassTintColor,
               fontFamily:
                   settings.fontFamily == 'System' ? null : settings.fontFamily,
             ),
+            builder: (BuildContext context, Widget? child) {
+              return MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  textScaler: TextScaler.linear(settings.textScale),
+                ),
+                child: child ?? const SizedBox.shrink(),
+              );
+            },
             home: home ?? const SplashScreen(),
           ),
         );

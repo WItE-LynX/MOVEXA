@@ -19,6 +19,10 @@ class PosterRatingPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    final bool badgeAccent =
+        AppSettingsScope.maybeOf(context)?.badgeAccent ?? true;
+    final Color starColor = badgeAccent ? palette.accent : AppColors.rating;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
       decoration: BoxDecoration(
@@ -29,10 +33,10 @@ class PosterRatingPill extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           if (showStar) ...<Widget>[
-            const Icon(
+            Icon(
               Icons.star_rounded,
               size: 10,
-              color: AppColors.rating,
+              color: starColor,
             ),
             const SizedBox(width: 2),
           ],
@@ -51,13 +55,20 @@ class PosterLanguagePill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    final bool badgeAccent =
+        AppSettingsScope.maybeOf(context)?.badgeAccent ?? true;
     return Container(
       constraints: const BoxConstraints(maxWidth: 72),
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
       decoration: BoxDecoration(
         color: AppColors.scrim,
         borderRadius: BorderRadius.circular(AppRadius.badge),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+        border: Border.all(
+          color: badgeAccent
+              ? palette.accent.withValues(alpha: 0.72)
+              : Colors.white.withValues(alpha: 0.18),
+        ),
       ),
       child: Text(
         label,
@@ -91,8 +102,8 @@ class PosterLanguageBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!enabled) return const SizedBox.shrink();
-    final String? language = chosenLanguage ??
-        AppSettingsScope.maybeOf(context)?.contentLanguage;
+    final String? language =
+        chosenLanguage ?? AppSettingsScope.maybeOf(context)?.contentLanguage;
     final String? label = posterLanguageBadge(mediaTitle, type, language);
     if (label == null || label.isEmpty) return const SizedBox.shrink();
     return PosterLanguagePill(label: label);
@@ -121,8 +132,8 @@ class PosterTitleText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final String? language = chosenLanguage ??
-        AppSettingsScope.maybeOf(context)?.contentLanguage;
+    final String? language =
+        chosenLanguage ?? AppSettingsScope.maybeOf(context)?.contentLanguage;
     final String base = mediaTitle.title;
     final bool hasSuffix = language != null &&
         language.isNotEmpty &&
@@ -168,8 +179,8 @@ class PosterTitleText extends StatelessWidget {
           maxLines: 1,
         )..layout();
         final double suffixWidth = painter.width;
-        final double baseWidth =
-            (constraints.maxWidth - suffixWidth).clamp(0.0, constraints.maxWidth);
+        final double baseWidth = (constraints.maxWidth - suffixWidth)
+            .clamp(0.0, constraints.maxWidth);
         return Row(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.baseline,

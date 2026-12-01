@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import '../ui/page_scaffold.dart';
 import '../ui/settings_widgets.dart';
 import 'app_navigator.dart';
 import 'app_route.dart';
@@ -24,17 +25,16 @@ class RouteStubScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
     final AppRouteInfo info = route.info;
-    return Scaffold(
-      appBar: AppBar(title: Text(info.title)),
-      body: SafeArea(
-        child: ListView(
-          padding: EdgeInsets.fromLTRB(
-            AppSpacing.pageInset,
-            AppSpacing.x4,
-            AppSpacing.pageInset,
-            isTab ? 120 : AppSpacing.x8,
-          ),
-          children: <Widget>[
+    return AppPageScaffold(
+      title: info.title,
+      body: ListView(
+        padding: EdgeInsets.fromLTRB(
+          AppSpacing.pageInset,
+          AppSpacing.x4,
+          AppSpacing.pageInset,
+          isTab ? 120 : AppSpacing.x8,
+        ),
+        children: <Widget>[
             Row(
               children: <Widget>[
                 Container(
@@ -116,7 +116,6 @@ class RouteStubScreen extends StatelessWidget {
               ),
           ],
         ),
-      ),
     );
   }
 }

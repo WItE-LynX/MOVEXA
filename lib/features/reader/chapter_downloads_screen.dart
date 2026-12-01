@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/app_dialog.dart';
 import '../../core/ui/content_widgets.dart';
+import '../../core/ui/page_scaffold.dart';
 import '../../core/ui/settings_widgets.dart';
 import '../../core/ui/state_views.dart';
 import '../catalogue/data/mock_catalogue.dart';
@@ -72,12 +73,9 @@ class _ChapterDownloadsScreenState extends State<ChapterDownloadsScreen> {
     final AppPalette palette = AppPalette.of(context);
     final int complete =
         _tasks.where((task) => task.state == _TaskState.complete).length;
-    return Scaffold(
+    return AppPageScaffold(
       key: const ValueKey<String>('chapter-downloads'),
-      backgroundColor: palette.bg,
-      appBar: AppBar(
-        title: Text('${widget.entry.title.title} · Downloads'),
-      ),
+      title: '${widget.entry.title.title} · Downloads',
       body: _tasks.isEmpty
           ? AppEmptyView(
               icon: Icons.download_done_rounded,

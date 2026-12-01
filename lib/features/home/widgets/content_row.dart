@@ -97,6 +97,7 @@ class _PosterTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppShapes shapes = AppShapes.of(context);
     return Semantics(
       button: true,
       label: showRating
@@ -108,7 +109,9 @@ class _PosterTile extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             ClipRRect(
-              borderRadius: BorderRadius.circular(AppSizes.posterRadius),
+              borderRadius: BorderRadius.circular(
+                AppSizes.posterRadius * shapes.posterScale,
+              ),
               child: SizedBox(
                 width: AppSizes.posterWidth,
                 height: AppSizes.posterHeight,

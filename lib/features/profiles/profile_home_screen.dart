@@ -200,6 +200,10 @@ class _ProfileHomeScreenState extends State<ProfileHomeScreen>
     final Size screen = MediaQuery.sizeOf(context);
     final double bannerHeight = screen.height * 0.44;
     final double avatarSize = AppSizes.profileHeaderAvatar;
+    // CR-31: lift the identity block by 5 % of the screen height. The banner
+    // keeps its height, picture and fade; the stack simply ends earlier and
+    // the avatar rides up with it.
+    final double lift = screen.height * AppSizes.profileTabLiftFraction;
     final bool reduceMotion =
         settings.motionDisabled || settings.performanceModeOn;
 
@@ -213,7 +217,7 @@ class _ProfileHomeScreenState extends State<ProfileHomeScreen>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             SizedBox(
-              height: bannerHeight + avatarSize * 0.55,
+              height: bannerHeight + avatarSize * 0.55 - lift,
               child: Stack(
                 clipBehavior: Clip.none,
                 children: <Widget>[
@@ -283,7 +287,7 @@ class _ProfileHomeScreenState extends State<ProfileHomeScreen>
                   ),
                   Positioned(
                     left: AppSpacing.pageInset,
-                    top: bannerHeight - avatarSize * 0.55,
+                    top: bannerHeight - avatarSize * 0.55 - lift,
                     child: GestureDetector(
                       key: const ValueKey<String>('profile-avatar'),
                       onTap: _openEditor,

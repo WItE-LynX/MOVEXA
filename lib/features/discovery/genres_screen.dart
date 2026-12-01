@@ -6,6 +6,7 @@ import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/artwork.dart';
 import '../../core/ui/content_widgets.dart';
+import '../../core/ui/page_scaffold.dart';
 import '../../core/ui/state_views.dart';
 import '../catalogue/data/mock_catalogue.dart';
 import 'see_all_screen.dart';
@@ -62,34 +63,31 @@ class _GenresScreenState extends State<GenresScreen> {
     }.toList()
       ..sort();
 
-    return Scaffold(
+    return AppPageScaffold(
       key: const ValueKey<String>('genres-screen'),
-      backgroundColor: palette.bg,
-      appBar: AppBar(
-        title: const Text('Genres'),
-        actions: <Widget>[
-          IconButton(
-            key: const ValueKey<String>('genres-filter'),
-            tooltip: 'Filters',
-            onPressed: () => _openFilters(all),
-            icon: Badge(
-              isLabelVisible: _filters.activeCount > 0,
-              label: Text('${_filters.activeCount}'),
-              child: const Icon(Icons.tune_rounded),
+      title: 'Genres',
+      actions: <Widget>[
+        IconButton(
+          key: const ValueKey<String>('genres-filter'),
+          tooltip: 'Filters',
+          onPressed: () => _openFilters(all),
+          icon: Badge(
+            isLabelVisible: _filters.activeCount > 0,
+            label: Text('${_filters.activeCount}'),
+            child: const Icon(Icons.tune_rounded),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(right: AppSpacing.x4),
+          child: Center(
+            child: MetaPill(
+              label: type.label,
+              color: palette.accent,
+              icon: type.icon,
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.only(right: AppSpacing.x4),
-            child: Center(
-              child: MetaPill(
-                label: type.label,
-                color: palette.accent,
-                icon: type.icon,
-              ),
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
       body: LocalLoader(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

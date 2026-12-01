@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/navigation/app_navigator.dart';
 import '../../core/navigation/app_route.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/ui/page_scaffold.dart';
 import '../../core/ui/settings_widgets.dart';
 import '../library/downloads_screen.dart';
 import '../library/history_screen.dart';
@@ -25,11 +26,9 @@ class ListsHubScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final AppPalette palette = AppPalette.of(context);
-    return Scaffold(
+    return AppPageScaffold(
       key: const ValueKey<String>('lists-hub-screen'),
-      backgroundColor: palette.bg,
-      appBar: AppBar(title: const Text('Schedule & lists')),
+      title: 'Schedule & lists',
       body: ListView(
         padding: const EdgeInsets.fromLTRB(
           AppSpacing.pageInset,

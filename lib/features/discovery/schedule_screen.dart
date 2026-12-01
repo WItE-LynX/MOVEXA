@@ -4,6 +4,7 @@ import '../../core/content/content_type.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/content_widgets.dart';
+import '../../core/ui/page_scaffold.dart';
 import '../catalogue/data/mock_catalogue.dart';
 import '../catalogue/data/mock_library.dart';
 import '../detail/title_detail_screen.dart';
@@ -72,26 +73,23 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       return true;
     }).toList(growable: false);
 
-    return Scaffold(
+    return AppPageScaffold(
       key: const ValueKey<String>('schedule-screen'),
-      backgroundColor: palette.bg,
-      appBar: AppBar(
-        title: const Text('Schedule'),
-        actions: <Widget>[
-          Padding(
-            padding: const EdgeInsets.only(right: AppSpacing.x4),
-            child: Center(
-              child: FilterChip(
-                key: const ValueKey<String>('schedule-mylist'),
-                selected: _myListOnly,
-                onSelected: (bool value) => setState(() => _myListOnly = value),
-                label: const Text('My List'),
-                avatar: const Icon(Icons.bookmark_border_rounded, size: 16),
-              ),
+      title: 'Schedule',
+      actions: <Widget>[
+        Padding(
+          padding: const EdgeInsets.only(right: AppSpacing.x4),
+          child: Center(
+            child: FilterChip(
+              key: const ValueKey<String>('schedule-mylist'),
+              selected: _myListOnly,
+              onSelected: (bool value) => setState(() => _myListOnly = value),
+              label: const Text('My List'),
+              avatar: const Icon(Icons.bookmark_border_rounded, size: 16),
             ),
           ),
-        ],
-      ),
+        ),
+      ],
       body: LocalLoader(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(

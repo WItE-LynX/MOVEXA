@@ -8,6 +8,7 @@ import '../../core/navigation/app_route.dart';
 import '../../core/progress/progress_models.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/ui/page_scaffold.dart';
 import '../../core/ui/state_views.dart';
 import '../catalogue/data/mock_catalogue.dart';
 import '../catalogue/data/mock_providers.dart';
@@ -394,7 +395,7 @@ class HomeScreenState extends State<HomeScreen> {
       return const _HomeLoading();
     }
     if (_error != null) {
-      return RefreshIndicator(
+      return AppRefreshIndicator(
         onRefresh: _refresh,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -419,7 +420,7 @@ class HomeScreenState extends State<HomeScreen> {
 
     final HomeFeed? feed = _feed;
     if (feed == null || feed.isEmpty) {
-      return RefreshIndicator(
+      return AppRefreshIndicator(
         onRefresh: _refresh,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -447,7 +448,7 @@ class HomeScreenState extends State<HomeScreen> {
     final List<HomeRow> posterRows = _orderedRows(feed, settings);
     final HomeRow? continueRow = _continueRow(settings);
 
-    return RefreshIndicator(
+    return AppRefreshIndicator(
       onRefresh: _refresh,
       child: ListView(
         key: const ValueKey<String>('home-scroll'),

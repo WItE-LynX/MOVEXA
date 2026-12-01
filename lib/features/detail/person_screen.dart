@@ -4,6 +4,7 @@ import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/artwork.dart';
 import '../../core/ui/content_widgets.dart';
+import '../../core/ui/page_scaffold.dart';
 import '../catalogue/data/mock_catalogue.dart';
 import '../catalogue/data/mock_library.dart';
 import 'title_detail_screen.dart';
@@ -26,10 +27,9 @@ class PersonScreen extends StatelessWidget {
             .where((CatalogueEntry entry) => !entry.title.adultRated)
             .toList(growable: false)
         : person.related;
-    return Scaffold(
+    return AppPageScaffold(
       key: const ValueKey<String>('person-screen'),
-      backgroundColor: palette.bg,
-      appBar: AppBar(title: const Text('Person')),
+      title: 'Person',
       body: ListView(
         padding: const EdgeInsets.fromLTRB(
           AppSpacing.pageInset,

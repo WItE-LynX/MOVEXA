@@ -5,6 +5,7 @@ import '../../core/content/content_type.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/content_widgets.dart';
+import '../../core/ui/page_scaffold.dart';
 import '../../core/ui/state_views.dart';
 import '../catalogue/data/mock_catalogue.dart';
 import '../detail/title_detail_screen.dart';
@@ -47,7 +48,6 @@ class _SeeAllScreenState extends State<SeeAllScreen> {
   @override
   Widget build(BuildContext context) {
     final AppSettingsController settings = AppSettingsScope.of(context);
-    final AppPalette palette = AppPalette.of(context);
     final Set<String> saved =
         settings.libraryEntries.map((entry) => entry.titleId).toSet();
     // Any source (Home row, genre grid or a future list) passes through the
@@ -60,25 +60,22 @@ class _SeeAllScreenState extends State<SeeAllScreen> {
     final List<CatalogueEntry> filtered =
         applyContentFilters(visible, _filters, now: DateTime.now());
 
-    return Scaffold(
+    return AppPageScaffold(
       key: const ValueKey<String>('see-all-screen'),
-      backgroundColor: palette.bg,
-      appBar: AppBar(
-        title: Text(widget.title),
-        actions: <Widget>[
-          IconButton(
-            key: const ValueKey<String>('see-all-filter'),
-            tooltip: 'Filters',
-            onPressed: visible.isEmpty ? null : () => _openFilters(visible),
-            icon: Badge(
-              isLabelVisible: _filters.activeCount > 0,
-              label: Text('${_filters.activeCount}'),
-              child: const Icon(Icons.tune_rounded),
-            ),
+      title: widget.title,
+      actions: <Widget>[
+        IconButton(
+          key: const ValueKey<String>('see-all-filter'),
+          tooltip: 'Filters',
+          onPressed: visible.isEmpty ? null : () => _openFilters(visible),
+          icon: Badge(
+            isLabelVisible: _filters.activeCount > 0,
+            label: Text('${_filters.activeCount}'),
+            child: const Icon(Icons.tune_rounded),
           ),
-          const SizedBox(width: AppSpacing.x2),
-        ],
-      ),
+        ),
+        const SizedBox(width: AppSpacing.x2),
+      ],
       body: LocalLoader(
         child: visible.isEmpty
             ? const AppEmptyView(

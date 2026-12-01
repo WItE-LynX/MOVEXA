@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/services/service_gate.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/ui/page_scaffold.dart';
 import '../../core/ui/settings_widgets.dart';
 
 class DonateScreen extends StatelessWidget {
@@ -10,17 +11,16 @@ class DonateScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
-    return Scaffold(
-      appBar: AppBar(title: const Text('Donate')),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.pageInset,
-            AppSpacing.x4,
-            AppSpacing.pageInset,
-            AppSpacing.x8,
-          ),
-          children: <Widget>[
+    return AppPageScaffold(
+      title: 'Donate',
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.pageInset,
+          AppSpacing.x4,
+          AppSpacing.pageInset,
+          AppSpacing.x8,
+        ),
+        children: <Widget>[
             Container(
               padding: const EdgeInsets.all(AppSpacing.x5),
               decoration: BoxDecoration(
@@ -83,7 +83,6 @@ class DonateScreen extends StatelessWidget {
             ),
           ],
         ),
-      ),
     );
   }
 }

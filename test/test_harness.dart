@@ -28,12 +28,32 @@ Widget testApp(Widget child, AppSettingsController settings) {
         settings: settings,
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
-          theme: AppTheme.dark(
-            accent: settings.accent,
+          theme: AppTheme.build(
+            light: settings.themeMode == AppThemeMode.light,
+            dim: settings.dim,
             amoled: settings.amoled,
+            accent: settings.accent,
+            accentSecond: settings.accentSecond,
+            gradientAccent: settings.gradientAccent,
+            surfaceStyle: settings.surfaceStyle,
+            cardStyle: settings.cardStyle,
+            corners: settings.cornerStyle,
+            posterCorner: settings.posterCorner,
+            density: settings.textDensity,
+            textScale: settings.textScale,
+            glassIntensity: settings.glassIntensity,
+            glassTint: settings.glassTintColor,
             fontFamily:
                 settings.fontFamily == 'System' ? null : settings.fontFamily,
           ),
+          builder: (BuildContext context, Widget? appChild) {
+            return MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: TextScaler.linear(settings.textScale),
+              ),
+              child: appChild ?? const SizedBox.shrink(),
+            );
+          },
           home: child,
         ),
       );
@@ -70,4 +90,3 @@ Future<void> scrollUntilFound(
   }
   expect(target, findsWidgets);
 }
-

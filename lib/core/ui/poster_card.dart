@@ -67,6 +67,8 @@ class PosterCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
+    final AppShapes shapes = AppShapes.of(context);
+    final double posterRadius = AppRadius.poster * shapes.posterScale;
     final List<Color> gradient =
         AppColors.posterGradients[artIndex % AppColors.posterGradients.length];
     final String initial = title.isEmpty ? '?' : title.substring(0, 1);
@@ -83,7 +85,7 @@ class PosterCard extends StatelessWidget {
                 ? title
                 : '$title, rated ${rating!.toStringAsFixed(1)}',
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(AppRadius.poster),
+              borderRadius: BorderRadius.circular(posterRadius),
               child: SizedBox(
                 height: imageHeight,
                 width: width,
@@ -147,9 +149,8 @@ class PosterCard extends StatelessWidget {
                         bottom: AppSpacing.x2,
                         left: AppSpacing.x2,
                         child: IconButton(
-                          tooltip: saved
-                              ? 'Change list status'
-                              : 'Add to My List',
+                          tooltip:
+                              saved ? 'Change list status' : 'Add to My List',
                           onPressed: onBookmark,
                           style: IconButton.styleFrom(
                             backgroundColor: AppColors.scrim,
@@ -164,9 +165,7 @@ class PosterCard extends StatelessWidget {
                                 ? Icons.bookmark_rounded
                                 : Icons.bookmark_border_rounded,
                             size: 20,
-                            color: saved
-                                ? palette.accent
-                                : palette.textPrimary,
+                            color: saved ? palette.accent : palette.textPrimary,
                           ),
                         ),
                       ),

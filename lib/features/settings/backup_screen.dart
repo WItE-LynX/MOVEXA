@@ -4,6 +4,7 @@ import '../../config/app_config.dart';
 import '../../core/services/service_gate.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/ui/page_scaffold.dart';
 import '../../core/ui/settings_widgets.dart';
 
 /// S54 - Backup & Restore.
@@ -21,16 +22,15 @@ class BackupScreen extends StatelessWidget {
     final DateTime? lastBackupAt = settings.lastBackupAt;
     final bool hasBackup = settings.hasLocalBackup;
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Backup & Restore')),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.pageInset,
-            AppSpacing.x4,
-            AppSpacing.pageInset,
-            AppSpacing.x8,
-          ),
+    return AppPageScaffold(
+      title: 'Backup & Restore',
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.pageInset,
+          AppSpacing.x4,
+          AppSpacing.pageInset,
+          AppSpacing.x8,
+        ),
           children: <Widget>[
             const InfoBanner(
               message: 'Local backup keeps your library, history, recent '
@@ -144,7 +144,6 @@ class BackupScreen extends StatelessWidget {
             ),
           ],
         ),
-      ),
     );
   }
 

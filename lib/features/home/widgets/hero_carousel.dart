@@ -277,7 +277,7 @@ class _ViewDetailsButton extends StatelessWidget {
               minWidth: AppSizes.heroButtonMinWidth,
             ),
             padding: const EdgeInsets.symmetric(horizontal: 18),
-            child: const Text(
+            child: Text(
               'View Details',
               textAlign: TextAlign.center,
               style: AppText.heroButton,

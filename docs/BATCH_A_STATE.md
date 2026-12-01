@@ -89,16 +89,35 @@
 | CR-27 gating | DONE | Row, Settings tile and provider surfaces only in Movies & Series; provider pages intentionally show their own types |
 | Tests | DONE | 178 passed; `batch_a_m2_test.dart` adds 29 CR-27–CR-30 tests |
 | `flutter analyze` | DONE | 0 issues |
-| Debug APK | DONE | `build\app\outputs\flutter-apk\app-debug.apk` (177,363,034 bytes) |
-| Milestone commit | DONE | `batch A: M2 home, rails and language` |
+| Debug APK | DONE | `build\app\outputs\flutter-apk\app-debug.apk` (177,360,051 bytes) |
+| Milestone commit | DONE | `92a2a7e` — `batch A: M2 home, rails and language` |
 
-## Next move (STEP 2 — M3)
+## STEP 2 - M3 design and theme: DONE (commit pending hash record)
 
-1. CR-31: lift the profile picture, name, bio and stats 4–6 % of screen height; banner untouched.
-2. CR-32: write `docs/DESIGN_AUDIT.md`, build the shared page scaffold/header/tile/card/chip/sheet/dialog/state blocks, retrofit every screen, add cheap reduce-motion-aware effects with Animation level and Performance mode.
-3. CR-33: 16+ extra accents, HSV/hex picker, gradient accent, dynamic-colour fallback, System/Light/Dark/AMOLED/Dim, Glass/Flat/Elevated, roundness, card/poster options, glass intensity/tint, text scale/density, bundled fonts only, badge accent switch, live preview, complete Light theme.
-4. Run `flutter analyze`, `flutter test`, debug APK; commit `batch A: M3 design and theme`.
+| Item | Status | Evidence |
+|---|---|---|
+| CR-31 identity lift | DONE | `AppSizes.profileTabLiftFraction = 0.05`; banner geometry unchanged; tests at 390x844 and 360x640 in `batch_a_m3_test.dart` |
+| CR-32 audit | DONE | `docs/DESIGN_AUDIT.md`: shared blocks, spacing/header contract, screen-by-screen retrofit, effect governance and the intentional full-bleed exceptions |
+| CR-32 shared blocks | DONE | `AppPageScaffold`, `AppSectionHeader`, `AppRefreshIndicator`, shared `SettingsPage`/card/tile/segmented, `showAppSheet`/`showAppDialog`, `AppEmptyView`/`AppLoadingView`/`AppErrorView`/`SkeletonBox`, `PressScale` |
+| CR-32 retrofit | DONE | All standard pages use `AppPageScaffold` or `SettingsPage`; dock tabs/readers/trailer/launch stay full-bleed and are listed in the audit |
+| CR-32 effects | DONE | Page entrance, press scale, animated segmented/chips, skeleton shimmer, custom refresh, existing hero/shared-element/parallax; all gated by reduce motion, Animation level and Performance mode |
+| CR-33 accents | DONE | 24 named presets (8 kit + 16 new), HSV + hex picker, gradient accent applied to the preview and selected segments; dynamic option falls back to the custom accent |
+| CR-33 modes | DONE | System / Light / Dark / AMOLED / Dim; complete light and dim palettes; `AppText` brightness mapping; contrast test |
+| CR-33 surfaces | DONE | Glass / Flat / Elevated, Flat / Elevated / Outlined cards, Sharp / Default / Round / Extra round, poster corner scale, glass intensity + tint across dock/switcher/My List |
+| CR-33 text and badges | DONE | Text scale through `MediaQuery.textScaler`, density through `VisualDensity`, bundled Inter / Nunito / Noto Sans list, badge accent switch |
+| CR-33 preview and reset | DONE | Live preview card at the top of Appearance; every value persists; Reset Appearance restores defaults without touching profile/library data |
+| Tests | DONE | 185 passed; `batch_a_m3_test.dart` covers lift, presets, palettes/contrast, persistence/reset, animation levels and the live preview |
+| `flutter analyze` | DONE | 0 issues |
+| Debug APK | DONE | `build\app\outputs\flutter-apk\app-debug.apk` (177,446,882 bytes) |
+| Milestone commit | DONE | `batch A: M3 design and theme` |
+
+## Next move (STEP 2 - M4)
+
+1. Finish CR-34 settings depth: extended manga/novel reader settings, full video player page, app preferences and Settings search/section icons.
+2. Add "Reset all settings" with confirmation and verify library, lists, profile data and downloads are untouched.
+3. Tests for persistence, reset scope, search and the new pages; `flutter analyze` 0, full `flutter test`, debug APK.
+4. Commit `batch A: M4 settings`; update this file.
 
 ## Working tree
 
-STEP 0, STEP 1, M1 and M2 are committed. Captures and `build_logs\` remain uncommitted by design.
+STEP 0, STEP 1, M1, M2 and M3 are committed. Captures and `build_logs\` remain uncommitted by design.

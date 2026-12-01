@@ -72,7 +72,8 @@ void main() {
     expect(low, lessThan(mid));
     expect(mid, lessThan(high));
     expect(mid, closeTo(0xB3 / 255, 0.001));
-    expect(AppAccents.options.length, 8);
+    // CR-33 keeps the eight kit presets and adds at least sixteen more.
+    expect(AppAccents.options.length, greaterThanOrEqualTo(24));
   });
 
   testWidgets('CR-08 Senpai sits at the bottom of the hamburger popup',

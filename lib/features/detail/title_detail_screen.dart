@@ -8,6 +8,7 @@ import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/artwork.dart';
 import '../../core/ui/content_widgets.dart';
+import '../../core/ui/page_scaffold.dart';
 import '../../core/ui/poster_badges.dart';
 import '../../core/ui/state_views.dart';
 import '../catalogue/data/mock_catalogue.dart';
@@ -150,10 +151,9 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
     final AppSettingsController settings = AppSettingsScope.of(context);
     final AppPalette palette = AppPalette.of(context);
     if (settings.profileKidsMode && entry.title.adultRated) {
-      return Scaffold(
+      return AppPageScaffold(
         key: const ValueKey<String>('detail-kids-blocked'),
-        backgroundColor: palette.bg,
-        appBar: AppBar(title: Text(entry.title.title)),
+        title: entry.title.title,
         body: const AppEmptyView(
           icon: Icons.lock_outline_rounded,
           title: 'Not available in Kids Mode',
@@ -181,6 +181,7 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
             backgroundColor: palette.bg,
             surfaceTintColor: AppColors.transparent,
             leading: IconButton(
+              key: const ValueKey<String>('app-page-back'),
               tooltip: 'Back',
               onPressed: () => Navigator.of(context).maybePop(),
               icon: const Icon(Icons.arrow_back_rounded),

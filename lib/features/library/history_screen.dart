@@ -6,6 +6,7 @@ import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/app_dialog.dart';
 import '../../core/ui/content_widgets.dart';
+import '../../core/ui/page_scaffold.dart';
 import '../../core/ui/settings_widgets.dart';
 import '../../core/ui/state_views.dart';
 import '../catalogue/data/mock_catalogue.dart';
@@ -49,23 +50,19 @@ class _HistoryScreenState extends State<HistoryScreen> {
   @override
   Widget build(BuildContext context) {
     final AppSettingsController settings = AppSettingsScope.of(context);
-    final AppPalette palette = AppPalette.of(context);
     final List<HistoryEntry> history = settings.history;
 
-    return Scaffold(
+    return AppPageScaffold(
       key: const ValueKey<String>('history-screen'),
-      backgroundColor: palette.bg,
-      appBar: AppBar(
-        title: const Text('History'),
-        actions: <Widget>[
-          IconButton(
-            key: const ValueKey<String>('history-clear'),
-            tooltip: 'Clear history',
-            onPressed: history.isEmpty ? null : () => _clear(settings),
-            icon: const Icon(Icons.delete_sweep_outlined),
-          ),
-        ],
-      ),
+      title: 'History',
+      actions: <Widget>[
+        IconButton(
+          key: const ValueKey<String>('history-clear'),
+          tooltip: 'Clear history',
+          onPressed: history.isEmpty ? null : () => _clear(settings),
+          icon: const Icon(Icons.delete_sweep_outlined),
+        ),
+      ],
       body: Column(
         children: <Widget>[
           if (settings.incognito)

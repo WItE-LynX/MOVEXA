@@ -5,6 +5,7 @@ import '../../core/content/content_type.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/content_widgets.dart';
+import '../../core/ui/page_scaffold.dart';
 import '../../core/ui/provider_tile.dart';
 import '../../core/ui/state_views.dart';
 import '../catalogue/data/mock_catalogue.dart';
@@ -87,40 +88,37 @@ class _StreamingProviderScreenState extends State<StreamingProviderScreen> {
       kidsMode: kids,
     ).length;
 
-    return Scaffold(
+    return AppPageScaffold(
       key: const ValueKey<String>('streaming-provider-screen'),
-      backgroundColor: palette.bg,
-      appBar: AppBar(
-        titleSpacing: 0,
-        title: Row(
-          children: <Widget>[
-            ProviderTile(provider: widget.provider, size: 34),
-            const SizedBox(width: AppSpacing.x2),
-            Expanded(
-              child: Text(
-                widget.provider.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
-        ),
-        actions: <Widget>[
-          IconButton(
-            key: const ValueKey<String>('provider-filter'),
-            tooltip: 'Filters',
-            onPressed: _openFilters,
-            icon: Badge(
-              isLabelVisible: _filters.activeCount > 0,
-              label: Text('${_filters.activeCount}'),
-              child: const Icon(Icons.tune_rounded),
+      title: widget.provider.name,
+      titleSpacing: 0,
+      titleWidget: Row(
+        children: <Widget>[
+          ProviderTile(provider: widget.provider, size: 34),
+          const SizedBox(width: AppSpacing.x2),
+          Expanded(
+            child: Text(
+              widget.provider.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
           ),
-          const SizedBox(width: AppSpacing.x2),
         ],
       ),
-      body: SafeArea(
-        child: Column(
+      actions: <Widget>[
+        IconButton(
+          key: const ValueKey<String>('provider-filter'),
+          tooltip: 'Filters',
+          onPressed: _openFilters,
+          icon: Badge(
+            isLabelVisible: _filters.activeCount > 0,
+            label: Text('${_filters.activeCount}'),
+            child: const Icon(Icons.tune_rounded),
+          ),
+        ),
+        const SizedBox(width: AppSpacing.x2),
+      ],
+      body: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Padding(
@@ -199,7 +197,6 @@ class _StreamingProviderScreenState extends State<StreamingProviderScreen> {
             ),
           ],
         ),
-      ),
     );
   }
 }

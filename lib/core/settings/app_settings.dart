@@ -36,8 +36,10 @@ enum PosterStyle { poster, compact, wide }
 /// platform brightness but still resolves to the dark palette.
 enum AppThemeMode {
   system('System'),
+  light('Light'),
   dark('Dark'),
-  amoled('AMOLED');
+  amoled('AMOLED'),
+  dim('Dim');
 
   const AppThemeMode(this.label);
 
@@ -54,13 +56,24 @@ enum TapAction { previousPage, nextPage, toggleControls }
 
 /// CR-13 motion presets. The system reduce-motion setting still wins.
 enum AppAnimationStyle {
-  standard('Standard'),
+  off('Off'),
   subtle('Subtle'),
-  off('Off');
+  normal('Normal'),
+  expressive('Expressive');
 
   const AppAnimationStyle(this.label);
 
   final String label;
+
+  /// `standard` was the pre-Batch-A name for [normal]; existing preferences and
+  /// backup files keep working.
+  static AppAnimationStyle fromStored(String? name) {
+    if (name == 'standard') return AppAnimationStyle.normal;
+    for (final AppAnimationStyle value in AppAnimationStyle.values) {
+      if (value.name == name) return value;
+    }
+    return AppAnimationStyle.normal;
+  }
 }
 
 /// CR-25 launch animation choice.
@@ -165,9 +178,20 @@ class AppSettingsController extends ChangeNotifier {
 
   AppThemeMode _themeMode = AppThemeMode.dark;
   int _accentIndex = AppAccents.defaultIndex;
+  AccentMode _accentMode = AccentMode.preset;
+  int _customAccent = 0xFF9B6DFF;
+  int _gradientAccent = 0xFFFF5FA2;
+  SurfaceStyle _surfaceStyle = SurfaceStyle.glass;
+  CardStyle _cardStyle = CardStyle.flat;
+  AppCornerStyle _cornerStyle = AppCornerStyle.standard;
+  PosterCorner _posterCorner = PosterCorner.standard;
+  TextDensity _textDensity = TextDensity.comfortable;
+  double _textScale = 1;
+  int _glassTint = 0xFF101013;
+  bool _badgeAccent = true;
   String _fontFamily = 'Inter';
   bool _reduceMotion = false;
-  AppAnimationStyle _animationStyle = AppAnimationStyle.standard;
+  AppAnimationStyle _animationStyle = AppAnimationStyle.normal;
   PerformanceMode _performanceMode = PerformanceMode.auto;
   double _glassIntensity = 1;
   bool _rotatingBackground = true;
@@ -266,16 +290,52 @@ class AppSettingsController extends ChangeNotifier {
     if (_accentIndex < 0 || _accentIndex >= AppAccents.options.length) {
       _accentIndex = AppAccents.defaultIndex;
     }
+    _accentMode = _enumByName(
+      AccentMode.values,
+      _prefs.getString('theme_prefs.accentMode'),
+      _accentMode,
+    );
+    _customAccent = _prefs.getInt('theme_prefs.customAccent') ?? _customAccent;
+    _gradientAccent =
+        _prefs.getInt('theme_prefs.gradientAccent') ?? _gradientAccent;
+    _surfaceStyle = _enumByName(
+      SurfaceStyle.values,
+      _prefs.getString('theme_prefs.surfaceStyle'),
+      _surfaceStyle,
+    );
+    _cardStyle = _enumByName(
+      CardStyle.values,
+      _prefs.getString('theme_prefs.cardStyle'),
+      _cardStyle,
+    );
+    _cornerStyle = _enumByName(
+      AppCornerStyle.values,
+      _prefs.getString('theme_prefs.corners'),
+      _cornerStyle,
+    );
+    _posterCorner = _enumByName(
+      PosterCorner.values,
+      _prefs.getString('poster_prefs.corner'),
+      _posterCorner,
+    );
+    _textDensity = _enumByName(
+      TextDensity.values,
+      _prefs.getString('theme_prefs.textDensity'),
+      _textDensity,
+    );
+    _textScale = (_prefs.getDouble('theme_prefs.textScale') ?? _textScale)
+        .clamp(0.85, 1.30)
+        .toDouble();
+    _glassTint = _prefs.getInt('theme_prefs.glassTint') ?? _glassTint;
+    _badgeAccent = _prefs.getBool('theme_prefs.badgeAccent') ?? _badgeAccent;
     _fontFamily = _prefs.getString('theme_prefs.font') ?? _fontFamily;
     if (!const <String>{'System', 'Inter', 'Nunito', 'Noto Sans'}
         .contains(_fontFamily)) {
       _fontFamily = 'Inter';
     }
     _reduceMotion = _prefs.getBool('theme_prefs.reduceMotion') ?? _reduceMotion;
-    _animationStyle = _enumByName(
-      AppAnimationStyle.values,
+    _animationStyle = AppAnimationStyle.fromStored(
       _prefs.getString('theme_prefs.animationStyle'),
-      _animationStyle,
     );
     _performanceMode = _enumByName(
       PerformanceMode.values,
@@ -331,9 +391,8 @@ class AppSettingsController extends ChangeNotifier {
     );
     _contentLanguage =
         _prefs.getString('content_prefs.language') ?? _contentLanguage;
-    _contentLanguageChosen =
-        _prefs.getBool('content_prefs.languageChosen') ??
-            _contentLanguageChosen;
+    _contentLanguageChosen = _prefs.getBool('content_prefs.languageChosen') ??
+        _contentLanguageChosen;
 
     _readLibrary();
     _readProgress();
@@ -462,7 +521,8 @@ class AppSettingsController extends ChangeNotifier {
     _library.clear();
     _history.clear();
     _deleted.clear();
-    _customLists.clear();    for (final String raw
+    _customLists.clear();
+    for (final String raw
         in _prefs.getStringList('library_prefs.custom_lists') ??
             const <String>[]) {
       final Map<String, Object?>? json = _decodeJson(raw);
@@ -559,8 +619,54 @@ class AppSettingsController extends ChangeNotifier {
   // ---------------------------------------------------------------------------
   AppThemeMode get themeMode => _themeMode;
   bool get amoled => _themeMode == AppThemeMode.amoled;
+  bool get dim => _themeMode == AppThemeMode.dim;
+  bool get lightMode => _themeMode == AppThemeMode.light;
   int get accentIndex => _accentIndex;
-  Color get accent => AppAccents.options[_accentIndex].color;
+  AccentMode get accentMode => _accentMode;
+  int get customAccentValue => _customAccent;
+  int get gradientAccentValue => _gradientAccent;
+
+  /// The effective accent. Gradient uses its first stop; Dynamic falls back to
+  /// the custom accent because the optional dynamic_color package is not
+  /// bundled in this offline build.
+  Color get accent {
+    switch (_accentMode) {
+      case AccentMode.preset:
+        return AppAccents.options[_accentIndex].color;
+      case AccentMode.custom:
+      case AccentMode.gradient:
+      case AccentMode.dynamic:
+        return Color(_customAccent);
+    }
+  }
+
+  Color get customAccentColor => Color(_customAccent);
+  Color get gradientAccentColor => Color(_gradientAccent);
+  Color? get accentSecond =>
+      _accentMode == AccentMode.gradient ? Color(_gradientAccent) : null;
+  bool get gradientAccent => _accentMode == AccentMode.gradient;
+  bool get dynamicAccent => _accentMode == AccentMode.dynamic;
+  String get accentLabel {
+    switch (_accentMode) {
+      case AccentMode.preset:
+        return AppAccents.options[_accentIndex].name;
+      case AccentMode.custom:
+        return 'Custom';
+      case AccentMode.gradient:
+        return 'Gradient';
+      case AccentMode.dynamic:
+        return 'Dynamic';
+    }
+  }
+
+  SurfaceStyle get surfaceStyle => _surfaceStyle;
+  CardStyle get cardStyle => _cardStyle;
+  AppCornerStyle get cornerStyle => _cornerStyle;
+  PosterCorner get posterCorner => _posterCorner;
+  TextDensity get textDensity => _textDensity;
+  double get textScale => _textScale;
+  Color get glassTintColor => Color(_glassTint);
+  bool get badgeAccent => _badgeAccent;
   String get fontFamily => _fontFamily;
   bool get reduceMotion => _reduceMotion;
   AppAnimationStyle get animationStyle => _animationStyle;
@@ -594,10 +700,18 @@ class AppSettingsController extends ChangeNotifier {
   /// Shimmer is decorative; reduce motion and Performance mode both skip it.
   bool get shimmerEnabled => !motionDisabled && !performanceModeOn;
 
-  double get motionScale =>
-      _reduceMotion || _animationStyle == AppAnimationStyle.off
-          ? 0
-          : (_animationStyle == AppAnimationStyle.subtle ? 0.55 : 1);
+  double get motionScale {
+    switch (_animationStyle) {
+      case AppAnimationStyle.off:
+        return 0;
+      case AppAnimationStyle.subtle:
+        return 0.55;
+      case AppAnimationStyle.normal:
+        return 1;
+      case AppAnimationStyle.expressive:
+        return 1.15;
+    }
+  }
 
   void setThemeMode(AppThemeMode value) {
     if (_themeMode == value) return;
@@ -620,6 +734,241 @@ class AppSettingsController extends ChangeNotifier {
     }
     _accentIndex = value;
     _writeInt('theme_prefs.accent', value);
+    if (_accentMode != AccentMode.preset) {
+      _accentMode = AccentMode.preset;
+      _writeString('theme_prefs.accentMode', _accentMode.name);
+    }
+    notifyListeners();
+  }
+
+  void setAccentMode(AccentMode value) {
+    if (_accentMode == value) return;
+    _accentMode = value;
+    _writeString('theme_prefs.accentMode', value.name);
+    notifyListeners();
+  }
+
+  void setCustomAccent(Color value) {
+    final int argb = value.toARGB32();
+    if (_customAccent == argb) return;
+    _customAccent = argb;
+    _writeInt('theme_prefs.customAccent', argb);
+    if (_accentMode != AccentMode.custom &&
+        _accentMode != AccentMode.gradient &&
+        _accentMode != AccentMode.dynamic) {
+      _accentMode = AccentMode.custom;
+      _writeString('theme_prefs.accentMode', _accentMode.name);
+    }
+    notifyListeners();
+  }
+
+  void setGradientAccent(Color value) {
+    final int argb = value.toARGB32();
+    if (_gradientAccent == argb) return;
+    _gradientAccent = argb;
+    _writeInt('theme_prefs.gradientAccent', argb);
+    notifyListeners();
+  }
+
+  void setSurfaceStyle(SurfaceStyle value) {
+    if (_surfaceStyle == value) return;
+    _surfaceStyle = value;
+    _writeString('theme_prefs.surfaceStyle', value.name);
+    notifyListeners();
+  }
+
+  void setCardStyle(CardStyle value) {
+    if (_cardStyle == value) return;
+    _cardStyle = value;
+    _writeString('theme_prefs.cardStyle', value.name);
+    notifyListeners();
+  }
+
+  void setCornerStyle(AppCornerStyle value) {
+    if (_cornerStyle == value) return;
+    _cornerStyle = value;
+    _writeString('theme_prefs.corners', value.name);
+    notifyListeners();
+  }
+
+  void setPosterCorner(PosterCorner value) {
+    if (_posterCorner == value) return;
+    _posterCorner = value;
+    _writeString('poster_prefs.corner', value.name);
+    notifyListeners();
+  }
+
+  void setTextDensity(TextDensity value) {
+    if (_textDensity == value) return;
+    _textDensity = value;
+    _writeString('theme_prefs.textDensity', value.name);
+    notifyListeners();
+  }
+
+  void setTextScale(double value) {
+    final double clamped = value.clamp(0.85, 1.30).toDouble();
+    if (_textScale == clamped) return;
+    _textScale = clamped;
+    _writeDouble('theme_prefs.textScale', clamped);
+    notifyListeners();
+  }
+
+  void setGlassTint(Color value) {
+    final int argb = value.toARGB32();
+    if (_glassTint == argb) return;
+    _glassTint = argb;
+    _writeInt('theme_prefs.glassTint', argb);
+    notifyListeners();
+  }
+
+  void setBadgeAccent(bool value) {
+    if (_badgeAccent == value) return;
+    _badgeAccent = value;
+    _writeBool('theme_prefs.badgeAccent', value);
+    notifyListeners();
+  }
+
+  // ---------------------------------------------------------------------------
+  // CR-34 generic preference store
+  // ---------------------------------------------------------------------------
+
+  /// Settings that do not need a bespoke controller field (reader, player and
+  /// app preferences) are persisted under `settings_prefs.<key>`. Values stay
+  /// local and every setter notifies listeners so previews update live.
+  T getPref<T>(String key, T fallback) {
+    final Object? value = _prefs.get('settings_prefs.$key');
+    return value is T ? value : fallback;
+  }
+
+  void setPrefBool(String key, bool value) {
+    if (getPref<bool>(key, !value) == value) return;
+    _writeBool('settings_prefs.$key', value);
+    notifyListeners();
+  }
+
+  void setPrefInt(String key, int value) {
+    if (getPref<int>(key, value + 1) == value) return;
+    _writeInt('settings_prefs.$key', value);
+    notifyListeners();
+  }
+
+  void setPrefDouble(String key, double value) {
+    if (getPref<double>(key, value + 1) == value) return;
+    _writeDouble('settings_prefs.$key', value);
+    notifyListeners();
+  }
+
+  void setPrefString(String key, String value) {
+    if (getPref<String>(key, '') == value) return;
+    _writeString('settings_prefs.$key', value);
+    notifyListeners();
+  }
+
+  void resetPrefs(Iterable<String> keys) {
+    for (final String key in keys) {
+      _prefs.remove('settings_prefs.$key');
+    }
+    notifyListeners();
+  }
+
+  /// Resets every settings group. Library, lists, history, profiles, progress,
+  /// downloads and the recycle bin are never touched.
+  void resetAllSettings() {
+    resetAppearance();
+    resetReader();
+    resetPosterCards();
+    resetNotifications();
+    resetDownloads();
+    resetPlayerControls();
+    resetTapZones();
+    resetHomeRows();
+    resetCompanionArtwork();
+    _incognito = false;
+    _writeBool('history_prefs.incognito', false);
+    _contentLanguage = 'English';
+    _contentLanguageChosen = true;
+    _writeString('content_prefs.language', _contentLanguage);
+    _writeBool('content_prefs.languageChosen', true);
+    for (final String key in <String>[
+      'reader.manga.orientation',
+      'reader.manga.layout',
+      'reader.manga.imageScale',
+      'reader.manga.zoomStart',
+      'reader.manga.cropBorders',
+      'reader.manga.background',
+      'reader.manga.invertTapZones',
+      'reader.manga.volumeKeys',
+      'reader.manga.pageNumberOverlay',
+      'reader.manga.pageTransition',
+      'reader.manga.keepScreenOn',
+      'reader.manga.brightness',
+      'reader.manga.colourFilter',
+      'reader.manga.grayscale',
+      'reader.manga.invert',
+      'reader.manga.doubleTapZoom',
+      'reader.manga.systemBars',
+      'reader.manga.preloadCount',
+      'reader.manga.dataSaver',
+      'reader.manga.webtoonPadding',
+      'reader.manga.autoScrollSpeed',
+      'reader.manga.chapterTransition',
+      'reader.manga.rememberPerTitle',
+      'reader.manga.skipRead',
+      'reader.novel.paragraphSpacing',
+      'reader.novel.margins',
+      'reader.novel.alignment',
+      'reader.novel.firstLineIndent',
+      'reader.novel.bold',
+      'reader.novel.brightness',
+      'reader.novel.scrollMode',
+      'reader.novel.pageTurn',
+      'reader.novel.volumeKeys',
+      'reader.novel.keepScreenOn',
+      'reader.novel.orientation',
+      'reader.novel.autoScrollSpeed',
+      'player.orientation',
+      'player.lock',
+      'player.gestures',
+      'player.seekStep',
+      'player.defaultSpeed',
+      'player.speedList',
+      'player.skipIntro',
+      'player.skipOutro',
+      'player.autoplayNext',
+      'player.resumePrompt',
+      'player.subtitleSize',
+      'player.subtitleColour',
+      'player.subtitleOutline',
+      'player.subtitleBackground',
+      'player.subtitlePosition',
+      'player.subtitleDelay',
+      'player.audioLanguage',
+      'player.subtitleLanguage',
+      'player.aspect',
+      'player.controlsHide',
+      'player.showClock',
+      'player.showBattery',
+      'player.showRemaining',
+      'player.keepScreenOn',
+      'player.pictureInPicture',
+      'player.backgroundPlay',
+      'player.quality',
+      'player.dataSaver',
+      'player.brightnessSensitivity',
+      'player.volumeSensitivity',
+      'app.startupType',
+      'app.startTab',
+      'app.kidsDefault',
+      'app.sounds',
+      'app.uiLanguage',
+      'app.largeTapTargets',
+      'app.highContrast',
+      'app.boldText',
+      'app.appLock',
+      'app.cacheSize',
+    ]) {
+      _prefs.remove('settings_prefs.$key');
+    }
     notifyListeners();
   }
 
@@ -707,9 +1056,20 @@ class AppSettingsController extends ChangeNotifier {
   void resetAppearance() {
     _themeMode = AppThemeMode.dark;
     _accentIndex = AppAccents.defaultIndex;
+    _accentMode = AccentMode.preset;
+    _customAccent = 0xFF9B6DFF;
+    _gradientAccent = 0xFFFF5FA2;
+    _surfaceStyle = SurfaceStyle.glass;
+    _cardStyle = CardStyle.flat;
+    _cornerStyle = AppCornerStyle.standard;
+    _posterCorner = PosterCorner.standard;
+    _textDensity = TextDensity.comfortable;
+    _textScale = 1;
+    _glassTint = 0xFF101013;
+    _badgeAccent = true;
     _fontFamily = 'Inter';
     _reduceMotion = false;
-    _animationStyle = AppAnimationStyle.standard;
+    _animationStyle = AppAnimationStyle.normal;
     _performanceMode = PerformanceMode.auto;
     _glassIntensity = 1;
     _rotatingBackground = true;
@@ -719,6 +1079,17 @@ class AppSettingsController extends ChangeNotifier {
     _writeString('theme_prefs.mode', _themeMode.name);
     _writeBool('theme_prefs.amoled', false);
     _writeInt('theme_prefs.accent', _accentIndex);
+    _writeString('theme_prefs.accentMode', _accentMode.name);
+    _writeInt('theme_prefs.customAccent', _customAccent);
+    _writeInt('theme_prefs.gradientAccent', _gradientAccent);
+    _writeString('theme_prefs.surfaceStyle', _surfaceStyle.name);
+    _writeString('theme_prefs.cardStyle', _cardStyle.name);
+    _writeString('theme_prefs.corners', _cornerStyle.name);
+    _writeString('poster_prefs.corner', _posterCorner.name);
+    _writeString('theme_prefs.textDensity', _textDensity.name);
+    _writeDouble('theme_prefs.textScale', _textScale);
+    _writeInt('theme_prefs.glassTint', _glassTint);
+    _writeBool('theme_prefs.badgeAccent', _badgeAccent);
     _writeString('theme_prefs.font', _fontFamily);
     _writeBool('theme_prefs.reduceMotion', _reduceMotion);
     _writeString('theme_prefs.animationStyle', _animationStyle.name);
@@ -875,8 +1246,7 @@ class AppSettingsController extends ChangeNotifier {
   void setContentLanguage(String language) {
     final String trimmed = language.trim();
     if (trimmed.isEmpty) return;
-    final bool changed =
-        _contentLanguage != trimmed || !_contentLanguageChosen;
+    final bool changed = _contentLanguage != trimmed || !_contentLanguageChosen;
     _contentLanguage = trimmed;
     _contentLanguageChosen = true;
     if (!changed) return;
@@ -1574,11 +1944,7 @@ class AppSettingsController extends ChangeNotifier {
         }
         final Object? style = rawTheme['animationStyle'];
         if (style is String) {
-          _animationStyle = _enumByName(
-            AppAnimationStyle.values,
-            style,
-            _animationStyle,
-          );
+          _animationStyle = AppAnimationStyle.fromStored(style);
           _writeString('theme_prefs.animationStyle', _animationStyle.name);
         }
         final Object? performance = rawTheme['performanceMode'];
@@ -1616,9 +1982,8 @@ class AppSettingsController extends ChangeNotifier {
         } else {
           final Object? launch = rawTheme['launchAnimation'];
           if (launch is bool) {
-            _launchMode = launch
-                ? LaunchAnimationMode.full
-                : LaunchAnimationMode.off;
+            _launchMode =
+                launch ? LaunchAnimationMode.full : LaunchAnimationMode.off;
             _writeString(
               'startup_prefs.launchAnimationMode',
               _launchMode.name,
@@ -1842,6 +2207,18 @@ class AppSettingsController extends ChangeNotifier {
     if (_novelTheme == value) return;
     _novelTheme = value;
     _writeString('reader_prefs.novelTheme', value.name);
+    notifyListeners();
+  }
+
+  void resetPosterCards() {
+    _posterStyle = PosterStyle.poster;
+    _showPosterTitle = true;
+    _showPosterRating = true;
+    _posterCorner = PosterCorner.standard;
+    _writeString('poster_prefs.style', _posterStyle.name);
+    _writeBool('poster_prefs.showTitle', true);
+    _writeBool('poster_prefs.showRating', true);
+    _writeString('poster_prefs.corner', _posterCorner.name);
     notifyListeners();
   }
 

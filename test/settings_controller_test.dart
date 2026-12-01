@@ -1,4 +1,4 @@
-import 'package:flutter_test/flutter_test.dart';
+﻿import 'package:flutter_test/flutter_test.dart';
 import 'package:movexa/core/content/content_type.dart';
 import 'package:movexa/core/library/library_models.dart';
 import 'package:movexa/core/settings/app_settings.dart';
@@ -389,7 +389,7 @@ void main() {
     expect(settings.kenBurns, isTrue);
     expect(settings.launchAnimation, isTrue);
     expect(settings.glassIntensity, 1);
-    expect(settings.animationStyle, AppAnimationStyle.standard);
+    expect(settings.animationStyle, AppAnimationStyle.normal);
 
     settings.setRotatingBackground(false);
     settings.setKenBurns(false);
@@ -421,6 +421,6 @@ void main() {
     expect(restored.kenBurns, isTrue);
     expect(restored.launchAnimation, isTrue);
     expect(restored.glassIntensity, 1);
-    expect(restored.animationStyle, AppAnimationStyle.standard);
+    expect(restored.animationStyle, AppAnimationStyle.normal);
   });
 }

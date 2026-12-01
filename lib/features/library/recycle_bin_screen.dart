@@ -6,6 +6,7 @@ import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/app_dialog.dart';
 import '../../core/ui/content_widgets.dart';
+import '../../core/ui/page_scaffold.dart';
 import '../../core/ui/settings_widgets.dart';
 import '../../core/ui/state_views.dart';
 import '../catalogue/data/mock_catalogue.dart';
@@ -48,29 +49,26 @@ class RecycleBinScreen extends StatelessWidget {
           }).toList(growable: false)
         : allDeleted;
     final bool hiddenByKids = deleted.length != allDeleted.length;
-    return Scaffold(
+    return AppPageScaffold(
       key: const ValueKey<String>('recycle-bin-screen'),
-      backgroundColor: palette.bg,
-      appBar: AppBar(
-        title: const Text('Recycle Bin'),
-        actions: <Widget>[
-          if (deleted.isNotEmpty)
-            TextButton(
-              key: const ValueKey<String>('recycle-empty'),
-              onPressed: () async {
-                final bool confirmed = await showAppDialog(
-                  context,
-                  title: 'Empty Recycle Bin?',
-                  message: 'Every deleted library item is removed permanently.',
-                  confirmLabel: 'Empty',
-                  destructive: true,
-                );
-                if (confirmed) settings.emptyRecycleBin();
-              },
-              child: const Text('Empty'),
-            ),
-        ],
-      ),
+      title: 'Recycle Bin',
+      actions: <Widget>[
+        if (deleted.isNotEmpty)
+          TextButton(
+            key: const ValueKey<String>('recycle-empty'),
+            onPressed: () async {
+              final bool confirmed = await showAppDialog(
+                context,
+                title: 'Empty Recycle Bin?',
+                message: 'Every deleted library item is removed permanently.',
+                confirmLabel: 'Empty',
+                destructive: true,
+              );
+              if (confirmed) settings.emptyRecycleBin();
+            },
+            child: const Text('Empty'),
+          ),
+      ],
       body: deleted.isEmpty
           ? AppEmptyView(
               icon: Icons.delete_outline_rounded,

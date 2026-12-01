@@ -5,6 +5,7 @@ import '../../core/services/service_gate.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/app_dialog.dart';
+import '../../core/ui/page_scaffold.dart';
 import '../../core/ui/settings_widgets.dart';
 
 class DiscordSettingsScreen extends StatelessWidget {
@@ -37,8 +38,8 @@ class DiscordSettingsScreen extends StatelessWidget {
         builder: (BuildContext context) {
           final AppSettingsController settings = AppSettingsScope.of(context);
           final AppPalette palette = AppPalette.of(context);
-          return Scaffold(
-            appBar: AppBar(title: const Text('Discord')),
+          return AppPageScaffold(
+            title: 'Discord',
             body: ListView(
               padding: const EdgeInsets.fromLTRB(
                 AppSpacing.pageInset,

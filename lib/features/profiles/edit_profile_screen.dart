@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/app_dialog.dart';
+import '../../core/ui/page_scaffold.dart';
 import '../../core/ui/press_scale.dart';
 import 'profile_image_service.dart';
 
@@ -177,36 +178,30 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final AppPalette palette = AppPalette.of(context);
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (bool didPop, Object? result) {
         if (!didPop) _attemptPop();
       },
-      child: Scaffold(
+      child: AppPageScaffold(
         key: const ValueKey<String>('edit-profile-screen'),
-        backgroundColor: palette.bg,
-        appBar: AppBar(
-          backgroundColor: palette.bg,
-          surfaceTintColor: AppColors.transparent,
-          leading: IconButton(
-            key: const ValueKey<String>('edit-profile-back'),
-            tooltip: 'Back',
-            onPressed: _attemptPop,
-            icon: const Icon(Icons.arrow_back_rounded),
-          ),
-          title: const Text('Edit profile'),
-          actions: <Widget>[
-            Padding(
-              padding: const EdgeInsets.only(right: AppSpacing.x3),
-              child: TextButton(
-                key: const ValueKey<String>('edit-profile-save'),
-                onPressed: _canSave ? _save : null,
-                child: const Text('Save'),
-              ),
-            ),
-          ],
+        title: 'Edit profile',
+        leading: IconButton(
+          key: const ValueKey<String>('edit-profile-back'),
+          tooltip: 'Back',
+          onPressed: _attemptPop,
+          icon: const Icon(Icons.arrow_back_rounded),
         ),
+        actions: <Widget>[
+          Padding(
+            padding: const EdgeInsets.only(right: AppSpacing.x3),
+            child: TextButton(
+              key: const ValueKey<String>('edit-profile-save'),
+              onPressed: _canSave ? _save : null,
+              child: const Text('Save'),
+            ),
+          ),
+        ],
         body: Column(
           children: <Widget>[
             if (_picking) const LinearProgressIndicator(minHeight: 2),

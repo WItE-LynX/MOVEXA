@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../config/app_config.dart';
 import '../../core/services/service_gate.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/ui/page_scaffold.dart';
 import '../../core/ui/settings_widgets.dart';
 
 class PairTvScreen extends StatelessWidget {
@@ -16,8 +17,8 @@ class PairTvScreen extends StatelessWidget {
       child: Builder(
         builder: (BuildContext context) {
           final AppPalette palette = AppPalette.of(context);
-          return Scaffold(
-            appBar: AppBar(title: const Text('Pair a TV')),
+          return AppPageScaffold(
+            title: 'Pair a TV',
             body: ListView(
               padding: const EdgeInsets.fromLTRB(
                 AppSpacing.pageInset,

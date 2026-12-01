@@ -1,10 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/settings_widgets.dart';
 import 'companion_artwork_screen.dart';
 
+/// S41 — Appearance (CR-33).
+///
+/// Every value is persisted in [AppSettingsController] and resolved in the
+/// theme layer. The live preview at the top uses the real palette, radius and
+/// accent tokens, so changes are visible before leaving the page.
 class AppearanceScreen extends StatelessWidget {
   const AppearanceScreen({super.key});
 
@@ -15,21 +21,28 @@ class AppearanceScreen extends StatelessWidget {
     'Noto Sans',
   ];
 
+  static const List<(String, Color)> _glassTints = <(String, Color)>[
+    ('Neutral', Color(0xFF101013)),
+    ('Violet', Color(0xFF1A1030)),
+    ('Warm', Color(0xFF2A1810)),
+    ('Cool', Color(0xFF0F1A24)),
+    ('Black', Color(0xFF000000)),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final AppSettingsController settings = AppSettingsScope.of(context);
     final AppPalette palette = AppPalette.of(context);
-    final String? previewFont =
-        settings.fontFamily == 'System' ? null : settings.fontFamily;
 
     return SettingsPage(
       title: 'Appearance',
       onReset: settings.resetAppearance,
       resetMessage:
-          'Theme, accent, font, motion, glass and background rotation return '
-          'to their defaults. Companion and artwork choices are unchanged.',
+          'Theme, accent, surface, corners, typography, motion, glass and '
+          'background rotation return to their defaults. Companion and artwork '
+          'choices are unchanged.',
       children: <Widget>[
-        _AppearancePreview(settings: settings),
+        _LivePreview(settings: settings),
         const SettingsSectionLabel('Theme'),
         SettingsCard(
           children: <Widget>[
@@ -41,27 +54,19 @@ class AppearanceScreen extends StatelessWidget {
                   Text('Background', style: AppText.headline),
                   const SizedBox(height: AppSpacing.x1),
                   Text(
-                    'System follows the device; only the dark palette exists '
-                    'in v1. AMOLED uses pure black backgrounds.',
+                    'System follows the device. Light is a complete light '
+                    'palette; AMOLED uses pure black; Dim keeps white text on '
+                    'low-luminance grey.',
                     style: AppText.caption.copyWith(
                       color: palette.textSecondary,
                     ),
                   ),
                   const SizedBox(height: AppSpacing.x3),
                   SettingsSegmented<AppThemeMode>(
-                    options: const <SettingsSegmentedOption<AppThemeMode>>[
-                      SettingsSegmentedOption<AppThemeMode>(
-                        AppThemeMode.system,
-                        'System',
-                      ),
-                      SettingsSegmentedOption<AppThemeMode>(
-                        AppThemeMode.dark,
-                        'Dark',
-                      ),
-                      SettingsSegmentedOption<AppThemeMode>(
-                        AppThemeMode.amoled,
-                        'AMOLED',
-                      ),
+                    key: const ValueKey<String>('appearance-theme-mode'),
+                    options: <SettingsSegmentedOption<AppThemeMode>>[
+                      for (final AppThemeMode mode in AppThemeMode.values)
+                        SettingsSegmentedOption<AppThemeMode>(mode, mode.label),
                     ],
                     value: settings.themeMode,
                     onChanged: settings.setThemeMode,
@@ -75,38 +80,227 @@ class AppearanceScreen extends StatelessWidget {
         SettingsCard(
           children: <Widget>[
             Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.x4,
+                AppSpacing.x4,
+                AppSpacing.x4,
+                AppSpacing.x3,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  SettingsSegmented<AccentMode>(
+                    key: const ValueKey<String>('appearance-accent-mode'),
+                    options: <SettingsSegmentedOption<AccentMode>>[
+                      for (final AccentMode mode in AccentMode.values)
+                        SettingsSegmentedOption<AccentMode>(mode, mode.label),
+                    ],
+                    value: settings.accentMode,
+                    onChanged: settings.setAccentMode,
+                  ),
+                  const SizedBox(height: AppSpacing.x3),
+                  if (settings.accentMode == AccentMode.preset)
+                    Wrap(
+                      spacing: AppSpacing.x3,
+                      runSpacing: AppSpacing.x3,
+                      children: <Widget>[
+                        for (int index = 0;
+                            index < AppAccents.options.length;
+                            index++)
+                          _AccentSwatch(
+                            option: AppAccents.options[index],
+                            selected: settings.accentIndex == index,
+                            onTap: () => settings.setAccentIndex(index),
+                          ),
+                      ],
+                    ),
+                  if (settings.accentMode == AccentMode.custom)
+                    _ColourPicker(
+                      key: const ValueKey<String>('appearance-custom-accent'),
+                      value: settings.customAccentColor,
+                      onChanged: settings.setCustomAccent,
+                    ),
+                  if (settings.accentMode == AccentMode.gradient) ...<Widget>[
+                    Text(
+                      'Gradient start',
+                      style: AppText.rowLabel,
+                    ),
+                    const SizedBox(height: AppSpacing.x2),
+                    _ColourPicker(
+                      key: const ValueKey<String>('appearance-gradient-start'),
+                      value: settings.customAccentColor,
+                      onChanged: settings.setCustomAccent,
+                    ),
+                    const SizedBox(height: AppSpacing.x4),
+                    Text('Gradient end', style: AppText.rowLabel),
+                    const SizedBox(height: AppSpacing.x2),
+                    _ColourPicker(
+                      key: const ValueKey<String>('appearance-gradient-end'),
+                      value: settings.gradientAccentColor,
+                      onChanged: settings.setGradientAccent,
+                    ),
+                    const SizedBox(height: AppSpacing.x3),
+                    Container(
+                      height: 18,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(AppRadius.pill),
+                        gradient: LinearGradient(
+                          colors: <Color>[
+                            settings.customAccentColor,
+                            settings.gradientAccentColor,
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                  if (settings.accentMode == AccentMode.dynamic)
+                    Text(
+                      'Dynamic colour reads the Android 12+ wallpaper. The '
+                      'optional dynamic_color package is not bundled in this '
+                      'offline build, so the custom accent is used as the '
+                      'graceful fallback. Your choice is stored.',
+                      style: AppText.caption.copyWith(
+                        color: palette.textSecondary,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SettingsSectionLabel('Surface & shape'),
+        SettingsCard(
+          children: <Widget>[
+            Padding(
               padding: const EdgeInsets.all(AppSpacing.x4),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Wrap(
-                    spacing: AppSpacing.x4,
-                    runSpacing: AppSpacing.x4,
-                    children: <Widget>[
-                      for (int index = 0;
-                          index < AppAccents.options.length;
-                          index++)
-                        _AccentSwatch(
-                          option: AppAccents.options[index],
-                          selected: settings.accentIndex == index,
-                          onTap: () => settings.setAccentIndex(index),
+                  Text('Surface style', style: AppText.rowTitle),
+                  const SizedBox(height: AppSpacing.x2),
+                  SettingsSegmented<SurfaceStyle>(
+                    key: const ValueKey<String>('appearance-surface-style'),
+                    options: <SettingsSegmentedOption<SurfaceStyle>>[
+                      for (final SurfaceStyle style in SurfaceStyle.values)
+                        SettingsSegmentedOption<SurfaceStyle>(
+                          style,
+                          style.label,
                         ),
                     ],
+                    value: settings.surfaceStyle,
+                    onChanged: settings.setSurfaceStyle,
                   ),
-                  const SizedBox(height: AppSpacing.x3),
+                  const SizedBox(height: AppSpacing.x4),
+                  Text('Card style', style: AppText.rowTitle),
+                  const SizedBox(height: AppSpacing.x2),
+                  SettingsSegmented<CardStyle>(
+                    key: const ValueKey<String>('appearance-card-style'),
+                    options: <SettingsSegmentedOption<CardStyle>>[
+                      for (final CardStyle style in CardStyle.values)
+                        SettingsSegmentedOption<CardStyle>(style, style.label),
+                    ],
+                    value: settings.cardStyle,
+                    onChanged: settings.setCardStyle,
+                  ),
+                  const SizedBox(height: AppSpacing.x4),
+                  Text('Corner roundness', style: AppText.rowTitle),
+                  const SizedBox(height: AppSpacing.x2),
+                  SettingsSegmented<AppCornerStyle>(
+                    key: const ValueKey<String>('appearance-corners'),
+                    options: <SettingsSegmentedOption<AppCornerStyle>>[
+                      for (final AppCornerStyle style in AppCornerStyle.values)
+                        SettingsSegmentedOption<AppCornerStyle>(
+                          style,
+                          style.label,
+                        ),
+                    ],
+                    value: settings.cornerStyle,
+                    onChanged: settings.setCornerStyle,
+                  ),
+                  const SizedBox(height: AppSpacing.x4),
+                  Text('Poster corner', style: AppText.rowTitle),
+                  const SizedBox(height: AppSpacing.x1),
                   Text(
-                    'Coral is the MOVEXA default. Violet is only one of the '
-                    'available choices.',
+                    'The existing Poster, Compact and Wide styles keep their '
+                    'aspect ratios.',
                     style: AppText.caption.copyWith(
                       color: palette.textSecondary,
                     ),
+                  ),
+                  const SizedBox(height: AppSpacing.x2),
+                  SettingsSegmented<PosterCorner>(
+                    key: const ValueKey<String>('appearance-poster-corner'),
+                    options: <SettingsSegmentedOption<PosterCorner>>[
+                      for (final PosterCorner corner in PosterCorner.values)
+                        SettingsSegmentedOption<PosterCorner>(
+                          corner,
+                          corner.label,
+                        ),
+                    ],
+                    value: settings.posterCorner,
+                    onChanged: settings.setPosterCorner,
                   ),
                 ],
               ),
             ),
           ],
         ),
-        const SettingsSectionLabel('Font'),
+        const SettingsSectionLabel('Typography'),
+        SettingsCard(
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.x5,
+                AppSpacing.x4,
+                AppSpacing.x5,
+                AppSpacing.x2,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Text('Text scale', style: AppText.rowTitle),
+                      ),
+                      Text(
+                        '${(settings.textScale * 100).round()}%',
+                        style: AppText.rowSubtitle.copyWith(
+                          color: palette.accent,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                  Slider(
+                    key: const ValueKey<String>('appearance-text-scale'),
+                    value: settings.textScale,
+                    min: 0.85,
+                    max: 1.3,
+                    divisions: 9,
+                    label: '${(settings.textScale * 100).round()}%',
+                    onChanged: settings.setTextScale,
+                  ),
+                  const SizedBox(height: AppSpacing.x2),
+                  Text('Density', style: AppText.rowTitle),
+                  const SizedBox(height: AppSpacing.x2),
+                  SettingsSegmented<TextDensity>(
+                    key: const ValueKey<String>('appearance-text-density'),
+                    options: <SettingsSegmentedOption<TextDensity>>[
+                      for (final TextDensity density in TextDensity.values)
+                        SettingsSegmentedOption<TextDensity>(
+                          density,
+                          density.label,
+                        ),
+                    ],
+                    value: settings.textDensity,
+                    onChanged: settings.setTextDensity,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
         SettingsCard(
           children: <Widget>[
             SettingsChoiceList<String>(
@@ -126,8 +320,94 @@ class AppearanceScreen extends StatelessWidget {
           ],
         ),
         InfoBanner(
-          message: 'Fonts are bundled with the app. Remote font download is '
-              'disabled and no font is fetched at runtime.',
+          message: 'Only bundled open-licence fonts are listed: Inter, Nunito '
+              'and Noto Sans. No font is fetched at runtime. Supply another '
+              'open-licence font file to add it to this list.',
+        ),
+        const SettingsSectionLabel('Badges'),
+        SettingsCard(
+          children: <Widget>[
+            SettingsSwitchTile(
+              key: const ValueKey<String>('appearance-badge-accent'),
+              icon: Icons.new_releases_outlined,
+              title: 'Accent badges',
+              subtitle: 'Draw rating stars and language outlines in the accent '
+                  'colour instead of the kit amber/white',
+              value: settings.badgeAccent,
+              onChanged: settings.setBadgeAccent,
+            ),
+          ],
+        ),
+        const SettingsSectionLabel('Glass'),
+        SettingsCard(
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.x5,
+                AppSpacing.x4,
+                AppSpacing.x5,
+                AppSpacing.x2,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Text('Glass intensity', style: AppText.rowTitle),
+                      ),
+                      Text(
+                        settings.glassIntensity <= 0
+                            ? 'Off'
+                            : '${(settings.glassIntensity * 100).round()}%',
+                        style: AppText.rowSubtitle.copyWith(
+                          color: palette.accent,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.x1),
+                  Text(
+                    'Controls the dock and hamburger glass. Set it to Off for a '
+                    'tinted surface without blur; lower values show more of the '
+                    'artwork.',
+                    style: AppText.caption.copyWith(
+                      color: palette.textSecondary,
+                    ),
+                  ),
+                  Slider(
+                    key: const ValueKey<String>('appearance-glass-intensity'),
+                    value: settings.glassIntensity,
+                    min: 0,
+                    max: 1.4,
+                    divisions: 7,
+                    label: settings.glassIntensity <= 0
+                        ? 'Off'
+                        : '${(settings.glassIntensity * 100).round()}%',
+                    onChanged: settings.setGlassIntensity,
+                  ),
+                  const SizedBox(height: AppSpacing.x2),
+                  Text('Glass tint', style: AppText.rowTitle),
+                  const SizedBox(height: AppSpacing.x2),
+                  Wrap(
+                    spacing: AppSpacing.x3,
+                    runSpacing: AppSpacing.x3,
+                    children: <Widget>[
+                      for (final (String, Color) tint in _glassTints)
+                        _GlassTintSwatch(
+                          name: tint.$1,
+                          color: tint.$2,
+                          selected: settings.glassTintColor.toARGB32() ==
+                              tint.$2.toARGB32(),
+                          onTap: () => settings.setGlassTint(tint.$2),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
         const SettingsSectionLabel('Motion'),
         SettingsCard(
@@ -221,60 +501,6 @@ class AppearanceScreen extends StatelessWidget {
             ),
           ],
         ),
-        const SettingsSectionLabel('Glass'),
-        SettingsCard(
-          children: <Widget>[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.x5,
-                AppSpacing.x4,
-                AppSpacing.x5,
-                AppSpacing.x2,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Row(
-                    children: <Widget>[
-                      Expanded(
-                        child: Text('Glass intensity', style: AppText.rowTitle),
-                      ),
-                      Text(
-                        settings.glassIntensity <= 0
-                            ? 'Off'
-                            : '${(settings.glassIntensity * 100).round()}%',
-                        style: AppText.rowSubtitle.copyWith(
-                          color: palette.accent,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: AppSpacing.x1),
-                  Text(
-                    'Controls the dock and hamburger glass. Set it to Off for a '
-                    'tinted surface without blur; lower values show more of the '
-                    'artwork.',
-                    style: AppText.caption.copyWith(
-                      color: palette.textSecondary,
-                    ),
-                  ),
-                  Slider(
-                    key: const ValueKey<String>('appearance-glass-intensity'),
-                    value: settings.glassIntensity,
-                    min: 0,
-                    max: 1.4,
-                    divisions: 7,
-                    label: settings.glassIntensity <= 0
-                        ? 'Off'
-                        : '${(settings.glassIntensity * 100).round()}%',
-                    onChanged: settings.setGlassIntensity,
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
         const SettingsSectionLabel('Performance'),
         SettingsCard(
           children: <Widget>[
@@ -349,64 +575,6 @@ class AppearanceScreen extends StatelessWidget {
             ),
           ],
         ),
-        const InfoBanner(
-          message: 'English only in v1. The layout is localization-ready, but '
-              'no language picker or font download is offered.',
-        ),
-        Padding(
-          padding: const EdgeInsets.only(top: AppSpacing.x2),
-          child: Text(
-            'Preview',
-            style: AppText.overline.copyWith(color: palette.accent),
-          ),
-        ),
-        const SizedBox(height: AppSpacing.x2),
-        Container(
-          padding: const EdgeInsets.all(AppSpacing.x5),
-          decoration: BoxDecoration(
-            color: palette.surface,
-            borderRadius: BorderRadius.circular(AppRadius.card),
-            border: Border.all(color: palette.divider),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(
-                'MOVEXA',
-                style: AppText.largeTitle.copyWith(
-                  fontFamily: previewFont,
-                  letterSpacing: 2.2,
-                ),
-              ),
-              const SizedBox(height: AppSpacing.x1),
-              Text(
-                'Your gateway to endless fantasies.',
-                style: AppText.body.copyWith(fontFamily: previewFont),
-              ),
-              const SizedBox(height: AppSpacing.x4),
-              Wrap(
-                spacing: AppSpacing.x3,
-                runSpacing: AppSpacing.x2,
-                children: <Widget>[
-                  FilledButton(
-                    onPressed: () {},
-                    child: Text(
-                      'Primary action',
-                      style: AppText.button.copyWith(fontFamily: previewFont),
-                    ),
-                  ),
-                  OutlinedButton(
-                    onPressed: () {},
-                    child: Text(
-                      'Secondary',
-                      style: AppText.button.copyWith(fontFamily: previewFont),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
       ],
     );
   }
@@ -460,57 +628,358 @@ class _AccentSwatch extends StatelessWidget {
   }
 }
 
-class _AppearancePreview extends StatelessWidget {
-  const _AppearancePreview({required this.settings});
+class _GlassTintSwatch extends StatelessWidget {
+  const _GlassTintSwatch({
+    required this.name,
+    required this.color,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String name;
+  final Color color;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: '$name glass tint',
+      child: Tooltip(
+        message: name,
+        child: InkWell(
+          onTap: onTap,
+          customBorder: const CircleBorder(),
+          child: Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: color,
+              border: Border.all(
+                color: selected ? palette.accent : palette.divider,
+                width: selected ? 3 : 1,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// HSV + hex picker with live preview. No package is used.
+class _ColourPicker extends StatefulWidget {
+  const _ColourPicker({
+    super.key,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final Color value;
+  final ValueChanged<Color> onChanged;
+
+  @override
+  State<_ColourPicker> createState() => _ColourPickerState();
+}
+
+class _ColourPickerState extends State<_ColourPicker> {
+  late HSVColor _hsv = HSVColor.fromColor(widget.value);
+  late final TextEditingController _hex = TextEditingController(
+    text: _hexOf(widget.value),
+  );
+
+  static String _hexOf(Color color) {
+    final int argb = color.toARGB32();
+    return '#${(argb & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';
+  }
+
+  @override
+  void didUpdateWidget(covariant _ColourPicker oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.value.toARGB32() != widget.value.toARGB32()) {
+      _hsv = HSVColor.fromColor(widget.value);
+      _hex.text = _hexOf(widget.value);
+    }
+  }
+
+  @override
+  void dispose() {
+    _hex.dispose();
+    super.dispose();
+  }
+
+  void _apply(HSVColor hsv) {
+    setState(() => _hsv = hsv);
+    final Color color = hsv.toColor();
+    _hex.text = _hexOf(color);
+    widget.onChanged(color);
+  }
+
+  void _applyHex(String raw) {
+    final String cleaned = raw.replaceAll('#', '').trim();
+    if (cleaned.length != 6) return;
+    final int? parsed = int.tryParse(cleaned, radix: 16);
+    if (parsed == null) return;
+    final Color color = Color(0xFF000000 | parsed);
+    setState(() => _hsv = HSVColor.fromColor(color));
+    widget.onChanged(color);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                color: _hsv.toColor(),
+                borderRadius: BorderRadius.circular(AppRadius.small),
+                border: Border.all(color: palette.divider),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.x3),
+            Expanded(
+              child: TextField(
+                key: const ValueKey<String>('appearance-hex-field'),
+                controller: _hex,
+                decoration: const InputDecoration(
+                  labelText: 'Hex colour',
+                  hintText: '#9B6DFF',
+                ),
+                inputFormatters: <TextInputFormatter>[
+                  FilteringTextInputFormatter.allow(RegExp(r'[#0-9a-fA-F]')),
+                  LengthLimitingTextInputFormatter(7),
+                ],
+                onSubmitted: _applyHex,
+                onChanged: _applyHex,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.x3),
+        _ChannelSlider(
+          label: 'Hue',
+          value: _hsv.hue,
+          max: 360,
+          activeColor: HSVColor.fromAHSV(1, _hsv.hue, 1, 1).toColor(),
+          onChanged: (double value) => _apply(_hsv.withHue(value)),
+        ),
+        _ChannelSlider(
+          label: 'Saturation',
+          value: _hsv.saturation,
+          max: 1,
+          activeColor: _hsv.toColor(),
+          onChanged: (double value) => _apply(_hsv.withSaturation(value)),
+        ),
+        _ChannelSlider(
+          label: 'Brightness',
+          value: _hsv.value,
+          max: 1,
+          activeColor: _hsv.toColor(),
+          onChanged: (double value) => _apply(_hsv.withValue(value)),
+        ),
+      ],
+    );
+  }
+}
+
+class _ChannelSlider extends StatelessWidget {
+  const _ChannelSlider({
+    required this.label,
+    required this.value,
+    required this.max,
+    required this.activeColor,
+    required this.onChanged,
+  });
+
+  final String label;
+  final double value;
+  final double max;
+  final Color activeColor;
+  final ValueChanged<double> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    return Row(
+      children: <Widget>[
+        SizedBox(
+          width: 78,
+          child: Text(
+            label,
+            style: AppText.caption.copyWith(color: palette.textSecondary),
+          ),
+        ),
+        Expanded(
+          child: SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+              activeTrackColor: activeColor,
+              thumbColor: activeColor,
+            ),
+            child: Slider(
+              value: value,
+              min: 0,
+              max: max,
+              onChanged: onChanged,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Live preview card. Uses the current theme extension values so surface,
+/// radius, accent and typography changes show immediately.
+class _LivePreview extends StatelessWidget {
+  const _LivePreview({required this.settings});
 
   final AppSettingsController settings;
 
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
+    final AppShapes shapes = AppShapes.of(context);
+    final Color accent = settings.accent;
+    final Color second = settings.accentSecond ?? accent;
+    final String? previewFont =
+        settings.fontFamily == 'System' ? null : settings.fontFamily;
+
     return Container(
+      key: const ValueKey<String>('appearance-live-preview'),
       margin: const EdgeInsets.only(bottom: AppSpacing.x4),
       padding: const EdgeInsets.all(AppSpacing.x4),
       decoration: BoxDecoration(
         color: palette.surface,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(color: palette.accent.withValues(alpha: 0.32)),
-      ),
-      child: Row(
-        children: <Widget>[
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: palette.accent,
-              borderRadius: BorderRadius.circular(AppRadius.small),
-            ),
-            child: Icon(
-              Icons.play_arrow_rounded,
-              color: palette.onAccent,
-              size: 28,
-            ),
-          ),
-          const SizedBox(width: AppSpacing.x3),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  '${AppAccents.options[settings.accentIndex].name} · '
-                  '${settings.amoled ? 'AMOLED' : 'Dark'}',
-                  style: AppText.rowLabel,
+        borderRadius: BorderRadius.circular(
+          AppRadius.card * shapes.radiusScale,
+        ),
+        border: Border.all(color: accent.withValues(alpha: 0.42)),
+        boxShadow: shapes.surfaceStyle == SurfaceStyle.elevated
+            ? <BoxShadow>[
+                BoxShadow(
+                  color: palette.shadow,
+                  blurRadius: 18,
+                  offset: const Offset(0, 6),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  '${settings.fontFamily} · '
-                  '${settings.reduceMotion ? 'Reduced motion' : 'Motion on'}',
-                  style: AppText.caption.copyWith(
-                    color: palette.textSecondary,
+              ]
+            : null,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: <Color>[accent, second],
+                  ),
+                  borderRadius: BorderRadius.circular(
+                    AppRadius.small * shapes.radiusScale,
                   ),
                 ),
-              ],
-            ),
+                child: const Icon(
+                  Icons.play_arrow_rounded,
+                  color: AppColors.onAccent,
+                  size: 28,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.x3),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      '${settings.accentLabel} · ${settings.themeMode.label}',
+                      style: AppText.rowLabel.copyWith(fontFamily: previewFont),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${settings.surfaceStyle.label} surface · '
+                      '${settings.cornerStyle.label} corners · '
+                      '${(settings.textScale * 100).round()}% text',
+                      style: AppText.caption.copyWith(
+                        color: palette.textSecondary,
+                        fontFamily: previewFont,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.x4),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Container(
+                  height: 72,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(
+                      AppRadius.card * shapes.radiusScale,
+                    ),
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: <Color>[
+                        palette.surface2,
+                        accent.withValues(alpha: 0.35),
+                      ],
+                    ),
+                  ),
+                  child: Center(
+                    child: Text(
+                      'Aa',
+                      style: AppText.title.copyWith(
+                        fontFamily: previewFont,
+                        color: palette.textPrimary,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.x3),
+              Column(
+                children: <Widget>[
+                  Container(
+                    width: 44,
+                    height: 18,
+                    decoration: BoxDecoration(
+                      color: accent,
+                      borderRadius: BorderRadius.circular(
+                        AppRadius.pill,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.x2),
+                  Container(
+                    width: 44,
+                    height: 18,
+                    decoration: BoxDecoration(
+                      color: palette.surface2,
+                      borderRadius: BorderRadius.circular(
+                        AppRadius.pill,
+                      ),
+                      border: Border.all(color: palette.divider),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
         ],
       ),

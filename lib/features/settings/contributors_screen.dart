@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../core/ui/page_scaffold.dart';
 import '../../core/ui/settings_widgets.dart';
 
 class ContributorsScreen extends StatelessWidget {
@@ -17,17 +18,16 @@ class ContributorsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
-    return Scaffold(
-      appBar: AppBar(title: const Text('Contributors')),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.pageInset,
-            AppSpacing.x4,
-            AppSpacing.pageInset,
-            AppSpacing.x8,
-          ),
-          children: <Widget>[
+    return AppPageScaffold(
+      title: 'Contributors',
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.pageInset,
+          AppSpacing.x4,
+          AppSpacing.pageInset,
+          AppSpacing.x8,
+        ),
+        children: <Widget>[
             const InfoBanner(
               message: 'These credits are bundled with the app. Phase 1 makes '
                   'no remote contributor request.',
@@ -119,7 +119,6 @@ class ContributorsScreen extends StatelessWidget {
             ),
           ],
         ),
-      ),
     );
   }
 }
@@ -133,46 +132,44 @@ class _LicenceTextScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
-    return Scaffold(
-      appBar: AppBar(title: Text(title)),
-      body: SafeArea(
-        child: FutureBuilder<String>(
-          future: DefaultAssetBundle.of(context).loadString(asset),
-          builder: (BuildContext context, AsyncSnapshot<String> snapshot) {
-            if (snapshot.connectionState != ConnectionState.done) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            if (snapshot.hasError) {
-              return Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(AppSpacing.pageInset),
-                  child: Text(
-                    'The bundled licence text could not be read.',
-                    textAlign: TextAlign.center,
-                    style: AppText.body,
-                  ),
+    return AppPageScaffold(
+      title: title,
+      body: FutureBuilder<String>(
+        future: DefaultAssetBundle.of(context).loadString(asset),
+        builder: (BuildContext context, AsyncSnapshot<String> snapshot) {
+          if (snapshot.connectionState != ConnectionState.done) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snapshot.hasError) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.pageInset),
+                child: Text(
+                  'The bundled licence text could not be read.',
+                  textAlign: TextAlign.center,
+                  style: AppText.body,
                 ),
-              );
-            }
-            return ListView(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.pageInset,
-                AppSpacing.x4,
-                AppSpacing.pageInset,
-                AppSpacing.x8,
               ),
-              children: <Widget>[
-                SelectableText(
-                  snapshot.data ?? '',
-                  style: AppText.caption.copyWith(
-                    color: palette.textSecondary,
-                    height: 1.5,
-                  ),
-                ),
-              ],
             );
-          },
-        ),
+          }
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.pageInset,
+              AppSpacing.x4,
+              AppSpacing.pageInset,
+              AppSpacing.x8,
+            ),
+            children: <Widget>[
+              SelectableText(
+                snapshot.data ?? '',
+                style: AppText.caption.copyWith(
+                  color: palette.textSecondary,
+                  height: 1.5,
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }

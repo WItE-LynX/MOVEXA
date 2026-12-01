@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 import 'app_dialog.dart';
+import 'page_scaffold.dart';
+import 'press_scale.dart';
 
 class SettingsSectionLabel extends StatelessWidget {
   const SettingsSectionLabel(this.label, {super.key});
@@ -37,6 +39,7 @@ class SettingsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
+    final AppShapes shapes = AppShapes.of(context);
     final List<Widget> rows = <Widget>[];
     for (int index = 0; index < children.length; index++) {
       if (index > 0) {
@@ -56,9 +59,24 @@ class SettingsCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: AppSpacing.x4),
       color: palette.surface,
       surfaceTintColor: AppColors.transparent,
-      elevation: 0,
+      elevation: shapes.surfaceStyle == SurfaceStyle.elevated ||
+              shapes.cardStyle == CardStyle.elevated
+          ? 4
+          : 0,
+      shadowColor: palette.shadow,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.card),
+        borderRadius: BorderRadius.circular(
+          AppRadius.card * shapes.radiusScale,
+        ),
+        side: BorderSide(
+          color: shapes.cardStyle == CardStyle.outlined
+              ? palette.divider
+              : shapes.surfaceStyle == SurfaceStyle.glass
+                  ? palette.textPrimary.withValues(
+                      alpha: palette.isLight ? 0.06 : 0.08,
+                    )
+                  : AppColors.transparent,
+        ),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(children: rows),
@@ -330,6 +348,7 @@ class SettingsSegmented<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
+    final AppShapes shapes = AppShapes.of(context);
     return Container(
       height: 56,
       padding: const EdgeInsets.all(AppSpacing.x1),
@@ -345,32 +364,39 @@ class SettingsSegmented<T> extends StatelessWidget {
                 button: true,
                 selected: option.value == value,
                 label: option.label,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => onChanged(option.value),
-                  child: AnimatedContainer(
-                    duration: AppDurations.fast,
-                    curve: Curves.easeOut,
-                    height: 48,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: option.value == value
-                          ? palette.accent
-                          : AppColors.transparent,
-                      borderRadius: BorderRadius.circular(AppRadius.pill),
-                    ),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.x2,
-                    ),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        option.label,
-                        style: AppText.rowSubtitle.copyWith(
-                          fontWeight: FontWeight.w600,
-                          color: option.value == value
-                              ? palette.onAccent
-                              : palette.textSecondary,
+                child: PressScale(
+                  scale: 0.96,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => onChanged(option.value),
+                    child: AnimatedContainer(
+                      duration: AppDurations.fast,
+                      curve: Curves.easeOut,
+                      height: 48,
+                      alignment: Alignment.center,
+                      decoration: option.value == value
+                          ? shapes.accentDecoration(
+                              accent: palette.accent,
+                              borderRadius:
+                                  BorderRadius.circular(AppRadius.pill),
+                            )
+                          : BoxDecoration(
+                              borderRadius:
+                                  BorderRadius.circular(AppRadius.pill),
+                            ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.x2,
+                      ),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          option.label,
+                          style: AppText.rowSubtitle.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: option.value == value
+                                ? palette.onAccent
+                                : palette.textSecondary,
+                          ),
                         ),
                       ),
                     ),
@@ -543,7 +569,8 @@ class SettingsOrderList extends StatelessWidget {
                         TextButton.icon(
                           onPressed:
                               index == 0 ? null : () => onMove(index, -1),
-                          icon: const Icon(Icons.arrow_upward_rounded, size: 18),
+                          icon:
+                              const Icon(Icons.arrow_upward_rounded, size: 18),
                           label: const Text('Up'),
                         ),
                         TextButton.icon(
@@ -597,29 +624,25 @@ class SettingsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(title),
-        actions: actions,
-      ),
-      body: SafeArea(
-        child: ListView(
-          key: ValueKey<String>('settings-page-$title'),
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.pageInset,
-            AppSpacing.x2,
-            AppSpacing.pageInset,
-            AppSpacing.x8,
-          ),
-          children: <Widget>[
-            ...children,
-            if (onReset != null)
-              SettingsResetButton(
-                onReset: onReset!,
-                message: resetMessage,
-              ),
-          ],
+    return AppPageScaffold(
+      title: title,
+      actions: actions,
+      body: ListView(
+        key: ValueKey<String>('settings-page-$title'),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.pageInset,
+          AppSpacing.x2,
+          AppSpacing.pageInset,
+          AppSpacing.x8,
         ),
+        children: <Widget>[
+          ...children,
+          if (onReset != null)
+            SettingsResetButton(
+              onReset: onReset!,
+              message: resetMessage,
+            ),
+        ],
       ),
     );
   }
@@ -677,12 +700,15 @@ class InfoBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
+    final AppShapes shapes = AppShapes.of(context);
     return Container(
       margin: const EdgeInsets.only(bottom: AppSpacing.x4),
       padding: const EdgeInsets.all(AppSpacing.x4),
       decoration: BoxDecoration(
         color: palette.accent.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(AppRadius.card),
+        borderRadius: BorderRadius.circular(
+          AppRadius.card * shapes.radiusScale,
+        ),
         border: Border.all(color: palette.accent.withValues(alpha: 0.28)),
       ),
       child: Row(

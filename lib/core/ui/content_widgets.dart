@@ -185,6 +185,7 @@ class CataloguePoster extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
+    final AppShapes shapes = AppShapes.of(context);
     final String title = entry.title.title;
     return Semantics(
       button: onTap != null,
@@ -195,10 +196,12 @@ class CataloguePoster extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           AspectRatio(
-            aspectRatio: AppSizes.seeAllPosterWidth /
-                AppSizes.seeAllPosterHeight,
+            aspectRatio:
+                AppSizes.seeAllPosterWidth / AppSizes.seeAllPosterHeight,
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(AppSizes.seeAllRadius),
+              borderRadius: BorderRadius.circular(
+                AppSizes.seeAllRadius * shapes.posterScale,
+              ),
               child: Stack(
                 fit: StackFit.expand,
                 children: <Widget>[
@@ -390,13 +393,18 @@ class LibraryRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
+    final AppShapes shapes = AppShapes.of(context);
     return Material(
       color: selected
           ? palette.accent.withValues(alpha: 0.10)
           : AppColors.transparent,
-      borderRadius: BorderRadius.circular(AppRadius.card),
+      borderRadius: BorderRadius.circular(
+        AppRadius.card * shapes.radiusScale,
+      ),
       child: InkWell(
-        borderRadius: BorderRadius.circular(AppRadius.card),
+        borderRadius: BorderRadius.circular(
+          AppRadius.card * shapes.radiusScale,
+        ),
         onTap: onTap,
         onLongPress: onLongPress,
         child: Padding(
@@ -407,7 +415,9 @@ class LibraryRow extends StatelessWidget {
           child: Row(
             children: <Widget>[
               ClipRRect(
-                borderRadius: BorderRadius.circular(AppSizes.listThumbRadius),
+                borderRadius: BorderRadius.circular(
+                  AppSizes.listThumbRadius * shapes.posterScale,
+                ),
                 child: SizedBox(
                   width: AppSizes.listThumbWidth,
                   height: AppSizes.listThumbHeight,

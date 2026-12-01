@@ -4,6 +4,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/ui/artwork.dart';
 import '../../core/ui/content_widgets.dart';
 import '../../core/ui/fullscreen_landscape.dart';
+import '../../core/ui/page_scaffold.dart';
 import '../catalogue/data/mock_catalogue.dart';
 
 /// S30 - Trailer.
@@ -36,23 +37,19 @@ class _TrailerScreenState extends State<TrailerScreen> {
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
     return FullscreenLandscape(
-      child: Scaffold(
+      child: AppPageScaffold(
         key: const ValueKey<String>('trailer-screen'),
-        backgroundColor: palette.bg,
-        appBar: AppBar(
-          title: const Text('Trailer'),
-          actions: <Widget>[
-            IconButton(
-              tooltip: _muted ? 'Unmute' : 'Mute',
-              onPressed: () => setState(() => _muted = !_muted),
-              icon: Icon(
-                _muted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
-              ),
+        title: 'Trailer',
+        actions: <Widget>[
+          IconButton(
+            tooltip: _muted ? 'Unmute' : 'Mute',
+            onPressed: () => setState(() => _muted = !_muted),
+            icon: Icon(
+              _muted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
             ),
-          ],
-        ),
-        body: SafeArea(
-          child: ListView(
+          ),
+        ],
+        body: ListView(
             padding: const EdgeInsets.fromLTRB(
               AppSpacing.pageInset,
               AppSpacing.x4,
@@ -141,7 +138,6 @@ class _TrailerScreenState extends State<TrailerScreen> {
               ),
             ],
           ),
-        ),
       ),
     );
   }

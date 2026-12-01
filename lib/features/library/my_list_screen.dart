@@ -856,6 +856,7 @@ class _GlassHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
+    final AppShapes shapes = AppShapes.of(context);
     final bool hasInitials = initials.trim().isNotEmpty;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -869,7 +870,10 @@ class _GlassHeader extends StatelessWidget {
         height: AppSizes.listTopPillHeight,
         padding: const EdgeInsets.only(left: AppSpacing.x2, right: 2),
         decoration: BoxDecoration(
-          color: AppColors.dockGlassTint(intensity),
+          color: AppColors.dockGlassTint(
+            intensity,
+            tint: shapes.glassTint,
+          ),
           borderRadius: BorderRadius.circular(AppRadius.pill),
           border: Border.all(color: AppColors.dockGlassBorder),
           gradient: const LinearGradient(
