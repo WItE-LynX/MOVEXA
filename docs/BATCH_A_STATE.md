@@ -2,7 +2,7 @@
 
 **Updated:** 1 December 2026
 **Task:** `D:\MOVEXA\prompts\BATCH_A_FINAL.md\TASK_ MOVEXA BATCH A FINAL_ fix the 3 de.txt`
-**Position:** STEP 0 DONE. STEP 1 DONE. STEP 2 M1 DONE. STEP 2 M2 DONE. Next: STEP 2, milestone M3 (CR-31–CR-33).
+**Position:** STEP 0 DONE. STEP 1 DONE. STEP 2 M1–M5 DONE. Next: STEP 3 device checks, then STEP 4 report and handoff.
 
 ## Baseline
 
@@ -131,14 +131,27 @@
 | Debug APK | DONE | `build\app\outputs\flutter-apk\app-debug.apk` (177,451,554 bytes) |
 | Milestone commit | DONE | `batch A: M4 settings` |
 
-## Next move (STEP 2 - M5 remaining local surfaces)
+## STEP 2 - M5 remaining local surfaces: DONE
 
-1. Replace the S14 Notifications route stub with a local fixture inbox (read/unread, empty state, no push permission).
-2. Replace the S80 Privacy Centre route stub with local-only privacy groups; account export/delete stay deferred.
-3. Add S84 local library import/export using JSON files and the existing backup envelope; no network, no MAL/AniList transfer.
-4. Add the DEV-ONLY S74 mock token hub (no purchase, no earning) and close the state/consistency gaps listed in `docs/DESIGN_AUDIT.md`.
-5. Tests, `flutter analyze` 0, full `flutter test`, debug APK; commit `batch A: M5 remaining local surfaces`; update this file.
+| Item | Status | Evidence |
+|---|---|---|
+| S14 local inbox | DONE | `notifications_screen.dart`: fixture rows grouped Today/Yesterday/Earlier, unread dots, mark all read, per-item dismiss, clear inbox with confirmation, filtered empty state, restore samples, deep link to local detail; no push permission requested |
+| S14 persistence | DONE | Read/dismissed ids in `notification_prefs.read` / `notification_prefs.dismissed`; survive Settings reset; restore clears both lists |
+| S80 Privacy Centre | DONE | `privacy_centre_screen.dart`: local data summary, incognito switch, Clear history and Clear recent searches with confirmations and scoped effects; cache/app lock "wired later"; account export/delete deferred; no analytics statement |
+| S84 import/export | DONE | `import_export_screen.dart` + `core/backup/local_transfer.dart`: schema-2 envelope parser, validation errors, paste/preview/count/conflict summary, additive merge by default, explicit replacement checkbox, import confirmation, empty envelopes blocked |
+| S74 token hub | DONE | `tokens_premium_screen.dart`: prominent DEV ONLY banner, guest gate, signed-in/premium/offline mock scenarios, append-only mock ledger with paging and Earned/Spent filters, labels for deferred login/server; no purchase, price, currency, card or store link |
+| Navigation | DONE | Routes `s14Subscriptions`, `s80PrivacyCentre`, `s84ImportExport`, `s74Tokens` implemented in the 76-route catalogue; `AppNavigator` resolves all four; Settings and Profile Premium entries open the real screens through `AppNavigator.push` |
+| Tests | DONE | 206 passed; `batch_a_m5_test.dart` adds 16 tests (inbox, privacy, transfer parser/preview/merge/replace/UI, token scenarios, route resolution, Settings search) |
+| `flutter analyze` | DONE | 0 issues |
+| Debug APK | DONE | `build\app\outputs\flutter-apk\app-debug.apk` (177,523,130 bytes) |
+| Milestone commit | DONE | `batch A: M5 remaining local surfaces` |
+
+## Next move (STEP 3 - device checks)
+
+1. Write `docs\BATCH_A_DEVICE_CHECKS.md`; run `adb devices` and record what is connected.
+2. If a device is available: install the debug APK and run the S14/S80/S84/S74 checks plus the Batch A profile checks in the task's whitelist; capture `MOVEXA_FRAMES` and PSS; sanity-check the arm64 release.
+3. Complete the manual gallery/look items, clean test files from the phone, and commit the device-check document without captures.
 
 ## Working tree
 
-STEP 0, STEP 1, M1, M2, M3 and M4 are committed. Captures and `build_logs\` remain uncommitted by design.
+STEP 0, STEP 1, M1, M2, M3, M4 and M5 are committed. Captures and `build_logs\` remain uncommitted by design.

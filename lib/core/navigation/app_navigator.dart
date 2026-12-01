@@ -34,6 +34,10 @@ import '../../features/discovery/search_screen.dart';
 import '../../features/library/downloads_screen.dart';
 import '../../features/library/history_screen.dart';
 import '../../features/library/my_list_screen.dart';
+import '../../features/notifications/notifications_screen.dart';
+import '../../features/premium/tokens_premium_screen.dart';
+import '../../features/settings/import_export_screen.dart';
+import '../../features/settings/privacy_centre_screen.dart';
 import '../../features/startup/boot_error_screen.dart';
 import '../../features/startup/onboarding_screen.dart';
 import '../../features/startup/splash_screen.dart';
@@ -149,6 +153,14 @@ class AppNavigator {
         return const AccessibilityScreen();
       case AppRoute.s87Notifications:
         return const NotificationSettingsScreen();
+      case AppRoute.s14Subscriptions:
+        return const NotificationsScreen();
+      case AppRoute.s80PrivacyCentre:
+        return const PrivacyCentreScreen();
+      case AppRoute.s84ImportExport:
+        return const ImportExportScreen();
+      case AppRoute.s74Tokens:
+        return const TokensPremiumScreen();
       default:
         return RouteStubScreen(route: route);
     }

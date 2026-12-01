@@ -12,18 +12,22 @@ import 'package:movexa/features/settings/customise_home_screen.dart';
 import 'package:movexa/features/settings/discord_settings_screen.dart';
 import 'package:movexa/features/settings/donate_screen.dart';
 import 'package:movexa/features/settings/download_location_screen.dart';
+import 'package:movexa/features/settings/import_export_screen.dart';
 import 'package:movexa/features/settings/navigation_bar_screen.dart';
 import 'package:movexa/features/settings/notification_settings_screen.dart';
 import 'package:movexa/features/settings/pair_tv_screen.dart';
 import 'package:movexa/features/settings/player_controls_screen.dart';
 import 'package:movexa/features/settings/player_settings_screen.dart';
 import 'package:movexa/features/settings/poster_cards_screen.dart';
+import 'package:movexa/features/settings/privacy_centre_screen.dart';
 import 'package:movexa/features/settings/reader_settings_screen.dart';
 import 'package:movexa/features/settings/settings_screen.dart';
 import 'package:movexa/features/settings/streaming_services_screen.dart';
 import 'package:movexa/features/settings/tap_zones_screen.dart';
 import 'package:movexa/features/settings/torrent_settings_screen.dart';
 import 'package:movexa/features/settings/tracker_settings_screen.dart';
+import 'package:movexa/features/notifications/notifications_screen.dart';
+import 'package:movexa/features/premium/tokens_premium_screen.dart';
 
 import 'test_harness.dart';
 
@@ -227,10 +231,16 @@ void main() {
       (const ContributorsScreen(), 'Contributors'),
       (const DonateScreen(), 'Donate'),
       (const PairTvScreen(), 'Pair a TV'),
+      (const NotificationsScreen(), 'Notifications'),
+      (const PrivacyCentreScreen(), 'Privacy Centre'),
+      (const ImportExportScreen(), 'Import / export'),
+      (const TokensPremiumScreen(), 'Tokens & Premium'),
     ];
 
     for (final (Widget screen, String title) in screens) {
       await tester.pumpWidget(testApp(screen, settings));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 320));
       await tester.pumpAndSettle();
       expect(find.text(title), findsWidgets, reason: title);
       expect(tester.takeException(), isNull, reason: title);

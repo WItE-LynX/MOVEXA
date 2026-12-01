@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 import '../../config/app_config.dart';
 import '../../core/build_info.dart';
 import '../../core/content/content_type.dart';
+import '../../core/navigation/app_navigator.dart';
 import '../../core/navigation/app_route.dart';
-import '../../core/navigation/route_stub_screen.dart';
 import '../../core/services/service_gate.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
@@ -115,7 +115,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   void _openRoute(BuildContext context, AppRoute route) {
-    _open(context, RouteStubScreen(route: route));
+    AppNavigator.push(context, route);
   }
 
   void _openLicences(BuildContext context) {
@@ -297,10 +297,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _SettingsEntry(
         section: 'Account & profile',
         title: 'Privacy Centre',
-        subtitle: 'Data, permissions and privacy controls',
+        subtitle: 'What is stored, incognito and local clearing',
         icon: Icons.privacy_tip_outlined,
-        trailing: const StatusPill(label: 'Later', configured: false),
         onTap: () => _openRoute(context, AppRoute.s80PrivacyCentre),
+      ),
+      _SettingsEntry(
+        section: 'Account & profile',
+        title: 'Tokens & Premium',
+        subtitle: 'DEV-only simulated balance and Premium states',
+        icon: Icons.workspace_premium_outlined,
+        trailing: const StatusPill(label: 'DEV', configured: false),
+        onTap: () => _openRoute(context, AppRoute.s74Tokens),
       ),
       _SettingsEntry(
         section: 'Appearance & navigation',
@@ -439,9 +446,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _SettingsEntry(
         section: 'Notifications & privacy',
         title: 'Notifications inbox',
-        subtitle: 'Release and social notifications · later phase',
+        subtitle: 'Local fixture inbox — no push permission requested',
         icon: Icons.notifications_none_rounded,
-        trailing: const StatusPill(label: 'Later', configured: false),
         onTap: () => _openRoute(context, AppRoute.s14Subscriptions),
       ),
       _SettingsEntry(
@@ -537,9 +543,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _SettingsEntry(
         section: 'About, legal & import/export',
         title: 'Import / export',
-        subtitle: 'MAL and AniList library transfer · later phase',
+        subtitle: 'Local JSON transfer — MAL and AniList stay later',
         icon: Icons.swap_horiz_rounded,
-        trailing: const StatusPill(label: 'Later', configured: false),
         onTap: () => _openRoute(context, AppRoute.s84ImportExport),
       ),
       _SettingsEntry(

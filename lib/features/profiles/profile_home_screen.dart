@@ -144,19 +144,11 @@ class _ProfileHomeScreenState extends State<ProfileHomeScreen>
                     ListTile(
                       key: const ValueKey<String>('profile-menu-premium'),
                       leading: const Icon(Icons.workspace_premium_outlined),
-                      title: const Text('Premium subscription'),
-                      subtitle: const Text('Tokens and Premium, coming later'),
+                      title: const Text('Tokens & Premium'),
+                      subtitle: const Text('DEV-only simulated states'),
                       onTap: () {
                         Navigator.of(sheetContext).pop();
-                        showAppDialog(
-                          context,
-                          title: 'Premium subscription',
-                          message: 'Tokens and Premium, coming in a later '
-                              'phase. There is no purchase or balance in this '
-                              'build.',
-                          confirmLabel: 'OK',
-                          cancelLabel: 'Close',
-                        );
+                        AppNavigator.push(context, AppRoute.s74Tokens);
                       },
                     ),
                     const SizedBox(height: AppSpacing.x4),

@@ -214,7 +214,11 @@ void main() {
       find.byKey(const ValueKey<String>('top-notifications')),
     );
     await tester.pumpAndSettle();
-    expect(find.text('S14'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('notifications-screen')),
+      findsOneWidget,
+    );
+    expect(find.text('Today'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
 

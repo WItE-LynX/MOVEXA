@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../backup/local_transfer.dart';
 import '../content/content_type.dart';
 import '../content/rail_catalogue.dart';
 import '../library/library_models.dart';
@@ -256,6 +257,11 @@ class AppSettingsController extends ChangeNotifier {
       category: category.defaultValue,
   };
 
+  /// S14 local fixture inbox state. Read/dismissed ids are content state, not
+  /// settings, so "Reset all settings" never clears them.
+  final Set<String> _readNotifications = <String>{};
+  final Set<String> _dismissedNotifications = <String>{};
+
   MangaDirection _mangaDirection = MangaDirection.vertical;
   ReaderFit _mangaFit = ReaderFit.width;
   ReaderTheme _mangaTheme = ReaderTheme.dark;
@@ -451,6 +457,18 @@ class AppSettingsController extends ChangeNotifier {
           category.defaultValue;
     }
     _notifications[NotificationCategory.accountSecurity] = true;
+
+    _readNotifications
+      ..clear()
+      ..addAll(
+        _prefs.getStringList('notification_prefs.read') ?? const <String>[],
+      );
+    _dismissedNotifications
+      ..clear()
+      ..addAll(
+        _prefs.getStringList('notification_prefs.dismissed') ??
+            const <String>[],
+      );
 
     _mangaDirection = _enumByName(
       MangaDirection.values,
@@ -1785,7 +1803,7 @@ class AppSettingsController extends ChangeNotifier {
   // ---------------------------------------------------------------------------
   // Local backup and export
   // ---------------------------------------------------------------------------
-  static const int backupSchema = 2;
+  static const int backupSchema = kLocalTransferSchema;
 
   String? get lastBackupEnvelope => _prefs.getString('backup_prefs.envelope');
 
@@ -2015,6 +2033,127 @@ class AppSettingsController extends ChangeNotifier {
     } catch (_) {
       return false;
     }
+  }
+
+  /// S84: validates a pasted envelope and compares it with the current local
+  /// library without applying anything.
+  LocalTransferPreview previewLocalImport(String raw) {
+    final LocalEnvelopeResult parsed = parseLocalEnvelope(raw);
+    final LocalEnvelope? envelope = parsed.envelope;
+    if (envelope == null) {
+      return LocalTransferPreview.invalid(
+        parsed.error ?? 'This export could not be read.',
+      );
+    }
+
+    int newTitles = 0;
+    int existingTitles = 0;
+    int conflictingTitles = 0;
+    final Set<String> importedIds = <String>{};
+    for (final LibraryEntry entry in envelope.library) {
+      importedIds.add(entry.titleId);
+      final LibraryEntry? local = _library[entry.titleId];
+      if (local == null) {
+        newTitles++;
+        continue;
+      }
+      existingTitles++;
+      if (!_sameMembership(local, entry)) conflictingTitles++;
+    }
+    final int localOnlyTitles =
+        _library.keys.where((String id) => !importedIds.contains(id)).length;
+    final int newLists = envelope.customLists
+        .where(
+          (CustomList list) =>
+              !_customLists.any((CustomList local) => local.id == list.id),
+        )
+        .length;
+    final int newHistory = envelope.history.where((HistoryEntry entry) {
+      final int index = _history.indexWhere(
+        (HistoryEntry local) => local.titleId == entry.titleId,
+      );
+      return index < 0 || entry.viewedAt.isAfter(_history[index].viewedAt);
+    }).length;
+
+    return LocalTransferPreview(
+      valid: true,
+      schema: envelope.schema,
+      createdAt: envelope.createdAt,
+      libraryCount: envelope.library.length,
+      listCount: envelope.customLists.length,
+      historyCount: envelope.history.length,
+      newTitles: newTitles,
+      existingTitles: existingTitles,
+      conflictingTitles: conflictingTitles,
+      localOnlyTitles: localOnlyTitles,
+      newLists: newLists,
+      newHistory: newHistory,
+    );
+  }
+
+  /// S84: merges a validated envelope into the local library.
+  ///
+  /// Existing titles are kept unless [replaceConflicts] is true, so a pasted
+  /// export can never silently overwrite a newer local row. History keeps the
+  /// newest row per title. Theme and preference blocks in the envelope are
+  /// ignored by design.
+  bool importLocalEnvelope(
+    String raw, {
+    bool replaceConflicts = false,
+  }) {
+    final LocalEnvelope? envelope = parseLocalEnvelope(raw).envelope;
+    if (envelope == null || envelope.isEmpty) return false;
+
+    for (final CustomList list in envelope.customLists) {
+      if (_customLists.any((CustomList local) => local.id == list.id)) {
+        if (!replaceConflicts) continue;
+        _customLists.removeWhere((CustomList local) => local.id == list.id);
+      }
+      _customLists.add(list);
+    }
+
+    for (final LibraryEntry entry in envelope.library) {
+      if (_library.containsKey(entry.titleId) && !replaceConflicts) continue;
+      _library[entry.titleId] = entry;
+    }
+
+    for (final HistoryEntry entry in envelope.history) {
+      final int index = _history.indexWhere(
+        (HistoryEntry local) => local.titleId == entry.titleId,
+      );
+      if (index < 0) {
+        _history.add(entry);
+      } else if (entry.viewedAt.isAfter(_history[index].viewedAt)) {
+        _history[index] = entry;
+      }
+    }
+    _history.sort(
+      (HistoryEntry a, HistoryEntry b) => b.viewedAt.compareTo(a.viewedAt),
+    );
+    if (_history.length > 50) {
+      _history.removeRange(50, _history.length);
+    }
+
+    _librarySeeded = true;
+    _writeBool('library_prefs.seeded', true);
+    _writeLibrary();
+    _writeHistory();
+    notifyListeners();
+    return true;
+  }
+
+  bool _sameMembership(LibraryEntry a, LibraryEntry b) {
+    final List<LibraryStatus> aStatuses = a.statuses;
+    final List<LibraryStatus> bStatuses = b.statuses;
+    if (aStatuses.length != bStatuses.length) return false;
+    for (int index = 0; index < aStatuses.length; index++) {
+      if (aStatuses[index] != bStatuses[index]) return false;
+    }
+    if (a.customListIds.length != b.customListIds.length) return false;
+    for (final String id in a.customListIds) {
+      if (!b.customListIds.contains(id)) return false;
+    }
+    return true;
   }
 
   // ---------------------------------------------------------------------------
@@ -2390,6 +2529,70 @@ class AppSettingsController extends ChangeNotifier {
     }
     _notifications[NotificationCategory.accountSecurity] = true;
     notifyListeners();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Notification inbox (S14 local fixtures)
+  // ---------------------------------------------------------------------------
+  bool isNotificationRead(String id) => _readNotifications.contains(id);
+
+  bool isNotificationDismissed(String id) =>
+      _dismissedNotifications.contains(id);
+
+  void markNotificationRead(String id) {
+    if (!_readNotifications.add(id)) return;
+    _writeNotificationInbox();
+    notifyListeners();
+  }
+
+  void markAllNotificationsRead(Iterable<String> ids) {
+    bool changed = false;
+    for (final String id in ids) {
+      changed = _readNotifications.add(id) || changed;
+    }
+    if (!changed) return;
+    _writeNotificationInbox();
+    notifyListeners();
+  }
+
+  void dismissNotification(String id) {
+    if (!_dismissedNotifications.add(id)) return;
+    _writeNotificationInbox();
+    notifyListeners();
+  }
+
+  void clearNotificationInbox(Iterable<String> ids) {
+    bool changed = false;
+    for (final String id in ids) {
+      changed = _dismissedNotifications.add(id) || changed;
+    }
+    if (!changed) return;
+    _writeNotificationInbox();
+    notifyListeners();
+  }
+
+  /// Restores dismissed local samples as unread so the empty state is
+  /// reversible without a reload.
+  void restoreNotificationSamples(Iterable<String> ids) {
+    bool changed = false;
+    for (final String id in ids) {
+      changed = _dismissedNotifications.remove(id) || changed;
+      changed = _readNotifications.remove(id) || changed;
+    }
+    if (!changed) return;
+    _writeNotificationInbox();
+    notifyListeners();
+  }
+
+  void _writeNotificationInbox() {
+    _writeStringList(
+      'notification_prefs.read',
+      _readNotifications.toList()..sort(),
+    );
+    _writeStringList(
+      'notification_prefs.dismissed',
+      _dismissedNotifications.toList()..sort(),
+    );
   }
 
   // ---------------------------------------------------------------------------
