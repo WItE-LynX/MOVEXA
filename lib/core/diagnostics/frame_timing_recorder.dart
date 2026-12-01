@@ -22,11 +22,21 @@ class FrameTimingRecorder {
 
   final Map<String, FrameTimingSamples> _samples =
       <String, FrameTimingSamples>{};
+  final FrameTimingSamples _autoSamples = FrameTimingSamples();
 
   String _scenario = 'startup';
   double _refreshRate = 60;
   bool _running = false;
   int _framesSinceReport = 0;
+
+  /// Latest window summary, for the Auto performance governor.
+  ValueChanged<FrameTimingSummary>? onSummary;
+
+  /// Short windows (about 1.5 s) used only by the Auto governor, so a bad
+  /// stretch can be detected without waiting for the full report window.
+  ValueChanged<FrameTimingSummary>? onSample;
+
+  static const int autoSampleFrames = 90;
 
   bool get isRunning => _running;
   String get scenario => _scenario;
@@ -65,11 +75,22 @@ class FrameTimingRecorder {
       FrameTimingSamples.new,
     );
     for (final FrameTiming timing in timings) {
-      samples.add(
-        buildMs: timing.buildDuration.inMicroseconds / 1000,
-        rasterMs: timing.rasterDuration.inMicroseconds / 1000,
-        totalMs: timing.totalSpan.inMicroseconds / 1000,
+      final double buildMs = timing.buildDuration.inMicroseconds / 1000;
+      final double rasterMs = timing.rasterDuration.inMicroseconds / 1000;
+      final double totalMs = timing.totalSpan.inMicroseconds / 1000;
+      samples.add(buildMs: buildMs, rasterMs: rasterMs, totalMs: totalMs);
+      _autoSamples.add(
+        buildMs: buildMs,
+        rasterMs: rasterMs,
+        totalMs: totalMs,
       );
+    }
+    if (_autoSamples.length >= autoSampleFrames) {
+      final FrameTimingSummary window = _autoSamples.summary(
+        1000 / _refreshRate,
+      );
+      _autoSamples.clear();
+      onSample?.call(window);
     }
     _framesSinceReport += timings.length;
     if (_framesSinceReport >= windowFrames) {
@@ -99,6 +120,7 @@ class FrameTimingRecorder {
       'janky_pct=${summary.jankyPercent.toStringAsFixed(1)} '
       'worst_ms=${_ms(summary.worstMs)}',
     );
+    onSummary?.call(summary);
     samples.clear();
   }
 

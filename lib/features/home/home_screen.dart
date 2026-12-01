@@ -57,7 +57,7 @@ class HomeScreenState extends State<HomeScreen> {
   bool _initialized = false;
   bool _reduceMotion = false;
   bool _kidsMode = false;
-  bool _topBarVisible = true;
+  final ValueNotifier<bool> _topBarVisible = ValueNotifier<bool>(true);
   bool _dockCollapsed = false;
   bool _languageSheetShown = false;
   int _heroIndex = 0;
@@ -99,6 +99,7 @@ class HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     _heroTimer?.cancel();
+    _topBarVisible.dispose();
     _heroController.dispose();
     _homeScrollController.dispose();
     super.dispose();
@@ -124,22 +125,22 @@ class HomeScreenState extends State<HomeScreen> {
   /// switch would otherwise stay hidden at offset 0.
   void onTabShown() {
     if (!mounted) return;
-    if (!_topBarVisible) {
-      setState(() => _topBarVisible = true);
+    if (!_topBarVisible.value) {
+      _topBarVisible.value = true;
     }
     if (_dockCollapsed) {
-      setState(() => _dockCollapsed = false);
+      _dockCollapsed = false;
       widget.onDockCollapsedChanged?.call(false);
     }
   }
 
   /// Returns Home to the top and restores the top bar and dock.
   void scrollToTop() {
-    if (!_topBarVisible) {
-      setState(() => _topBarVisible = true);
+    if (!_topBarVisible.value) {
+      _topBarVisible.value = true;
     }
     if (_dockCollapsed) {
-      setState(() => _dockCollapsed = false);
+      _dockCollapsed = false;
       widget.onDockCollapsedChanged?.call(false);
     }
     if (_homeScrollController.hasClients && _homeScrollController.offset > 0) {
@@ -164,12 +165,12 @@ class HomeScreenState extends State<HomeScreen> {
         kidsMode: _kidsMode,
       );
       if (!mounted) return;
+      _topBarVisible.value = true;
       setState(() {
         _feed = feed;
         _error = null;
         _loading = false;
         _heroIndex = 0;
-        _topBarVisible = true;
         _dockCollapsed = false;
       });
       widget.onDockCollapsedChanged?.call(false);
@@ -216,15 +217,15 @@ class HomeScreenState extends State<HomeScreen> {
   void _onScroll(ScrollNotification notification) {
     // F1: offset 0 always means the bar is visible, even when the final
     // notification is a scroll-end rather than a scroll-update.
-    if (notification.metrics.pixels <= 0 && !_topBarVisible) {
-      setState(() => _topBarVisible = true);
+    if (notification.metrics.pixels <= 0 && !_topBarVisible.value) {
+      _topBarVisible.value = true;
     }
     if (notification is! ScrollUpdateNotification) return;
     final double delta = notification.scrollDelta ?? 0;
     if (delta.abs() < 2) return;
     final bool shouldShow = delta < 0 || notification.metrics.pixels <= 0;
-    if (shouldShow != _topBarVisible) {
-      setState(() => _topBarVisible = shouldShow);
+    if (shouldShow != _topBarVisible.value) {
+      _topBarVisible.value = shouldShow;
     }
 
     // CR-07: collapse only after the hero has left the screen; any upward
@@ -240,7 +241,7 @@ class HomeScreenState extends State<HomeScreen> {
       collapsed = false;
     }
     if (collapsed != _dockCollapsed) {
-      setState(() => _dockCollapsed = collapsed);
+      _dockCollapsed = collapsed;
       widget.onDockCollapsedChanged?.call(collapsed);
     }
   }
@@ -371,15 +372,21 @@ class HomeScreenState extends State<HomeScreen> {
             left: 0,
             top: 0,
             right: 0,
-            child: HomeTopBar(
-              visible: _topBarVisible,
-              reduceMotion: _reduceMotion,
-              onLogo: scrollToTop,
-              onDownload: () =>
-                  AppNavigator.push(context, AppRoute.s07Downloads),
-              onNotifications: () =>
-                  AppNavigator.push(context, AppRoute.s14Subscriptions),
-              onSearch: () => AppNavigator.push(context, AppRoute.s05Search),
+            child: ValueListenableBuilder<bool>(
+              valueListenable: _topBarVisible,
+              builder: (BuildContext context, bool visible, Widget? child) {
+                return HomeTopBar(
+                  visible: visible,
+                  reduceMotion: _reduceMotion,
+                  onLogo: scrollToTop,
+                  onDownload: () =>
+                      AppNavigator.push(context, AppRoute.s07Downloads),
+                  onNotifications: () =>
+                      AppNavigator.push(context, AppRoute.s14Subscriptions),
+                  onSearch: () =>
+                      AppNavigator.push(context, AppRoute.s05Search),
+                );
+              },
             ),
           ),
         ],
@@ -462,7 +469,9 @@ class HomeScreenState extends State<HomeScreen> {
             index: _heroIndex,
             reduceMotion: _reduceMotion,
             onPageChanged: (int page) {
-              setState(() => _heroIndex = page);
+              // The dots listen to the controller; rebuilding nine rails on a
+              // page change was a measurable build spike.
+              _heroIndex = page;
             },
             onOpen: (MediaTitle title) => _openDetail(
               title,
@@ -494,8 +503,7 @@ class HomeScreenState extends State<HomeScreen> {
                 Navigator.of(context).push(
                   MaterialPageRoute<void>(
                     settings: const RouteSettings(name: 's91'),
-                    builder: (_) =>
-                        StreamingProviderScreen(provider: provider),
+                    builder: (_) => StreamingProviderScreen(provider: provider),
                   ),
                 );
               },

@@ -39,3 +39,8 @@ The S16 route, enum value, root-tab entry and stub screen are gone. The settings
 ## D-TOK-71 — Tokens dock icon
 
 The dock uses `Icons.workspace_premium_rounded` (crown/medal) for the Tokens tab, not the two-circle `toll` glyph, so the tab reads as the requested token/crown destination. The S74 screen itself keeps its existing card language and glass; the dock badge shows the same local mock balance as the screen (42 in the signed-in scenario, hidden at zero).
+
+## D-TOK-72 — Performance mode semantics changed for CR-45
+
+On no longer only halves blur; it removes the dock/menu/sheet `BackdropFilter` entirely and keeps the tinted glass, border and gradient, so the glass look remains without the full-surface GPU pass. Auto is now a real governor: two consecutive short (90-frame) recorder windows over the CR-45 thresholds switch it to the reduced mode, six calm windows restore it, and `ActivityManager.isLowRamDevice()` starts it reduced on low-RAM phones. A manual On/Off is never overridden. The old CR-22 assertion (`glassBlurScale == 0.5` On) was updated to `0`; the Phase 4.1 report's claim that Off removes blur was inverted, and this fixes the intent. Cold-start warm-up (first Home window ~17.6 %) is documented as remaining, not hidden.
+

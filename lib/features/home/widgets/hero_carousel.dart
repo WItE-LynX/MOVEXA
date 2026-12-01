@@ -63,29 +63,64 @@ class HeroCarousel extends StatelessWidget {
             right: 0,
             bottom: 12,
             child: Center(
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  for (int page = 0; page < items.length; page++)
-                    AnimatedContainer(
-                      duration: AppDurations.fast,
-                      curve: Curves.easeOut,
-                      width: page == index ? 13 : 4,
-                      height: 4,
-                      margin: const EdgeInsets.symmetric(horizontal: 3),
-                      decoration: BoxDecoration(
-                        color: page == index
-                            ? Colors.white
-                            : Colors.white.withValues(alpha: 0.36),
-                        borderRadius: BorderRadius.circular(AppRadius.pill),
-                      ),
-                    ),
-                ],
+              child: _PageDots(
+                controller: controller,
+                initialIndex: index,
+                count: items.length,
               ),
             ),
           ),
         ],
       ),
+    );
+  }
+}
+
+class _PageDots extends StatelessWidget {
+  const _PageDots({
+    required this.controller,
+    required this.initialIndex,
+    required this.count,
+  });
+
+  final PageController controller;
+  final int initialIndex;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    // Repaint only the dots when the hero page changes. Previously the parent
+    // HomeScreen rebuilt nine rails on every auto-rotation or swipe.
+    return AnimatedBuilder(
+      animation: controller,
+      builder: (BuildContext context, Widget? child) {
+        int current = initialIndex;
+        if (controller.hasClients && controller.position.hasContentDimensions) {
+          final double? page = controller.page;
+          if (page != null) {
+            current = page.round().clamp(0, count - 1);
+          }
+        }
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            for (int page = 0; page < count; page++)
+              AnimatedContainer(
+                duration: AppDurations.fast,
+                curve: Curves.easeOut,
+                width: page == current ? 13 : 4,
+                height: 4,
+                margin: const EdgeInsets.symmetric(horizontal: 3),
+                decoration: BoxDecoration(
+                  color: page == current
+                      ? Colors.white
+                      : Colors.white.withValues(alpha: 0.36),
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }

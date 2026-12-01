@@ -194,6 +194,9 @@ class AppSettingsController extends ChangeNotifier {
   bool _reduceMotion = false;
   AppAnimationStyle _animationStyle = AppAnimationStyle.normal;
   PerformanceMode _performanceMode = PerformanceMode.auto;
+  bool _autoPerformanceActive = false;
+  int _autoJankWindows = 0;
+  int _autoCalmWindows = 0;
   double _glassIntensity = 1;
   bool _rotatingBackground = true;
   bool _kenBurns = true;
@@ -703,11 +706,52 @@ class AppSettingsController extends ChangeNotifier {
   bool get motionDisabled =>
       _reduceMotion || _animationStyle == AppAnimationStyle.off;
 
-  /// CR-22: Performance mode On trims blur, parallax, shimmer and Ken Burns.
-  bool get performanceModeOn => _performanceMode == PerformanceMode.on;
+  /// CR-22/CR-45: Performance mode On trims blur, parallax, shimmer and Ken
+  /// Burns. Auto turns On for real when sustained jank or a low-RAM device is
+  /// detected; a user choice of Off is never overridden.
+  bool get performanceModeOn =>
+      _performanceMode == PerformanceMode.on ||
+      (_performanceMode == PerformanceMode.auto && _autoPerformanceActive);
 
-  /// Half-sigma blur when Performance mode is On; full sigma otherwise.
-  double get glassBlurScale => performanceModeOn ? 0.5 : 1;
+  bool get autoPerformanceActive => _autoPerformanceActive;
+
+  /// Zero blur when Performance mode is effective; full sigma otherwise.
+  double get glassBlurScale => performanceModeOn ? 0 : 1;
+
+  /// Feeds one frame-recorder window into the Auto governor. Two bad windows
+  /// in a row enable the reduced mode; six calm windows restore full effects.
+  void noteFrameSummary({
+    required double jankyPercent,
+    required double totalP90Ms,
+    required double budgetMs,
+  }) {
+    if (_performanceMode != PerformanceMode.auto) return;
+    final bool bad = jankyPercent > 15 || totalP90Ms > budgetMs * 1.5;
+    if (bad) {
+      _autoJankWindows += 1;
+      _autoCalmWindows = 0;
+      if (_autoJankWindows >= 2 && !_autoPerformanceActive) {
+        _autoPerformanceActive = true;
+        notifyListeners();
+      }
+    } else {
+      _autoJankWindows = 0;
+      _autoCalmWindows += 1;
+      if (_autoCalmWindows >= 6 && _autoPerformanceActive) {
+        _autoPerformanceActive = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  /// Android's ActivityManager.isLowRamDevice() via a local channel. Auto
+  /// starts in the reduced mode on such devices; On/Off are left alone.
+  void applyLowRamDevice(bool lowRam) {
+    if (!lowRam || _performanceMode != PerformanceMode.auto) return;
+    if (_autoPerformanceActive) return;
+    _autoPerformanceActive = true;
+    notifyListeners();
+  }
 
   /// Ken Burns stays off when the user turned it off or asked for performance.
   bool get kenBurnsActive => _kenBurns && !performanceModeOn;
@@ -1033,6 +1077,9 @@ class AppSettingsController extends ChangeNotifier {
   void setPerformanceMode(PerformanceMode value) {
     if (_performanceMode == value) return;
     _performanceMode = value;
+    _autoPerformanceActive = false;
+    _autoJankWindows = 0;
+    _autoCalmWindows = 0;
     _writeString('theme_prefs.performanceMode', value.name);
     notifyListeners();
   }
@@ -1108,6 +1155,9 @@ class AppSettingsController extends ChangeNotifier {
     _reduceMotion = false;
     _animationStyle = AppAnimationStyle.normal;
     _performanceMode = PerformanceMode.auto;
+    _autoPerformanceActive = false;
+    _autoJankWindows = 0;
+    _autoCalmWindows = 0;
     _glassIntensity = 1;
     _rotatingBackground = true;
     _kenBurns = true;

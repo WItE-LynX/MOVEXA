@@ -18,7 +18,7 @@ void main() {
 
     settings.setPerformanceMode(PerformanceMode.on);
     expect(settings.performanceModeOn, isTrue);
-    expect(settings.glassBlurScale, 0.5);
+    expect(settings.glassBlurScale, 0);
     expect(settings.kenBurnsActive, isFalse);
     expect(settings.ambientMotionEnabled, isFalse);
     expect(settings.shimmerEnabled, isFalse);
@@ -61,7 +61,7 @@ void main() {
     expect(settings.performanceMode, PerformanceMode.on);
   });
 
-  testWidgets('CR-22 On halves the dock and menu blur sigma',
+  testWidgets('CR-45 On removes the dock and menu backdrop blur',
       (WidgetTester tester) async {
     usePhoneSize(tester);
     final AppSettingsController settings = await testSettings();
@@ -86,10 +86,7 @@ void main() {
     final List<BackdropFilter> filters = tester
         .widgetList<BackdropFilter>(find.byType(BackdropFilter))
         .toList(growable: false);
-    expect(filters, hasLength(2));
-    for (final BackdropFilter filter in filters) {
-      expect(filter.filter.toString(), contains('7.0'));
-    }
+    expect(filters, isEmpty);
   });
 
   testWidgets('CR-22 On skips the My List skeleton and entrance',

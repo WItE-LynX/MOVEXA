@@ -104,7 +104,7 @@ class SectionSwitcher extends StatelessWidget {
     final bool performanceMode =
         AppSettingsScope.maybeOf(context)?.performanceModeOn ?? false;
     final double blur =
-        AppColors.dockGlassBlur(glassIntensity) * (performanceMode ? 0.5 : 1);
+        AppColors.dockGlassBlur(glassIntensity) * (performanceMode ? 0 : 1);
     Widget panel = Container(
       key: const ValueKey<String>('section-switcher'),
       width: AppSizes.switcherWidth,

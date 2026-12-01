@@ -505,9 +505,11 @@ class AppearanceScreen extends StatelessWidget {
                   Text('Performance mode', style: AppText.rowTitle),
                   const SizedBox(height: AppSpacing.x1),
                   Text(
-                    'Auto keeps the visual effects. On halves the dock blur and '
-                    'turns off parallax, shimmer and the profile Ken Burns '
-                    'drift; Off keeps the full effects.',
+                    'Auto watches real frame timing: two janky windows or a '
+                    'low-RAM device switch to the reduced mode, and six calm '
+                    'windows restore the full effects. On removes the dock '
+                    'blur and turns off parallax, shimmer and the profile Ken '
+                    'Burns drift; Off keeps the full effects.',
                     style: AppText.caption.copyWith(
                       color: palette.textSecondary,
                     ),

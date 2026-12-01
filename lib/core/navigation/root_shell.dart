@@ -30,7 +30,7 @@ class RootShellState extends State<RootShell> {
   final GlobalKey<HomeScreenState> _homeKey = GlobalKey<HomeScreenState>();
 
   late AppRoute _selected;
-  bool _dockCollapsed = false;
+  final ValueNotifier<bool> _dockCollapsed = ValueNotifier<bool>(false);
 
   @override
   void initState() {
@@ -78,7 +78,7 @@ class RootShellState extends State<RootShell> {
 
   void _selectTab(DockTabInfo tab) {
     AppHaptics.selection(context);
-    if (_dockCollapsed) setState(() => _dockCollapsed = false);
+    _dockCollapsed.value = false;
     if (_selected == tab.route) {
       if (tab.route == AppRoute.s04Home) {
         _homeKey.currentState?.scrollToTop();
@@ -90,7 +90,7 @@ class RootShellState extends State<RootShell> {
 
   void _openSections() {
     AppHaptics.selection(context);
-    if (_dockCollapsed) setState(() => _dockCollapsed = false);
+    _dockCollapsed.value = false;
     if (_selected != AppRoute.s04Home) {
       _onTabSelected(AppRoute.s04Home);
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -102,8 +102,13 @@ class RootShellState extends State<RootShell> {
   }
 
   void _setDockCollapsed(bool value) {
-    if (_dockCollapsed == value) return;
-    setState(() => _dockCollapsed = value);
+    _dockCollapsed.value = value;
+  }
+
+  @override
+  void dispose() {
+    _dockCollapsed.dispose();
+    super.dispose();
   }
 
   @override
@@ -140,16 +145,21 @@ class RootShellState extends State<RootShell> {
           padding: const EdgeInsets.symmetric(
             horizontal: AppSizes.dockSideInset,
           ),
-          child: ShellDock(
-            selectedId: dockTabInfos[effectiveIndex].id,
-            onSelect: _selectTab,
-            onMenu: _openSections,
-            showLabels: false,
-            collapsed: _dockCollapsed,
-            reduceMotion: settings.motionDisabled,
-            glassIntensity: settings.glassIntensity,
-            performanceMode: settings.performanceModeOn,
-            tokenBalance: settings.tokenBalance,
+          child: ValueListenableBuilder<bool>(
+            valueListenable: _dockCollapsed,
+            builder: (BuildContext context, bool collapsed, Widget? child) {
+              return ShellDock(
+                selectedId: dockTabInfos[effectiveIndex].id,
+                onSelect: _selectTab,
+                onMenu: _openSections,
+                showLabels: false,
+                collapsed: collapsed,
+                reduceMotion: settings.motionDisabled,
+                glassIntensity: settings.glassIntensity,
+                performanceMode: settings.performanceModeOn,
+                tokenBalance: settings.tokenBalance,
+              );
+            },
           ),
         ),
       ),

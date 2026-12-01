@@ -95,7 +95,7 @@ Future<T?> showAppSheet<T>(
       if (!glass) return panel;
 
       final double blur =
-          AppColors.dockGlassBlur(intensity) * (performanceMode ? 0.5 : 1);
+          AppColors.dockGlassBlur(intensity) * (performanceMode ? 0 : 1);
       Widget glassPanel = DecoratedBox(
         decoration: BoxDecoration(
           color: sheetPalette.surface.withValues(alpha: 0.88),

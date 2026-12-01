@@ -119,7 +119,7 @@ class _DockPillGlass extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppShapes shapes = AppShapes.of(context);
     final double blur =
-        AppColors.dockGlassBlur(glassIntensity) * (performanceMode ? 0.5 : 1);
+        AppColors.dockGlassBlur(glassIntensity) * (performanceMode ? 0 : 1);
     Widget glass = Container(
       key: const ValueKey<String>('dock-pill'),
       height: AppSizes.dockHeight,
@@ -322,7 +322,7 @@ class _MenuButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppShapes shapes = AppShapes.of(context);
     final double blur =
-        AppColors.dockGlassBlur(glassIntensity) * (performanceMode ? 0.5 : 1);
+        AppColors.dockGlassBlur(glassIntensity) * (performanceMode ? 0 : 1);
     Widget glass = Container(
       width: AppSizes.dockMenu,
       height: AppSizes.dockMenu,

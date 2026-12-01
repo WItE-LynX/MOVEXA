@@ -85,7 +85,7 @@ class _ProfileHomeScreenState extends State<ProfileHomeScreen>
     AppHaptics.selection(context);
     final AppPalette palette = AppPalette.of(context);
     final AppSettingsController settings = AppSettingsScope.of(context);
-    final double menuBlur = 16 * (settings.performanceModeOn ? 0.5 : 1);
+    final double menuBlur = 16 * (settings.performanceModeOn ? 0 : 1);
     await showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
@@ -97,64 +97,73 @@ class _ProfileHomeScreenState extends State<ProfileHomeScreen>
             borderRadius: const BorderRadius.vertical(
               top: Radius.circular(AppRadius.sheet),
             ),
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: menuBlur, sigmaY: menuBlur),
-              child: Material(
-                color: AppColors.glassStrong,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Container(height: 1, color: AppColors.glassBorder),
-                    const SizedBox(height: AppSpacing.x3),
-                    Container(
-                      width: 32,
-                      height: 3,
-                      decoration: BoxDecoration(
-                        color: palette.textTertiary,
-                        borderRadius: BorderRadius.circular(AppRadius.pill),
+            child: Builder(
+              builder: (BuildContext context) {
+                Widget sheet = Material(
+                  color: AppColors.glassStrong,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Container(height: 1, color: AppColors.glassBorder),
+                      const SizedBox(height: AppSpacing.x3),
+                      Container(
+                        width: 32,
+                        height: 3,
+                        decoration: BoxDecoration(
+                          color: palette.textTertiary,
+                          borderRadius: BorderRadius.circular(AppRadius.pill),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: AppSpacing.x2),
-                    ListTile(
-                      key: const ValueKey<String>('profile-menu-settings'),
-                      leading: const Icon(Icons.settings_outlined),
-                      title: const Text('App settings'),
-                      onTap: () {
-                        Navigator.of(sheetContext).pop();
-                        AppNavigator.push(context, AppRoute.s40Settings);
-                      },
-                    ),
-                    ListTile(
-                      key: const ValueKey<String>('profile-menu-tv'),
-                      leading: const Icon(Icons.tv_outlined),
-                      title: const Text('TV pairing'),
-                      subtitle: const Text('Available in a later phase'),
-                      onTap: () {
-                        Navigator.of(sheetContext).pop();
-                        showAppDialog(
-                          context,
-                          title: 'TV pairing',
-                          message: 'TV pairing is part of a later phase. '
-                              'Nothing is sent from this device.',
-                          confirmLabel: 'OK',
-                          cancelLabel: 'Close',
-                        );
-                      },
-                    ),
-                    ListTile(
-                      key: const ValueKey<String>('profile-menu-premium'),
-                      leading: const Icon(Icons.workspace_premium_outlined),
-                      title: const Text('Tokens & Premium'),
-                      subtitle: const Text('DEV-only simulated states'),
-                      onTap: () {
-                        Navigator.of(sheetContext).pop();
-                        AppNavigator.push(context, AppRoute.s74Tokens);
-                      },
-                    ),
-                    const SizedBox(height: AppSpacing.x4),
-                  ],
-                ),
-              ),
+                      const SizedBox(height: AppSpacing.x2),
+                      ListTile(
+                        key: const ValueKey<String>('profile-menu-settings'),
+                        leading: const Icon(Icons.settings_outlined),
+                        title: const Text('App settings'),
+                        onTap: () {
+                          Navigator.of(sheetContext).pop();
+                          AppNavigator.push(context, AppRoute.s40Settings);
+                        },
+                      ),
+                      ListTile(
+                        key: const ValueKey<String>('profile-menu-tv'),
+                        leading: const Icon(Icons.tv_outlined),
+                        title: const Text('TV pairing'),
+                        subtitle: const Text('Available in a later phase'),
+                        onTap: () {
+                          Navigator.of(sheetContext).pop();
+                          showAppDialog(
+                            context,
+                            title: 'TV pairing',
+                            message: 'TV pairing is part of a later phase. '
+                                'Nothing is sent from this device.',
+                            confirmLabel: 'OK',
+                            cancelLabel: 'Close',
+                          );
+                        },
+                      ),
+                      ListTile(
+                        key: const ValueKey<String>('profile-menu-premium'),
+                        leading: const Icon(Icons.workspace_premium_outlined),
+                        title: const Text('Tokens & Premium'),
+                        subtitle: const Text('DEV-only simulated states'),
+                        onTap: () {
+                          Navigator.of(sheetContext).pop();
+                          AppNavigator.push(context, AppRoute.s74Tokens);
+                        },
+                      ),
+                      const SizedBox(height: AppSpacing.x4),
+                    ],
+                  ),
+                );
+                if (menuBlur > 0) {
+                  sheet = BackdropFilter(
+                    filter:
+                        ImageFilter.blur(sigmaX: menuBlur, sigmaY: menuBlur),
+                    child: sheet,
+                  );
+                }
+                return sheet;
+              },
             ),
           ),
         );
