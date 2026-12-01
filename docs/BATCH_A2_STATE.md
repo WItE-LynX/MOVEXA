@@ -24,7 +24,7 @@
 | Milestone | Status | Evidence | Next |
 |---|---|---|---|
 | M1 hero, dock, catalogue | DONE | `ddb6106`; `batch_a2_m1_test.dart` (CR-35 hero line, CR-36 Tokens dock/no Sources, CR-38 origin/language/count rules); analyze 0; 212 tests green; debug APK built | — |
-| M2 performance first pass | DONE | `batch A2: M2 performance` (this commit); `batch_a2_m2_test.dart` (Auto thresholds, Off/On override, low-RAM); `phase41_m5_test.dart` (On removes blur); analyze 0; 216 tests green; debug APK built; stable Home 9.5–14.8 %, My List 0.7 %, route settle 12.1 % (see `docs\BATCH_A2_PERF.md`) | — |
+| M2 performance first pass | DONE | `8ebdfc9`; `batch_a2_m2_test.dart` (Auto thresholds, Off/On override, low-RAM); `phase41_m5_test.dart` (On removes blur); analyze 0; 216 tests green; debug APK built; stable Home 9.5–14.8 %, My List 0.7 %, route settle 12.1 % (see `docs\BATCH_A2_PERF.md`) | — |
 | M3 launch animations V3 | NOT STARTED | — | X/M/dragon designs, settings, device contact sheets |
 | M4 filters and rail chips | NOT STARTED | — | Facets per type, rail chips |
 | M5 streaming logos | NOT STARTED | — | Optimise supplied logos, provider data |
