@@ -881,8 +881,11 @@ class AppSettingsController extends ChangeNotifier {
     resetDownloads();
     resetPlayerControls();
     resetTapZones();
-    resetHomeRows();
+    for (final ContentType type in ContentType.values) {
+      resetHomeRowsFor(type);
+    }
     resetCompanionArtwork();
+    resetAppFace();
     _incognito = false;
     _writeBool('history_prefs.incognito', false);
     _contentLanguage = 'English';
@@ -914,6 +917,7 @@ class AppSettingsController extends ChangeNotifier {
       'reader.manga.chapterTransition',
       'reader.manga.rememberPerTitle',
       'reader.manga.skipRead',
+      'reader.novel.font',
       'reader.novel.paragraphSpacing',
       'reader.novel.margins',
       'reader.novel.alignment',
@@ -933,7 +937,9 @@ class AppSettingsController extends ChangeNotifier {
       'player.defaultSpeed',
       'player.speedList',
       'player.skipIntro',
+      'player.skipIntroSeconds',
       'player.skipOutro',
+      'player.skipOutroSeconds',
       'player.autoplayNext',
       'player.resumePrompt',
       'player.subtitleSize',

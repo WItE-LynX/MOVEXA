@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:movexa/core/settings/app_settings.dart';
 import 'package:movexa/features/settings/accessibility_screen.dart';
 import 'package:movexa/features/settings/app_face_screen.dart';
+import 'package:movexa/features/settings/app_preferences_screen.dart';
 import 'package:movexa/features/settings/appearance_screen.dart';
 import 'package:movexa/features/settings/backup_screen.dart';
 import 'package:movexa/features/settings/companion_artwork_screen.dart';
@@ -15,6 +16,7 @@ import 'package:movexa/features/settings/navigation_bar_screen.dart';
 import 'package:movexa/features/settings/notification_settings_screen.dart';
 import 'package:movexa/features/settings/pair_tv_screen.dart';
 import 'package:movexa/features/settings/player_controls_screen.dart';
+import 'package:movexa/features/settings/player_settings_screen.dart';
 import 'package:movexa/features/settings/poster_cards_screen.dart';
 import 'package:movexa/features/settings/reader_settings_screen.dart';
 import 'package:movexa/features/settings/settings_screen.dart';
@@ -61,9 +63,11 @@ void main() {
     await tester.tap(find.byTooltip('Clear search'));
     await tester.pumpAndSettle();
 
-    await scrollUntilFound(tester, find.text('Player controls'), settingsScroll);
+    await scrollUntilFound(
+        tester, find.text('Player controls'), settingsScroll);
     expect(find.text('Player controls'), findsOneWidget);
-    await scrollUntilFound(tester, find.text('Tracker settings'), settingsScroll);
+    await scrollUntilFound(
+        tester, find.text('Tracker settings'), settingsScroll);
     expect(find.text('Tracker settings'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -207,7 +211,9 @@ void main() {
       (const CustomiseHomeScreen(), 'Customise Home'),
       (const PosterCardsScreen(), 'Poster cards'),
       (const PlayerControlsScreen(), 'Player controls'),
+      (const PlayerSettingsScreen(), 'Video player'),
       (const ReaderSettingsScreen(), 'Reader settings'),
+      (const AppPreferencesScreen(), 'App preferences'),
       (const TapZonesScreen(), 'Tap zones'),
       (const DownloadLocationScreen(), 'Download location'),
       (const CompanionArtworkScreen(), 'Companion and artwork'),
@@ -280,7 +286,8 @@ void main() {
 
     await tester.pumpWidget(testApp(const NavigationBarScreen(), settings));
     await tester.pumpAndSettle();
-    expect(find.text('Home is shown selected for preview only.'), findsOneWidget);
+    expect(
+        find.text('Home is shown selected for preview only.'), findsOneWidget);
     expect(find.byKey(const ValueKey<String>('dock-preview')), findsOneWidget);
     await scrollUntilFound(
       tester,

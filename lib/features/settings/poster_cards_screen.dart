@@ -16,6 +16,10 @@ class PosterCardsScreen extends StatelessWidget {
     final AppPalette palette = AppPalette.of(context);
     return SettingsPage(
       title: 'Poster cards',
+      onReset: settings.resetPosterCards,
+      resetMessage:
+          'Poster cards return to the 2:3 poster with title and rating on and '
+          'standard corners.',
       children: <Widget>[
         const InfoBanner(
           message: 'Choose how titles are drawn in Home and library rows. '

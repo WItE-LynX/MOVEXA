@@ -8,10 +8,13 @@ import '../../core/navigation/route_stub_screen.dart';
 import '../../core/services/service_gate.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/ui/app_dialog.dart';
+import '../../core/ui/page_scaffold.dart';
 import '../../core/ui/settings_widgets.dart';
 import '../profiles/profile_picker_screen.dart';
 import 'accessibility_screen.dart';
 import 'app_face_screen.dart';
+import 'app_preferences_screen.dart';
 import 'appearance_screen.dart';
 import 'backup_screen.dart';
 import 'companion_artwork_screen.dart';
@@ -24,6 +27,7 @@ import 'navigation_bar_screen.dart';
 import 'notification_settings_screen.dart';
 import 'pair_tv_screen.dart';
 import 'player_controls_screen.dart';
+import 'player_settings_screen.dart';
 import 'poster_cards_screen.dart';
 import 'reader_settings_screen.dart';
 import 'signing_info_screen.dart';
@@ -40,6 +44,15 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
+  static const Map<String, IconData> _sectionIcons = <String, IconData>{
+    'Account & profile': Icons.person_outline_rounded,
+    'Appearance & navigation': Icons.palette_outlined,
+    'Playback & downloads': Icons.play_circle_outline_rounded,
+    'Notifications & privacy': Icons.notifications_outlined,
+    'Sources & trackers': Icons.layers_outlined,
+    'About, legal & import/export': Icons.info_outline_rounded,
+  };
+
   final TextEditingController _search = TextEditingController();
   String _query = '';
 
@@ -51,8 +64,54 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   void _open(BuildContext context, Widget screen) {
     Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => screen),
+      MaterialPageRoute<void>(
+        settings: RouteSettings(name: screen.runtimeType.toString()),
+        builder: (_) => screen,
+      ),
     );
+  }
+
+  Future<void> _confirmResetAll(BuildContext context) async {
+    final AppSettingsController settings = AppSettingsScope.of(context);
+    final bool confirmed = await showAppDialog(
+      context,
+      title: 'Reset all settings?',
+      message: 'Theme, playback, reading, Home, notifications and app '
+          'preferences return to their defaults. Your library, custom lists, '
+          'profiles, history, progress and downloads are not touched.',
+      confirmLabel: 'Reset all',
+      destructive: true,
+    );
+    if (!confirmed || !context.mounted) return;
+    settings.resetAllSettings();
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      const SnackBar(
+          content: Text('All settings reset · local data untouched')),
+    );
+  }
+
+  static String _directionLabel(MangaDirection direction) {
+    switch (direction) {
+      case MangaDirection.vertical:
+        return 'vertical';
+      case MangaDirection.leftToRight:
+        return 'left to right';
+      case MangaDirection.rightToLeft:
+        return 'right to left';
+    }
+  }
+
+  static String _readerThemeLabel(ReaderTheme theme) {
+    switch (theme) {
+      case ReaderTheme.dark:
+        return 'dark';
+      case ReaderTheme.sepia:
+        return 'sepia';
+      case ReaderTheme.light:
+        return 'light';
+    }
   }
 
   void _openRoute(BuildContext context, AppRoute route) {
@@ -84,103 +143,127 @@ class _SettingsScreenState extends State<SettingsScreen> {
             )
             .toList(growable: false);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Settings'),
-        actions: <Widget>[
-          IconButton(
-            tooltip: 'About MOVEXA',
-            onPressed: () => _open(context, const _AboutScreen()),
-            icon: const Icon(Icons.info_outline_rounded),
-          ),
-        ],
-      ),
-      body: SafeArea(
-        child: ListView(
-          key: const ValueKey<String>('settings-scroll'),
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.pageInset,
-            AppSpacing.x2,
-            AppSpacing.pageInset,
-            120,
-          ),
-          children: <Widget>[
-            TextField(
-              key: const ValueKey<String>('settings-search'),
-              controller: _search,
-              textInputAction: TextInputAction.search,
-              onChanged: (String value) => setState(() => _query = value),
-              decoration: InputDecoration(
-                hintText: 'Search settings',
-                prefixIcon: Icon(
-                  Icons.search_rounded,
-                  color: palette.textSecondary,
-                ),
-                suffixIcon: _query.isEmpty
-                    ? null
-                    : IconButton(
-                        tooltip: 'Clear search',
-                        onPressed: () {
-                          _search.clear();
-                          setState(() => _query = '');
-                        },
-                        icon: const Icon(Icons.close_rounded),
-                      ),
+    return AppPageScaffold(
+      title: 'Settings',
+      actions: <Widget>[
+        IconButton(
+          tooltip: 'About MOVEXA',
+          onPressed: () => _open(context, const _AboutScreen()),
+          icon: const Icon(Icons.info_outline_rounded),
+        ),
+      ],
+      body: ListView(
+        key: const ValueKey<String>('settings-scroll'),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.pageInset,
+          AppSpacing.x2,
+          AppSpacing.pageInset,
+          AppSpacing.x8,
+        ),
+        children: <Widget>[
+          TextField(
+            key: const ValueKey<String>('settings-search'),
+            controller: _search,
+            textInputAction: TextInputAction.search,
+            onChanged: (String value) => setState(() => _query = value),
+            decoration: InputDecoration(
+              hintText: 'Search settings',
+              prefixIcon: Icon(
+                Icons.search_rounded,
+                color: palette.textSecondary,
               ),
+              suffixIcon: _query.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: 'Clear search',
+                      onPressed: () {
+                        _search.clear();
+                        setState(() => _query = '');
+                      },
+                      icon: const Icon(Icons.close_rounded),
+                    ),
             ),
-            const SizedBox(height: AppSpacing.x4),
-            if (visible.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: AppSpacing.x8),
-                child: Column(
-                  children: <Widget>[
-                    Icon(
-                      Icons.search_off_rounded,
-                      size: AppSizes.statusIcon,
-                      color: palette.textTertiary,
-                    ),
-                    const SizedBox(height: AppSpacing.x3),
-                    Text('No settings match “$_query”', style: AppText.title),
-                    const SizedBox(height: AppSpacing.x1),
-                    Text(
-                      'Try a section name such as appearance, playback or '
-                      'connections.',
-                      textAlign: TextAlign.center,
-                      style: AppText.body,
-                    ),
-                  ],
-                ),
-              )
-            else
-              for (final String section in _sections(visible))
-                ...<Widget>[
-                  SettingsSectionLabel(section),
-                  SettingsCard(
-                    children: <Widget>[
-                      for (final _SettingsEntry entry in visible.where(
-                        (_SettingsEntry entry) => entry.section == section,
-                      ))
-                        SettingsTile(
-                          key: ValueKey<String>('setting-${entry.title}'),
-                          icon: entry.icon,
-                          title: entry.title,
-                          subtitle: entry.subtitle,
-                          trailing: entry.trailing,
-                          onTap: entry.onTap,
-                        ),
-                    ],
+          ),
+          const SizedBox(height: AppSpacing.x4),
+          if (visible.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.x8),
+              child: Column(
+                children: <Widget>[
+                  Icon(
+                    Icons.search_off_rounded,
+                    size: AppSizes.statusIcon,
+                    color: palette.textTertiary,
+                  ),
+                  const SizedBox(height: AppSpacing.x3),
+                  Text('No settings match “$_query”', style: AppText.title),
+                  const SizedBox(height: AppSpacing.x1),
+                  Text(
+                    'Try a section name such as appearance, playback or '
+                    'connections.',
+                    textAlign: TextAlign.center,
+                    style: AppText.body,
                   ),
                 ],
-            const SizedBox(height: AppSpacing.x2),
-            Text(
-              'Phase 2 stores every preference on this device only. Service '
-              'rows stay gated while their credentials are placeholders. '
-              'Content language changes poster badges and title suffixes.',
-              textAlign: TextAlign.center,
-              style: AppText.caption.copyWith(color: palette.textTertiary),
+              ),
+            )
+          else
+            for (final String section in _sections(visible)) ...<Widget>[
+              SettingsSectionLabel(
+                section,
+                icon: _sectionIcons[section],
+              ),
+              SettingsCard(
+                children: <Widget>[
+                  for (final _SettingsEntry entry in visible.where(
+                    (_SettingsEntry entry) => entry.section == section,
+                  ))
+                    SettingsTile(
+                      key: ValueKey<String>('setting-${entry.title}'),
+                      icon: entry.icon,
+                      title: entry.title,
+                      subtitle: entry.subtitle,
+                      trailing: entry.trailing,
+                      onTap: entry.onTap,
+                    ),
+                ],
+              ),
+            ],
+          if (query.isEmpty) ...<Widget>[
+            const SettingsSectionLabel(
+              'Reset',
+              icon: Icons.restart_alt_rounded,
+            ),
+            SettingsCard(
+              children: <Widget>[
+                SettingsTile(
+                  key: const ValueKey<String>('settings-reset-all'),
+                  icon: Icons.restart_alt_rounded,
+                  title: 'Reset all settings',
+                  subtitle: 'Settings only · library, lists, profiles, history '
+                      'and downloads stay untouched',
+                  trailing: SettingsTrailing(
+                    chevron: false,
+                    child: Icon(
+                      Icons.warning_amber_rounded,
+                      size: 20,
+                      color: palette.warning,
+                    ),
+                  ),
+                  onTap: () => _confirmResetAll(context),
+                ),
+              ],
             ),
           ],
-        ),
+          const SizedBox(height: AppSpacing.x2),
+          Text(
+            'Phase 2 stores every preference on this device only. Service '
+            'rows stay gated while their credentials are placeholders. '
+            'Content language changes poster badges and title suffixes.',
+            textAlign: TextAlign.center,
+            style: AppText.caption.copyWith(color: palette.textTertiary),
+          ),
+        ],
       ),
     );
   }
@@ -222,7 +305,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _SettingsEntry(
         section: 'Appearance & navigation',
         title: 'Appearance',
-        subtitle: 'Theme, accent colour, font and motion',
+        subtitle: 'Theme, accent colour, font and motion · '
+            '${settings.accentLabel}',
         icon: Icons.palette_outlined,
         onTap: () => _open(context, const AppearanceScreen()),
       ),
@@ -257,15 +341,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _SettingsEntry(
         section: 'Appearance & navigation',
         title: 'Poster cards',
-        subtitle: 'Card style, title and rating labels',
+        subtitle: '${settings.posterStyle.name} · title '
+            '${settings.showPosterTitle ? 'on' : 'off'} · rating '
+            '${settings.showPosterRating ? 'on' : 'off'}',
         icon: Icons.grid_view_rounded,
         onTap: () => _open(context, const PosterCardsScreen()),
       ),
       _SettingsEntry(
         section: 'Appearance & navigation',
         title: 'Companion & artwork',
-        subtitle:
-            'Companion ${settings.companionEnabled ? 'on' : 'off'} · '
+        subtitle: 'Companion ${settings.companionEnabled ? 'on' : 'off'} · '
             'Artwork ${settings.decorativeArtwork ? 'on' : 'off'}',
         icon: Icons.auto_awesome_outlined,
         onTap: () => _open(context, const CompanionArtworkScreen()),
@@ -278,6 +363,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
         onTap: () => _open(context, const AccessibilityScreen()),
       ),
       _SettingsEntry(
+        section: 'Appearance & navigation',
+        title: 'App preferences',
+        subtitle:
+            'Startup ${settings.getPref<String>('app.startupType', 'Remember last')} · '
+            'tab ${settings.getPref<String>('app.startTab', 'Remember last')}',
+        icon: Icons.settings_suggest_outlined,
+        onTap: () => _open(context, const AppPreferencesScreen()),
+      ),
+      _SettingsEntry(
+        section: 'Playback & downloads',
+        title: 'Video player',
+        subtitle: 'Gestures, subtitles and quality · '
+            '${settings.getPref<String>('player.defaultSpeed', '1x')} · '
+            '${settings.getPref<String>('player.quality', 'Auto')}',
+        icon: Icons.play_circle_outline_rounded,
+        onTap: () => _open(context, const PlayerSettingsScreen()),
+      ),
+      _SettingsEntry(
         section: 'Playback & downloads',
         title: 'Player controls',
         subtitle: 'Fixed transport controls and optional tracks',
@@ -287,7 +390,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _SettingsEntry(
         section: 'Playback & downloads',
         title: 'Reader settings',
-        subtitle: 'Manga and novel reading defaults',
+        subtitle: 'Manga ${_directionLabel(settings.mangaDirection)} · '
+            'novel ${_readerThemeLabel(settings.novelTheme)} · '
+            '${settings.novelFontSize.round()} sp',
         icon: Icons.menu_book_outlined,
         onTap: () => _open(context, const ReaderSettingsScreen()),
       ),
@@ -492,8 +597,8 @@ class _AboutScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('About MOVEXA')),
+    return AppPageScaffold(
+      title: 'About MOVEXA',
       body: ListView(
         padding: const EdgeInsets.fromLTRB(
           AppSpacing.pageInset,

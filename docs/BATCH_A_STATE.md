@@ -92,7 +92,7 @@
 | Debug APK | DONE | `build\app\outputs\flutter-apk\app-debug.apk` (177,360,051 bytes) |
 | Milestone commit | DONE | `92a2a7e` — `batch A: M2 home, rails and language` |
 
-## STEP 2 - M3 design and theme: DONE (commit pending hash record)
+## STEP 2 - M3 design and theme: DONE
 
 | Item | Status | Evidence |
 |---|---|---|
@@ -109,15 +109,36 @@
 | Tests | DONE | 185 passed; `batch_a_m3_test.dart` covers lift, presets, palettes/contrast, persistence/reset, animation levels and the live preview |
 | `flutter analyze` | DONE | 0 issues |
 | Debug APK | DONE | `build\app\outputs\flutter-apk\app-debug.apk` (177,446,882 bytes) |
-| Milestone commit | DONE | `batch A: M3 design and theme` |
+| Milestone commit | DONE | `cc865be` - `batch A: M3 design and theme` |
 
-## Next move (STEP 2 - M4)
+## STEP 2 - M4 settings: DONE
 
-1. Finish CR-34 settings depth: extended manga/novel reader settings, full video player page, app preferences and Settings search/section icons.
-2. Add "Reset all settings" with confirmation and verify library, lists, profile data and downloads are untouched.
-3. Tests for persistence, reset scope, search and the new pages; `flutter analyze` 0, full `flutter test`, debug APK.
-4. Commit `batch A: M4 settings`; update this file.
+| Item | Status | Evidence |
+|---|---|---|
+| CR-34 reader list | DONE | `reader_settings_screen.dart`: manga direction/fit/theme plus 24 extended manga rows and novel font/spacing/margins/alignment/indent/bold/brightness/scroll/page-turn/volume/keep-screen-on/orientation/auto-scroll; live novel preview |
+| CR-34 player list | DONE | `player_settings_screen.dart`: orientation, lock, gestures, seek, speed/list, skip intro/outro lengths, autoplay, resume, subtitles (size/colour/outline/background/position/delay), audio/subtitle language, aspect, controls hide, clock/battery/remaining, keep screen on, PiP/background play, quality, data saver, brightness/volume sensitivity |
+| CR-34 app list | DONE | `app_preferences_screen.dart`: startup type/tab, Kids default, large tap targets, high contrast, bold text, sounds, app lock, incognito, cache limit/clear, UI language, Content language link |
+| CR-34 search | DONE | Settings search matches title, subtitle and section; new pages are reachable; empty state and clear button |
+| CR-34 icons/descriptions/previews | DONE | Section icons on the Settings index; every row has a description; index previews show current accent, player speed/quality, reader mode, startup/tab and poster style |
+| CR-34 Reset this section | DONE | Shared `SettingsResetButton` label + confirmation; Reader resets typed and extended keys together; Poster cards reset added; no-op pages show no reset |
+| CR-34 Reset all | DONE | `settings-reset-all` tile, `Reset all settings?` confirmation, cancel is a no-op; resets every settings group including all four Home types and app face |
+| CR-34 reset scope | DONE | Reset never touches library, custom lists, profile identity/Kids flag, history, progress, recycle bin or recent searches; asserted in `batch_a_m4_test.dart` |
+| CR-34 wired later | DONE | Interface sounds, biometric app lock, real cache clearing, PiP, background play and source quality are stored, shown and labelled "wired later" |
+| CR-34 persistence | DONE | Generic `settings_prefs.*` store plus typed stores; fresh-controller tests read back player and reader values |
+| SettingsTile layout fix | DONE | Replaced `ListTile` with an `Expanded` row; wide status pills no longer squeeze titles into one-character lines |
+| Tests | DONE | 190 passed; `batch_a_m4_test.dart` adds 5 CR-34 tests (search/previews, navigation, player reset, reader reset, reset-all scope) |
+| `flutter analyze` | DONE | 0 issues |
+| Debug APK | DONE | `build\app\outputs\flutter-apk\app-debug.apk` (177,451,554 bytes) |
+| Milestone commit | DONE | `batch A: M4 settings` |
+
+## Next move (STEP 2 - M5 remaining local surfaces)
+
+1. Replace the S14 Notifications route stub with a local fixture inbox (read/unread, empty state, no push permission).
+2. Replace the S80 Privacy Centre route stub with local-only privacy groups; account export/delete stay deferred.
+3. Add S84 local library import/export using JSON files and the existing backup envelope; no network, no MAL/AniList transfer.
+4. Add the DEV-ONLY S74 mock token hub (no purchase, no earning) and close the state/consistency gaps listed in `docs/DESIGN_AUDIT.md`.
+5. Tests, `flutter analyze` 0, full `flutter test`, debug APK; commit `batch A: M5 remaining local surfaces`; update this file.
 
 ## Working tree
 
-STEP 0, STEP 1, M1, M2 and M3 are committed. Captures and `build_logs\` remain uncommitted by design.
+STEP 0, STEP 1, M1, M2, M3 and M4 are committed. Captures and `build_logs\` remain uncommitted by design.

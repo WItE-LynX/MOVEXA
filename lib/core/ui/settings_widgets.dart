@@ -6,9 +6,13 @@ import 'page_scaffold.dart';
 import 'press_scale.dart';
 
 class SettingsSectionLabel extends StatelessWidget {
-  const SettingsSectionLabel(this.label, {super.key});
+  const SettingsSectionLabel(this.label, {super.key, this.icon});
 
   final String label;
+
+  /// CR-34: Settings section headers carry a small icon so a long list can be
+  /// scanned without reading every row. Other pages keep the text-only header.
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
@@ -20,12 +24,23 @@ class SettingsSectionLabel extends StatelessWidget {
         AppSpacing.x1,
         AppSpacing.x2,
       ),
-      child: Text(
-        label.toUpperCase(),
-        style: AppText.overline.copyWith(
-          color: palette.accent,
-          letterSpacing: 1.2,
-        ),
+      child: Row(
+        children: <Widget>[
+          if (icon != null) ...<Widget>[
+            Icon(icon, size: 15, color: palette.accent),
+            const SizedBox(width: AppSpacing.x2),
+          ],
+          Flexible(
+            child: Text(
+              label.toUpperCase(),
+              overflow: TextOverflow.ellipsis,
+              style: AppText.overline.copyWith(
+                color: palette.accent,
+                letterSpacing: 1.2,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -127,27 +142,57 @@ class SettingsTile extends StatelessWidget {
                 color: palette.textTertiary,
               ));
 
-    return ListTile(
+    // CR-34: a custom row instead of ListTile. ListTile lets a wide status
+    // pill squeeze the title column to a few pixels on narrow phones, which
+    // wraps the title one character per line and makes the page metres tall.
+    // The trailing widget is width-capped and the text column takes the rest.
+    return InkWell(
       onTap: onTap,
-      contentPadding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.x5,
-        vertical: AppSpacing.x1,
-      ),
-      leading: leadingWidget,
-      title: Text(
-        title,
-        style: AppText.rowTitle,
-      ),
-      subtitle: subtitle == null
-          ? null
-          : Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: Text(
-                subtitle!,
-                style: AppText.rowSubtitle,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.x5,
+          vertical: AppSpacing.x3,
+        ),
+        child: Row(
+          children: <Widget>[
+            if (leadingWidget != null) ...<Widget>[
+              leadingWidget,
+              const SizedBox(width: AppSpacing.x4),
+            ],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.rowTitle,
+                  ),
+                  if (subtitle != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(
+                        subtitle!,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppText.rowSubtitle,
+                      ),
+                    ),
+                ],
               ),
             ),
-      trailing: trailingWidget,
+            if (trailingWidget != null) ...<Widget>[
+              const SizedBox(width: AppSpacing.x3),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 132),
+                child: trailingWidget,
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }
@@ -686,7 +731,7 @@ class SettingsResetButton extends StatelessWidget {
         key: const ValueKey<String>('settings-reset'),
         onPressed: () => _reset(context),
         icon: const Icon(Icons.restart_alt_rounded),
-        label: const Text('Reset to defaults'),
+        label: const Text('Reset this section'),
       ),
     );
   }

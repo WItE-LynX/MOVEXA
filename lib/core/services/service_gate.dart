@@ -246,6 +246,8 @@ class StatusPill extends StatelessWidget {
       ),
       child: Text(
         label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
         style: AppText.caption.copyWith(
           fontWeight: FontWeight.w600,
           color: color,
