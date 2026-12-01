@@ -21,7 +21,6 @@ enum AppRoute {
   s13ListsHub,
   s14Subscriptions,
   s15ProvidersHub,
-  s16Sources,
   s17BuiltInSources,
   s18CloudStreamSources,
   s19AniyomiSources,
@@ -254,19 +253,6 @@ const Map<AppRoute, AppRouteInfo> appRouteCatalog = <AppRoute, AppRouteInfo>{
       AppRoute.s20MihonSources,
       AppRoute.s21MangayomiSources,
       AppRoute.s22LnReaderSources,
-      AppRoute.s28SourceHealth,
-    ],
-  ),
-  AppRoute.s16Sources: AppRouteInfo(
-    route: AppRoute.s16Sources,
-    id: 'S16',
-    title: 'Sources',
-    implemented: false,
-    edges: <AppRoute>[
-      AppRoute.s25SourceSettings,
-      AppRoute.s15ProvidersHub,
-      AppRoute.s23BrowseSources,
-      AppRoute.s24BrowseSource,
       AppRoute.s28SourceHealth,
     ],
   ),
@@ -524,7 +510,6 @@ const Map<AppRoute, AppRouteInfo> appRouteCatalog = <AppRoute, AppRouteInfo>{
       AppRoute.s07Downloads,
       AppRoute.s27SourcePriority,
       AppRoute.s28SourceHealth,
-      AppRoute.s16Sources,
       AppRoute.s57PairTv,
       AppRoute.s85CompanionArtwork,
       AppRoute.s86Accessibility,
@@ -803,15 +788,15 @@ extension AppRouteInfoX on AppRoute {
 const List<AppRoute> rootTabRoutes = <AppRoute>[
   AppRoute.s04Home,
   AppRoute.s06MyList,
-  AppRoute.s16Sources,
+  AppRoute.s74Tokens,
   AppRoute.s38ProfileHome,
 ];
 
 /// Metadata for the four fixed Phase 2.2 dock tabs.
 ///
-/// The visual reference replaces the kit's five-tab model with Home, My List,
-/// Sources and Profile plus a separate section-switcher button. Tabs cannot be
-/// hidden or reordered.
+/// Batch A2 CR-36 replaces the old Sources tab with the Tokens tab (S74), so
+/// the dock is Home, My List, Tokens, Profile plus the separate round
+/// section-switcher. Tabs cannot be hidden or reordered.
 class DockTabInfo {
   const DockTabInfo({
     required this.id,
@@ -844,10 +829,10 @@ const List<DockTabInfo> dockTabInfos = <DockTabInfo>[
     route: AppRoute.s06MyList,
   ),
   DockTabInfo(
-    id: 'sources',
-    label: 'Sources',
-    icon: Icons.extension_outlined,
-    route: AppRoute.s16Sources,
+    id: 'tokens',
+    label: 'Tokens',
+    icon: Icons.workspace_premium_rounded,
+    route: AppRoute.s74Tokens,
   ),
   DockTabInfo(
     id: 'profile',

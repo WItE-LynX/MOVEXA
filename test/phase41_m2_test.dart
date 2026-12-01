@@ -263,8 +263,16 @@ void main() {
     expect(kidsAnime, isNot(contains('static-bloom')));
     expect(kidsAnime, contains('astra-vale'));
 
-    expect(MockCatalogue.search('static').length, 1);
-    expect(MockCatalogue.search('static', kidsMode: true), isEmpty);
+    expect(
+      MockCatalogue.search('static bloom')
+          .map((CatalogueEntry entry) => entry.title.id),
+      contains('static-bloom'),
+    );
+    expect(
+      MockCatalogue.search('static bloom', kidsMode: true)
+          .map((CatalogueEntry entry) => entry.title.id),
+      isNot(contains('static-bloom')),
+    );
     expect(
       MockCatalogue.forGenre('Horror', kidsMode: true)
           .map((entry) => entry.title.id),

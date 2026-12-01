@@ -49,7 +49,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     'Appearance & navigation': Icons.palette_outlined,
     'Playback & downloads': Icons.play_circle_outline_rounded,
     'Notifications & privacy': Icons.notifications_outlined,
-    'Sources & trackers': Icons.layers_outlined,
+    'Services & trackers': Icons.layers_outlined,
     'About, legal & import/export': Icons.info_outline_rounded,
   };
 
@@ -459,7 +459,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         onTap: () => _openRoute(context, AppRoute.s80PrivacyCentre),
       ),
       _SettingsEntry(
-        section: 'Sources & trackers',
+        section: 'Services & trackers',
         title: 'Tracker settings',
         subtitle: AppConfig.isAniListConfigured
             ? 'AniList is configured'
@@ -471,7 +471,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       // CR-27: provider browsing only exists in Movies & Series mode.
       if (settings.contentType == ContentType.movieTv)
         _SettingsEntry(
-          section: 'Sources & trackers',
+          section: 'Services & trackers',
           title: 'Streaming services',
           subtitle: 'Browse local provider catalogues · Movies & Series',
           icon: Icons.live_tv_outlined,
@@ -479,7 +479,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           onTap: () => _open(context, const StreamingServicesScreen()),
         ),
       _SettingsEntry(
-        section: 'Sources & trackers',
+        section: 'Services & trackers',
         title: 'Discord',
         subtitle: AppConfig.isDiscordConfigured
             ? 'Rich Presence is configured'
@@ -489,37 +489,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         onTap: () => _open(context, const DiscordSettingsScreen()),
       ),
       _SettingsEntry(
-        section: 'Sources & trackers',
-        title: 'Providers hub',
-        subtitle: 'Source ecosystems and installed providers',
-        icon: Icons.layers_outlined,
-        trailing: const StatusPill(label: 'Gated', configured: false),
-        onTap: () => _openRoute(context, AppRoute.s15ProvidersHub),
-      ),
-      _SettingsEntry(
-        section: 'Sources & trackers',
-        title: 'Sources',
-        subtitle: 'Installed sources and browse entries',
-        icon: Icons.extension_outlined,
-        trailing: const StatusPill(label: 'Gated', configured: false),
-        onTap: () => _openRoute(context, AppRoute.s16Sources),
-      ),
-      _SettingsEntry(
-        section: 'Sources & trackers',
-        title: 'Source priority',
-        subtitle: 'Order used when Auto Resolve picks a source',
-        icon: Icons.sort_rounded,
-        onTap: () => _openRoute(context, AppRoute.s27SourcePriority),
-      ),
-      _SettingsEntry(
-        section: 'Sources & trackers',
-        title: 'Source health',
-        subtitle: 'Test installed sources',
-        icon: Icons.monitor_heart_outlined,
-        onTap: () => _openRoute(context, AppRoute.s28SourceHealth),
-      ),
-      _SettingsEntry(
-        section: 'Sources & trackers',
+        section: 'Services & trackers',
         title: 'Pair a TV',
         subtitle: AppConfig.isSupabaseConfigured
             ? 'Link a phone profile to a TV'

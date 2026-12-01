@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:movexa/core/content/content_type.dart';
 import 'package:movexa/core/content/rail_catalogue.dart';
 import 'package:movexa/core/settings/app_settings.dart';
+import 'package:movexa/core/theme/app_theme.dart';
 import 'package:movexa/features/catalogue/data/mock_catalogue.dart';
 import 'package:movexa/features/discovery/genres_screen.dart';
 import 'package:movexa/features/home/models/home_models.dart';
@@ -34,7 +35,8 @@ void main() {
 
     test('per-type order and visibility stay independent', () async {
       final AppSettingsController settings = await testSettings();
-      final String animeSecond = settings.homeRowsOrderFor(ContentType.anime)[1];
+      final String animeSecond =
+          settings.homeRowsOrderFor(ContentType.anime)[1];
       final String movieSecond =
           settings.homeRowsOrderFor(ContentType.movieTv)[1];
 
@@ -140,7 +142,7 @@ void main() {
   });
 
   group('CR-03 Home hero', () {
-    testWidgets('hero is half the screen and sits above the quick tiles',
+    testWidgets('hero is 58% of the screen and sits above the quick tiles',
         (WidgetTester tester) async {
       usePhoneSize(tester);
       final List<MediaTitle> items =
@@ -163,8 +165,12 @@ void main() {
         ),
       );
 
-      final Size screen = tester.view.physicalSize / tester.view.devicePixelRatio;
-      expect(tester.getSize(find.byType(HeroCarousel)).height, screen.height / 2);
+      final Size screen =
+          tester.view.physicalSize / tester.view.devicePixelRatio;
+      expect(
+        tester.getSize(find.byType(HeroCarousel)).height,
+        closeTo(screen.height * AppSizes.heroHeightFraction, 0.5),
+      );
     });
   });
 

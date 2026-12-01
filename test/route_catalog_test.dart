@@ -4,7 +4,7 @@ import 'package:movexa/core/navigation/app_route.dart';
 void main() {
   test('catalogue covers every enum value exactly once', () {
     expect(appRouteCatalog.length, AppRoute.values.length);
-    expect(appRouteCatalog.length, 76);
+    expect(appRouteCatalog.length, 75);
     for (final AppRoute route in AppRoute.values) {
       expect(appRouteCatalog.containsKey(route), isTrue, reason: route.name);
     }
@@ -39,13 +39,13 @@ void main() {
     expect(rootTabRoutes, <AppRoute>[
       AppRoute.s04Home,
       AppRoute.s06MyList,
-      AppRoute.s16Sources,
+      AppRoute.s74Tokens,
       AppRoute.s38ProfileHome,
     ]);
     expect(dockTabInfos.length, 4);
     expect(
       dockTabInfos.map((DockTabInfo tab) => tab.id),
-      <String>['home', 'myList', 'sources', 'profile'],
+      <String>['home', 'myList', 'tokens', 'profile'],
     );
     for (final DockTabInfo tab in dockTabInfos) {
       expect(rootTabRoutes, contains(tab.route));

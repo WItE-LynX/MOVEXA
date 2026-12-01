@@ -32,13 +32,28 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Anime'), findsOneWidget);
-    expect(find.text('Movies & Series'), findsOneWidget);
-    expect(find.text('Universal search · all four types'), findsOneWidget);
     expect(settings.contentType, ContentType.movieTv);
 
-    await tester.drag(find.byType(ListView).last, const Offset(0, -500));
-    await tester.pumpAndSettle();
+    // CR-38 gives every type at least 40 titles, so later groups sit below
+    // the fold. Scroll each heading into view instead of assuming one drag.
+    final Finder scrollable = find.byType(Scrollable).last;
+    await tester.scrollUntilVisible(
+      find.text('Movies & Series'),
+      400,
+      scrollable: scrollable,
+    );
+    expect(find.text('Movies & Series'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Manga'),
+      400,
+      scrollable: scrollable,
+    );
     expect(find.text('Manga'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Novels'),
+      400,
+      scrollable: scrollable,
+    );
     expect(find.text('Novels'), findsOneWidget);
   });
 
@@ -49,8 +64,8 @@ void main() {
     await tester.pumpWidget(testApp(const MyListScreen(), settings));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const ValueKey<String>('my-list-screen')),
-        findsOneWidget);
+    expect(
+        find.byKey(const ValueKey<String>('my-list-screen')), findsOneWidget);
     expect(find.text('The Last Cartographer'), findsOneWidget);
     expect(find.text('Midnight Transit'), findsOneWidget);
     expect(find.text('Astra Vale'), findsNothing);
@@ -67,7 +82,8 @@ void main() {
     expect(find.text('Astra Vale'), findsOneWidget);
   });
 
-  testWidgets('Manga detail opens the local reader', (WidgetTester tester) async {
+  testWidgets('Manga detail opens the local reader',
+      (WidgetTester tester) async {
     usePhoneSize(tester);
     final AppSettingsController settings = await testSettings();
     final CatalogueEntry entry = MockCatalogue.entryFor('ink-and-iron')!;

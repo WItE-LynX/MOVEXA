@@ -16,7 +16,10 @@ import '../../core/ui/state_views.dart';
 /// price. Login stays "Not configured"; the scenario selector is a DEV tool so
 /// every visual state can be reviewed without pretending to be an account.
 class TokensPremiumScreen extends StatefulWidget {
-  const TokensPremiumScreen({super.key});
+  const TokensPremiumScreen({super.key, this.isTab = false});
+
+  /// Batch A2 CR-36: true when this screen is the Tokens dock tab.
+  final bool isTab;
 
   @override
   State<TokensPremiumScreen> createState() => _TokensPremiumScreenState();
@@ -116,14 +119,14 @@ class _TokensPremiumScreenState extends State<TokensPremiumScreen> {
 
     return AppPageScaffold(
       key: const ValueKey<String>('tokens-premium-screen'),
-      title: 'Tokens & Premium',
+      title: widget.isTab ? 'Tokens' : 'Tokens & Premium',
       body: LocalLoader(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(
+          padding: EdgeInsets.fromLTRB(
             AppSpacing.pageInset,
             AppSpacing.x2,
             AppSpacing.pageInset,
-            AppSpacing.x8,
+            widget.isTab ? AppSizes.shellBottomInset : AppSpacing.x8,
           ),
           children: <Widget>[
             const InfoBanner(

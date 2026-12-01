@@ -1,28 +1,29 @@
 import '../../features/home/models/home_models.dart';
 import 'content_type.dart';
 
-/// CR-30 language rules for badges and title suffixes.
-///
-/// Watching types count a language as available only when it has a dub/audio
-/// track. Reading types count a translation. A chosen language that is not
-/// available falls back to the small DUB/SUB badge, or to the first available
-/// translation for Manga/Novels; with no translations at all there is no badge.
+/// Batch A2 CR-38: badges, the `[Language]` suffix and the language facet
+/// exist only for Anime and Movies & Series, and only when that exact audio
+/// language is really present in the title's data. Manga and Novels keep
+/// translation languages for the detail page but never show them as badges,
+/// suffixes or filters.
+bool languageBadgesSupported(ContentType type) => !type.isReading;
+
 bool languageAvailableFor(
   MediaTitle title,
   ContentType type,
   String language,
 ) {
+  if (!languageBadgesSupported(type)) return false;
   final String needle = language.toLowerCase();
-  final List<String> source =
-      type.isReading ? title.translationLanguages : title.dubLanguages;
-  return source.any((String value) => value.toLowerCase() == needle);
+  return title.dubLanguages
+      .any((String value) => value.toLowerCase() == needle);
 }
 
-/// Languages the CR-29 filter may match. CR-29 names this "audio or
-/// translation language", so watching types expose dub audio only; subtitle
-/// tracks are not audio and are represented by the SUB badge instead.
+/// Languages a watching filter may match. Subtitle tracks are not audio and
+/// are represented by the SUB fallback badge instead. Reading types return an
+/// empty list because they have no language facet.
 List<String> languagesFor(MediaTitle title, ContentType type) {
-  if (type.isReading) return title.translationLanguages;
+  if (type.isReading) return const <String>[];
   return title.dubLanguages;
 }
 
@@ -31,15 +32,11 @@ String? posterLanguageBadge(
   ContentType type,
   String? chosenLanguage,
 ) {
+  if (!languageBadgesSupported(type)) return null;
   if (chosenLanguage != null &&
       chosenLanguage.isNotEmpty &&
       languageAvailableFor(title, type, chosenLanguage)) {
     return chosenLanguage;
-  }
-  if (type.isReading) {
-    return title.translationLanguages.isEmpty
-        ? null
-        : title.translationLanguages.first;
   }
   if (title.dubLanguages.isNotEmpty) return 'DUB';
   if (title.subtitleLanguages.isNotEmpty) return 'SUB';

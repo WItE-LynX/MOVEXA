@@ -10,7 +10,7 @@ import 'package:movexa/features/settings/appearance_screen.dart';
 
 import 'test_harness.dart';
 
-Future<void> _expectHeroHalf(
+Future<void> _expectHeroRatio(
   WidgetTester tester,
   Size physical,
   double devicePixelRatio,
@@ -34,18 +34,20 @@ Future<void> _expectHeroHalf(
   expect(tester.getTopLeft(hero).dy, 0);
   expect(
     tester.getSize(hero).height / screen.height,
-    closeTo(0.5, 0.01),
+    closeTo(AppSizes.heroHeightFraction, 0.01),
   );
 }
 
 void main() {
-  testWidgets('CR-19 hero is exactly half the screen at both phone sizes',
-      (WidgetTester tester) async {
+  testWidgets(
+      'CR-35 hero reaches the measured 0.58 layout line at both '
+      'phone sizes', (WidgetTester tester) async {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await _expectHeroHalf(tester, const Size(1080, 2256), 3);
-    await _expectHeroHalf(tester, const Size(720, 1600), 2);
+    await _expectHeroRatio(tester, const Size(1080, 2256), 3);
+    await _expectHeroRatio(tester, const Size(720, 1600), 2);
+    expect(AppSizes.heroHeightFraction, closeTo(0.58, 0.001));
     expect(AppSizes.heroArtworkZoom, inInclusiveRange(1.08, 1.15));
   });
 

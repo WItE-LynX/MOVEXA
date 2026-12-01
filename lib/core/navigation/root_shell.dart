@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../features/home/home_screen.dart';
 import '../../features/library/my_list_screen.dart';
+import '../../features/premium/tokens_premium_screen.dart';
 import '../../features/profiles/profile_home_screen.dart';
 import '../diagnostics/frame_timing_recorder.dart';
 import '../settings/app_settings.dart';
@@ -10,7 +11,6 @@ import '../theme/app_theme.dart';
 import '../ui/press_scale.dart';
 import '../ui/shell_dock.dart';
 import 'app_route.dart';
-import 'route_stub_screen.dart';
 
 /// Fixed four-tab shell with the reference glass dock and a separate round
 /// section-switcher button.
@@ -149,6 +149,7 @@ class RootShellState extends State<RootShell> {
             reduceMotion: settings.motionDisabled,
             glassIntensity: settings.glassIntensity,
             performanceMode: settings.performanceModeOn,
+            tokenBalance: settings.tokenBalance,
           ),
         ),
       ),
@@ -164,11 +165,8 @@ class RootShellState extends State<RootShell> {
         );
       case 'myList':
         return const MyListScreen(isTab: true);
-      case 'sources':
-        return const RouteStubScreen(
-          route: AppRoute.s16Sources,
-          isTab: true,
-        );
+      case 'tokens':
+        return const TokensPremiumScreen(isTab: true);
       case 'profile':
         return const ProfileHomeScreen();
       default:

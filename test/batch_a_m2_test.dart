@@ -90,8 +90,7 @@ void main() {
     test('provider tiles stay neutral and bundle no third-party logo', () {
       for (final StreamingProvider provider in kStreamingProviders) {
         expect(provider.initial, provider.name.substring(0, 1));
-        final File logo =
-            File('assets/streaming_logos/${provider.id}.png');
+        final File logo = File('assets/streaming_logos/${provider.id}.png');
         expect(logo.existsSync(), isFalse, reason: provider.id);
       }
     });
@@ -419,8 +418,7 @@ void main() {
   });
 
   group('CR-29 shared filters', () {
-    test('language filtering uses dubs for watching and translations for reading',
-        () {
+    test('language filtering uses dubs and is watching-only', () {
       final List<CatalogueEntry> anime = applyContentFilters(
         _entriesOf(ContentType.anime),
         const ContentFilters(language: 'Hindi'),
@@ -432,11 +430,16 @@ void main() {
       // Glass Horizon carries Hindi subtitles, not a Hindi dub.
       expect(animeIds, isNot(contains('glass-horizon')));
 
+      // CR-38: Manga and Novels never expose a language facet.
+      expect(
+        filterLanguagesFor(_entriesOf(ContentType.manga)),
+        isEmpty,
+      );
       final List<String> mangaIds = applyContentFilters(
         _entriesOf(ContentType.manga),
         const ContentFilters(language: 'Spanish'),
       ).map((CatalogueEntry entry) => entry.id).toList();
-      expect(mangaIds, <String>['lantern-keep']);
+      expect(mangaIds, isEmpty);
     });
 
     test('origin, release presets and custom ranges narrow the grid', () {
@@ -519,7 +522,8 @@ void main() {
       expect(filters.cleared().activeCount, 0);
     });
 
-    testWidgets('See All shows the filter bar, chips and a filtered empty state',
+    testWidgets(
+        'See All shows the filter bar, chips and a filtered empty state',
         (WidgetTester tester) async {
       usePhoneSize(tester);
       final AppSettingsController settings = await testSettings();
@@ -639,24 +643,15 @@ void main() {
         'SUB',
       );
 
+      // CR-38: reading types never show a language badge, even when the
+      // chosen language appears in their translations.
       final CatalogueEntry ink = MockCatalogue.entryFor('ink-and-iron')!;
       expect(
         posterLanguageBadge(ink.title, ContentType.manga, 'Hindi'),
-        'Hindi',
+        isNull,
       );
       expect(
         posterLanguageBadge(ink.title, ContentType.manga, 'German'),
-        'English',
-      );
-
-      final CatalogueEntry noTranslations =
-          MockCatalogue.entryFor('thornfield')!;
-      expect(
-        posterLanguageBadge(
-          noTranslations.title,
-          ContentType.manga,
-          'English',
-        ),
         isNull,
       );
     });
@@ -672,10 +667,11 @@ void main() {
         'Astra Vale',
       );
 
+      // CR-38: the suffix is watching-only even when the translation exists.
       final CatalogueEntry ink = MockCatalogue.entryFor('ink-and-iron')!;
       expect(
         titleWithLanguage(ink.title, ContentType.manga, 'Hindi'),
-        'Ink & Iron [Hindi]',
+        'Ink & Iron',
       );
       expect(
         titleWithLanguage(ink.title, ContentType.manga, 'French'),
@@ -685,7 +681,8 @@ void main() {
 
     test('the picker lists common languages first with native names', () {
       expect(kCommonContentLanguages.length, greaterThanOrEqualTo(20));
-      expect(kContentLanguages.length, greaterThan(kCommonContentLanguages.length));
+      expect(kContentLanguages.length,
+          greaterThan(kCommonContentLanguages.length));
       expect(kCommonContentLanguages.first.name, 'English');
       expect(
         kCommonContentLanguages

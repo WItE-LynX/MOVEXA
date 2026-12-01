@@ -28,6 +28,9 @@ class MediaTitle {
     this.subtitleLanguages = const <String>[],
     this.translationLanguages = const <String>[],
     this.providerIds = const <String>[],
+    this.kind = '',
+    this.colour = '',
+    this.demographic = '',
   });
 
   final String id;
@@ -72,6 +75,22 @@ class MediaTitle {
 
   /// CR-27: local mock provider ids that carry this title.
   final List<String> providerIds;
+
+  /// Batch A2 CR-38: the real sub-type behind the content type. Anime uses
+  /// Anime (Japan) / Donghua (China) / Korean animation / Western animation;
+  /// Manga uses Manga / Manhwa / Manhua / Comics / Webcomic / Webtoon; Novels
+  /// use Light novel / Web novel / Chinese web novel / Korean novel / Western
+  /// fiction. Movies & Series carry their format in [type] instead.
+  final String kind;
+
+  /// Batch A2 CR-39: Manga colour facet. Empty for non-reading titles.
+  final String colour;
+
+  /// Batch A2 CR-39: Manga demographic facet. Empty when not applicable.
+  final String demographic;
+
+  /// CR-38: [type] is the title's format (TV, Movie, OVA, Manga, Novel...).
+  String get format => type;
 
   DateTime? get releaseDateTime => DateTime.tryParse(releaseDate);
 

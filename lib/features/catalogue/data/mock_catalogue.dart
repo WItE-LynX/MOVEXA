@@ -1,5 +1,6 @@
 import '../../../core/content/content_type.dart';
 import '../../home/models/home_models.dart';
+import 'expanded_catalogue.dart';
 
 /// The local, fictional Phase 3 catalogue.
 ///
@@ -10,11 +11,12 @@ import '../../home/models/home_models.dart';
 class MockCatalogue {
   MockCatalogue._();
 
-  static const Map<ContentType, List<MediaTitle>> byType =
+  static const Map<ContentType, List<MediaTitle>> _baseByType =
       <ContentType, List<MediaTitle>>{
     ContentType.anime: <MediaTitle>[
       MediaTitle(
         id: 'astra-vale',
+        kind: 'Anime (Japan)',
         origin: 'Japan',
         releaseDate: '2025-04-06',
         dubLanguages: <String>['English', 'Hindi'],
@@ -26,7 +28,7 @@ class MockCatalogue {
         synopsis:
             'A courier charts a valley that rewrites its roads every morning. '
             'When a route appears that no one has walked, she follows it.',
-        type: 'Series',
+        type: 'TV',
         year: 2025,
         rating: 8.7,
         genres: <String>['Fantasy', 'Adventure', 'Isekai'],
@@ -34,6 +36,7 @@ class MockCatalogue {
       ),
       MediaTitle(
         id: 'neon-koi',
+        kind: 'Anime (Japan)',
         origin: 'Japan',
         releaseDate: '2024-10-12',
         dubLanguages: <String>['English', 'Japanese'],
@@ -45,7 +48,7 @@ class MockCatalogue {
         synopsis:
             'A detective follows a melody through a rain-soaked megacity and '
             'finds a network of listeners who remember a different skyline.',
-        type: 'Series',
+        type: 'TV',
         year: 2024,
         rating: 8.4,
         genres: <String>['Sci-Fi', 'Mystery', 'Cyberpunk'],
@@ -53,6 +56,7 @@ class MockCatalogue {
       ),
       MediaTitle(
         id: 'glass-horizon',
+        kind: 'Anime (Japan)',
         origin: 'Japan',
         releaseDate: '2026-01-09',
         dubLanguages: <String>['English'],
@@ -64,7 +68,7 @@ class MockCatalogue {
         synopsis:
             'Two rivals crew a frozen observatory above an ocean that reflects '
             'tomorrow. One signal could end their argument, or start a war.',
-        type: 'Series',
+        type: 'TV',
         year: 2026,
         rating: 8.9,
         genres: <String>['Drama', 'Sci-Fi', 'Space'],
@@ -72,6 +76,7 @@ class MockCatalogue {
       ),
       MediaTitle(
         id: 'static-bloom',
+        kind: 'Anime (Japan)',
         origin: 'Japan',
         releaseDate: '2023-07-21',
         dubLanguages: <String>[],
@@ -83,7 +88,7 @@ class MockCatalogue {
         synopsis:
             'A late-night radio host starts receiving calls from a town erased '
             'from every map. The callers only want one thing: to be remembered.',
-        type: 'Series',
+        type: 'TV',
         year: 2023,
         rating: 8.1,
         genres: <String>['Mystery', 'Supernatural', 'Thriller'],
@@ -92,6 +97,7 @@ class MockCatalogue {
       ),
       MediaTitle(
         id: 'vermilion-sky',
+        kind: 'Anime (Japan)',
         origin: 'Japan',
         releaseDate: '2025-08-15',
         dubLanguages: <String>['English', 'Hindi', 'Tamil'],
@@ -102,7 +108,7 @@ class MockCatalogue {
         tagline: 'The blade remembers what the hand forgets.',
         synopsis: 'A swordsmith’s apprentice inherits a blade that carries the '
             'memories of everyone it has ever protected.',
-        type: 'Series',
+        type: 'TV',
         year: 2025,
         rating: 8.6,
         genres: <String>['Action', 'Fantasy', 'Shonen'],
@@ -110,6 +116,7 @@ class MockCatalogue {
       ),
       MediaTitle(
         id: 'moonlit-diner',
+        kind: 'Anime (Japan)',
         origin: 'Japan',
         releaseDate: '2024-03-02',
         dubLanguages: <String>['English'],
@@ -120,7 +127,7 @@ class MockCatalogue {
         tagline: 'Open late. Stories later.',
         synopsis: 'Regulars at a twenty-four-hour diner trade tall tales over '
             'impossible omelettes, and the cook quietly keeps every promise.',
-        type: 'Series',
+        type: 'TV',
         year: 2024,
         rating: 8.0,
         genres: <String>['Slice of Life', 'Comedy', 'Romance'],
@@ -141,7 +148,7 @@ class MockCatalogue {
         synopsis:
             'A mapmaker returns to a border town that no longer appears on '
             'official charts. The residents remember him, but not his name.',
-        type: 'Film',
+        type: 'Movie',
         year: 2025,
         rating: 8.8,
         genres: <String>['Adventure', 'Drama', 'Action', 'Fantasy'],
@@ -179,13 +186,19 @@ class MockCatalogue {
         dubLanguages: <String>['English', 'Hindi'],
         subtitleLanguages: <String>['English', 'Hindi', 'German'],
         translationLanguages: <String>[],
-        providerIds: <String>['prime', 'apple', 'disney', 'sonyliv', 'jiohotstar'],
+        providerIds: <String>[
+          'prime',
+          'apple',
+          'disney',
+          'sonyliv',
+          'jiohotstar'
+        ],
         title: 'Orbit of Us',
         tagline: 'Two people, one long way home.',
         synopsis:
             'A mechanic and a pilot spend a year repairing a station between '
             'orbits. The silence outside makes room for everything unsaid.',
-        type: 'Film',
+        type: 'Movie',
         year: 2026,
         rating: 8.2,
         genres: <String>['Romance', 'Sci-Fi', 'Family'],
@@ -228,7 +241,7 @@ class MockCatalogue {
         synopsis:
             'An engineer is hired to wake a silent engine beneath a desert '
             'town. The machine has other plans for its first day back.',
-        type: 'Film',
+        type: 'Movie',
         year: 2025,
         rating: 8.9,
         genres: <String>['Sci-Fi', 'Drama', 'Thriller'],
@@ -262,6 +275,9 @@ class MockCatalogue {
     ContentType.manga: <MediaTitle>[
       MediaTitle(
         id: 'ink-and-iron',
+        kind: 'Manga',
+        colour: 'Black and white',
+        demographic: 'Seinen',
         origin: 'Japan',
         releaseDate: '2024-02-18',
         dubLanguages: <String>[],
@@ -284,6 +300,9 @@ class MockCatalogue {
       ),
       MediaTitle(
         id: 'lantern-keep',
+        kind: 'Manga',
+        colour: 'Full colour',
+        demographic: 'Shonen',
         origin: 'Japan',
         releaseDate: '2025-01-25',
         dubLanguages: <String>[],
@@ -305,6 +324,9 @@ class MockCatalogue {
       ),
       MediaTitle(
         id: 'paper-dragons',
+        kind: 'Manga',
+        colour: 'Black and white',
+        demographic: 'All ages',
         origin: 'Japan',
         releaseDate: '2023-11-03',
         dubLanguages: <String>[],
@@ -321,12 +343,15 @@ class MockCatalogue {
         rating: 8.3,
         genres: <String>['Adventure', 'Slice of Life', 'Comedy'],
         artIndex: 6,
-        status: 'Complete',
+        status: 'Completed',
         audio: '—',
         subtitles: '—',
       ),
       MediaTitle(
         id: 'afterglow-alley',
+        kind: 'Manga',
+        colour: 'Full colour',
+        demographic: 'Josei',
         origin: 'Japan',
         releaseDate: '2024-06-08',
         dubLanguages: <String>[],
@@ -349,11 +374,14 @@ class MockCatalogue {
       ),
       MediaTitle(
         id: 'thornfield',
+        kind: 'Manga',
+        colour: 'Black and white',
+        demographic: 'Seinen',
         origin: 'Japan',
         releaseDate: '2025-09-19',
         dubLanguages: <String>[],
         subtitleLanguages: <String>[],
-        translationLanguages: <String>[],
+        translationLanguages: <String>['English', 'French'],
         providerIds: <String>[],
         title: 'Thornfield',
         tagline: 'The school grows a new corridor every term.',
@@ -372,6 +400,9 @@ class MockCatalogue {
       ),
       MediaTitle(
         id: 'blue-hour',
+        kind: 'Manga',
+        colour: 'Black and white',
+        demographic: 'Shojo',
         origin: 'Japan',
         releaseDate: '2026-03-27',
         dubLanguages: <String>[],
@@ -396,6 +427,7 @@ class MockCatalogue {
     ContentType.novel: <MediaTitle>[
       MediaTitle(
         id: 'ashes-of-aether',
+        kind: 'Western fiction',
         origin: 'United States',
         releaseDate: '2025-07-04',
         dubLanguages: <String>[],
@@ -418,6 +450,7 @@ class MockCatalogue {
       ),
       MediaTitle(
         id: 'ninth-door',
+        kind: 'Western fiction',
         origin: 'United Kingdom',
         releaseDate: '2024-04-13',
         dubLanguages: <String>[],
@@ -434,13 +467,14 @@ class MockCatalogue {
         rating: 8.4,
         genres: <String>['Mystery', 'Horror', 'Thriller'],
         artIndex: 3,
-        status: 'Complete',
+        status: 'Completed',
         audio: '—',
         subtitles: '—',
         adultRated: true,
       ),
       MediaTitle(
         id: 'winters-ledger',
+        kind: 'Western fiction',
         origin: 'United Kingdom',
         releaseDate: '2023-12-01',
         dubLanguages: <String>[],
@@ -457,12 +491,13 @@ class MockCatalogue {
         rating: 8.6,
         genres: <String>['Drama', 'Fantasy', 'Historical'],
         artIndex: 4,
-        status: 'Complete',
+        status: 'Completed',
         audio: '—',
         subtitles: '—',
       ),
       MediaTitle(
         id: 'silent-fleet',
+        kind: 'Western fiction',
         origin: 'United States',
         releaseDate: '2026-05-22',
         dubLanguages: <String>[],
@@ -485,11 +520,12 @@ class MockCatalogue {
       ),
       MediaTitle(
         id: 'field-of-copper',
+        kind: 'Western fiction',
         origin: 'Canada',
         releaseDate: '2024-08-16',
         dubLanguages: <String>[],
         subtitleLanguages: <String>[],
-        translationLanguages: <String>[],
+        translationLanguages: <String>['English', 'German'],
         providerIds: <String>[],
         title: 'A Field of Copper',
         tagline: 'The orchard grows metal instead of fruit.',
@@ -501,12 +537,13 @@ class MockCatalogue {
         rating: 8.2,
         genres: <String>['Drama', 'Fantasy', 'Literary'],
         artIndex: 6,
-        status: 'Complete',
+        status: 'Completed',
         audio: '—',
         subtitles: '—',
       ),
       MediaTitle(
         id: 'long-orbit',
+        kind: 'Western fiction',
         origin: 'United States',
         releaseDate: '2025-02-28',
         dubLanguages: <String>[],
@@ -623,6 +660,17 @@ class MockCatalogue {
             entry.title.genres.contains(genre))
         .toList(growable: false);
   }
+
+  /// Batch A2 CR-38: at least 40 original titles per type. The six
+  /// handcrafted seeds stay first so existing fixtures remain stable.
+  static final Map<ContentType, List<MediaTitle>> byType =
+      <ContentType, List<MediaTitle>>{
+    for (final ContentType type in ContentType.values)
+      type: <MediaTitle>[
+        ...?_baseByType[type],
+        ...expandedTitlesFor(type),
+      ],
+  };
 }
 
 class CatalogueEntry {

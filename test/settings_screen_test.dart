@@ -307,7 +307,7 @@ void main() {
     for (final String id in <String>[
       'home',
       'myList',
-      'sources',
+      'tokens',
       'profile',
     ]) {
       expect(

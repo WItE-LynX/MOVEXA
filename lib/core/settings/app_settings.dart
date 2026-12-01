@@ -850,6 +850,19 @@ class AppSettingsController extends ChangeNotifier {
   // CR-34 generic preference store
   // ---------------------------------------------------------------------------
 
+  /// Batch A2 CR-36: the dock's small token badge reads the same local mock
+  /// ledger as S74. The value is never authoritative and stays zero in
+  /// release; CR-44 replaces this with the read-only release ledger.
+  int get tokenBalance {
+    const Map<String, int> balances = <String, int>{
+      'signedIn': 42,
+      'premium': 120,
+      'capped': 64,
+      'expired': 8,
+    };
+    return balances[getPref<String>('dev.tokenScenario', 'guest')] ?? 0;
+  }
+
   /// Settings that do not need a bespoke controller field (reader, player and
   /// app preferences) are persisted under `settings_prefs.<key>`. Values stay
   /// local and every setter notifies listeners so previews update live.

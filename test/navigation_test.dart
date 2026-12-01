@@ -42,7 +42,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(settings.profileSelected, isTrue);
 
-    for (final String id in <String>['home', 'myList', 'sources', 'profile']) {
+    for (final String id in <String>['home', 'myList', 'tokens', 'profile']) {
       expect(
         find.byKey(ValueKey<String>('dock-$id')),
         findsOneWidget,
@@ -95,9 +95,12 @@ void main() {
       findsOneWidget,
     );
 
-    await tester.tap(find.byKey(const ValueKey<String>('dock-sources')));
+    await tester.tap(find.byKey(const ValueKey<String>('dock-tokens')));
     await tester.pumpAndSettle();
-    expect(find.text('S16'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('tokens-premium-screen')),
+      findsOneWidget,
+    );
 
     await tester.tap(find.byKey(const ValueKey<String>('dock-profile')));
     await tester.pumpAndSettle();
@@ -168,9 +171,12 @@ void main() {
     final AppSettingsController settings = await testSettings();
     await _bootToShell(tester, settings);
 
-    await tester.tap(find.byKey(const ValueKey<String>('dock-sources')));
+    await tester.tap(find.byKey(const ValueKey<String>('dock-tokens')));
     await tester.pumpAndSettle();
-    expect(find.text('S16'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('tokens-premium-screen')),
+      findsOneWidget,
+    );
 
     await tester.tap(find.byKey(const ValueKey<String>('dock-menu')));
     await tester.pumpAndSettle();

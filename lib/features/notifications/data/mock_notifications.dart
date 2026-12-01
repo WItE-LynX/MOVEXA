@@ -38,13 +38,27 @@ class MockNotification {
 /// cover every approved category except chat, which is deferred.
 List<MockNotification> mockNotifications() {
   final DateTime now = DateTime.now();
+  final DateTime startOfToday = DateTime(now.year, now.month, now.day);
+  // Keep the samples inside the calendar day they claim to belong to. A raw
+  // "now - 2 h" lands on yesterday when the app is opened just after midnight,
+  // which made the Today group disappear.
+  DateTime todayOffset(int hoursAgo) {
+    final DateTime candidate = now.subtract(Duration(hours: hoursAgo));
+    if (!candidate.isBefore(startOfToday)) return candidate;
+    final int elapsedMinutes = now.difference(startOfToday).inMinutes;
+    final int minutesBack = (hoursAgo * 5)
+        .clamp(1, elapsedMinutes > 0 ? elapsedMinutes : 1)
+        .toInt();
+    return now.subtract(Duration(minutes: minutesBack));
+  }
+
   return <MockNotification>[
     MockNotification(
       id: 'notif-astra-7',
       category: NotificationCategory.newEpisodes,
       title: 'Astra Vale · Episode 7 is out',
       body: 'The map redraws at dawn. Continue from your saved position.',
-      at: now.subtract(const Duration(hours: 2)),
+      at: todayOffset(2),
       destination: NotificationDestination.title,
       titleId: 'astra-vale',
     ),
@@ -53,7 +67,7 @@ List<MockNotification> mockNotifications() {
       category: NotificationCategory.recommendations,
       title: 'Because you watched Neon Koi',
       body: 'Glass Horizon is a slow-burn sci-fi mystery from the same shelf.',
-      at: now.subtract(const Duration(hours: 5)),
+      at: todayOffset(5),
       destination: NotificationDestination.title,
       titleId: 'glass-horizon',
     ),
@@ -62,7 +76,7 @@ List<MockNotification> mockNotifications() {
       category: NotificationCategory.accountSecurity,
       title: 'Privacy check-up',
       body: 'Review what stays on this device and what is never uploaded.',
-      at: now.subtract(const Duration(hours: 9)),
+      at: todayOffset(9),
       destination: NotificationDestination.privacyCentre,
     ),
     MockNotification(
@@ -70,7 +84,7 @@ List<MockNotification> mockNotifications() {
       category: NotificationCategory.downloads,
       title: 'Download paused',
       body: 'Ink & Iron chapter 12 paused locally. Resume when you are ready.',
-      at: now.subtract(const Duration(days: 1, hours: 2)),
+      at: startOfToday.subtract(const Duration(hours: 5)),
       destination: NotificationDestination.downloads,
     ),
     MockNotification(
@@ -78,7 +92,7 @@ List<MockNotification> mockNotifications() {
       category: NotificationCategory.newEpisodes,
       title: 'Neon Koi · Episode 4 is out',
       body: 'A stolen melody resurfaces in the rain. Episode 4 is ready.',
-      at: now.subtract(const Duration(days: 1, hours: 6)),
+      at: startOfToday.subtract(const Duration(hours: 8)),
       destination: NotificationDestination.title,
       titleId: 'neon-koi',
     ),
@@ -88,7 +102,7 @@ List<MockNotification> mockNotifications() {
       title: 'Comments are not available',
       body: 'Social features stay deferred. No comment or profile data exists '
           'on this device.',
-      at: now.subtract(const Duration(days: 2)),
+      at: startOfToday.subtract(const Duration(days: 2, hours: -10)),
       destination: NotificationDestination.comments,
     ),
     MockNotification(
@@ -97,7 +111,7 @@ List<MockNotification> mockNotifications() {
       title: 'A quieter MOVEXA',
       body: 'Marketing is opt-in and off by default. This sample explains the '
           'category; nothing is sent.',
-      at: now.subtract(const Duration(days: 3)),
+      at: startOfToday.subtract(const Duration(days: 3, hours: -9)),
       destination: NotificationDestination.marketing,
     ),
     MockNotification(
@@ -106,7 +120,7 @@ List<MockNotification> mockNotifications() {
       title: 'No account is signed in',
       body: 'Login is not configured in this build. Your library and lists '
           'stay local.',
-      at: now.subtract(const Duration(days: 4)),
+      at: startOfToday.subtract(const Duration(days: 4, hours: -8)),
       destination: NotificationDestination.account,
     ),
     MockNotification(
@@ -114,7 +128,7 @@ List<MockNotification> mockNotifications() {
       category: NotificationCategory.recommendations,
       title: 'Moonlit Diner for tonight',
       body: 'A quiet late-night watch picked from your recent history.',
-      at: now.subtract(const Duration(days: 6)),
+      at: startOfToday.subtract(const Duration(days: 6, hours: -14)),
       destination: NotificationDestination.title,
       titleId: 'moonlit-diner',
     ),
@@ -123,7 +137,7 @@ List<MockNotification> mockNotifications() {
       category: NotificationCategory.newEpisodes,
       title: 'Static Bloom · Season finale',
       body: 'The town that vanished returns for one last broadcast.',
-      at: now.subtract(const Duration(days: 9)),
+      at: startOfToday.subtract(const Duration(days: 9, hours: -11)),
       destination: NotificationDestination.title,
       titleId: 'static-bloom',
     ),

@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:movexa/core/navigation/app_route.dart';
-import 'package:movexa/core/navigation/route_stub_screen.dart';
 import 'package:movexa/core/settings/app_settings.dart';
 import 'package:movexa/core/ui/brand_mark.dart';
 
@@ -60,22 +59,12 @@ void main() {
     expect((image.image as AssetImage).assetName, BrandMark.asset);
   });
 
-  testWidgets('CR-11 Sources stays an inert placeholder',
-      (WidgetTester tester) async {
-    usePhoneSize(tester);
-    final AppSettingsController settings = await testSettings();
-    await tester.pumpWidget(
-      testApp(
-        const RouteStubScreen(route: AppRoute.s16Sources, isTab: true),
-        settings,
-      ),
+  test('CR-36 removes the Sources route and archives S16', () {
+    expect(
+      AppRoute.values.any((AppRoute route) => route.name == 's16Sources'),
+      isFalse,
     );
-    await tester.pump();
-
-    expect(find.text('Sources'), findsOneWidget);
-    expect(find.text('Route placeholder'), findsOneWidget);
-    expect(find.text('Coming in a later phase'), findsOneWidget);
-    expect(find.textContaining('Install'), findsNothing);
-    expect(find.textContaining('repository'), findsNothing);
+    expect(appRouteCatalog.values.any((AppRouteInfo info) => info.id == 'S16'),
+        isFalse);
   });
 }

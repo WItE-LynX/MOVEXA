@@ -321,7 +321,7 @@ class AppSizes {
   static const double homeTopBarLogo = 28;
 
   static const double heroHeight = 416;
-  static const double heroHeightFraction = 0.5;
+  static const double heroHeightFraction = 0.58;
   static const double heroArtworkZoom = 1.12;
   static const double heroDotsHeight = 36;
   static const double heroTitleMaxWidth = 312;
