@@ -2,7 +2,7 @@
 
 **Updated:** 1 December 2026
 **Task:** `D:\MOVEXA\prompts\BATCH_A_FINAL.md\TASK_ MOVEXA BATCH A FINAL_ fix the 3 de.txt`
-**Position:** STEP 0 DONE. STEP 1 DONE. STEP 2 M1–M5 DONE. Next: STEP 3 device checks, then STEP 4 report and handoff.
+**Position:** STEP 0 DONE. STEP 1 DONE. STEP 2 M1–M5 DONE. STEP 3 PARTIAL: device checks and captures collected until the USB dropped a second time; user then asked to stop device work. STEP 4 DONE: `docs/BATCH_A_REPORT.md` and `docs/SESSION_HANDOFF.md` written. Batch B NOT started.
 
 ## Baseline
 
@@ -146,12 +146,36 @@
 | Debug APK | DONE | `build\app\outputs\flutter-apk\app-debug.apk` (177,523,130 bytes) |
 | Milestone commit | DONE | `batch A: M5 remaining local surfaces` |
 
-## Next move (STEP 3 - device checks)
+## STEP 3 - device checks: PARTIAL
 
-1. Write `docs\BATCH_A_DEVICE_CHECKS.md`; run `adb devices` and record what is connected.
-2. If a device is available: install the debug APK and run the S14/S80/S84/S74 checks plus the Batch A profile checks in the task's whitelist; capture `MOVEXA_FRAMES` and PSS; sanity-check the arm64 release.
-3. Complete the manual gallery/look items, clean test files from the phone, and commit the device-check document without captures.
+| Item | Status | Evidence |
+|---|---|---|
+| Device check document | DONE | `docs\BATCH_A_DEVICE_CHECKS.md`: per-CR and per-surface checks, T-check subset, performance table, cleanup list |
+| USB device | PARTIAL | Samsung SM-A217F, Android 12, 720x1600, density 280; `adb install -r -d` of the profile APK succeeded; the phone dropped off USB twice |
+| Launch / Who's watching / language sheet | DONE | 477-frame `launch.mp4` and contact sheets; `ui_whos_watching.xml`; `home.png`; see device document |
+| Home order / providers / badges / S14 | DONE | `home_ms2.png`, `ui_home_ms2.xml`, `notifications*.png`; see device document |
+| Performance | PARTIAL | Home, My List, S14 and Home/route settle captured with `MOVEXA_FRAMES` + PSS; release comparison and remaining heavy screens blocked |
+| Device-only screens | BLOCKED | S80/S84/S74/S52 grid/S91, provider page, filter sheet, Light theme, Reset all, profile lift look, gallery pickers, arm64 release install |
+| Phone cleanup | BLOCKED | `/sdcard/MOVEXA_TEST/` still exists; delete on next connection |
+| Commit | DONE | Device checks and report committed without captures |
+
+## STEP 4 - report and handoff: DONE
+
+| Item | Status | Evidence |
+|---|---|---|
+| Final report | DONE | `docs\BATCH_A_REPORT.md`: status by CR and by new surface, evidence, visual reference, deviations |
+| Performance table | DONE | report and device document; profile APK, 60 Hz |
+| Handoff | DONE | `docs\SESSION_HANDOFF.md` (under 250 lines) |
+| Scans | DONE | 0 secrets, no Firebase, no keystores, 0 network refs, 0 raw hex/font sizes outside theme, no deferred UI |
+| Final summary | DONE | Given in chat in the fixed order; STOP before Batch B |
+
+## Next move
+
+1. Reconnect the phone and confirm `adb devices -l` lists `RZ8N824RNGF` as `device`.
+2. Run the blocked device checks in `docs\BATCH_A_DEVICE_CHECKS.md` (S80, S84, S74, S52, S91, provider/filter, Light theme, Reset all, profile lift, Search/Home-detail/dock, release comparison).
+3. Pull captures, delete `/sdcard/MOVEXA_TEST/`, update the device document and report, commit without captures.
+4. Do not start Batch B.
 
 ## Working tree
 
-STEP 0, STEP 1, M1, M2, M3, M4 and M5 are committed. Captures and `build_logs\` remain uncommitted by design.
+STEP 0, STEP 1, M1-M5, scan cleanups and STEP 4 docs are committed. Captures and `build_logs\` remain uncommitted by design.
