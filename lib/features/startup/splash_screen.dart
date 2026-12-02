@@ -5,24 +5,24 @@ import 'package:flutter/services.dart';
 
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
-import '../../core/ui/brand_mark.dart';
 import '../profiles/profile_picker_screen.dart';
 import 'boot_error_screen.dart';
 import 'launch_mark.dart';
 
-/// S01 - launch animation and boot gate (CR-15, CR-25).
+/// S01 - launch animation and boot gate (CR-15, CR-25, CR-37).
 ///
-/// The Android 12+ system splash shows the X mark on black. The first Flutter
-/// frame continues with the same mark, then splits it into the two supplied
-/// strokes: "/" and "\" arrive from opposite sides, fuse with a small pop, glow,
-/// shake and one haptic tick, hold, and zoom into the screen. Full runs in
-/// 2.2-2.8 s; Short keeps the fuse and zoom in 1.2-1.6 s; Off shows the static
+/// The first Flutter frame is black. The chosen CR-37 design then plays its own
+/// animation: the X's two artwork halves arrive from opposite sides, fuse with
+/// a pop, glow ring, shake, one haptic tick and sparks, hold as the exact
+/// supplied mark, and zoom into the screen. The M assembles from three pieces;
+/// the dragon draws a ring and fills through a rounded mask. Full runs in
+/// 2.2-2.8 s; Short keeps the same order in 1.2-1.6 s; Off shows the static
 /// mark for the kit hold.
 ///
 /// Every cold start then shows Who's watching, even when a profile was selected
 /// last time. Only a warm resume inside the same process skips the launch
 /// surfaces. Reduce motion replaces the sequence with a short fade of the final
-/// X; the hold and route remain.
+/// mark; the hold and route remain.
 class SplashScreen extends StatefulWidget {
   const SplashScreen({
     super.key,
@@ -53,6 +53,7 @@ class _SplashScreenState extends State<SplashScreen>
   bool _started = false;
   bool _hapticFired = false;
   LaunchAnimationMode _mode = LaunchAnimationMode.full;
+  AppFace _design = AppFace.x;
   bool _reduceMotion = false;
   Duration _total = AppDurations.launchFull;
 
@@ -74,6 +75,7 @@ class _SplashScreenState extends State<SplashScreen>
     _started = true;
     final AppSettingsController settings = AppSettingsScope.of(context);
     _mode = settings.launchAnimationMode;
+    _design = settings.appFace;
     _reduceMotion = settings.reduceMotion ||
         settings.animationStyle == AppAnimationStyle.off;
     _total = widget.hold ?? _durationFor(_mode, _reduceMotion);
@@ -207,23 +209,29 @@ class _SplashScreenState extends State<SplashScreen>
             if (_reduceMotion) {
               mark = Opacity(
                 opacity: _reducedOpacity(t),
-                child: BrandMark(
+                child: LaunchMark(
                   key: const ValueKey<String>('splash-logo'),
+                  design: _design,
+                  progress: 1,
+                  mode: LaunchAnimationMode.off,
                   size: AppSizes.splashMark,
                 ),
               );
             } else if (_mode == LaunchAnimationMode.off) {
-              mark = BrandMark(
+              mark = LaunchMark(
                 key: const ValueKey<String>('splash-logo'),
+                design: _design,
+                progress: 1,
+                mode: LaunchAnimationMode.off,
                 size: AppSizes.splashMark,
               );
             } else {
-              mark = SplitLaunchMark(
+              mark = LaunchMark(
                 key: const ValueKey<String>('splash-logo'),
+                design: _design,
                 progress: t,
                 mode: _mode,
-                glow: LaunchSequence.glowAt(t, _mode),
-                shake: LaunchSequence.shakeAt(t, _mode),
+                size: AppSizes.splashMark,
               );
             }
             return KeyedSubtree(

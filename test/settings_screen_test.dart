@@ -177,29 +177,28 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('app face confirmation changes the stored face',
+  testWidgets('app icon card changes the stored design and live preview',
       (WidgetTester tester) async {
     usePhoneSize(tester);
     final AppSettingsController settings = await testSettings();
     await tester.pumpWidget(testApp(const AppFaceScreen(), settings));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Classic'));
-    await tester.pumpAndSettle();
-    expect(find.text('Use the Classic icon?'), findsOneWidget);
-    await tester.tap(find.text('Cancel'));
-    await tester.pumpAndSettle();
-    expect(settings.appFace, AppFace.defaultFace);
+    expect(settings.appFace, AppFace.x);
+    expect(find.text('X · Full'), findsOneWidget);
 
-    await tester.tap(find.text('Classic'));
+    await tester.tap(find.byKey(const ValueKey<String>('app-face-m')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Use Classic'));
-    await tester.pumpAndSettle();
-    expect(settings.appFace, AppFace.classic);
-    expect(
-      find.textContaining('Native icon switching arrives in a later phase'),
-      findsOneWidget,
+    expect(settings.appFace, AppFace.m);
+    expect(find.text('M · Full'), findsOneWidget);
+
+    await tester.ensureVisible(
+      find.byKey(const ValueKey<String>('app-face-replay')),
     );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey<String>('app-face-replay')));
+    await tester.pumpAndSettle();
+    expect(settings.appFace, AppFace.m);
 
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -210,7 +209,7 @@ void main() {
     final AppSettingsController settings = await testSettings();
     final List<(Widget, String)> screens = <(Widget, String)>[
       (const AppearanceScreen(), 'Appearance'),
-      (const AppFaceScreen(), 'App face'),
+      (const AppFaceScreen(), 'App icon & launch'),
       (const NavigationBarScreen(), 'Navigation bar'),
       (const CustomiseHomeScreen(), 'Customise Home'),
       (const PosterCardsScreen(), 'Poster cards'),

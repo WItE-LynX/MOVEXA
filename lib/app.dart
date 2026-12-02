@@ -1,12 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'core/diagnostics/frame_timing_recorder.dart';
+import 'core/services/launcher_icon.dart';
 import 'core/settings/app_settings.dart';
 import 'core/theme/app_theme.dart';
 import 'features/startup/splash_screen.dart';
 
-class MovexaApp extends StatelessWidget {
+class MovexaApp extends StatefulWidget {
   const MovexaApp({
     super.key,
     required this.settings,
@@ -17,7 +20,36 @@ class MovexaApp extends StatelessWidget {
   final Widget? home;
 
   @override
+  State<MovexaApp> createState() => _MovexaAppState();
+}
+
+class _MovexaAppState extends State<MovexaApp> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Switch the launcher alias only after the user has left MOVEXA. Disabling
+    // the alias that launched the current task while it is still foreground
+    // would finish the task, so the preview must be allowed to play first.
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      unawaited(LauncherIcon.apply(widget.settings.appFace));
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final AppSettingsController settings = widget.settings;
     return AnimatedBuilder(
       animation: settings,
       builder: (BuildContext context, Widget? child) {
@@ -60,7 +92,7 @@ class MovexaApp extends StatelessWidget {
                 child: child ?? const SizedBox.shrink(),
               );
             },
-            home: home ?? const SplashScreen(),
+            home: widget.home ?? const SplashScreen(),
           ),
         );
       },

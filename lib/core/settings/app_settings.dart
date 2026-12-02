@@ -12,22 +12,68 @@ import '../library/library_models.dart';
 import '../progress/progress_models.dart';
 import '../theme/app_theme.dart';
 
-/// App-face choices. The native launcher-alias switch is a later phase.
+/// CR-37 app-icon designs. The X is the default. Each design has its own
+/// launch animation; [previewAsset] is the Settings card, [launchAsset] is the
+/// full-size artwork the launch and the hold frame use.
 enum AppFace {
-  defaultFace('Default', 'assets/icons/app_faces/preview_default.png'),
-  classic('Classic', 'assets/icons/app_faces/preview_classic.png'),
-  crescent('Crescent', 'assets/icons/app_faces/preview_crescent.png');
+  x(
+    'X',
+    'White-and-red X · default',
+    'assets/icons/app_faces/preview_x.png',
+    'assets/branding/logo.png',
+    Color(0xFFFF3B5C),
+    'LauncherX',
+  ),
+  m(
+    'M',
+    'Orange M on a rose field',
+    'assets/icons/app_faces/preview_m.png',
+    'assets/icons/launch/m.png',
+    Color(0xFFFF8A3D),
+    'LauncherM',
+  ),
+  dragon(
+    'Dragon',
+    'Violet dragon swirl',
+    'assets/icons/app_faces/preview_dragon.png',
+    'assets/icons/launch/dragon.png',
+    Color(0xFFB36BFF),
+    'LauncherDragon',
+  );
 
-  const AppFace(this.label, this.asset);
+  const AppFace(
+    this.label,
+    this.description,
+    this.previewAsset,
+    this.launchAsset,
+    this.impactColor,
+    this.launcherAlias,
+  );
 
   final String label;
-  final String asset;
+  final String description;
+  final String previewAsset;
+  final String launchAsset;
+  final Color impactColor;
+
+  /// Android activity-alias for the native launcher switch.
+  final String launcherAlias;
 
   static AppFace fromStorage(String? value) {
-    return AppFace.values.firstWhere(
-      (AppFace face) => face.name == value,
-      orElse: () => AppFace.defaultFace,
-    );
+    switch (value) {
+      case 'm':
+      case 'classic':
+        return AppFace.m;
+      case 'dragon':
+        return AppFace.dragon;
+      case 'x':
+      case 'crescent':
+      case 'defaultFace':
+      default:
+        // X is the CR-37 default. Older 'defaultFace'/'crescent' values also
+        // map here so upgraded installs start on the intended mark.
+        return AppFace.x;
+    }
   }
 }
 
@@ -202,7 +248,7 @@ class AppSettingsController extends ChangeNotifier {
   bool _kenBurns = true;
   LaunchAnimationMode _launchMode = LaunchAnimationMode.full;
   bool _hapticsEnabled = true;
-  AppFace _appFace = AppFace.defaultFace;
+  AppFace _appFace = AppFace.x;
   bool _profileSelected = false;
   bool _onboardingComplete = false;
 
@@ -1191,7 +1237,8 @@ class AppSettingsController extends ChangeNotifier {
   }
 
   void resetAppFace() {
-    setAppFace(AppFace.defaultFace);
+    setAppFace(AppFace.x);
+    setLaunchAnimationMode(LaunchAnimationMode.full);
   }
 
   // ---------------------------------------------------------------------------

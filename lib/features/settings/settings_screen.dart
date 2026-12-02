@@ -320,7 +320,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _SettingsEntry(
         section: 'Appearance & navigation',
         title: 'App face',
-        subtitle: 'Launcher icon preview · ${settings.appFace.label}',
+        subtitle:
+            'Icon design and launch animation · ${settings.appFace.label}',
         icon: Icons.apps_rounded,
         onTap: () => _open(context, const AppFaceScreen()),
       ),

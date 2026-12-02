@@ -27,11 +27,6 @@
                 android:resource="@style/NormalTheme" />
 
             <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-
-            <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
@@ -40,6 +35,48 @@
                     android:scheme="movexa" />
             </intent-filter>
         </activity>
+
+        <activity-alias
+            android:name=".LauncherX"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_x"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_x_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LauncherM"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_m"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_m_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LauncherDragon"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_dragon"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_dragon_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <meta-data
             android:name="flutterEmbedding"

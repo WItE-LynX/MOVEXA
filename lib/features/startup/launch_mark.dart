@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
-import '../../core/ui/brand_mark.dart';
 
 /// CR-25 launch phases. The sequence is pure so tests can assert the order
 /// without pumping a frame.
@@ -19,9 +18,9 @@ enum LaunchPhase {
   reducedMotion,
 }
 
-/// Timing for the two-stroke launch animation.
+/// Timing for the launch animation.
 ///
-/// Full: hand-off, arrival, fuse pop, impact, hold, zoom.
+/// Full: black hand-off beat, arrival, fuse, impact, hold, zoom.
 /// Short: the same order in a shorter envelope.
 /// Off: a static mark for the kit hold.
 class LaunchSequence {
@@ -32,7 +31,7 @@ class LaunchSequence {
     0.08,
     0.32,
     0.40,
-    0.44,
+    0.448,
     0.70,
     1,
   ];
@@ -42,15 +41,13 @@ class LaunchSequence {
     0.05,
     0.28,
     0.36,
-    0.40,
+    0.400,
     0.62,
     1,
   ];
 
   static List<double> boundariesFor(LaunchAnimationMode mode) {
-    return mode == LaunchAnimationMode.short
-        ? shortBoundaries
-        : fullBoundaries;
+    return mode == LaunchAnimationMode.short ? shortBoundaries : fullBoundaries;
   }
 
   static LaunchPhase phaseAt(
@@ -70,10 +67,15 @@ class LaunchSequence {
     return LaunchPhase.zoom;
   }
 
-  /// 0 at the start of arrival, 1 when both halves meet.
+  /// 0 at the start of arrival, 1 when the parts meet.
   static double arrivalAt(double t, LaunchAnimationMode mode) {
     final List<double> b = boundariesFor(mode);
     return ((t - b[1]) / (b[2] - b[1])).clamp(0.0, 1.0);
+  }
+
+  /// True once the parts have met and the complete mark is on screen.
+  static bool formedAt(double t, LaunchAnimationMode mode) {
+    return t >= boundariesFor(mode)[2];
   }
 
   /// 1.0 -> 1.08 -> 1.0 around the fuse, then the zoom scale.
@@ -84,11 +86,12 @@ class LaunchSequence {
       final double zoom = ((t - b[5]) / (b[6] - b[5])).clamp(0.0, 1.0);
       return 1 + Curves.easeInCubic.transform(zoom) * 1.2;
     }
-    final double mid = (b[2] + b[3]) / 2;
-    if (t < mid) {
-      return 1 + 0.08 * ((t - b[2]) / (mid - b[2])).clamp(0.0, 1.0);
+    if (t < b[3]) {
+      final double p = ((t - b[2]) / (b[3] - b[2])).clamp(0.0, 1.0);
+      return 1 + 0.08 * Curves.easeOut.transform(p);
     }
-    return 1.08 - 0.08 * ((t - mid) / (b[3] - mid)).clamp(0.0, 1.0);
+    final double p = ((t - b[3]) / (b[4] - b[3])).clamp(0.0, 1.0);
+    return 1.08 - 0.08 * Curves.easeInOut.transform(p);
   }
 
   /// 0 outside the impact window; a 2.5 dp horizontal shake inside it.
@@ -99,31 +102,27 @@ class LaunchSequence {
     return math.sin(p * math.pi * 6) * 2.5 * (1 - p);
   }
 
-  /// Glow is strongest at the fuse and fades through the hold.
+  /// Glow/ring pulse is strongest at the fuse and impact, and is gone before
+  /// the hold so the formed mark stands alone.
   static double glowAt(double t, LaunchAnimationMode mode) {
     final List<double> b = boundariesFor(mode);
-    if (t < b[2] || t >= b[5]) return 0;
-    if (t < b[4]) {
-      return ((t - b[2]) / (b[4] - b[2])).clamp(0.0, 1.0);
+    if (t < b[2] || t >= b[4]) return 0;
+    if (t < b[3]) {
+      return Curves.easeOut.transform(
+        ((t - b[2]) / (b[3] - b[2])).clamp(0.0, 1.0),
+      );
     }
-    return (1 - (t - b[4]) / (b[5] - b[4]) * 0.7).clamp(0.0, 1.0);
+    return 1 - ((t - b[3]) / (b[4] - b[3])).clamp(0.0, 1.0);
   }
 
-  /// Final X opacity. The hand-off mark fades as the halves arrive.
-  static double handoffOpacityAt(double t, LaunchAnimationMode mode) {
+  /// Sparks only exist inside the impact window.
+  static double sparkAt(double t, LaunchAnimationMode mode) {
     final List<double> b = boundariesFor(mode);
-    if (t < b[1]) return 1;
-    if (t >= b[2]) return 0;
-    return 1 - ((t - b[1]) / (b[2] - b[1])).clamp(0.0, 1.0);
+    if (t < b[3] || t >= b[4]) return 0;
+    return ((t - b[3]) / (b[4] - b[3])).clamp(0.0, 1.0);
   }
 
-  static double arrivalOpacityAt(double t, LaunchAnimationMode mode) {
-    final List<double> b = boundariesFor(mode);
-    if (t < b[1]) return 0;
-    if (t >= b[2]) return 1;
-    return ((t - b[1]) / ((b[2] - b[1]) * 0.55)).clamp(0.0, 1.0);
-  }
-
+  /// Final mark opacity for the zoom-out; also used by the preview.
   static double zoomOpacityAt(double t, LaunchAnimationMode mode) {
     final List<double> b = boundariesFor(mode);
     if (t < b[5]) return 1;
@@ -131,43 +130,70 @@ class LaunchSequence {
   }
 }
 
-/// The split X mark. Two clipped halves of the supplied logo arrive from
-/// opposite sides and meet in the centre; the hand-off logo fades underneath.
-class SplitLaunchMark extends StatelessWidget {
-  const SplitLaunchMark({
+/// The chosen design's launch animation.
+///
+/// The X is split into its two diagonal artwork halves: one arrives from the
+/// right, the other from the left, they fuse over the exact supplied mark, and
+/// only the mark is left before the zoom. The M assembles from three vertical
+/// pieces. The dragon draws a ring and fills through a growing rounded mask.
+/// No design reuses another design's motion.
+class LaunchMark extends StatelessWidget {
+  const LaunchMark({
     super.key,
+    required this.design,
     required this.progress,
     required this.mode,
     this.size = AppSizes.splashMark,
-    this.glow = 0,
-    this.shake = 0,
   });
 
+  final AppFace design;
   final double progress;
   final LaunchAnimationMode mode;
   final double size;
-  final double glow;
-  final double shake;
 
   @override
   Widget build(BuildContext context) {
-    final double arrival =
-        Curves.easeOutBack.transform(LaunchSequence.arrivalAt(progress, mode));
-    final double handoff =
-        LaunchSequence.handoffOpacityAt(progress, mode);
-    final double arrivalOpacity =
-        LaunchSequence.arrivalOpacityAt(progress, mode);
-    final double scale = LaunchSequence.scaleAt(progress, mode);
-    final double zoomOpacity =
-        LaunchSequence.zoomOpacityAt(progress, mode);
-    final double travel = size * 0.92 * (1 - arrival.clamp(0.0, 1.0));
+    if (mode == LaunchAnimationMode.off) {
+      return _StaticMark(design: design, size: size);
+    }
+    final double t = progress.clamp(0.0, 1.0);
+    final double scale = LaunchSequence.scaleAt(t, mode);
+    final double shake = LaunchSequence.shakeAt(t, mode);
+    final double glow = LaunchSequence.glowAt(t, mode);
+    final double sparks = LaunchSequence.sparkAt(t, mode);
+    final bool formed = LaunchSequence.formedAt(t, mode);
+
+    Widget mark;
+    switch (design) {
+      case AppFace.x:
+        mark = _XLaunch(
+          progress: t,
+          mode: mode,
+          size: size,
+          formed: formed,
+        );
+      case AppFace.m:
+        mark = _MLaunch(
+          progress: t,
+          mode: mode,
+          size: size,
+          formed: formed,
+        );
+      case AppFace.dragon:
+        mark = _DragonLaunch(
+          progress: t,
+          mode: mode,
+          size: size,
+          formed: formed,
+        );
+    }
 
     return Transform.translate(
       offset: Offset(shake, 0),
       child: Transform.scale(
         scale: scale,
         child: Opacity(
-          opacity: zoomOpacity,
+          opacity: LaunchSequence.zoomOpacityAt(t, mode),
           child: SizedBox(
             width: size,
             height: size,
@@ -176,45 +202,25 @@ class SplitLaunchMark extends StatelessWidget {
               children: <Widget>[
                 if (glow > 0)
                   IgnorePointer(
-                    child: Container(
-                      width: size * 0.82,
-                      height: size * 0.82,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        boxShadow: <BoxShadow>[
-                          BoxShadow(
-                            color: AppColors.accent.withValues(
-                              alpha: 0.42 * glow,
-                            ),
-                            blurRadius: 34,
-                            spreadRadius: 6,
-                          ),
-                        ],
+                    child: CustomPaint(
+                      size: Size.square(size * 1.35),
+                      painter: _ImpactRingPainter(
+                        progress: glow,
+                        color: design.impactColor,
                       ),
                     ),
                   ),
-                if (handoff > 0)
-                  Opacity(
-                    opacity: handoff,
-                    child: BrandMark(
-                      key: const ValueKey<String>('splash-handoff-logo'),
-                      size: size,
+                mark,
+                if (sparks > 0)
+                  IgnorePointer(
+                    child: CustomPaint(
+                      size: Size.square(size),
+                      painter: _SparkPainter(
+                        progress: sparks,
+                        color: design.impactColor,
+                      ),
                     ),
                   ),
-                _HalfMark(
-                  key: const ValueKey<String>('splash-arrival-left'),
-                  size: size,
-                  left: true,
-                  opacity: arrivalOpacity,
-                  offset: -travel,
-                ),
-                _HalfMark(
-                  key: const ValueKey<String>('splash-arrival-right'),
-                  size: size,
-                  left: false,
-                  opacity: arrivalOpacity,
-                  offset: travel,
-                ),
               ],
             ),
           ),
@@ -224,43 +230,387 @@ class SplitLaunchMark extends StatelessWidget {
   }
 }
 
-class _HalfMark extends StatelessWidget {
-  const _HalfMark({
-    super.key,
-    required this.size,
-    required this.left,
-    required this.opacity,
-    required this.offset,
-  });
+class _StaticMark extends StatelessWidget {
+  const _StaticMark({required this.design, required this.size});
 
+  final AppFace design;
   final double size;
-  final bool left;
-  final double opacity;
-  final double offset;
 
   @override
   Widget build(BuildContext context) {
-    return Transform.translate(
-      offset: Offset(offset, 0),
-      child: Opacity(
-        opacity: opacity,
-        child: ClipRect(
-          child: Align(
-            alignment: left ? Alignment.centerLeft : Alignment.centerRight,
-            widthFactor: 0.5,
-            child: Image.asset(
-              BrandMark.asset,
-              width: size,
-              height: size,
-              fit: BoxFit.contain,
-              filterQuality: FilterQuality.high,
-              errorBuilder: (BuildContext context, Object error, StackTrace? _) {
-                return SizedBox(width: size, height: size);
-              },
+    return SizedBox(
+      width: size,
+      height: size,
+      child: _Artwork(design: design, size: size, keyPrefix: 'static'),
+    );
+  }
+}
+
+class _Artwork extends StatelessWidget {
+  const _Artwork({
+    required this.design,
+    required this.size,
+    required this.keyPrefix,
+  });
+
+  final AppFace design;
+  final double size;
+  final String keyPrefix;
+
+  @override
+  Widget build(BuildContext context) {
+    return Image.asset(
+      design.launchAsset,
+      key: ValueKey<String>('launch-$keyPrefix-full'),
+      width: size,
+      height: size,
+      fit: BoxFit.contain,
+      filterQuality: FilterQuality.high,
+      errorBuilder: (BuildContext context, Object error, StackTrace? _) {
+        return SizedBox(width: size, height: size);
+      },
+    );
+  }
+}
+
+/// X: the two supplied diagonal strokes. The white top-left-to-bottom-right
+/// stroke arrives from the right; the red/white bottom-left-to-top-right
+/// stroke arrives from the left. Together they are the complete artwork.
+class _XLaunch extends StatelessWidget {
+  const _XLaunch({
+    required this.progress,
+    required this.mode,
+    required this.size,
+    required this.formed,
+  });
+
+  final double progress;
+  final LaunchAnimationMode mode;
+  final double size;
+  final bool formed;
+
+  @override
+  Widget build(BuildContext context) {
+    if (formed) {
+      return _Artwork(design: AppFace.x, size: size, keyPrefix: 'x');
+    }
+    final double arrival =
+        Curves.easeOutBack.transform(LaunchSequence.arrivalAt(progress, mode));
+    final double travel = MediaQuery.sizeOf(context).width * 1.05;
+    final double distance = travel * (1 - arrival);
+    return Stack(
+      alignment: Alignment.center,
+      children: <Widget>[
+        Transform.translate(
+          offset: Offset(distance, 0),
+          child: _StrokeArt(
+            key: const ValueKey<String>('launch-x-half-right'),
+            asset: 'assets/icons/launch/x_stroke_tlbr.png',
+            size: size,
+          ),
+        ),
+        Transform.translate(
+          offset: Offset(-distance, 0),
+          child: _StrokeArt(
+            key: const ValueKey<String>('launch-x-half-left'),
+            asset: 'assets/icons/launch/x_stroke_bltr.png',
+            size: size,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _StrokeArt extends StatelessWidget {
+  const _StrokeArt({
+    super.key,
+    required this.asset,
+    required this.size,
+  });
+
+  final String asset;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Image.asset(
+      asset,
+      width: size,
+      height: size,
+      fit: BoxFit.contain,
+      filterQuality: FilterQuality.high,
+      errorBuilder: (BuildContext context, Object error, StackTrace? _) {
+        return SizedBox(width: size, height: size);
+      },
+    );
+  }
+}
+
+/// M: three vertical pieces slide together, then the complete icon pops.
+class _MLaunch extends StatelessWidget {
+  const _MLaunch({
+    required this.progress,
+    required this.mode,
+    required this.size,
+    required this.formed,
+  });
+
+  final double progress;
+  final LaunchAnimationMode mode;
+  final double size;
+  final bool formed;
+
+  @override
+  Widget build(BuildContext context) {
+    if (formed) {
+      return _Artwork(design: AppFace.m, size: size, keyPrefix: 'm');
+    }
+    final double arrival = LaunchSequence.arrivalAt(progress, mode);
+    final double eased = Curves.easeOutBack.transform(arrival);
+    final double screen = MediaQuery.sizeOf(context).width;
+    final double side = screen * (1 - eased);
+    final double drop = size * 1.4 * (1 - eased);
+
+    return Stack(
+      alignment: Alignment.center,
+      children: <Widget>[
+        Transform.translate(
+          offset: Offset(-side, 0),
+          child: Transform.rotate(
+            angle: -0.12 * (1 - arrival),
+            child: _MThird(
+              key: const ValueKey<String>('launch-m-panel-left'),
+              size: size,
+              alignment: Alignment.centerLeft,
             ),
           ),
         ),
+        Transform.translate(
+          offset: Offset(0, -drop),
+          child: _MThird(
+            key: const ValueKey<String>('launch-m-panel-center'),
+            size: size,
+            alignment: Alignment.center,
+          ),
+        ),
+        Transform.translate(
+          offset: Offset(side, 0),
+          child: Transform.rotate(
+            angle: 0.12 * (1 - arrival),
+            child: _MThird(
+              key: const ValueKey<String>('launch-m-panel-right'),
+              size: size,
+              alignment: Alignment.centerRight,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _MThird extends StatelessWidget {
+  const _MThird({
+    super.key,
+    required this.size,
+    required this.alignment,
+  });
+
+  final double size;
+  final Alignment alignment;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRect(
+      clipper: _ThirdClipper(alignment: alignment),
+      child: Image.asset(
+        AppFace.m.launchAsset,
+        width: size,
+        height: size,
+        fit: BoxFit.contain,
+        filterQuality: FilterQuality.high,
+        errorBuilder: (BuildContext context, Object error, StackTrace? _) {
+          return SizedBox(width: size, height: size);
+        },
       ),
     );
+  }
+}
+
+class _ThirdClipper extends CustomClipper<Rect> {
+  const _ThirdClipper({required this.alignment});
+
+  final Alignment alignment;
+
+  @override
+  Rect getClip(Size size) {
+    final double third = size.width / 3;
+    final double left = switch (alignment) {
+      Alignment.centerLeft => 0,
+      Alignment.centerRight => third * 2,
+      _ => third,
+    };
+    return Rect.fromLTWH(left, 0, third, size.height);
+  }
+
+  @override
+  bool shouldReclip(covariant _ThirdClipper oldClipper) {
+    return oldClipper.alignment != alignment;
+  }
+}
+
+/// Dragon: a ring draws itself and the artwork fills through a growing
+/// rounded mask, then the complete icon pops at the impact.
+class _DragonLaunch extends StatelessWidget {
+  const _DragonLaunch({
+    required this.progress,
+    required this.mode,
+    required this.size,
+    required this.formed,
+  });
+
+  final double progress;
+  final LaunchAnimationMode mode;
+  final double size;
+  final bool formed;
+
+  @override
+  Widget build(BuildContext context) {
+    if (formed) {
+      return _Artwork(design: AppFace.dragon, size: size, keyPrefix: 'dragon');
+    }
+    final double arrival = LaunchSequence.arrivalAt(progress, mode);
+    final double eased = Curves.easeOutCubic.transform(arrival);
+    final double reveal = size * (0.18 + 0.82 * eased);
+    final double radius = (1 - eased) * reveal / 2;
+
+    return Stack(
+      alignment: Alignment.center,
+      children: <Widget>[
+        CustomPaint(
+          key: const ValueKey<String>('launch-dragon-ring'),
+          size: Size.square(size * 0.94),
+          painter: _DrawRingPainter(
+            progress: eased,
+            color: AppFace.dragon.impactColor,
+          ),
+        ),
+        Transform.rotate(
+          angle: -0.18 * (1 - eased),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(radius),
+            child: SizedBox(
+              width: reveal,
+              height: reveal,
+              child: Image.asset(
+                AppFace.dragon.launchAsset,
+                key: const ValueKey<String>('launch-dragon-art'),
+                fit: BoxFit.cover,
+                filterQuality: FilterQuality.high,
+                errorBuilder:
+                    (BuildContext context, Object error, StackTrace? _) {
+                  return SizedBox(width: reveal, height: reveal);
+                },
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ImpactRingPainter extends CustomPainter {
+  const _ImpactRingPainter({required this.progress, required this.color});
+
+  final double progress;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Offset center = size.center(Offset.zero);
+    final double t = progress.clamp(0.0, 1.0);
+    final double radius = size.shortestSide * (0.22 + 0.20 * t);
+    final Paint glow = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 8 * (1 - t) + 1
+      ..color = color.withValues(alpha: 0.30 * (1 - t))
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10);
+    final Paint ring = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.4 * (1 - t) + 0.6
+      ..color = color.withValues(alpha: 0.85 * (1 - t));
+    canvas.drawCircle(center, radius, glow);
+    canvas.drawCircle(center, radius, ring);
+  }
+
+  @override
+  bool shouldRepaint(covariant _ImpactRingPainter oldDelegate) {
+    return oldDelegate.progress != progress || oldDelegate.color != color;
+  }
+}
+
+class _DrawRingPainter extends CustomPainter {
+  const _DrawRingPainter({required this.progress, required this.color});
+
+  final double progress;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Offset center = size.center(Offset.zero);
+    final double radius = size.shortestSide * 0.47;
+    final Paint track = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1
+      ..color = color.withValues(alpha: 0.16);
+    canvas.drawCircle(center, radius, track);
+    final Paint arc = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.2
+      ..strokeCap = StrokeCap.round
+      ..color = color.withValues(alpha: 0.9);
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: radius),
+      -math.pi / 2,
+      math.pi * 2 * progress.clamp(0.0, 1.0),
+      false,
+      arc,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _DrawRingPainter oldDelegate) {
+    return oldDelegate.progress != progress || oldDelegate.color != color;
+  }
+}
+
+class _SparkPainter extends CustomPainter {
+  const _SparkPainter({required this.progress, required this.color});
+
+  final double progress;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Offset center = size.center(Offset.zero);
+    final double t = progress.clamp(0.0, 1.0);
+    for (int i = 0; i < 9; i++) {
+      final double angle = (math.pi * 2 / 9) * i + 0.35;
+      final double distance = size.shortestSide * (0.08 + 0.34 * t);
+      final Offset point = center +
+          Offset(math.cos(angle) * distance, math.sin(angle) * distance);
+      final double dot = (2.4 * (1 - t)) + 0.7;
+      final Paint paint = Paint()
+        ..color = (i.isEven ? color : Colors.white)
+            .withValues(alpha: (1 - t).clamp(0.0, 1.0));
+      canvas.drawCircle(point, dot, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _SparkPainter oldDelegate) {
+    return oldDelegate.progress != progress || oldDelegate.color != color;
   }
 }

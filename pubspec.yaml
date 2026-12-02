@@ -31,9 +31,13 @@ flutter:
     - assets/icons/settings.png
     - assets/icons/calendar-days.png
     - assets/icons/download.png
-    - assets/icons/app_faces/preview_classic.png
-    - assets/icons/app_faces/preview_default.png
-    - assets/icons/app_faces/preview_crescent.png
+    - assets/icons/app_faces/preview_x.png
+    - assets/icons/app_faces/preview_m.png
+    - assets/icons/app_faces/preview_dragon.png
+    - assets/icons/launch/m.png
+    - assets/icons/launch/dragon.png
+    - assets/icons/launch/x_stroke_tlbr.png
+    - assets/icons/launch/x_stroke_bltr.png
     - assets/providers/anilist.png
     - assets/providers/mal.png
     - assets/providers/simkl.png

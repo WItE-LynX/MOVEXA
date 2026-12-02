@@ -530,7 +530,7 @@ const Map<AppRoute, AppRouteInfo> appRouteCatalog = <AppRoute, AppRouteInfo>{
   AppRoute.s42AppFace: AppRouteInfo(
     route: AppRoute.s42AppFace,
     id: 'S42',
-    title: 'App face',
+    title: 'App icon & launch',
     implemented: true,
     edges: <AppRoute>[AppRoute.s40Settings],
     dialogs: <String>['D05'],

@@ -55,11 +55,11 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.byKey(const ValueKey<String>('splash-arrival-left')),
+      find.byKey(const ValueKey<String>('launch-x-half-left')),
       findsOneWidget,
     );
     expect(
-      find.byKey(const ValueKey<String>('splash-arrival-right')),
+      find.byKey(const ValueKey<String>('launch-x-half-right')),
       findsOneWidget,
     );
 

@@ -1,4 +1,4 @@
-﻿import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:movexa/core/content/content_type.dart';
 import 'package:movexa/core/library/library_models.dart';
 import 'package:movexa/core/settings/app_settings.dart';
@@ -20,7 +20,7 @@ void main() {
     );
     expect(settings.fontFamily, 'Inter');
     expect(settings.reduceMotion, isFalse);
-    expect(settings.appFace, AppFace.defaultFace);
+    expect(settings.appFace, AppFace.x);
     expect(settings.profileSelected, isFalse);
     expect(settings.homeRowsOrder.length, 9);
     expect(
@@ -134,7 +134,8 @@ void main() {
       isTrue,
     );
 
-    settings.setNotificationEnabled(NotificationCategory.accountSecurity, false);
+    settings.setNotificationEnabled(
+        NotificationCategory.accountSecurity, false);
     expect(
       settings.isNotificationEnabled(NotificationCategory.accountSecurity),
       isTrue,
@@ -193,7 +194,7 @@ void main() {
     settings.setAccentIndex(3);
     settings.setFontFamily('Nunito');
     settings.setReduceMotion(true);
-    settings.setAppFace(AppFace.classic);
+    settings.setAppFace(AppFace.m);
     settings.setPosterStyle(PosterStyle.wide);
     settings.setShowPosterTitle(false);
     settings.setShowPosterRating(false);
@@ -220,7 +221,7 @@ void main() {
     expect(prefs.getInt('theme_prefs.accent'), 3);
     expect(prefs.getString('theme_prefs.font'), 'Nunito');
     expect(prefs.getBool('theme_prefs.reduceMotion'), isTrue);
-    expect(prefs.getString('app_face_prefs.selected'), 'classic');
+    expect(prefs.getString('app_face_prefs.selected'), 'm');
     expect(prefs.getString('poster_prefs.style'), 'wide');
     expect(prefs.getBool('poster_prefs.showTitle'), isFalse);
     expect(prefs.getBool('poster_prefs.showRating'), isFalse);
@@ -246,7 +247,7 @@ void main() {
     expect(restored.accentIndex, 3);
     expect(restored.fontFamily, 'Nunito');
     expect(restored.reduceMotion, isTrue);
-    expect(restored.appFace, AppFace.classic);
+    expect(restored.appFace, AppFace.m);
     expect(restored.posterStyle, PosterStyle.wide);
     expect(restored.showPosterTitle, isFalse);
     expect(restored.showPosterRating, isFalse);
@@ -299,7 +300,7 @@ void main() {
     expect(settings.themeMode, AppThemeMode.dark);
     expect(settings.accentIndex, AppAccents.defaultIndex);
     expect(settings.fontFamily, 'Inter');
-    expect(settings.appFace, AppFace.defaultFace);
+    expect(settings.appFace, AppFace.x);
     expect(settings.posterStyle, PosterStyle.poster);
     expect(settings.homeRowsOrder.length, 9);
     expect(settings.homeRowsOrder.toSet().length, 9);
