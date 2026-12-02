@@ -516,7 +516,7 @@ class HomeScreenState extends State<HomeScreen> {
           ),
           if (_activeType == ContentType.movieTv)
             StreamingRow(
-              providers: providersForType(ContentType.movieTv),
+              providers: kFeaturedStreamingProviders,
               onOpen: (StreamingProvider provider) {
                 Navigator.of(context).push(
                   MaterialPageRoute<void>(

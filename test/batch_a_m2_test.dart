@@ -87,12 +87,38 @@ void main() {
       );
     });
 
-    test('provider tiles stay neutral and bundle no third-party logo', () {
+    test('provider logos come only from the supplied files', () {
+      int withLogo = 0;
       for (final StreamingProvider provider in kStreamingProviders) {
         expect(provider.initial, provider.name.substring(0, 1));
-        final File logo = File('assets/streaming_logos/${provider.id}.png');
-        expect(logo.existsSync(), isFalse, reason: provider.id);
+        if (provider.hasLogo) {
+          withLogo++;
+          expect(
+            File(provider.logoAsset!).existsSync(),
+            isTrue,
+            reason: provider.id,
+          );
+          if (provider.logoLightAsset != null) {
+            expect(
+              File(provider.logoLightAsset!).existsSync(),
+              isTrue,
+              reason: provider.id,
+            );
+          }
+        } else {
+          expect(
+            <String>{
+              'hulu',
+              'jiohotstar',
+              'peacock',
+              'sonyliv',
+              'zee5',
+            },
+            contains(provider.id),
+          );
+        }
       }
+      expect(withLogo, 73);
     });
 
     testWidgets('Streaming services is a real grid only in Movies & Series',

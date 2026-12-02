@@ -3,12 +3,12 @@ import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import '../../features/catalogue/data/mock_providers.dart';
 
-/// CR-27 neutral original provider tile.
+/// CR-27 / CR-41 streaming-provider tile.
 ///
-/// The default is a rounded square with the provider initial on a tinted
-/// gradient. No official logo is drawn or downloaded. If the user supplies
-/// `user_assets/streaming_logos/<id>.png`, the optimiser copies it to
-/// `assets/streaming_logos/<id>.png` and this tile shows it instead.
+/// Real logos come only from the files the user supplied. Each logo sits on a
+/// consistent rounded backing that keeps it readable: dark for white marks,
+/// light for black marks, and theme-following for coloured marks. A provider
+/// with no supplied file keeps the original neutral gradient and initial.
 class ProviderTile extends StatelessWidget {
   const ProviderTile({
     super.key,
@@ -22,14 +22,20 @@ class ProviderTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
-    final List<Color> colors = AppColors
-        .posterGradients[provider.tintIndex % AppColors.posterGradients.length];
+    final bool lightTheme = palette.isLight;
+    final String? logo = provider.logoFor(lightTheme: lightTheme);
+    final bool darkTile = provider.darkTileFor(lightTheme: lightTheme);
+    final double radius = size * 0.28;
+    final int cacheSize =
+        (size * MediaQuery.devicePixelRatioOf(context)).round();
+
     final Widget fallback = DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: colors,
+          colors: AppColors.posterGradients[
+              provider.tintIndex % AppColors.posterGradients.length],
         ),
       ),
       child: Center(
@@ -44,37 +50,52 @@ class ProviderTile extends StatelessWidget {
       ),
     );
 
+    final Widget content;
+    if (logo == null) {
+      content = fallback;
+    } else {
+      content = Padding(
+        padding: EdgeInsets.all(size * 0.12),
+        child: Image.asset(
+          logo,
+          fit: BoxFit.contain,
+          filterQuality: FilterQuality.high,
+          cacheWidth: cacheSize,
+          cacheHeight: cacheSize,
+          errorBuilder: (
+            BuildContext context,
+            Object error,
+            StackTrace? stackTrace,
+          ) =>
+              fallback,
+        ),
+      );
+    }
+
     return Semantics(
       label: '${provider.name} streaming service',
       image: true,
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(size * 0.28),
+        borderRadius: BorderRadius.circular(radius),
         child: SizedBox(
           width: size,
           height: size,
-          child: Stack(
-            fit: StackFit.expand,
-            children: <Widget>[
-              fallback,
-              Image.asset(
-                'assets/streaming_logos/${provider.id}.png',
-                fit: BoxFit.cover,
-                errorBuilder: (
-                  BuildContext context,
-                  Object error,
-                  StackTrace? stackTrace,
-                ) =>
-                    const SizedBox.shrink(),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: logo == null
+                  ? null
+                  : (darkTile
+                      ? AppColors.providerTileDark
+                      : AppColors.providerTileLight),
+              border: Border.all(
+                color: logo == null
+                    ? palette.divider
+                    : (darkTile
+                        ? AppColors.providerTileBorderDark
+                        : AppColors.providerTileBorderLight),
               ),
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(size * 0.28),
-                  border: Border.all(
-                    color: palette.divider.withValues(alpha: 0.9),
-                  ),
-                ),
-              ),
-            ],
+            ),
+            child: content,
           ),
         ),
       ),

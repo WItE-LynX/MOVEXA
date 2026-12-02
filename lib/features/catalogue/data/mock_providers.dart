@@ -1,109 +1,95 @@
 import '../../../core/content/content_type.dart';
 import '../../home/models/home_models.dart';
 import 'mock_catalogue.dart';
+import 'provider_seed.dart';
 
-/// CR-27 local streaming-provider data.
+/// CR-27 / CR-41 local streaming-provider data.
 ///
-/// These are names only, used to organise the fictional catalogue. No official
-/// logo, colour or artwork is bundled: the default tile is an original gradient
-/// with the provider's initial. A user may drop a logo into
-/// `user_assets/streaming_logos/<id>.png`; `tools/optimize_provider_logos.py`
-/// bundles it with an ASSET_INDEX "user-provided" entry.
+/// The provider list follows the logo files the user supplied in
+/// `D:\MOVEXA\user_assets\streaming_logos`. `tools/optimize_streaming_logos.py`
+/// maps those files to the seeds in `provider_seed.dart`, resizes them to
+/// 256 px PNGs with transparency, and writes the manifest used by the tests.
+/// Providers without a supplied file keep the neutral initial tile.
 class StreamingProvider {
   const StreamingProvider({
     required this.id,
     required this.name,
     required this.types,
     required this.tintIndex,
+    required this.logoTone,
+    this.logoAsset,
+    this.logoLightAsset,
   });
 
   final String id;
   final String name;
   final Set<ContentType> types;
   final int tintIndex;
+  final ProviderLogoTone logoTone;
+
+  /// Bundled primary logo. Null only for the five providers without a file.
+  final String? logoAsset;
+
+  /// Bundled alternate drawn for light backgrounds, when supplied.
+  final String? logoLightAsset;
 
   String get initial => name.isEmpty ? '?' : name.substring(0, 1);
 
+  bool get hasLogo => logoAsset != null;
+
   bool carries(ContentType type) => types.contains(type);
 
-  bool get animeOnly =>
-      types.length == 1 && types.contains(ContentType.anime);
+  bool get animeOnly => types.length == 1 && types.contains(ContentType.anime);
+
+  /// The correct mark for the current theme. The light alternate is used only
+  /// when the user supplied one; otherwise the primary mark is kept.
+  String? logoFor({required bool lightTheme}) =>
+      lightTheme && logoLightAsset != null ? logoLightAsset : logoAsset;
+
+  /// Whether the rounded tile keeps a dark backing. Light marks need a dark
+  /// tile even in the light theme, and black marks need a light tile even in
+  /// the dark theme. Coloured marks follow the theme.
+  bool darkTileFor({required bool lightTheme}) {
+    switch (logoTone) {
+      case ProviderLogoTone.darkTile:
+        return true;
+      case ProviderLogoTone.lightTile:
+        return false;
+      case ProviderLogoTone.auto:
+        return !lightTheme;
+    }
+  }
 }
 
-const List<StreamingProvider> kStreamingProviders = <StreamingProvider>[
-  StreamingProvider(
-    id: 'crunchyroll',
-    name: 'Crunchyroll',
-    types: <ContentType>{ContentType.anime},
-    tintIndex: 1,
-  ),
-  StreamingProvider(
-    id: 'netflix',
-    name: 'Netflix',
-    types: <ContentType>{ContentType.anime, ContentType.movieTv},
-    tintIndex: 2,
-  ),
-  StreamingProvider(
-    id: 'prime',
-    name: 'Prime Video',
-    types: <ContentType>{ContentType.anime, ContentType.movieTv},
-    tintIndex: 0,
-  ),
-  StreamingProvider(
-    id: 'disney',
-    name: 'Disney+',
-    types: <ContentType>{ContentType.anime, ContentType.movieTv},
-    tintIndex: 3,
-  ),
-  StreamingProvider(
-    id: 'jiohotstar',
-    name: 'JioHotstar',
-    types: <ContentType>{ContentType.anime, ContentType.movieTv},
-    tintIndex: 4,
-  ),
-  StreamingProvider(
-    id: 'hbo',
-    name: 'HBO Max',
-    types: <ContentType>{ContentType.movieTv},
-    tintIndex: 5,
-  ),
-  StreamingProvider(
-    id: 'apple',
-    name: 'Apple TV+',
-    types: <ContentType>{ContentType.movieTv},
-    tintIndex: 6,
-  ),
-  StreamingProvider(
-    id: 'hulu',
-    name: 'Hulu',
-    types: <ContentType>{ContentType.anime, ContentType.movieTv},
-    tintIndex: 7,
-  ),
-  StreamingProvider(
-    id: 'paramount',
-    name: 'Paramount+',
-    types: <ContentType>{ContentType.movieTv},
-    tintIndex: 1,
-  ),
-  StreamingProvider(
-    id: 'peacock',
-    name: 'Peacock',
-    types: <ContentType>{ContentType.movieTv},
-    tintIndex: 3,
-  ),
-  StreamingProvider(
-    id: 'sonyliv',
-    name: 'SonyLIV',
-    types: <ContentType>{ContentType.movieTv},
-    tintIndex: 4,
-  ),
-  StreamingProvider(
-    id: 'zee5',
-    name: 'ZEE5',
-    types: <ContentType>{ContentType.movieTv},
-    tintIndex: 5,
-  ),
+StreamingProvider _fromSeed(ProviderSeed seed, int index) {
+  return StreamingProvider(
+    id: seed.id,
+    name: seed.name,
+    types: <ContentType>{
+      if (seed.movieTv) ContentType.movieTv,
+      if (seed.anime) ContentType.anime,
+    },
+    tintIndex: index,
+    logoTone: seed.logoTone,
+    logoAsset: seed.logoAsset,
+    logoLightAsset: seed.logoLightAsset,
+  );
+}
+
+/// All providers, in the supplied-file order: the twelve original providers
+/// first, then the remaining supplied brands alphabetically. See All lists
+/// this whole list.
+final List<StreamingProvider> kStreamingProviders = <StreamingProvider>[
+  for (int index = 0; index < kProviderSeeds.length; index++)
+    _fromSeed(kProviderSeeds[index], index),
 ];
+
+/// A short, recognisable Home row. Every entry has a supplied logo and local
+/// titles. See All remains the complete directory.
+final List<StreamingProvider> kFeaturedStreamingProviders = kFeaturedProviderIds
+    .map(providerById)
+    .whereType<StreamingProvider>()
+    .toList(growable: false);
 
 StreamingProvider? providerById(String id) {
   for (final StreamingProvider provider in kStreamingProviders) {
@@ -112,9 +98,10 @@ StreamingProvider? providerById(String id) {
   return null;
 }
 
-List<StreamingProvider> providersForType(ContentType type) => kStreamingProviders
-    .where((StreamingProvider provider) => provider.carries(type))
-    .toList(growable: false);
+List<StreamingProvider> providersForType(ContentType type) =>
+    kStreamingProviders
+        .where((StreamingProvider provider) => provider.carries(type))
+        .toList(growable: false);
 
 /// Provider catalogues ignore the active content type on purpose: Crunchyroll
 /// can show anime while Movies & Series is active. Kids Mode still applies.
