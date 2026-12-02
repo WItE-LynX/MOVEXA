@@ -2,7 +2,7 @@
 
 **Updated:** 3 December 2026
 **Task:** `D:\MOVEXA\prompts\BATCH_A2.md\TASK_ MOVEXA BATCH A2_ apply my change l.txt`
-**Position:** M4 DONE. Next: M5 streaming logos.
+**Position:** M5 DONE. Next: M6 companions.
 
 ## Baseline
 
@@ -27,7 +27,7 @@
 | M2 performance first pass | DONE | `8ebdfc9`; `batch_a2_m2_test.dart` (Auto thresholds, Off/On override, low-RAM); `phase41_m5_test.dart` (On removes blur); analyze 0; 216 tests green; debug APK built; stable Home 9.5–14.8 %, My List 0.7 %, route settle 12.1 % (see `docs\BATCH_A2_PERF.md`) | — |
 | M3 launch animations V3 | DONE | `0eeaef0`; `batch_a2_m3_test.dart` (migration, timing, distinct widget structures, modes/preview, manifest/Kotlin, X hold golden); analyze 0; 231 tests green; debug APK built; device X/M/dragon preview and launch sheets, alias switches, reset (see M3 detail) | — |
 | M4 filters and rail chips | DONE | `batch_a2_m4_test.dart` (facet generation/counts/validity, India nesting, Asian shortcut, rail sets/session/one-line swap, See All persistence); analyze 0; 250 tests green; debug APK built; device chips for all four types, filter sheet, combined chip+facets, persistence and Reset (see M4 detail) | — |
-| M5 streaming logos | NOT STARTED | — | Optimise supplied logos, provider data |
+| M5 streaming logos | DONE | `batch_a2_m5_test.dart` (manifest/asset completeness, 78 providers, types, coverage, tone policy, tile rendering, Home/S52/S91 logos, S52 browsing line); `tools/optimize_streaming_logos.py` + `--self-test`; analyze 0; 260 tests green; debug APK built; device Home/S52/S91 dark + light (see M5 detail) | — |
 | M6 companions | NOT STARTED | — | Gallery, overlay, settings |
 | M7 settings, player, tokens | NOT STARTED | — | Registry/audit, local player, readers, S74 |
 | M8 home look + performance second pass | NOT STARTED | — | Flagged surfaces, final tables |
@@ -71,12 +71,22 @@
   - `a2_m4_combined.png` / `a2_m4_combined_movie.png` (Filters · 1, removable `Origin · India · Hindi`, rail Movies + facet combined, 1 title); `a2_m4_persist.png` (same state after leaving and reopening the page); `a2_m4_reset.png` (Reset returns to all 15 Movies, rail chip kept).
 - **Checks:** `flutter analyze` 0; full `flutter test` 250 passed; debug APK built and installed on `RZ8N824RNGF`. Decision logged as `D-TOK-75`.
 
+## M5 detail
+
+- **CR-41 mapping.** All 78 supplied primary PNGs map to 73 unique brands and 78 provider entries: 12 existing providers stay, 66 new brands come from the remaining files, and only 5 supplied alias files collapse (`prime`, `apple`, `disney`, `hbo`, `paramount`). The five existing providers with no supplied file (`jiohotstar`, `hulu`, `peacock`, `sonyliv`, `zee5`) keep the neutral initial tile. Full table in `docs\BATCH_A2_LOGO_MAP.md`; decision `D-TOK-76`.
+- **Re-runnable pipeline.** `tools\optimize_streaming_logos.py` reads the read-only user folder, normalises filenames case/punctuation-insensitively, fuzzy-matches known brands (0.90 threshold), and fails if any supplied file is unmapped. It writes 256 px transparent PNGs, 21 `_light` alternates, `provider_seed.dart`, the manifest and the mapping doc. `--self-test` covers normalisation and fuzzy matching; `build_logs\a2_m5_optimize.log` shows `providers=78 files=78 logos=73 light=21`, 0 unmatched files.
+- **Types and catalogue.** Every provider carries Movies & Series except Crunchyroll; 15 carry Anime; no Manga or Novel provider. Expanded local catalogue titles now rotate through the same provider pools, so each provider page has titles of a type it carries; the unmatched `bilibili` entry was removed.
+- **Tiles.** 256 px logo art with 12 % padding inside a 28 %-radius rounded tile, decoded at display size. Visual review on both backings fixed 8 dark tiles, 31 light tiles and 34 theme-following marks; all 21 supplied light alternates are used. Home shows 12 featured logo-backed providers; See All lists all 78. S52 carries the exact line “Browsing only. Titles still play through your own source”.
+- **Tests.** `test\batch_a2_m5_test.dart` covers manifest/assets/dimensions, provider ids/types, catalogue coverage, tone counts, tile rendering and Home/S52/S91 logo presence; the existing CR-27 test was updated for real logos.
+- **Device evidence** (`build_logs\`, uncommitted by design): `a2_m5_02.png`/`a2_m5_03.png`/`a2_m5_04.png` (Home logo row, dark), `a2_m5_14.png` (Home row, light), `a2_m5_05.png` (S52 grid + browsing line, dark), `a2_m5_15.png` (S52, light), `a2_m5_06.png` (S91 Crunchyroll header, dark), `a2_m5_16.png` (S91 header, light).
+- **Checks:** `flutter analyze` 0; full `flutter test` 260 passed; debug APK built and installed on `RZ8N824RNGF`. Script self-test passed.
+
 ## Working tree
 
-M4 code and tests are committed as `batch A2: M4 filters and rail chips`; this state/decision update is the follow-up docs commit. `build_logs\` remains uncommitted by design.
+M5 code, tests and docs are ready to commit as `batch A2: M5 streaming logos`; `build_logs\` remains uncommitted by design. M1–M4 are in history.
 
 ## Known problems / questions
 
 - Source-route enum stubs (S17–S23, S25–S28) remain in the route catalogue for the spec graph but have no settings or UI entry point. Logged in `D-TOK-70`.
-- Home still shows a "Streaming services" provider row from the earlier design. It is not a Sources tab/screen; M5 replaces the provider data and the final review should confirm the row is only the requested service branding surface.
+- Home's "Streaming services" row is the requested branding surface, not a Sources tab/screen. M5 replaced the data with 12 featured real-logo providers; See All lists all 78.
 - No device blocker: `RZ8N824RNGF` is present and was used for the M2/M3/M4 captures.

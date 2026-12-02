@@ -67,4 +67,108 @@ Device proof: with the task on Dragon, selecting M and pressing Home moved `enab
 **Facets.** The sheet is rebuilt from the current type's data. Values are stored as the labels the sheet shows; India regions are stored as `India · Hindi`, `India · South Indian` and `India · Other Indian` so a chip cannot be mistaken for a free country. `India` and its regions are mutually exclusive (choosing the parent drops the narrower values and vice versa); the Asian shortcut selects Korean, Japanese, Chinese, Thai and India and drops any India region, exactly as CR-39 asks. Counts are generated from the same predicate the grid uses; zero-result options are omitted rather than shown disabled. Kind, format, origin, audio, colour, status, demographic and season values all live in one immutable filter object, and year/rating/sort stay single-choice. See All remembers its filter object in an in-memory session map keyed by page; the process exiting resets it.
 
 **Rail segments.** A rail only shows segment chips that have at least one title in that rail's current local data. General rails such as Trending Now therefore show the full requested set (Mix, Movies, Series; or Mix, Series, Movies for Anime), while format-specific rails (Top Movies, Top Series, Anime Movies) show only the meaningful subset. This avoids a chip that opens an empty row and follows the task's "rail data must really respond" line. Rail choice is remembered per type and rail id for the app session, is shared by Home and that rail's See All page, and combines with the page's CR-39 filters.
+## D-TOK-76 — CR-41 supplied streaming logos and provider list
 
+**Mapping.** All 78 supplied primary PNGs were mapped (no unmatched
+files) to 73 unique logos and 78 provider entries: the 12 existing
+providers stay, 66 new providers come from the remaining files, and
+only the 5 alias files collapse. The five existing providers have
+no supplied file and keep the neutral initial tile: `jiohotstar`, `hulu`, `peacock`, `sonyliv`, `zee5`. The full mapping is in `docs/BATCH_A2_LOGO_MAP.md`.
+
+**Types.** Movies & Series is carried by every provider except
+Crunchyroll. Anime is carried by Crunchyroll plus Netflix, Prime
+Video, Disney+, JioHotstar, Apple TV+, Hulu, Paramount+, Peacock,
+Plex, Pluto TV, Rakuten TV, Tubi TV, YouTube Free and YouTube Premium
+(15). Manga and Novels have no streaming provider. The expanded local
+catalogue now assigns provider ids from those same pools, so every
+provider page has at least one title of a type it carries.
+
+**Home row.** Home shows a curated 12-provider row, all with a
+supplied logo and local titles (crunchyroll, netflix, prime, disney, hbo, apple, paramount, mubi, plex, tubi-tv, pluto-tv, youtube-premium). See All still lists all 78.
+
+**Tiles.** Logos are 256 px square PNGs with transparency, shown with
+12 % padding inside a consistent rounded tile (radius 28 % of the
+tile). Every logo was reviewed on both backings. All 21 supplied
+`alternates-on-light` files are bundled and used on the light tile.
+Dark marks keep a light tile in both themes: `crunchyroll`, `disney`, `hbo`, `apple`, `paramount`, `acorn-tv`, `amazon-mx-player`, `arrow`, `broadwayhd`, `curiosity-stream`, `curzon-home-cinema`, `discovery-plus`, `eventive`, `hoichoi`, `kocowa`, `magellan-tv`, `mubi`, `now-tv`, `now-tv-cinema`, `paramount-plus-premium`, `plex`, `rakuten-tv`, `shahid-vip`, `shudder`, `sky-go`, `stv-player`, `sun-nxt`, `true-story`, `tubi-tv`, `youtube-free`, `youtube-premium`. White or very light marks keep a dark tile in both themes: `prime`, `channel-4`, `channel-4-plus`, `guidedoc`, `itvx`, `itvx-premium`, `stupid-co`, `takflix`. The remaining 34 coloured marks follow the theme (dark tile in dark mode, light
+tile in light mode).
+
+**File map.** Every supplied primary file:
+
+- `crunchyroll.png` -> `crunchyroll` (Crunchyroll, lightTile)
+- `netflix.png` -> `netflix` (Netflix, auto)
+- `amazon-prime-video.png` -> `prime` (Prime Video, darkTile)
+- `disney-plus.png` -> `disney` (Disney+, lightTile)
+- `hbo-max.png` -> `hbo` (HBO Max, lightTile)
+- `apple-tv.png` -> `apple` (Apple TV+, lightTile)
+- `paramount-plus.png` -> `paramount` (Paramount+, lightTile)
+- `acorn-tv.png` -> `acorn-tv` (Acorn TV, lightTile)
+- `amazon-mx-player.png` -> `amazon-mx-player` (Amazon MX Player, lightTile)
+- `arrow.png` -> `arrow` (Arrow, lightTile)
+- `arte.png` -> `arte` (ARTE, auto)
+- `artiflix.png` -> `artiflix` (Artiflix, auto + light variant)
+- `artify.png` -> `artify` (Artify, auto)
+- `bbc-iplayer.png` -> `bbc-iplayer` (BBC iPlayer, auto)
+- `bfi-player.png` -> `bfi-player` (BFI Player, auto + light variant)
+- `bloodstream.png` -> `bloodstream` (Bloodstream, auto)
+- `brew.png` -> `brew` (Brew, auto + light variant)
+- `broadwayhd.png` -> `broadwayhd` (Broadwayhd, lightTile)
+- `caixaforum-plus.png` -> `caixaforum-plus` (CaixaForum+, auto + light variant)
+- `channel-4.png` -> `channel-4` (Channel 4, darkTile)
+- `channel-4-plus.png` -> `channel-4-plus` (Channel 4+, darkTile)
+- `channel-5.png` -> `channel-5` (Channel 5, auto)
+- `cultpix.png` -> `cultpix` (Cultpix, auto)
+- `curiosity-stream.png` -> `curiosity-stream` (Curiosity Stream, lightTile)
+- `curzon-home-cinema.png` -> `curzon-home-cinema` (Curzon Home Cinema, lightTile)
+- `dekkoo.png` -> `dekkoo` (Dekkoo, auto)
+- `discovery-plus.png` -> `discovery-plus` (Discovery+, lightTile)
+- `docalliance-films-dafilms.png` -> `docalliance-films-dafilms` (Doc Alliance Films, auto)
+- `docsville.png` -> `docsville` (Docsville, auto + light variant)
+- `eventive.png` -> `eventive` (Eventive, lightTile)
+- `filmtap.png` -> `filmtap` (FilmTap, auto + light variant)
+- `filmzie.png` -> `filmzie` (Filmzie, auto + light variant)
+- `flix-premiere.png` -> `flix-premiere` (Flix Premiere, auto + light variant)
+- `found-tv.png` -> `found-tv` (Found TV, auto + light variant)
+- `guidedoc.png` -> `guidedoc` (GuideDoc, darkTile)
+- `hayu.png` -> `hayu` (Hayu, auto)
+- `hoichoi.png` -> `hoichoi` (Hoichoi, lightTile)
+- `itvx.png` -> `itvx` (ITVX, darkTile)
+- `itvx-premium.png` -> `itvx-premium` (ITVX Premium, darkTile)
+- `jolt-film.png` -> `jolt-film` (Jolt Film, auto + light variant)
+- `justwatch-tv-plus.png` -> `justwatch-tv-plus` (JustWatch TV+, auto + light variant)
+- `kableone.png` -> `kableone` (KableOne, auto + light variant)
+- `klassiki.png` -> `klassiki` (Klassiki, auto)
+- `kocowa.png` -> `kocowa` (Kocowa, lightTile)
+- `magellan-tv.png` -> `magellan-tv` (Magellan TV, lightTile)
+- `movieme.png` -> `movieme` (MovieMe, auto)
+- `moviesaints.png` -> `moviesaints` (MovieSaints, auto + light variant)
+- `mubi.png` -> `mubi` (MUBI, lightTile)
+- `now-tv.png` -> `now-tv` (NOW, lightTile)
+- `now-tv-cinema.png` -> `now-tv-cinema` (NOW Cinema, lightTile)
+- `paramount-plus-premium.png` -> `paramount-plus-premium` (Paramount+ Premium, lightTile)
+- `pijama-films.png` -> `pijama-films` (Pijama Films, auto + light variant)
+- `plex.png` -> `plex` (Plex, lightTile)
+- `pluto-tv.png` -> `pluto-tv` (Pluto TV, auto)
+- `rakuten-tv.png` -> `rakuten-tv` (Rakuten TV, lightTile)
+- `revry.png` -> `revry` (Revry, auto + light variant)
+- `runtime.png` -> `runtime` (Runtime, auto + light variant)
+- `s4c-clic.png` -> `s4c-clic` (S4C Clic, auto + light variant)
+- `shahid-vip.png` -> `shahid-vip` (Shahid VIP, lightTile)
+- `shudder.png` -> `shudder` (Shudder, lightTile)
+- `sky-go.png` -> `sky-go` (Sky Go, lightTile)
+- `stupid-co.png` -> `stupid-co` (Stupid Co., darkTile)
+- `stv-player.png` -> `stv-player` (STV Player, lightTile)
+- `sun-nxt.png` -> `sun-nxt` (Sun NXT, lightTile + light variant)
+- `takflix.png` -> `takflix` (Takflix, darkTile)
+- `true-story.png` -> `true-story` (True Story, lightTile + light variant)
+- `tubi-tv.png` -> `tubi-tv` (Tubi TV, lightTile)
+- `uktv-play.png` -> `uktv-play` (UKTV Play, auto)
+- `univer-video.png` -> `univer-video` (Univer Video, auto + light variant)
+- `w4free.png` -> `w4free` (W4Free, auto + light variant)
+- `wow-presents-plus.png` -> `wow-presents-plus` (WOW Presents Plus, auto)
+- `youtube-free.png` -> `youtube-free` (YouTube Free, lightTile)
+- `youtube-premium.png` -> `youtube-premium` (YouTube Premium, lightTile)
+
+**Light variants bundled (21):** `artiflix.png`, `bfi-player.png`, `brew.png`, `caixaforum-plus.png`, `docsville.png`, `filmtap.png`, `filmzie.png`, `flix-premiere.png`, `found-tv.png`, `jolt-film.png`, `justwatch-tv-plus.png`, `kableone.png`, `moviesaints.png`, `pijama-films.png`, `revry.png`, `runtime.png`, `s4c-clic.png`, `sun-nxt.png`, `true-story.png`, `univer-video.png`, `w4free.png`.
+
+**Alias files (mapped, not bundled twice):** `apple.png` -> `apple`, `disney.png` -> `disney`, `hbo.png` -> `hbo`, `paramount.png` -> `paramount`, `prime.png` -> `prime`.

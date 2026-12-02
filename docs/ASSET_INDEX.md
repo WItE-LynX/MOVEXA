@@ -92,6 +92,109 @@ The set is 8,545,886 B (8.15 MB), under the 40 MB warning threshold. The full ma
 | `assets/backgrounds/profile/profile_59.webp` | `fd38ec75534515e4c2dd3127607906e2.jpg` | 735 × 1058 | 1080 × 1555 | 177,288 |
 | `assets/backgrounds/profile/profile_60.webp` | `ffebccb0bdd6b170ddb584c8f9afe8e3.jpg` | 736 × 1308 | 1080 × 1919 | 153,738 |
 
+## Streaming logos (CR-41)
+
+All 78 supplied logo files (73 unique brands) are bundled as 256 px PNGs with transparency, optimized by `tools/optimize_streaming_logos.py`. The 21 `alternates-on-light` files are bundled as separate `_light` assets and used on the light theme. Originals are untouched in the read-only user folder. Mapping, tile policy and the five providers without a file are recorded in `docs/BATCH_A2_LOGO_MAP.md` and `D-TOK-76`.
+
+| Asset | Source | Owner | Treatment | Bytes |
+|---|---|---|---|---|
+| `assets/streaming_logos/crunchyroll.png` | `user_assets/streaming_logos/crunchyroll.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 27,096 |
+| `assets/streaming_logos/netflix.png` | `user_assets/streaming_logos/netflix.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 10,810 |
+| `assets/streaming_logos/prime.png` | `user_assets/streaming_logos/amazon-prime-video.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 17,690 |
+| `assets/streaming_logos/disney.png` | `user_assets/streaming_logos/disney-plus.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 22,392 |
+| `assets/streaming_logos/hbo.png` | `user_assets/streaming_logos/hbo-max.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 20,574 |
+| `assets/streaming_logos/apple.png` | `user_assets/streaming_logos/apple-tv.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 10,499 |
+| `assets/streaming_logos/paramount.png` | `user_assets/streaming_logos/paramount-plus.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 32,255 |
+| `assets/streaming_logos/acorn-tv.png` | `user_assets/streaming_logos/acorn-tv.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 12,393 |
+| `assets/streaming_logos/amazon-mx-player.png` | `user_assets/streaming_logos/amazon-mx-player.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 9,110 |
+| `assets/streaming_logos/arrow.png` | `user_assets/streaming_logos/arrow.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 9,829 |
+| `assets/streaming_logos/arte.png` | `user_assets/streaming_logos/arte.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 8,691 |
+| `assets/streaming_logos/artiflix.png` | `user_assets/streaming_logos/artiflix.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 12,593 |
+| `assets/streaming_logos/artiflix_light.png` | `user_assets/streaming_logos/alternates-on-light/artiflix.png` | user-provided | 256 × 256 PNG, light-theme alternate | 16,247 |
+| `assets/streaming_logos/artify.png` | `user_assets/streaming_logos/artify.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 12,710 |
+| `assets/streaming_logos/bbc-iplayer.png` | `user_assets/streaming_logos/bbc-iplayer.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 10,459 |
+| `assets/streaming_logos/bfi-player.png` | `user_assets/streaming_logos/bfi-player.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 5,894 |
+| `assets/streaming_logos/bfi-player_light.png` | `user_assets/streaming_logos/alternates-on-light/bfi-player.png` | user-provided | 256 × 256 PNG, light-theme alternate | 7,562 |
+| `assets/streaming_logos/bloodstream.png` | `user_assets/streaming_logos/bloodstream.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 57,146 |
+| `assets/streaming_logos/brew.png` | `user_assets/streaming_logos/brew.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 15,546 |
+| `assets/streaming_logos/brew_light.png` | `user_assets/streaming_logos/alternates-on-light/brew.png` | user-provided | 256 × 256 PNG, light-theme alternate | 9,913 |
+| `assets/streaming_logos/broadwayhd.png` | `user_assets/streaming_logos/broadwayhd.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 20,505 |
+| `assets/streaming_logos/caixaforum-plus.png` | `user_assets/streaming_logos/caixaforum-plus.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 6,517 |
+| `assets/streaming_logos/caixaforum-plus_light.png` | `user_assets/streaming_logos/alternates-on-light/caixaforum-plus.png` | user-provided | 256 × 256 PNG, light-theme alternate | 9,380 |
+| `assets/streaming_logos/channel-4.png` | `user_assets/streaming_logos/channel-4.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 6,280 |
+| `assets/streaming_logos/channel-4-plus.png` | `user_assets/streaming_logos/channel-4-plus.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 7,158 |
+| `assets/streaming_logos/channel-5.png` | `user_assets/streaming_logos/channel-5.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 8,816 |
+| `assets/streaming_logos/cultpix.png` | `user_assets/streaming_logos/cultpix.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 7,451 |
+| `assets/streaming_logos/curiosity-stream.png` | `user_assets/streaming_logos/curiosity-stream.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 15,639 |
+| `assets/streaming_logos/curzon-home-cinema.png` | `user_assets/streaming_logos/curzon-home-cinema.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 7,961 |
+| `assets/streaming_logos/dekkoo.png` | `user_assets/streaming_logos/dekkoo.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 17,689 |
+| `assets/streaming_logos/discovery-plus.png` | `user_assets/streaming_logos/discovery-plus.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 15,041 |
+| `assets/streaming_logos/docalliance-films-dafilms.png` | `user_assets/streaming_logos/docalliance-films-dafilms.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 13,396 |
+| `assets/streaming_logos/docsville.png` | `user_assets/streaming_logos/docsville.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 16,034 |
+| `assets/streaming_logos/docsville_light.png` | `user_assets/streaming_logos/alternates-on-light/docsville.png` | user-provided | 256 × 256 PNG, light-theme alternate | 17,098 |
+| `assets/streaming_logos/eventive.png` | `user_assets/streaming_logos/eventive.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 6,710 |
+| `assets/streaming_logos/filmtap.png` | `user_assets/streaming_logos/filmtap.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 5,615 |
+| `assets/streaming_logos/filmtap_light.png` | `user_assets/streaming_logos/alternates-on-light/filmtap.png` | user-provided | 256 × 256 PNG, light-theme alternate | 7,070 |
+| `assets/streaming_logos/filmzie.png` | `user_assets/streaming_logos/filmzie.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 5,220 |
+| `assets/streaming_logos/filmzie_light.png` | `user_assets/streaming_logos/alternates-on-light/filmzie.png` | user-provided | 256 × 256 PNG, light-theme alternate | 5,225 |
+| `assets/streaming_logos/flix-premiere.png` | `user_assets/streaming_logos/flix-premiere.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 20,125 |
+| `assets/streaming_logos/flix-premiere_light.png` | `user_assets/streaming_logos/alternates-on-light/flix-premiere.png` | user-provided | 256 × 256 PNG, light-theme alternate | 30,148 |
+| `assets/streaming_logos/found-tv.png` | `user_assets/streaming_logos/found-tv.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 14,876 |
+| `assets/streaming_logos/found-tv_light.png` | `user_assets/streaming_logos/alternates-on-light/found-tv.png` | user-provided | 256 × 256 PNG, light-theme alternate | 19,126 |
+| `assets/streaming_logos/guidedoc.png` | `user_assets/streaming_logos/guidedoc.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 12,938 |
+| `assets/streaming_logos/hayu.png` | `user_assets/streaming_logos/hayu.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 9,503 |
+| `assets/streaming_logos/hoichoi.png` | `user_assets/streaming_logos/hoichoi.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 12,705 |
+| `assets/streaming_logos/itvx.png` | `user_assets/streaming_logos/itvx.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 14,683 |
+| `assets/streaming_logos/itvx-premium.png` | `user_assets/streaming_logos/itvx-premium.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 16,975 |
+| `assets/streaming_logos/jolt-film.png` | `user_assets/streaming_logos/jolt-film.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 3,263 |
+| `assets/streaming_logos/jolt-film_light.png` | `user_assets/streaming_logos/alternates-on-light/jolt-film.png` | user-provided | 256 × 256 PNG, light-theme alternate | 3,922 |
+| `assets/streaming_logos/justwatch-tv-plus.png` | `user_assets/streaming_logos/justwatch-tv-plus.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 12,884 |
+| `assets/streaming_logos/justwatch-tv-plus_light.png` | `user_assets/streaming_logos/alternates-on-light/justwatch-tv-plus.png` | user-provided | 256 × 256 PNG, light-theme alternate | 11,623 |
+| `assets/streaming_logos/kableone.png` | `user_assets/streaming_logos/kableone.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 9,863 |
+| `assets/streaming_logos/kableone_light.png` | `user_assets/streaming_logos/alternates-on-light/kableone.png` | user-provided | 256 × 256 PNG, light-theme alternate | 11,134 |
+| `assets/streaming_logos/klassiki.png` | `user_assets/streaming_logos/klassiki.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 16,404 |
+| `assets/streaming_logos/kocowa.png` | `user_assets/streaming_logos/kocowa.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 9,282 |
+| `assets/streaming_logos/magellan-tv.png` | `user_assets/streaming_logos/magellan-tv.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 13,024 |
+| `assets/streaming_logos/movieme.png` | `user_assets/streaming_logos/movieme.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 12,741 |
+| `assets/streaming_logos/moviesaints.png` | `user_assets/streaming_logos/moviesaints.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 11,520 |
+| `assets/streaming_logos/moviesaints_light.png` | `user_assets/streaming_logos/alternates-on-light/moviesaints.png` | user-provided | 256 × 256 PNG, light-theme alternate | 13,548 |
+| `assets/streaming_logos/mubi.png` | `user_assets/streaming_logos/mubi.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 12,417 |
+| `assets/streaming_logos/now-tv.png` | `user_assets/streaming_logos/now-tv.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 13,232 |
+| `assets/streaming_logos/now-tv-cinema.png` | `user_assets/streaming_logos/now-tv-cinema.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 16,276 |
+| `assets/streaming_logos/paramount-plus-premium.png` | `user_assets/streaming_logos/paramount-plus-premium.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 34,700 |
+| `assets/streaming_logos/pijama-films.png` | `user_assets/streaming_logos/pijama-films.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 9,971 |
+| `assets/streaming_logos/pijama-films_light.png` | `user_assets/streaming_logos/alternates-on-light/pijama-films.png` | user-provided | 256 × 256 PNG, light-theme alternate | 11,400 |
+| `assets/streaming_logos/plex.png` | `user_assets/streaming_logos/plex.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 10,994 |
+| `assets/streaming_logos/pluto-tv.png` | `user_assets/streaming_logos/pluto-tv.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 15,104 |
+| `assets/streaming_logos/rakuten-tv.png` | `user_assets/streaming_logos/rakuten-tv.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 15,861 |
+| `assets/streaming_logos/revry.png` | `user_assets/streaming_logos/revry.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 10,506 |
+| `assets/streaming_logos/revry_light.png` | `user_assets/streaming_logos/alternates-on-light/revry.png` | user-provided | 256 × 256 PNG, light-theme alternate | 9,954 |
+| `assets/streaming_logos/runtime.png` | `user_assets/streaming_logos/runtime.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 10,196 |
+| `assets/streaming_logos/runtime_light.png` | `user_assets/streaming_logos/alternates-on-light/runtime.png` | user-provided | 256 × 256 PNG, light-theme alternate | 10,860 |
+| `assets/streaming_logos/s4c-clic.png` | `user_assets/streaming_logos/s4c-clic.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 10,680 |
+| `assets/streaming_logos/s4c-clic_light.png` | `user_assets/streaming_logos/alternates-on-light/s4c-clic.png` | user-provided | 256 × 256 PNG, light-theme alternate | 11,389 |
+| `assets/streaming_logos/shahid-vip.png` | `user_assets/streaming_logos/shahid-vip.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 11,295 |
+| `assets/streaming_logos/shudder.png` | `user_assets/streaming_logos/shudder.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 15,059 |
+| `assets/streaming_logos/sky-go.png` | `user_assets/streaming_logos/sky-go.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 14,034 |
+| `assets/streaming_logos/stupid-co.png` | `user_assets/streaming_logos/stupid-co.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 18,906 |
+| `assets/streaming_logos/stv-player.png` | `user_assets/streaming_logos/stv-player.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 13,578 |
+| `assets/streaming_logos/sun-nxt.png` | `user_assets/streaming_logos/sun-nxt.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 9,843 |
+| `assets/streaming_logos/sun-nxt_light.png` | `user_assets/streaming_logos/alternates-on-light/sun-nxt.png` | user-provided | 256 × 256 PNG, light-theme alternate | 9,862 |
+| `assets/streaming_logos/takflix.png` | `user_assets/streaming_logos/takflix.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 14,584 |
+| `assets/streaming_logos/true-story.png` | `user_assets/streaming_logos/true-story.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 6,837 |
+| `assets/streaming_logos/true-story_light.png` | `user_assets/streaming_logos/alternates-on-light/true-story.png` | user-provided | 256 × 256 PNG, light-theme alternate | 6,944 |
+| `assets/streaming_logos/tubi-tv.png` | `user_assets/streaming_logos/tubi-tv.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 6,545 |
+| `assets/streaming_logos/uktv-play.png` | `user_assets/streaming_logos/uktv-play.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 6,581 |
+| `assets/streaming_logos/univer-video.png` | `user_assets/streaming_logos/univer-video.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 9,551 |
+| `assets/streaming_logos/univer-video_light.png` | `user_assets/streaming_logos/alternates-on-light/univer-video.png` | user-provided | 256 × 256 PNG, light-theme alternate | 10,831 |
+| `assets/streaming_logos/w4free.png` | `user_assets/streaming_logos/w4free.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 5,705 |
+| `assets/streaming_logos/w4free_light.png` | `user_assets/streaming_logos/alternates-on-light/w4free.png` | user-provided | 256 × 256 PNG, light-theme alternate | 6,411 |
+| `assets/streaming_logos/wow-presents-plus.png` | `user_assets/streaming_logos/wow-presents-plus.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 19,549 |
+| `assets/streaming_logos/youtube-free.png` | `user_assets/streaming_logos/youtube-free.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 14,641 |
+| `assets/streaming_logos/youtube-premium.png` | `user_assets/streaming_logos/youtube-premium.png` | user-provided | 256 × 256 PNG, transparency, 12% tile padding | 9,829 |
+| `assets/streaming_logos/manifest.json` | generated by the optimizer | derived | Provider/file mapping, dimensions, tone and byte sizes | 54,886 |
+
+
 ## Other assets
 
 Existing icons, fonts and app-face previews keep their Phase 1–3 provenance
