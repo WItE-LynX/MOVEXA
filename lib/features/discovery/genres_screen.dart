@@ -39,6 +39,7 @@ class _GenresScreenState extends State<GenresScreen> {
       context,
       initial: _filters,
       entries: entries,
+      type: AppSettingsScope.of(context).contentType,
       title: 'Filter genres',
     );
     if (!mounted || result == null) return;
@@ -153,8 +154,7 @@ class _GenresScreenState extends State<GenresScreen> {
                           onTap: () {
                             Navigator.of(context).push(
                               MaterialPageRoute<void>(
-                                settings:
-                                    const RouteSettings(name: 's11'),
+                                settings: const RouteSettings(name: 's11'),
                                 builder: (_) => seeAllForGenre(
                                   genre,
                                   type,

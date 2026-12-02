@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/content/content_type.dart';
+import '../../../core/content/rail_catalogue.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/ui/artwork.dart';
 import '../../../core/ui/poster_badges.dart';
+import '../../../core/ui/rail_segment_bar.dart';
 import '../models/home_models.dart';
 import 'section_header.dart';
 
@@ -11,7 +13,8 @@ import 'section_header.dart';
 ///
 /// Posters use the kit 106.7 × 163.8 dp card. CR-30 moves the rating to the
 /// top-left, adds the language/DUB/SUB badge top-right and keeps the title
-/// suffix visible. See All opens the matching catalogue grid.
+/// suffix visible. CR-40 adds the one-line segment chips and animates the data
+/// swap without moving the rail header. See All opens the matching grid.
 class ContentRow extends StatelessWidget {
   const ContentRow({
     super.key,
@@ -19,6 +22,9 @@ class ContentRow extends StatelessWidget {
     required this.type,
     required this.showTitle,
     required this.showRating,
+    required this.segments,
+    required this.segment,
+    required this.onSegmentChanged,
     required this.onOpen,
     required this.onSeeAll,
   });
@@ -27,6 +33,9 @@ class ContentRow extends StatelessWidget {
   final ContentType type;
   final bool showTitle;
   final bool showRating;
+  final List<RailSegment> segments;
+  final RailSegment segment;
+  final ValueChanged<RailSegment> onSegmentChanged;
   final ValueChanged<MediaTitle> onOpen;
   final VoidCallback onSeeAll;
 
@@ -39,6 +48,13 @@ class ContentRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final List<HomeRowItem> items = segment.isMix
+        ? row.items
+        : row.items
+            .where(
+              (HomeRowItem item) => segment.matches(item.title),
+            )
+            .toList(growable: false);
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.x7),
       child: Column(
@@ -49,28 +65,57 @@ class ContentRow extends StatelessWidget {
             onSeeAll: onSeeAll,
             seeAllKey: ValueKey<String>('see-all-${row.id}'),
           ),
-          const SizedBox(height: 12),
-          SizedBox(
-            height: _railHeight,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.pageInset,
+          if (segments.length > 1) ...<Widget>[
+            const SizedBox(height: 6),
+            RailSegmentBar(
+              segments: segments,
+              selectedId: segment.id,
+              onSelected: onSegmentChanged,
+              keyPrefix: 'rail-segment-${row.id}',
+            ),
+          ],
+          const SizedBox(height: 10),
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 220),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            transitionBuilder: (Widget child, Animation<double> animation) {
+              return FadeTransition(
+                opacity: animation,
+                child: SlideTransition(
+                  position: Tween<Offset>(
+                    begin: const Offset(0.035, 0),
+                    end: Offset.zero,
+                  ).animate(animation),
+                  child: child,
+                ),
+              );
+            },
+            child: SizedBox(
+              key: ValueKey<String>(
+                '${row.id}-${segment.id}-${items.length}',
               ),
-              itemCount: row.items.length,
-              separatorBuilder: (BuildContext context, int index) =>
-                  const SizedBox(width: AppSizes.posterGap),
-              itemBuilder: (BuildContext context, int index) {
-                final HomeRowItem item = row.items[index];
-                return _PosterTile(
-                  key: ValueKey<String>('${row.id}-poster-$index'),
-                  title: item.title,
-                  type: type,
-                  showTitle: showTitle,
-                  showRating: showRating,
-                  onTap: () => onOpen(item.title),
-                );
-              },
+              height: _railHeight,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.pageInset,
+                ),
+                itemCount: items.length,
+                separatorBuilder: (BuildContext context, int index) =>
+                    const SizedBox(width: AppSizes.posterGap),
+                itemBuilder: (BuildContext context, int index) {
+                  final HomeRowItem item = items[index];
+                  return _PosterTile(
+                    key: ValueKey<String>('${row.id}-poster-$index'),
+                    title: item.title,
+                    type: type,
+                    showTitle: showTitle,
+                    showRating: showRating,
+                    onTap: () => onOpen(item.title),
+                  );
+                },
+              ),
             ),
           ),
         ],

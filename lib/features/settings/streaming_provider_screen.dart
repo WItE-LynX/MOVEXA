@@ -53,7 +53,8 @@ class _StreamingProviderScreenState extends State<StreamingProviderScreen> {
     _type = widget.provider.carries(active)
         ? active
         : (widget.provider.types.toList()
-          ..sort((ContentType a, ContentType b) => a.index - b.index)).first;
+              ..sort((ContentType a, ContentType b) => a.index - b.index))
+            .first;
   }
 
   List<CatalogueEntry> get _allForType {
@@ -69,6 +70,7 @@ class _StreamingProviderScreenState extends State<StreamingProviderScreen> {
       context,
       initial: _filters,
       entries: entries,
+      type: _type,
       title: 'Filter ${widget.provider.name}',
     );
     if (!mounted || result == null) return;
@@ -119,84 +121,82 @@ class _StreamingProviderScreenState extends State<StreamingProviderScreen> {
         const SizedBox(width: AppSpacing.x2),
       ],
       body: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.pageInset,
-                AppSpacing.x1,
-                AppSpacing.pageInset,
-                0,
-              ),
-              child: Text(
-                '$total ${total == 1 ? 'title' : 'titles'}',
-                style: AppText.caption.copyWith(color: palette.textSecondary),
-              ),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.pageInset,
+              AppSpacing.x1,
+              AppSpacing.pageInset,
+              0,
             ),
-            const SizedBox(height: AppSpacing.x2),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.pageInset,
-              ),
-              child: Row(
-                children: <Widget>[
-                  for (final ContentType type in widget.provider.types.toList()
-                    ..sort(
-                      (ContentType a, ContentType b) => a.index - b.index,
-                    )) ...<Widget>[
-                    ChoiceChip(
-                      key: ValueKey<String>('provider-type-${type.name}'),
-                      label: Text(type.shortLabel),
-                      selected: _type == type,
-                      onSelected: (_) => setState(() {
-                        _type = type;
-                        _filters = _filters.cleared();
-                      }),
-                    ),
-                    const SizedBox(width: AppSpacing.x2),
-                  ],
+            child: Text(
+              '$total ${total == 1 ? 'title' : 'titles'}',
+              style: AppText.caption.copyWith(color: palette.textSecondary),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.x2),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.pageInset,
+            ),
+            child: Row(
+              children: <Widget>[
+                for (final ContentType type in widget.provider.types.toList()
+                  ..sort(
+                    (ContentType a, ContentType b) => a.index - b.index,
+                  )) ...<Widget>[
+                  ChoiceChip(
+                    key: ValueKey<String>('provider-type-${type.name}'),
+                    label: Text(type.shortLabel),
+                    selected: _type == type,
+                    onSelected: (_) => setState(() {
+                      _type = type;
+                      _filters = _filters.cleared();
+                    }),
+                  ),
+                  const SizedBox(width: AppSpacing.x2),
                 ],
-              ),
+              ],
             ),
-            ContentFilterBar(
-              filters: _filters,
-              count: filtered.length,
-              onChanged: (ContentFilters next) =>
-                  setState(() => _filters = next),
-              onOpen: _openFilters,
-            ),
-            Expanded(
-              child: _loading
-                  ? const ListSkeleton(rows: 5)
-                  : filtered.isEmpty
-                      ? AppEmptyView(
-                          icon: Icons.grid_off_rounded,
-                          title: 'Nothing here yet',
-                          message: _filters.isActive
-                              ? 'No ${widget.provider.name} title matches '
-                                  'these filters.'
-                              : 'This provider has no local titles in this '
-                                  'build.',
-                          actionLabel:
-                              _filters.isActive ? 'Reset filters' : null,
-                          onAction: _filters.isActive
-                              ? () => setState(
-                                    () => _filters = const ContentFilters(),
-                                  )
-                              : null,
-                        )
-                      : _ProviderGrid(
-                          entries: filtered,
-                          provider: widget.provider,
-                          settings: settings,
-                          onReset: () => setState(
-                            () => _filters = const ContentFilters(),
-                          ),
+          ),
+          ContentFilterBar(
+            filters: _filters,
+            count: filtered.length,
+            onChanged: (ContentFilters next) => setState(() => _filters = next),
+            onOpen: _openFilters,
+          ),
+          Expanded(
+            child: _loading
+                ? const ListSkeleton(rows: 5)
+                : filtered.isEmpty
+                    ? AppEmptyView(
+                        icon: Icons.grid_off_rounded,
+                        title: 'Nothing here yet',
+                        message: _filters.isActive
+                            ? 'No ${widget.provider.name} title matches '
+                                'these filters.'
+                            : 'This provider has no local titles in this '
+                                'build.',
+                        actionLabel: _filters.isActive ? 'Reset filters' : null,
+                        onAction: _filters.isActive
+                            ? () => setState(
+                                  () => _filters = const ContentFilters(),
+                                )
+                            : null,
+                      )
+                    : _ProviderGrid(
+                        entries: filtered,
+                        provider: widget.provider,
+                        settings: settings,
+                        onReset: () => setState(
+                          () => _filters = const ContentFilters(),
                         ),
-            ),
-          ],
-        ),
+                      ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -240,9 +240,7 @@ class _ProviderGrid extends StatelessWidget {
             key: ValueKey<String>('provider-title-${entry.id}'),
             entry: entry,
             saved: saved.contains(entry.id),
-            progress: progress != null &&
-                    progress >= 0.05 &&
-                    progress <= 0.95
+            progress: progress != null && progress >= 0.05 && progress <= 0.95
                 ? progress
                 : null,
             onTap: () {

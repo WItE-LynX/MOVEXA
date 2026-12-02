@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../core/content/content_type.dart';
+import '../../core/content/rail_catalogue.dart';
 import '../../core/navigation/app_navigator.dart';
 import '../../core/navigation/app_route.dart';
 import '../../core/progress/progress_models.dart';
@@ -64,6 +65,16 @@ class HomeScreenState extends State<HomeScreen> {
   Timer? _heroTimer;
 
   @override
+  void initState() {
+    super.initState();
+    RailFilterStore.revision.addListener(_onRailFilterChanged);
+  }
+
+  void _onRailFilterChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final AppSettingsController settings = AppSettingsScope.of(context);
@@ -98,6 +109,7 @@ class HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    RailFilterStore.revision.removeListener(_onRailFilterChanged);
     _heroTimer?.cancel();
     _topBarVisible.dispose();
     _heroController.dispose();
@@ -349,7 +361,13 @@ class HomeScreenState extends State<HomeScreen> {
     ];
     AppNavigator.pushScreen(
       context,
-      SeeAllScreen(title: row.title, entries: entries),
+      SeeAllScreen(
+        title: row.title,
+        entries: entries,
+        type: _activeType,
+        railId: row.id,
+        filterKey: 's11:${_activeType.name}:${row.id}',
+      ),
     );
   }
 
@@ -518,18 +536,50 @@ class HomeScreenState extends State<HomeScreen> {
               onSeeAll: () => AppNavigator.push(context, AppRoute.s08History),
               onRemove: _removeFromContinue,
             ),
-          for (final HomeRow row in posterRows)
-            ContentRow(
-              row: row,
-              type: _activeType,
-              showTitle: settings.showPosterTitle,
-              showRating: settings.showPosterRating,
-              onOpen: _openDetail,
-              onSeeAll: () => _openSeeAll(row),
-            ),
+          for (final HomeRow row in posterRows) _railRow(row, settings),
           const SizedBox(height: 4),
         ],
       ),
+    );
+  }
+
+  Widget _railRow(HomeRow row, AppSettingsController settings) {
+    final List<RailSegment> all = railSegmentsFor(_activeType);
+    final List<RailSegment> available = all
+        .where(
+          (RailSegment segment) => row.items.any(
+            (HomeRowItem item) => segment.matches(item.title),
+          ),
+        )
+        .toList(growable: false);
+    final List<RailSegment> segments =
+        available.isEmpty ? <RailSegment>[all.first] : available;
+    final String stored = RailFilterStore.segmentIdFor(_activeType, row.id);
+    final RailSegment selected = segments.firstWhere(
+      (RailSegment segment) => segment.id == stored,
+      orElse: () => segments.first,
+    );
+    final List<HomeRowItem> items = selected.isMix
+        ? row.items
+        : row.items
+            .where(
+              (HomeRowItem item) => selected.matches(item.title),
+            )
+            .toList(growable: false);
+    return ContentRow(
+      row: HomeRow(id: row.id, title: row.title, items: items),
+      type: _activeType,
+      showTitle: settings.showPosterTitle,
+      showRating: settings.showPosterRating,
+      segments: segments,
+      segment: selected,
+      onSegmentChanged: (RailSegment segment) => RailFilterStore.select(
+        _activeType,
+        row.id,
+        segment.id,
+      ),
+      onOpen: _openDetail,
+      onSeeAll: () => _openSeeAll(row),
     );
   }
 

@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../../core/content/content_filters.dart';
 import '../../core/content/content_type.dart';
+import '../../core/content/rail_catalogue.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/content_widgets.dart';
 import '../../core/ui/page_scaffold.dart';
+import '../../core/ui/rail_segment_bar.dart';
 import '../../core/ui/state_views.dart';
 import '../catalogue/data/mock_catalogue.dart';
 import '../detail/title_detail_screen.dart';
@@ -13,36 +15,86 @@ import '../detail/title_detail_screen.dart';
 /// S11 - See all.
 ///
 /// Full 3-column grid for a Home row or a genre selection. The originating
-/// title stays in the app bar. CR-29 adds the shared filter sheet, removable
-/// active chips, Reset and an explicit filtered empty state.
+/// title stays in the app bar. CR-39 adds the type-aware facet sheet,
+/// removable active chips, Reset and an explicit filtered empty state. CR-40
+/// adds the rail's own segment chips and remembers them in session memory.
 class SeeAllScreen extends StatefulWidget {
   const SeeAllScreen({
     super.key,
     required this.title,
     required this.entries,
     this.initialFilters = const ContentFilters(),
+    this.type,
+    this.railId,
+    this.filterKey,
   });
 
   final String title;
   final List<CatalogueEntry> entries;
   final ContentFilters initialFilters;
+  final ContentType? type;
+
+  /// When set, the page shows the same segment chips as the Home rail.
+  final String? railId;
+
+  /// Stable in-memory key so reopening this page restores its filters.
+  final String? filterKey;
 
   @override
   State<SeeAllScreen> createState() => _SeeAllScreenState();
 }
 
 class _SeeAllScreenState extends State<SeeAllScreen> {
-  late ContentFilters _filters = widget.initialFilters;
+  late ContentFilters _filters = _initialFilters();
+  late String _segmentId = _initialSegmentId();
+
+  ContentType? get _type {
+    if (widget.type != null) return widget.type;
+    final Set<ContentType> types =
+        widget.entries.map((CatalogueEntry entry) => entry.contentType).toSet();
+    return types.length == 1 ? types.single : null;
+  }
+
+  ContentFilters _initialFilters() {
+    final String? key = widget.filterKey;
+    if (key == null) return widget.initialFilters;
+    return ContentFilterSession.read(key) ?? widget.initialFilters;
+  }
+
+  String _initialSegmentId() {
+    final ContentType? type = _type;
+    final String? railId = widget.railId;
+    if (type == null || railId == null) return 'mix';
+    return RailFilterStore.segmentIdFor(type, railId);
+  }
+
+  void _setFilters(ContentFilters next) {
+    setState(() => _filters = next);
+    final String? key = widget.filterKey;
+    if (key != null) ContentFilterSession.write(key, next);
+  }
+
+  void _resetFilters() => _setFilters(const ContentFilters());
+
+  void _selectSegment(RailSegment segment) {
+    final ContentType? type = _type;
+    final String? railId = widget.railId;
+    setState(() => _segmentId = segment.id);
+    if (type != null && railId != null) {
+      RailFilterStore.select(type, railId, segment.id);
+    }
+  }
 
   Future<void> _openFilters(List<CatalogueEntry> entries) async {
     final ContentFilters? result = await showContentFilterSheet(
       context,
       initial: _filters,
       entries: entries,
+      type: _type,
       title: 'Filter ${widget.title}',
     );
     if (!mounted || result == null) return;
-    setState(() => _filters = result);
+    _setFilters(result);
   }
 
   @override
@@ -52,11 +104,36 @@ class _SeeAllScreenState extends State<SeeAllScreen> {
         settings.libraryEntries.map((entry) => entry.titleId).toSet();
     // Any source (Home row, genre grid or a future list) passes through the
     // same Kids Mode gate.
-    final List<CatalogueEntry> visible = settings.profileKidsMode
+    final List<CatalogueEntry> base = settings.profileKidsMode
         ? widget.entries
             .where((CatalogueEntry entry) => !entry.title.adultRated)
             .toList(growable: false)
         : widget.entries;
+    final ContentType? type = _type;
+    final String? railId = widget.railId;
+    final List<RailSegment> segments = type == null || railId == null
+        ? const <RailSegment>[]
+        : railSegmentsFor(type)
+            .where(
+              (RailSegment segment) => base.any(
+                (CatalogueEntry entry) => segment.matches(entry.title),
+              ),
+            )
+            .toList(growable: false);
+    RailSegment? segment;
+    if (segments.isNotEmpty) {
+      segment = segments.firstWhere(
+        (RailSegment value) => value.id == _segmentId,
+        orElse: () => segments.first,
+      );
+    }
+    final List<CatalogueEntry> visible = segment == null || segment.isMix
+        ? base
+        : base
+            .where(
+              (CatalogueEntry entry) => segment!.matches(entry.title),
+            )
+            .toList(growable: false);
     final List<CatalogueEntry> filtered =
         applyContentFilters(visible, _filters, now: DateTime.now());
 
@@ -77,7 +154,7 @@ class _SeeAllScreenState extends State<SeeAllScreen> {
         const SizedBox(width: AppSpacing.x2),
       ],
       body: LocalLoader(
-        child: visible.isEmpty
+        child: base.isEmpty
             ? const AppEmptyView(
                 icon: Icons.grid_off_rounded,
                 title: 'Nothing to show',
@@ -88,11 +165,19 @@ class _SeeAllScreenState extends State<SeeAllScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   const SizedBox(height: AppSpacing.x2),
+                  if (segments.length > 1) ...<Widget>[
+                    RailSegmentBar(
+                      segments: segments,
+                      selectedId: segment!.id,
+                      onSelected: _selectSegment,
+                      keyPrefix: 'see-all-segment',
+                    ),
+                    const SizedBox(height: AppSpacing.x1),
+                  ],
                   ContentFilterBar(
                     filters: _filters,
                     count: filtered.length,
-                    onChanged: (ContentFilters next) =>
-                        setState(() => _filters = next),
+                    onChanged: _setFilters,
                     onOpen: () => _openFilters(visible),
                   ),
                   Expanded(
@@ -104,8 +189,7 @@ class _SeeAllScreenState extends State<SeeAllScreen> {
                                 '${visible.length} local '
                                 '${visible.length == 1 ? 'title' : 'titles'}.',
                             actionLabel: 'Reset filters',
-                            onAction: () =>
-                                setState(() => _filters = const ContentFilters()),
+                            onAction: _resetFilters,
                           )
                         : GridView.builder(
                             padding: const EdgeInsets.fromLTRB(
@@ -122,8 +206,7 @@ class _SeeAllScreenState extends State<SeeAllScreen> {
                               mainAxisSpacing: AppSizes.gridRowSpacing,
                               childAspectRatio: 0.47,
                             ),
-                            itemBuilder:
-                                (BuildContext context, int index) {
+                            itemBuilder: (BuildContext context, int index) {
                               final CatalogueEntry entry = filtered[index];
                               final double? progress =
                                   settings.progressForTitle(entry.id)?.percent;
@@ -145,8 +228,8 @@ class _SeeAllScreenState extends State<SeeAllScreen> {
                                           const RouteSettings(name: 's29'),
                                       builder: (_) => TitleDetailScreen(
                                         entry: entry,
-                                        resumeProgress: settings
-                                            .progressForTitle(entry.id),
+                                        resumeProgress:
+                                            settings.progressForTitle(entry.id),
                                       ),
                                     ),
                                   );
@@ -174,5 +257,7 @@ SeeAllScreen seeAllForGenre(
     title: '$genre · ${type.label}',
     entries: entries,
     initialFilters: filters,
+    type: type,
+    filterKey: 's11:${type.name}:genre:$genre',
   );
 }

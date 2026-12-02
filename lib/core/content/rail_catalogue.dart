@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../features/home/models/home_models.dart';
 import 'content_type.dart';
 
 /// One configurable Home rail.
@@ -268,4 +269,116 @@ RailDefinition? railById(ContentType type, String id) {
     if (rail.id == id) return rail;
   }
   return null;
+}
+
+/// CR-40: one segment chip under a content rail.
+///
+/// The chips are presentation labels with real catalogue predicates. Mix is
+/// always first and never filters. A rail can expose only the segments that
+/// actually have titles in that rail (for example Top Movies has no Series
+/// segment), so no chip ever opens an empty row.
+class RailSegment {
+  const RailSegment({
+    required this.id,
+    required this.label,
+    this.kinds = const <String>{},
+    this.formats = const <String>{},
+  });
+
+  final String id;
+  final String label;
+  final Set<String> kinds;
+  final Set<String> formats;
+
+  bool get isMix => id == 'mix';
+
+  bool matches(MediaTitle title) {
+    if (isMix) return true;
+    if (kinds.isNotEmpty && !kinds.contains(title.kind)) return false;
+    if (formats.isNotEmpty && !formats.contains(title.format)) return false;
+    return kinds.isNotEmpty || formats.isNotEmpty;
+  }
+}
+
+const List<RailSegment> _movieSegments = <RailSegment>[
+  RailSegment(id: 'mix', label: 'Mix'),
+  RailSegment(id: 'movies', label: 'Movies', formats: <String>{'Movie'}),
+  RailSegment(id: 'series', label: 'Series', formats: <String>{'Series'}),
+];
+const List<RailSegment> _animeSegments = <RailSegment>[
+  RailSegment(id: 'mix', label: 'Mix'),
+  RailSegment(id: 'series', label: 'Series', formats: <String>{'TV'}),
+  RailSegment(id: 'movies', label: 'Movies', formats: <String>{'Movie'}),
+];
+const List<RailSegment> _mangaSegments = <RailSegment>[
+  RailSegment(id: 'mix', label: 'Mix'),
+  RailSegment(id: 'manga', label: 'Manga', kinds: <String>{'Manga'}),
+  RailSegment(id: 'manhwa', label: 'Manhwa', kinds: <String>{'Manhwa'}),
+  RailSegment(id: 'manhua', label: 'Manhua', kinds: <String>{'Manhua'}),
+];
+const List<RailSegment> _novelSegments = <RailSegment>[
+  RailSegment(id: 'mix', label: 'Mix'),
+  RailSegment(
+    id: 'light-novels',
+    label: 'Light novels',
+    kinds: <String>{'Light novel'},
+  ),
+  RailSegment(
+    id: 'web-novels',
+    label: 'Web novels',
+    kinds: <String>{'Web novel', 'Chinese web novel'},
+  ),
+];
+
+List<RailSegment> railSegmentsFor(ContentType type) {
+  switch (type) {
+    case ContentType.movieTv:
+      return _movieSegments;
+    case ContentType.anime:
+      return _animeSegments;
+    case ContentType.manga:
+      return _mangaSegments;
+    case ContentType.novel:
+      return _novelSegments;
+  }
+}
+
+RailSegment railSegmentById(ContentType type, String id) {
+  final List<RailSegment> segments = railSegmentsFor(type);
+  for (final RailSegment segment in segments) {
+    if (segment.id == id) return segment;
+  }
+  return segments.first;
+}
+
+/// CR-40 session memory, deliberately not persisted. Each rail keeps its own
+/// chip while the process is alive; a fresh start returns to Mix.
+class RailFilterStore {
+  RailFilterStore._();
+
+  static final Map<String, String> _selected = <String, String>{};
+
+  /// Home listens to this so a chip changed on a See All page is reflected
+  /// when the user returns, without rebuilding on every unrelated frame.
+  static final ValueNotifier<int> revision = ValueNotifier<int>(0);
+
+  static String segmentIdFor(ContentType type, String railId) {
+    return _selected['${type.name}:$railId'] ?? 'mix';
+  }
+
+  static RailSegment segmentFor(ContentType type, String railId) {
+    return railSegmentById(type, segmentIdFor(type, railId));
+  }
+
+  static void select(ContentType type, String railId, String segmentId) {
+    final String key = '${type.name}:$railId';
+    if (_selected[key] == segmentId) return;
+    _selected[key] = segmentId;
+    revision.value++;
+  }
+
+  static void reset() {
+    _selected.clear();
+    revision.value++;
+  }
 }

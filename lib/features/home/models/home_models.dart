@@ -31,6 +31,7 @@ class MediaTitle {
     this.kind = '',
     this.colour = '',
     this.demographic = '',
+    this.region = '',
   });
 
   final String id;
@@ -88,6 +89,12 @@ class MediaTitle {
 
   /// Batch A2 CR-39: Manga demographic facet. Empty when not applicable.
   final String demographic;
+
+  /// Batch A2 CR-39: India region layer for Movies & Series. One of
+  /// `Hindi`, `South Indian`, `Other Indian`, or empty outside India. This is
+  /// intentionally separate from [origin] so `India` can expand into its
+  /// region rows without inventing a second country.
+  final String region;
 
   /// CR-38: [type] is the title's format (TV, Movie, OVA, Manga, Novel...).
   String get format => type;

@@ -130,7 +130,10 @@ class MockHomeRepository {
         break;
       case 'airing':
         selected = titles
-            .where((MediaTitle title) => title.status == 'Ongoing')
+            .where(
+              (MediaTitle title) =>
+                  title.status == 'Airing' || title.status == 'Ongoing',
+            )
             .toList(growable: false);
         break;
       case 'latestChapters':
@@ -140,12 +143,16 @@ class MockHomeRepository {
         selected = titles;
     }
     if (selected.isEmpty) selected = titles;
-    if (selected.length <= 6 && id != 'recommended') {
+    // CR-40 needs enough real titles behind each segment chip. Keeping a
+    // larger lazy list costs nothing on screen; every chip can then swap in
+    // six or more local titles instead of running dry.
+    const int railTarget = 30;
+    if (selected.length <= railTarget) {
       return <HomeRowItem>[
         for (final MediaTitle title in selected) HomeRowItem(title),
       ];
     }
-    return _cycle(selected, index);
+    return _cycle(selected, index, count: railTarget);
   }
 
   List<HomeRowItem> _watchList(List<MediaTitle> titles) {
@@ -160,9 +167,13 @@ class MockHomeRepository {
     ];
   }
 
-  List<HomeRowItem> _cycle(List<MediaTitle> titles, int offset) {
+  List<HomeRowItem> _cycle(
+    List<MediaTitle> titles,
+    int offset, {
+    int count = 6,
+  }) {
     return List<HomeRowItem>.generate(
-      6,
+      count,
       (int index) => HomeRowItem(
         titles[(offset + index) % titles.length],
       ),

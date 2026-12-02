@@ -418,10 +418,10 @@ void main() {
   });
 
   group('CR-29 shared filters', () {
-    test('language filtering uses dubs and is watching-only', () {
+    test('audio-language filtering uses dubs and is watching-only', () {
       final List<CatalogueEntry> anime = applyContentFilters(
         _entriesOf(ContentType.anime),
-        const ContentFilters(language: 'Hindi'),
+        const ContentFilters(audioLanguages: <String>{'Hindi'}),
       );
       final List<String> animeIds =
           anime.map((CatalogueEntry entry) => entry.id).toList();
@@ -432,12 +432,17 @@ void main() {
 
       // CR-38: Manga and Novels never expose a language facet.
       expect(
-        filterLanguagesFor(_entriesOf(ContentType.manga)),
+        buildFilterFacets(
+          ContentType.manga,
+          _entriesOf(ContentType.manga),
+        ).where(
+          (FilterFacet facet) => facet.id == FilterFacetId.audio,
+        ),
         isEmpty,
       );
       final List<String> mangaIds = applyContentFilters(
         _entriesOf(ContentType.manga),
-        const ContentFilters(language: 'Spanish'),
+        const ContentFilters(audioLanguages: <String>{'Spanish'}),
       ).map((CatalogueEntry entry) => entry.id).toList();
       expect(mangaIds, isEmpty);
     });
@@ -446,7 +451,7 @@ void main() {
       final List<CatalogueEntry> movies = _entriesOf(ContentType.movieTv);
       final List<String> japan = applyContentFilters(
         _entriesOf(ContentType.anime),
-        const ContentFilters(origin: 'Japan'),
+        const ContentFilters(kinds: <String>{'Anime (Japan)'}),
       ).map((CatalogueEntry entry) => entry.title.origin).toSet().toList();
       expect(japan, <String>['Japan']);
 
@@ -511,8 +516,8 @@ void main() {
 
     test('active filters are counted for the badge and the bar', () {
       const ContentFilters filters = ContentFilters(
-        language: 'Hindi',
-        origin: 'Japan',
+        audioLanguages: <String>{'Hindi'},
+        kinds: <String>{'Anime (Japan)'},
         release: ReleasePreset.thisYear,
         sort: ContentSort.newest,
       );
@@ -535,7 +540,7 @@ void main() {
             title: 'Movies',
             entries: entries,
             initialFilters: const ContentFilters(
-              language: 'Hindi',
+              audioLanguages: <String>{'Hindi'},
               sort: ContentSort.az,
             ),
           ),
@@ -545,7 +550,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Filters · 2'), findsOneWidget);
       expect(
-        find.byKey(const ValueKey<String>('filter-chip-language')),
+        find.byKey(const ValueKey<String>('filter-chip-audio-Hindi')),
         findsOneWidget,
       );
       expect(
@@ -559,7 +564,9 @@ void main() {
             key: const ValueKey<String>('see-all-filtered'),
             title: 'Movies',
             entries: entries,
-            initialFilters: const ContentFilters(origin: 'Atlantis'),
+            initialFilters: const ContentFilters(
+              origins: <String>{'Atlantis'},
+            ),
           ),
           settings,
         ),

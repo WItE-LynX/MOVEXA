@@ -106,6 +106,7 @@ class _SearchScreenState extends State<SearchScreen> {
     if (_universal == value) return;
     setState(() {
       _universal = value;
+      _filters = const ContentFilters();
       _loading = _query.trim().isNotEmpty;
     });
     if (_query.trim().isNotEmpty) _run(_query);
@@ -131,6 +132,7 @@ class _SearchScreenState extends State<SearchScreen> {
       context,
       initial: _filters,
       entries: _results,
+      type: _universal ? null : _type,
       title: 'Filter results',
     );
     if (!mounted || result == null) return;

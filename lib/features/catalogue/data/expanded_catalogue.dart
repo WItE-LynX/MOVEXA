@@ -269,6 +269,11 @@ List<MediaTitle> _movies() {
     'Brazil': <String>['Portuguese', 'English'],
   };
   const List<String> formats = <String>['Movie', 'Series', 'Movie', 'Series'];
+  const List<String> indiaRegions = <String>[
+    'Hindi',
+    'South Indian',
+    'Other Indian',
+  ];
   final List<MediaTitle> titles = <MediaTitle>[];
   for (int i = 0; i < 40; i++) {
     final String origin = origins[i % origins.length];
@@ -281,6 +286,9 @@ List<MediaTitle> _movies() {
       MediaTitle(
         id: 'movie-${i + 1}',
         origin: origin,
+        region: origin == 'India'
+            ? indiaRegions[(i ~/ origins.length) % indiaRegions.length]
+            : '',
         releaseDate: '${2006 + (i * 5) % 21}-1${i % 2}-0${1 + i % 9}',
         dubLanguages: audio,
         subtitleLanguages: const <String>[
