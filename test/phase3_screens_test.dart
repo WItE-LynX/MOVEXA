@@ -24,7 +24,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
 
-    expect(find.text('Midnight Transit'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('poster-title-midnight-transit')),
+      findsOneWidget,
+    );
     expect(find.text('Anime'), findsNothing);
     expect(settings.contentType, ContentType.movieTv);
 
@@ -66,9 +69,18 @@ void main() {
 
     expect(
         find.byKey(const ValueKey<String>('my-list-screen')), findsOneWidget);
-    expect(find.text('The Last Cartographer'), findsOneWidget);
-    expect(find.text('Midnight Transit'), findsOneWidget);
-    expect(find.text('Astra Vale'), findsNothing);
+    expect(
+      find.byKey(const ValueKey<String>('poster-title-last-cartographer')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('poster-title-midnight-transit')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('poster-title-astra-vale')),
+      findsNothing,
+    );
     expect(find.text('Watching'), findsWidgets);
     expect(settings.libraryEntries.length, 8);
 
@@ -79,7 +91,10 @@ void main() {
       find.byKey(const ValueKey<String>('my-list-astra-vale')),
       const ValueKey<String>('my-list-grid'),
     );
-    expect(find.text('Astra Vale'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('poster-title-astra-vale')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('Manga detail opens the local reader',

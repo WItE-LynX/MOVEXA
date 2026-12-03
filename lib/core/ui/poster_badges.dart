@@ -141,6 +141,7 @@ class PosterTitleText extends StatelessWidget {
     if (!hasSuffix) {
       return Text(
         base,
+        key: ValueKey<String>('poster-title-${mediaTitle.id}'),
         maxLines: maxLines,
         overflow: TextOverflow.ellipsis,
         style: style,
@@ -150,62 +151,67 @@ class PosterTitleText extends StatelessWidget {
     final String suffix = ' [$language]';
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
-        if (!constraints.hasBoundedWidth) {
-          return Row(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: <Widget>[
-              Flexible(
-                child: Text(
-                  base,
-                  maxLines: maxLines,
-                  overflow: TextOverflow.ellipsis,
-                  style: style,
-                  textAlign: textAlign,
-                ),
-              ),
-              Text(suffix, maxLines: 1, softWrap: false, style: style),
-            ],
+        final TextDirection direction = Directionality.of(context);
+        final TextScaler scaler = MediaQuery.textScalerOf(context);
+        final double maxWidth = constraints.hasBoundedWidth
+            ? constraints.maxWidth
+            : double.infinity;
+        // A Text widget merges its style with the ambient DefaultTextStyle.
+        // Measure and paint with that same merged style, or a theme font can
+        // make the painted line wider than the measured one and clip the
+        // language suffix.
+        final TextStyle effective =
+            DefaultTextStyle.of(context).style.merge(style);
+
+        TextPainter measure(String text) {
+          return TextPainter(
+            text: TextSpan(text: text, style: effective),
+            maxLines: maxLines,
+            textDirection: direction,
+            textScaler: scaler,
+          )..layout(maxWidth: maxWidth);
+        }
+
+        // Keep the base and the suffix in one paragraph so the suffix lands at
+        // the end of the last line. The old split row put " [English]" after
+        // the first line of a wrapped title, reading as "Midnight [English
+        // Signal".
+        final String full = '$base$suffix';
+        if (!measure(full).didExceedMaxLines) {
+          return Text(
+            full,
+            key: ValueKey<String>('poster-title-${mediaTitle.id}'),
+            maxLines: maxLines,
+            overflow: TextOverflow.ellipsis,
+            style: effective,
+            textAlign: textAlign,
           );
         }
-        // Measure the suffix so the base title yields exactly enough room for
-        // it. This keeps ` [Hindi]` visible instead of letting the ellipsis
-        // swallow it, and guarantees the row never overflows a narrow card.
-        final TextPainter painter = TextPainter(
-          text: TextSpan(text: suffix, style: style),
-          textDirection: Directionality.of(context),
-          textScaler: MediaQuery.textScalerOf(context),
-          maxLines: 1,
-        )..layout();
-        final double suffixWidth = painter.width;
-        final double baseWidth = (constraints.maxWidth - suffixWidth)
-            .clamp(0.0, constraints.maxWidth);
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.baseline,
-          textBaseline: TextBaseline.alphabetic,
-          children: <Widget>[
-            SizedBox(
-              width: baseWidth,
-              child: Text(
-                base,
-                maxLines: maxLines,
-                overflow: TextOverflow.ellipsis,
-                style: style,
-                textAlign: textAlign,
-              ),
-            ),
-            Flexible(
-              child: Text(
-                suffix,
-                maxLines: 1,
-                softWrap: false,
-                overflow: TextOverflow.clip,
-                style: style,
-              ),
-            ),
-          ],
+
+        // The full string needs more lines than the card has. Shorten the base
+        // until the visible suffix fits at the end, so the language never
+        // disappears behind the ellipsis.
+        int low = 0;
+        int high = base.length;
+        String best = suffix.trim();
+        while (low <= high) {
+          final int mid = (low + high) ~/ 2;
+          final String candidate =
+              '${base.substring(0, mid).trimRight()}…$suffix';
+          if (!measure(candidate).didExceedMaxLines) {
+            best = candidate;
+            low = mid + 1;
+          } else {
+            high = mid - 1;
+          }
+        }
+        return Text(
+          best,
+          key: ValueKey<String>('poster-title-${mediaTitle.id}'),
+          maxLines: maxLines,
+          overflow: TextOverflow.ellipsis,
+          style: effective,
+          textAlign: textAlign,
         );
       },
     );

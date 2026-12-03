@@ -8,6 +8,7 @@ import '../../core/ui/page_scaffold.dart';
 import '../../core/ui/settings_widgets.dart';
 import '../profiles/edit_profile_screen.dart';
 import 'app_preferences_screen.dart';
+import 'import_export_screen.dart';
 
 /// S80 - Privacy Centre.
 ///
@@ -55,33 +56,24 @@ class PrivacyCentreScreen extends StatelessWidget {
               SettingsTile(
                 icon: Icons.video_library_outlined,
                 title: 'Library and custom lists',
-                trailing: Text(
-                  '${settings.libraryEntries.length} titles · '
-                  '${settings.customLists.length} lists',
-                  style: AppText.caption.copyWith(color: palette.textSecondary),
-                ),
+                subtitle: '${settings.libraryEntries.length} titles · '
+                    '${settings.customLists.length} lists',
               ),
               SettingsTile(
                 icon: Icons.history_rounded,
                 title: 'History and progress',
-                trailing: Text(
-                  '${settings.history.length} history · '
-                  '${settings.progressEntries.length} positions',
-                  style: AppText.caption.copyWith(color: palette.textSecondary),
-                ),
+                subtitle: '${settings.history.length} history · '
+                    '${settings.progressEntries.length} positions',
               ),
               SettingsTile(
                 icon: Icons.search_rounded,
                 title: 'Recent searches',
-                trailing: Text(
-                  '${settings.recentSearches.length}',
-                  style: AppText.caption.copyWith(color: palette.textSecondary),
-                ),
+                subtitle: '${settings.recentSearches.length} saved queries',
               ),
               const SettingsTile(
                 icon: Icons.download_outlined,
                 title: 'Downloads',
-                subtitle: 'Device-local and excluded from sync and export',
+                subtitle: 'Device-local only; never exported',
                 trailing: StatusPill(label: 'Excluded', configured: false),
               ),
             ],
@@ -143,7 +135,8 @@ class PrivacyCentreScreen extends StatelessWidget {
                 key: const ValueKey<String>('privacy-cache'),
                 icon: Icons.cleaning_services_outlined,
                 title: 'Cache and storage',
-                subtitle: 'Measure and clear decoded images and temporary files',
+                subtitle:
+                    'Measure and clear decoded images and temporary files',
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
@@ -189,6 +182,18 @@ class PrivacyCentreScreen extends StatelessWidget {
           ),
           SettingsCard(
             children: <Widget>[
+              SettingsTile(
+                key: const ValueKey<String>('privacy-local-export'),
+                icon: Icons.ios_share_rounded,
+                title: 'Local library export',
+                subtitle: 'Copy library, lists and history as a JSON envelope',
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    settings: const RouteSettings(name: 's84'),
+                    builder: (_) => const ImportExportScreen(),
+                  ),
+                ),
+              ),
               SettingsTile(
                 key: const ValueKey<String>('privacy-export'),
                 icon: Icons.download_for_offline_outlined,

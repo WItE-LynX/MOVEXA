@@ -227,6 +227,10 @@ class HomeScreenState extends State<HomeScreen> {
   }
 
   void _onScroll(ScrollNotification notification) {
+    // The hero is a horizontal PageView inside Home. Its scroll notifications
+    // bubble here; treating their page offset as vertical scroll collapsed the
+    // dock after an auto-rotation. Only the outer vertical feed drives chrome.
+    if (notification.metrics.axis != Axis.vertical) return;
     // F1: offset 0 always means the bar is visible, even when the final
     // notification is a scroll-end rather than a scroll-update.
     if (notification.metrics.pixels <= 0 && !_topBarVisible.value) {

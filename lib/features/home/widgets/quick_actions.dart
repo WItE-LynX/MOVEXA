@@ -99,11 +99,9 @@ class _QuickTile extends StatelessWidget {
                 ),
               DecoratedBox(
                 decoration: BoxDecoration(
-                  borderRadius:
-                      BorderRadius.circular(AppSizes.quickTileRadius),
+                  borderRadius: BorderRadius.circular(AppSizes.quickTileRadius),
                   border: Border.all(
-                    color:
-                        Colors.white.withValues(alpha: hasArt ? 0.10 : 0.05),
+                    color: Colors.white.withValues(alpha: hasArt ? 0.10 : 0.05),
                   ),
                 ),
               ),
@@ -111,8 +109,7 @@ class _QuickTile extends StatelessWidget {
                 type: MaterialType.transparency,
                 child: InkWell(
                   key: ValueKey<String>('quick-${item.id}'),
-                  borderRadius:
-                      BorderRadius.circular(AppSizes.quickTileRadius),
+                  borderRadius: BorderRadius.circular(AppSizes.quickTileRadius),
                   onTap: item.onTap,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -127,7 +124,11 @@ class _QuickTile extends StatelessWidget {
                             child: Text(
                               item.label,
                               maxLines: 1,
-                              style: AppText.quickLabel,
+                              // Dark artwork sits behind both tiles, so the
+                              // label stays white even in the light theme.
+                              style: AppText.quickLabel.copyWith(
+                                color: Colors.white,
+                              ),
                             ),
                           ),
                         ),

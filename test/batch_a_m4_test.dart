@@ -78,10 +78,10 @@ void main() {
 
     await scrollUntilFound(
       tester,
-      find.text('Reduce motion and text scale'),
+      find.text('Motion and text size'),
       prefsScroll,
     );
-    await tester.tap(find.text('Reduce motion and text scale'));
+    await tester.tap(find.text('Motion and text size'));
     await tester.pumpAndSettle();
     expect(find.byType(AppearanceScreen), findsOneWidget);
 

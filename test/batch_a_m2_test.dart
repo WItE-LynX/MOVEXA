@@ -833,8 +833,7 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 600));
       await tester.pumpAndSettle();
-      expect(find.text('Astra Vale'), findsOneWidget);
-      expect(find.text(' [English]'), findsOneWidget);
+      expect(find.text('Astra Vale [English]'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();

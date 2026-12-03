@@ -31,8 +31,14 @@ void main() {
       find.byKey(const ValueKey<String>('my-list-progress-midnight-transit')),
       findsOneWidget,
     );
-    expect(find.text('The Last Cartographer'), findsOneWidget);
-    expect(find.text('Midnight Transit'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('poster-title-last-cartographer')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('poster-title-midnight-transit')),
+      findsOneWidget,
+    );
     expect(find.text('Watching'), findsWidgets);
   });
 

@@ -71,6 +71,26 @@ class _AppPreferencesScreenState extends State<AppPreferencesScreen> {
       );
   }
 
+  Future<void> _clearSearches(AppSettingsController settings) async {
+    final int count = settings.recentSearches.length;
+    final bool confirmed = await showAppDialog(
+      context,
+      title: 'Clear recent searches?',
+      message: count == 0
+          ? 'There are no recent searches on this device.'
+          : '$count recent ${count == 1 ? 'search' : 'searches'} are removed '
+              'from this device. Your library and lists are unchanged.',
+      confirmLabel: 'Clear',
+      destructive: true,
+    );
+    if (!confirmed) return;
+    settings.clearRecentSearches();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(content: Text('Recent searches cleared')));
+  }
+
   @override
   Widget build(BuildContext context) {
     final AppSettingsController settings = AppSettingsScope.of(context);
@@ -94,31 +114,58 @@ class _AppPreferencesScreenState extends State<AppPreferencesScreen> {
           const SettingsSectionLabel('Startup'),
           SettingsCard(
             children: <Widget>[
-              _SegmentedPref(
-                keyName: 'app-startup-type',
+              SettingsSelectTile<String>(
+                key: const ValueKey<String>('app-startup-type'),
+                icon: Icons.category_outlined,
                 title: 'Default content type',
                 subtitle: 'Applied after Who’s watching on a cold start',
-                options: const <String>[
-                  'Remember last',
-                  'Movies & Series',
-                  'Anime',
-                  'Manga',
-                  'Novels',
+                sheetTitle: 'Default content type',
+                options: const <SettingsChoiceOption<String>>[
+                  SettingsChoiceOption<String>(
+                    value: 'Remember last',
+                    title: 'Remember last',
+                    subtitle: 'Keep the type used on the previous launch',
+                  ),
+                  SettingsChoiceOption<String>(
+                    value: 'Movies & Series',
+                    title: 'Movies & Series',
+                  ),
+                  SettingsChoiceOption<String>(value: 'Anime', title: 'Anime'),
+                  SettingsChoiceOption<String>(value: 'Manga', title: 'Manga'),
+                  SettingsChoiceOption<String>(
+                    value: 'Novels',
+                    title: 'Novels',
+                  ),
                 ],
                 value: pref('app.startupType', 'Remember last'),
                 onChanged: (String value) =>
                     settings.setPrefString('app.startupType', value),
               ),
-              _SegmentedPref(
-                keyName: 'app-start-tab',
+              SettingsSelectTile<String>(
+                key: const ValueKey<String>('app-start-tab'),
+                icon: Icons.space_dashboard_outlined,
                 title: 'Default tab',
                 subtitle: 'Dock tab selected on launch',
-                options: const <String>[
-                  'Remember last',
-                  'Home',
-                  'My List',
-                  'Tokens',
-                  'Profile',
+                sheetTitle: 'Default tab',
+                options: const <SettingsChoiceOption<String>>[
+                  SettingsChoiceOption<String>(
+                    value: 'Remember last',
+                    title: 'Remember last',
+                    subtitle: 'Keep the tab used on the previous launch',
+                  ),
+                  SettingsChoiceOption<String>(value: 'Home', title: 'Home'),
+                  SettingsChoiceOption<String>(
+                    value: 'My List',
+                    title: 'My List',
+                  ),
+                  SettingsChoiceOption<String>(
+                    value: 'Tokens',
+                    title: 'Tokens',
+                  ),
+                  SettingsChoiceOption<String>(
+                    value: 'Profile',
+                    title: 'Profile',
+                  ),
                 ],
                 value: pref('app.startTab', 'Remember last'),
                 onChanged: (String value) =>
@@ -158,7 +205,7 @@ class _AppPreferencesScreenState extends State<AppPreferencesScreen> {
               ),
               SettingsTile(
                 icon: Icons.accessibility_new_rounded,
-                title: 'Reduce motion and text scale',
+                title: 'Motion and text size',
                 subtitle:
                     '${settings.reduceMotion ? 'Reduced motion' : 'Motion on'} '
                     '· Text ${(settings.textScale * 100).round()}%',
@@ -178,10 +225,11 @@ class _AppPreferencesScreenState extends State<AppPreferencesScreen> {
                 onChanged: settings.setIncognito,
               ),
               SettingsTile(
+                key: const ValueKey<String>('app-clear-searches'),
                 icon: Icons.delete_sweep_outlined,
                 title: 'Clear search history',
                 subtitle: '${settings.recentSearches.length} recent searches',
-                onTap: () => settings.clearRecentSearches(),
+                onTap: () => _clearSearches(settings),
               ),
             ],
           ),
@@ -245,6 +293,8 @@ class _AppPreferencesScreenState extends State<AppPreferencesScreen> {
   }
 }
 
+/// Four-option cache budget. Four labels fit the segmented control at the
+/// phone width; the startup choices use [SettingsSelectTile] instead.
 class _SegmentedPref extends StatelessWidget {
   const _SegmentedPref({
     required this.keyName,

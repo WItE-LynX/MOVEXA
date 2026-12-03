@@ -298,16 +298,28 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Static Bloom'), findsNothing);
-    expect(find.text('Astra Vale'), findsWidgets);
+    expect(
+      find.byKey(const ValueKey<String>('poster-title-static-bloom')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('poster-title-astra-vale')),
+      findsWidgets,
+    );
 
     settings.setContentType(ContentType.movieTv);
     await tester.pumpWidget(
       testApp(const MyListScreen(), settings),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Midnight Transit'), findsNothing);
-    expect(find.text('The Last Cartographer'), findsWidgets);
+    expect(
+      find.byKey(const ValueKey<String>('poster-title-midnight-transit')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('poster-title-last-cartographer')),
+      findsWidgets,
+    );
   });
 
   testWidgets('a hidden detail deep link shows the Kids Mode state',
@@ -338,13 +350,22 @@ void main() {
     expect(person, isNotNull);
     await tester.pumpWidget(testApp(PersonScreen(person: person!), settings));
     await tester.pumpAndSettle();
-    expect(find.text('Midnight Transit'), findsNothing);
-    expect(find.text('The Quiet Engine'), findsWidgets);
+    expect(
+      find.byKey(const ValueKey<String>('poster-title-midnight-transit')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('poster-title-quiet-engine')),
+      findsWidgets,
+    );
 
     await tester.pumpWidget(testApp(const RecycleBinScreen(), settings));
     await tester.pumpAndSettle();
     expect(find.text('Hidden by Kids Mode'), findsOneWidget);
-    expect(find.text('Midnight Transit'), findsNothing);
+    expect(
+      find.byKey(const ValueKey<String>('poster-title-midnight-transit')),
+      findsNothing,
+    );
   });
 
   test('profile pictures use the CR-18 downscale values and clean up safely',

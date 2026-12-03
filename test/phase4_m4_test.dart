@@ -202,8 +202,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey<String>('detail-list')));
     await tester.pumpAndSettle();
-    final Finder newList =
-        find.byKey(const ValueKey<String>('save-new-list'));
+    final Finder newList = find.byKey(const ValueKey<String>('save-new-list'));
     await tester.ensureVisible(newList);
     await tester.tap(newList);
     await tester.pumpAndSettle();
@@ -239,7 +238,8 @@ void main() {
     await tester.pump();
   });
 
-  testWidgets('CR-09 All shows default lists only; a custom chip shows the rest',
+  testWidgets(
+      'CR-09 All shows default lists only; a custom chip shows the rest',
       (WidgetTester tester) async {
     usePhoneSize(tester);
     final AppSettingsController settings = await testSettings();
@@ -261,8 +261,14 @@ void main() {
     await tester.pumpWidget(testApp(const MyListScreen(), settings));
     await tester.pumpAndSettle();
 
-    expect(find.text('Neon Koi'), findsOneWidget);
-    expect(find.text('Astra Vale'), findsNothing);
+    expect(
+      find.byKey(const ValueKey<String>('poster-title-neon-koi')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('poster-title-astra-vale')),
+      findsNothing,
+    );
     final Finder chip =
         find.byKey(ValueKey<String>('my-list-custom-${list.id}'));
     expect(chip, findsOneWidget);
@@ -271,8 +277,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(chip);
     await tester.pumpAndSettle();
-    expect(find.text('Astra Vale'), findsOneWidget);
-    expect(find.text('Neon Koi'), findsNothing);
+    expect(
+      find.byKey(const ValueKey<String>('poster-title-astra-vale')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('poster-title-neon-koi')),
+      findsNothing,
+    );
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
@@ -286,12 +298,14 @@ void main() {
     await tester.pumpWidget(testApp(const MyListScreen(), settings));
     await tester.pumpAndSettle();
 
-    expect(find.text('The Last Cartographer'), findsOneWidget);
-    expect(find.text('Midnight Transit'), findsOneWidget);
-    final double midnightX =
-        tester.getTopLeft(find.text('Midnight Transit')).dx;
-    final double lastX =
-        tester.getTopLeft(find.text('The Last Cartographer')).dx;
+    final Finder lastTitle =
+        find.byKey(const ValueKey<String>('poster-title-last-cartographer'));
+    final Finder midnightTitle =
+        find.byKey(const ValueKey<String>('poster-title-midnight-transit'));
+    expect(lastTitle, findsOneWidget);
+    expect(midnightTitle, findsOneWidget);
+    final double midnightX = tester.getTopLeft(midnightTitle).dx;
+    final double lastX = tester.getTopLeft(lastTitle).dx;
     expect(midnightX, lessThan(lastX));
 
     await tester.tap(find.byKey(const ValueKey<String>('my-list-more')));
@@ -301,16 +315,17 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final double lastRatedX =
-        tester.getTopLeft(find.text('The Last Cartographer')).dx;
-    final double midnightRatedX =
-        tester.getTopLeft(find.text('Midnight Transit')).dx;
+    final double lastRatedX = tester.getTopLeft(lastTitle).dx;
+    final double midnightRatedX = tester.getTopLeft(midnightTitle).dx;
     expect(lastRatedX, lessThan(midnightRatedX));
 
     settings.setContentType(ContentType.anime);
     await tester.pumpAndSettle();
-    expect(find.text('The Last Cartographer'), findsNothing);
-    expect(find.text('Neon Koi'), findsOneWidget);
+    expect(lastTitle, findsNothing);
+    expect(
+      find.byKey(const ValueKey<String>('poster-title-neon-koi')),
+      findsOneWidget,
+    );
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();

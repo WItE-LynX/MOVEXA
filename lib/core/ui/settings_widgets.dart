@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 import 'app_dialog.dart';
+import 'app_sheet.dart';
 import 'page_scaffold.dart';
 import 'press_scale.dart';
 
@@ -213,7 +214,7 @@ class SettingsTrailing extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        child,
+        Flexible(child: child),
         if (chevron) ...<Widget>[
           const SizedBox(width: AppSpacing.x2),
           Icon(
@@ -512,6 +513,62 @@ class SettingsChoiceList<T> extends StatelessWidget {
             ),
         ],
       ),
+    );
+  }
+}
+
+/// A single settings row that shows the current value and opens the shared
+/// choice sheet. Used when a segmented control would need more than four
+/// options and its labels would shrink below the type scale on a 360 dp phone.
+class SettingsSelectTile<T> extends StatelessWidget {
+  const SettingsSelectTile({
+    super.key,
+    this.icon,
+    required this.title,
+    this.subtitle,
+    required this.options,
+    required this.value,
+    required this.onChanged,
+    this.sheetTitle,
+  });
+
+  final IconData? icon;
+  final String title;
+  final String? subtitle;
+  final List<SettingsChoiceOption<T>> options;
+  final T value;
+  final ValueChanged<T> onChanged;
+  final String? sheetTitle;
+
+  String get _currentLabel {
+    for (final SettingsChoiceOption<T> option in options) {
+      if (option.value == value) return option.title;
+    }
+    return 'Choose';
+  }
+
+  Future<void> _open(BuildContext context) async {
+    final T? choice = await showAppSheet<T>(
+      context,
+      title: sheetTitle ?? title,
+      child: SettingsChoiceList<T>(
+        options: options,
+        value: value,
+        onChanged: (T next) => Navigator.of(context).pop(next),
+      ),
+    );
+    if (choice != null && context.mounted) onChanged(choice);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final String valueLine =
+        subtitle == null ? _currentLabel : '$_currentLabel — $subtitle';
+    return SettingsTile(
+      icon: icon,
+      title: title,
+      subtitle: valueLine,
+      onTap: () => _open(context),
     );
   }
 }

@@ -244,7 +244,11 @@ class _HeroPage extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.center,
-                    style: AppText.heroMeta,
+                    // The hero sits on dark artwork, so its copy stays light in
+                    // both themes; the light-theme text mapping must not apply.
+                    style: AppText.heroMeta.copyWith(
+                      color: const Color(0xFFC9C9C9),
+                    ),
                   ),
                   const SizedBox(height: 24),
                   _ViewDetailsButton(onTap: onOpen),
@@ -284,7 +288,7 @@ class _HeroTitle extends StatelessWidget {
       maxLines: 2,
       overflow: TextOverflow.ellipsis,
       textAlign: TextAlign.center,
-      style: AppText.heroTitle,
+      style: AppText.heroTitle.copyWith(color: Colors.white),
     );
   }
 }
