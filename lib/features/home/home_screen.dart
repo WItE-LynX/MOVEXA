@@ -294,11 +294,11 @@ class HomeScreenState extends State<HomeScreen> {
   }
 
   void _openDetail(MediaTitle media, {String? heroTag}) {
-    final CatalogueEntry? entry = MockCatalogue.entryFor(media.id);
-    if (entry == null) {
-      AppNavigator.push(context, AppRoute.s29Detail);
-      return;
-    }
+    // Live AniList titles are not in the local sample catalogue; build a
+    // synthetic entry from the mapped title so Home/hero rails open S29 like
+    // Search does instead of the route placeholder.
+    final CatalogueEntry entry = MockCatalogue.entryFor(media.id) ??
+        CatalogueEntry(contentType: _activeType, title: media);
     final AppSettingsController settings = AppSettingsScope.of(context);
     AppNavigator.pushScreen(
       context,
