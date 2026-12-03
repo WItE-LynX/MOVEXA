@@ -2,7 +2,7 @@
 
 **Updated:** 3 December 2026
 **Task:** `D:\MOVEXA\prompts\batch a3 .md\TASK_ MOVEXA BATCH A3 (RESUME + NEW WORK.txt`
-**Position:** STEP 0 and STEP 1 (CR-47 companions) complete. STEP 2 next.
+**Position:** STEP 0–2: M1–M5 code complete (CR-48, CR-49, CR-50, CR-51, CR-52); M6 CR-53 next. STEP 3–4 open.
 
 ## Baseline
 
@@ -71,18 +71,16 @@ item 8, see `docs/BATCH_A3_DECISIONS.md` A3-D01):
 | Batch A2 M8 | PARTIAL | CR-46 fixes + 24 device captures; release build and final CR-45 tables open |
 | Batch A2 STEP 3 | NOT STARTED | `BATCH_A2_DEVICE_CHECKS.md` not written |
 | Batch A2 STEP 4 | NOT STARTED | `BATCH_A2_REPORT.md`, final scans, handoff refresh open |
-| Batch A3 STEP 2 (CR-48...CR-53) | IN PROGRESS | M1 CR-48 DONE; M2...M6 open |
+| Batch A3 STEP 2 (CR-48...CR-53) | IN PROGRESS | M1 CR-48 DONE; M2 CR-49 DONE; M3 CR-50 code + tests; M4 CR-51 code + tests; M5 CR-52 code + tests; M6 open |
 | Batch A3 STEP 3 | NOT STARTED | — |
 | Batch A3 STEP 4 | NOT STARTED | — |
 
 ## Next
 
-1. STEP 1: finish CR-47 per `docs/COMPANION_PORT_FINDINGS.md` and the CR-47 final rule
-   (Hitori free, others locked), tests, debug APK, device captures, commit
-   `batch A3: companions complete`.
-2. STEP 2: SPEC_V2 CR-47…CR-53, `docs/BATCH_A3_PLAN.md`, then M1…M6.
-3. STEP 3: CR-45 tables, release APK, `docs/BATCH_A3_DEVICE_CHECKS.md`, settings audit.
-4. STEP 4: trace, report, handoff, scans.
+1. STEP 2: finish M6 CR-53 (profile V2 + dance + share line), debug APK, device capture.
+2. STEP 3: CR-45 tables, release APK, `docs/BATCH_A3_DEVICE_CHECKS.md`, settings audit,
+   CR-47 release copy / CR-48 live metadata / CR-50 hero / CR-53 profile captures.
+3. STEP 4: trace, report, handoff, scans, final ASK list.
 
 ## M1 — CR-48 AniList metadata (M1)
 
@@ -105,3 +103,60 @@ item 8, see `docs/BATCH_A3_DECISIONS.md` A3-D01):
 - Tests: `test/batch_a3_cr48_test.dart` — allowlist, lib URL scan, manifest, mapping,
   origin rules, maturity, TTL, dedupe/cache, 429, home rails, settings persistence.
 - UNVERIFIED-ON-DEVICE: live AniList rail/search rendering, real cache size, Wi-Fi-only policy.
+
+## M2 — CR-49 filter sheet V2 (commit `ac2681c`)
+
+- Two-panel filter sheet: tri-state genre facets (any/include/exclude), tag search,
+  source/streaming-service facets, length and duration presets, quick presets, saved
+  presets, per-page `presetKey`, removable active chips and a live Apply count.
+- `test/batch_a3_cr49_test.dart` 7 passed; `flutter analyze` 0. 8 files, 826 insertions.
+- Not yet device-captured (STEP 3).
+
+## M3 — CR-50 hero trailer (code + tests)
+
+- New `hero_trailer_policy.dart` (Kids Mode, autoplay Always / Wi-Fi only / Off, reduce
+  motion, valid 11-character YouTube id), `title_hero_trailer.dart` (poster held 5 s,
+  muted official embed, audio and full-screen controls, pauses when scrolled out, screen
+  left or app backgrounded), `trailer_embed.dart` (allowlisted WebView on Android,
+  `youtube-nocookie.com` base, navigation delegate allows only official YouTube hosts,
+  `IgnorePointer` keeps page scrolling), rewritten `trailer_screen.dart` full-screen
+  wrapper; `ConnectivityProbe.isOnline()` and allowlist helpers expanded.
+- Autoplay default changed to `TrailerAutoplayPolicy.always` per CR-50; CR-48 assertion
+  updated. `webview_flutter ^4.9.0` resolved offline (`webview_flutter_android 3.16.9`).
+- `test/batch_a3_cr50_test.dart` 8 passed; targeted `phase4_m5_test.dart` passed.
+- UNVERIFIED-ON-DEVICE: live embed playback, poster 5 s hold, audio/full-screen toggles,
+  pause on tab/screen leave, release fallback poster.
+
+## M4 — CR-51 title sections V2 (code + tests)
+
+- `title_detail_screen.dart` loads the `TitleMetadataBundle` for `anilist-*` ids with a
+  loading bar, stale-cache copy and Retry; local catalogue stays fully offline.
+- Episodes/Chapters tab: season chips derived from SEQUEL/PREQUEL/SIDE_STORY/ALTERNATIVE/
+  SPIN_OFF/PARENT relations, language selector linked to the Content language setting,
+  real `streamingEpisodes` thumbnails/titles/sites, derived numbering labelled as such,
+  air date from `nextAiringEpisode` and duration where known, progress bar from the local
+  store, sort ascending/descending, next-unwatched jump, expandable per-row details,
+  12-row lazy loading, and chapter lists that open the existing readers.
+- Cast tab: character/VA/role cards, voice-language selector when several languages
+  exist, staff chips, "See all" bottom sheet.
+- Relations: labelled horizontal relation cards plus recommendations rail.
+- Details: format, status, counts, duration, dates, season/year, studio, source, country,
+  genres, audio/subtitles when local, rank, score, popularity, favourites, synonyms,
+  collapsible spoiler tags, official HTTPS links opened externally, AniList footer.
+- `AniListMedia.type` added to the typed model/query; `contentTypeForAniListMedia`
+  maps MANGA/NOVEL relations to the right detail type.
+- `test/batch_a3_cr51_test.dart` 8 passed; `flutter analyze` 0; full suite 354 passed.
+- UNVERIFIED-ON-DEVICE: live episode/cast/relation data, thumbnails, cache-offline path.
+
+## M5 — CR-52 comments (code + tests)
+
+- `lib/features/comments/` models, `CommentsRepository`, `LocalDemoCommentsRepository`,
+  `CommentsSection`: one thread per title, count, Top/Newest, 500-character composer with
+  counter + spoiler toggle + local profanity filter, cards with like/reply one level/
+  report/copy/spoiler blur, Read more, Load more, empty/loading/error states.
+- Demo data only when `kDebugMode || kProfileMode`; release returns the designed
+  "Comments open soon" state with no fake comments; Kids Mode hides the section.
+- `test/batch_a3_cr52_test.dart` 6 passed; included in the 354-test full suite.
+- SPEC_V2 records the Batch B moderation needs (rate limit, report flow, block user,
+  spam/profanity, author deletion).
+- UNVERIFIED-ON-DEVICE: release "Comments open soon" capture (STEP 3).

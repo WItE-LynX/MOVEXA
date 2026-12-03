@@ -2,6 +2,19 @@ import '../../../core/content/content_type.dart';
 import '../../home/models/home_models.dart';
 import 'anilist_models.dart';
 
+/// CR-51: relations and recommendations carry their own media type. Format
+/// NOVEL wins because AniList reports novels as MANGA with format NOVEL.
+ContentType contentTypeForAniListMedia(AniListMedia media) {
+  final String format = (media.format ?? '').toUpperCase();
+  if (format == 'NOVEL') return ContentType.novel;
+  if ((media.type ?? '').toUpperCase() == 'MANGA' ||
+      format == 'MANGA' ||
+      format == 'ONE_SHOT') {
+    return ContentType.manga;
+  }
+  return ContentType.anime;
+}
+
 /// Maps AniList media to the app's lightweight [MediaTitle]. Missing data is
 /// hidden, never invented: no fake dub/subtitle languages, no fake facets.
 MediaTitle mapAniListMedia(

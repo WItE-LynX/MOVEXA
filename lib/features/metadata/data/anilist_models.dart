@@ -275,6 +275,7 @@ class AniListMedia {
     this.description,
     this.coverImage,
     this.bannerImage,
+    this.type,
     this.format,
     this.status,
     this.season,
@@ -312,6 +313,10 @@ class AniListMedia {
   final String? description;
   final AniListImage? coverImage;
   final String? bannerImage;
+
+  /// AniList `type` (ANIME, MANGA) plus the format. Relations use both to pick
+  /// the app content type without guessing from the title.
+  final String? type;
   final String? format;
   final String? status;
   final String? season;
@@ -359,6 +364,7 @@ class AniListMedia {
       description: _stripHtml(_string(value['description'])),
       coverImage: AniListImage.fromJson(cover),
       bannerImage: _string(value['bannerImage']),
+      type: _string(value['type']),
       format: _string(value['format']),
       status: _string(value['status']),
       season: _string(value['season']),
