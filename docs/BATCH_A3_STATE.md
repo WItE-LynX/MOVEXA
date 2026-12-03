@@ -1,0 +1,57 @@
+# Batch A3 — state
+
+**Updated:** 3 December 2026
+**Task:** `D:\MOVEXA\prompts\batch a3 .md\TASK_ MOVEXA BATCH A3 (RESUME + NEW WORK.txt`
+**Position:** STEP 0 complete. STEP 1 (CR-47 companions) in progress.
+
+## Baseline
+
+| Item | Value |
+|---|---|
+| Starting commit | `d1db779` — `docs: record M8 CR-46 device evidence` |
+| Start tag | `batch-a3-start` on `d1db779` |
+| WIP commit | `4757c6d` — `batch A3: WIP companion port` |
+| Source backup | `D:\MOVEXA_BACKUPS\app_source_batch_a3_20261203.zip` |
+| Backup SHA-256 | `5DCAC1D46381DF9DAEE463C390F3D5E98A80C2E440984565F27FEC22A90AC7B9` |
+| Device | `RZ8N824RNGF` (SM-A217F, Android 12, 720 × 1600, 60 Hz) — authorised |
+| Phone storage | `/data` 52 G, 49 G used, **2.9 G free** (95 %) |
+| Quality gates | `flutter analyze` 0 (`build_logs\a3_step0_analyze2.log`); `flutter test` 302 passed (`build_logs\a3_step0_test2.log`); debug APK not rebuilt in STEP 0 |
+| Companion assets | 143 packages, 2,422 frames, 53,547,587 bytes, byte check 0 missing/mismatched/extra |
+
+## STEP 0 repair (WIP commit)
+
+The previous session stopped mid-port. `flutter analyze` reported 56 errors because the data
+layer had dropped the token/lock fields while the three lock-aware screens and the old tests
+still used them. Repaired toward CR-47 (task file wins over `COMPANION_PORT_FINDINGS.md`
+item 8, see `docs/BATCH_A3_DECISIONS.md` A3-D01):
+
+- restored `free` / `tokenPrice` on `CompanionSeed`;
+- restored `CompanionUnlockResult`, `unlockedKey`, `isUnlocked`, `unlockedCount`,
+  `activeIsUnlocked`, `unlock()` and the `unlocked` visibility guard in `CompanionLibrary`;
+- regenerated the seed/map with Hitori free and 142 companions at 90 tokens;
+- kept the new pose-label, blink-eye and frame-rect metadata;
+- restored `longPress()` and legacy fall settling only for the STEP 0 green build (A3-D02);
+- fixed a real custom-list id collision (`cl_<micros>_<n>`, A3-D03);
+- updated `batch_a2_m6_test.dart` for the new 30 fps / roam-anywhere defaults.
+
+## Milestone position
+
+| Area | Status | Evidence |
+|---|---|---|
+| Companion port (CR-47) | PARTIAL | WIP committed; pose panel, 2D throw/bounce, effects, blink, 96/120 px, gallery action, full settings wiring still open |
+| Batch A2 M1–M7 | DONE | `docs/BATCH_A2_STATE.md`; tests and device captures recorded there |
+| Batch A2 M8 | PARTIAL | CR-46 fixes + 24 device captures; release build and final CR-45 tables open |
+| Batch A2 STEP 3 | NOT STARTED | `BATCH_A2_DEVICE_CHECKS.md` not written |
+| Batch A2 STEP 4 | NOT STARTED | `BATCH_A2_REPORT.md`, final scans, handoff refresh open |
+| Batch A3 STEP 2 (CR-48…CR-53) | NOT STARTED | — |
+| Batch A3 STEP 3 | NOT STARTED | — |
+| Batch A3 STEP 4 | NOT STARTED | — |
+
+## Next
+
+1. STEP 1: finish CR-47 per `docs/COMPANION_PORT_FINDINGS.md` and the CR-47 final rule
+   (Hitori free, others locked), tests, debug APK, device captures, commit
+   `batch A3: companions complete`.
+2. STEP 2: SPEC_V2 CR-47…CR-53, `docs/BATCH_A3_PLAN.md`, then M1…M6.
+3. STEP 3: CR-45 tables, release APK, `docs/BATCH_A3_DEVICE_CHECKS.md`, settings audit.
+4. STEP 4: trace, report, handoff, scans.
