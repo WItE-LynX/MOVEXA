@@ -95,9 +95,10 @@ here.
 
 - Page entrance: 6 dp rise + fade, one 240 ms pass, skipped for reduce motion,
   scaled by Animation level (Off / Subtle / Normal / Expressive).
-- Press feedback: dock items, segmented controls, provider tiles and shared
-  cards use `PressScale`; haptics fire only when the Appearance toggle is on
-  and motion is not disabled.
+- Press feedback: dock items, segmented controls, shared buttons and rows use
+  `PressScale`; provider cards use a visible Material ink ripple (the previous
+  opaque `Container` hid the ink); haptics fire only when the Appearance
+  toggle is on and motion is not disabled.
 - Shared element: Home poster → detail hero already uses the hero tag; the
   detail page accepts the tag on every entry route.
 - Staggered entrance: Profile tab identity and My List cards retain their
@@ -121,3 +122,33 @@ here.
   level. Screen-level light screenshots are captured in STEP 3.
 - Any screen whose visual result still needs a human look is listed in
   `docs/BATCH_A_DEVICE_CHECKS.md` as MANUAL.
+
+## 6. M8 re-check (CR-46)
+
+Audited the surfaces the Batch A report left unverified. All use
+`AppPageScaffold`, the shared section/spacing tokens and the shared empty,
+loading and error views; device captures are listed in
+`docs/BATCH_A2_STATE.md`.
+
+| Surface | Result | Change / evidence |
+|---|---|---|
+| S74 Tokens & Premium | Consistent with the shared cards, segmented tab, status pill and empty state | M7 rebuild; device captures `a2_m7_02`…`a2_m7_12` |
+| S80 Privacy Centre | Local export had no direct action; trailing counts squeezed two titles at 360 dp | Added **Local library export** row that opens S84; counts moved into the subtitles; clear actions confirm (`privacy-*` tests); `a2_m8_05_privacy_centre.png` |
+| S84 Import / export | Shared scaffold, cards and info banner | No file picker, clipboard JSON only; reachable from Privacy Centre now as well as Settings; `a2_m8_06_local_export_s84.png` |
+| S52 Streaming services | Provider card ink was invisible under its own opaque `Container` | Card is now a `Material` + `InkWell`; 3-column grid, exact browsing line kept (`batch_a2_m8_test.dart`); `a2_m8_19_streaming_services_fixed.png` |
+| S91 Streaming provider | Shared scaffold, provider header, filter sheet, skeleton/empty/error | Type chips and filter bar use the same shared widgets; no ad-hoc header; `a2_m8_21_provider_suffix.png` |
+| Language sheet | Shared sheet, four choices, safe-area padding | First-launch and Settings entry use the same sheet; `a2_m8_24_language_sheet.png` |
+| Provider / filter sheets | Shared filter sheet and chips on S52, S91, S11 and Home | No duplicate sheet implementation; counts and Reset live in the sheet; `a2_m8_22_provider_filter_sheet.png` |
+| Light theme | Token-level contrast tests pass; light captures found dark hero/quick-label copy on dark artwork | Hero title, metadata and quick-action labels pinned white / `#C9C9C9`; `a2_m8_07_home_light_fixed.png` |
+| Reset all | Confirmed destructive dialog; resets settings, not content | `settings_screen_test.dart`; `a2_m8_17_reset_all_dialog.png` |
+| Profile lift | Profile home and picker use the shared large-identity treatment | `a2_m8_14_profile_lift.png`; first-launch picker in `a2_m8_24_language_sheet.png` |
+| Startup controls | Five options shrank to illegible labels in a 60 dp segment; the first fix still squeezed the title at 360 dp | Replaced with the shared `SettingsSelectTile` + choice sheet; value moved into the subtitle; `a2_m8_02_app_prefs_fixed.png`, `a2_m8_03_startup_sheet.png` |
+| Home chrome | Hero auto-rotation's horizontal PageView notifications reached the vertical scroll listener and collapsed the dock at the top | `_onScroll` ignores non-vertical notifications; test proves swipes keep the dock and a vertical drag collapses it; `a2_m8_07_home_light_fixed.png` shows the dock at rest |
+| Poster title suffix | On a wrapped title the split row put ` [English]` after the first line ("Midnight [English] / Signal") | Base and suffix are one paragraph; suffix stays on the last line and the base ellipsizes; narrow-card test plus keyed titles; `a2_m8_21_provider_suffix.png` |
+| Clear search history | Cleared immediately, unlike Privacy Centre | Now uses the same confirmation dialog and snackbar; `a2_m8_18_clear_search_fixed.png` |
+| Player controls | Audio/quality/sleep rows were dead | Reduced to fixed transport + the live subtitle switch (`D-TOK-84`) |
+
+**No verified look:** S80, S84 and S91 have no dedicated reference
+screenshot; they were built from their specs and the shared kit, then checked
+on the device. Home remains the only content feed; Settings stays behind the
+Profile menu and never appears on Home.
