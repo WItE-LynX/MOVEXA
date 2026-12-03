@@ -1,8 +1,10 @@
 package com.lynxd.movexa
 
 import android.app.ActivityManager
+import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.os.BatteryManager
@@ -71,11 +73,33 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "com.lynxd.movexa/share",
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "shareText" -> {
+                    val text = call.argument<String>("text") ?: ""
+                    val intent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, text)
+                    }
+                    try {
+                        startActivity(
+                            Intent.createChooser(intent, "Share MOVEXA"),
+                        )
+                        result.success(true)
+                    } catch (error: ActivityNotFoundException) {
+                        result.success(false)
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
         playerChannel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "com.lynxd.movexa/player",
-        ).also { channel ->
-            channel.setMethodCallHandler { call, result ->
+        ).also { channel ->            channel.setMethodCallHandler { call, result ->
                 when (call.method) {
                     "getBatteryLevel" -> {
                         val manager =

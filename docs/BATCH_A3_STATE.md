@@ -112,7 +112,7 @@ item 8, see `docs/BATCH_A3_DECISIONS.md` A3-D01):
 - `test/batch_a3_cr49_test.dart` 7 passed; `flutter analyze` 0. 8 files, 826 insertions.
 - Not yet device-captured (STEP 3).
 
-## M3 — CR-50 hero trailer (code + tests)
+## M3 — CR-50 hero trailer (commit `5e0fd03`)
 
 - New `hero_trailer_policy.dart` (Kids Mode, autoplay Always / Wi-Fi only / Off, reduce
   motion, valid 11-character YouTube id), `title_hero_trailer.dart` (poster held 5 s,
@@ -127,7 +127,7 @@ item 8, see `docs/BATCH_A3_DECISIONS.md` A3-D01):
 - UNVERIFIED-ON-DEVICE: live embed playback, poster 5 s hold, audio/full-screen toggles,
   pause on tab/screen leave, release fallback poster.
 
-## M4 — CR-51 title sections V2 (code + tests)
+## M4 — CR-51 title sections V2 (commit `dd0461d`)
 
 - `title_detail_screen.dart` loads the `TitleMetadataBundle` for `anilist-*` ids with a
   loading bar, stale-cache copy and Retry; local catalogue stays fully offline.
@@ -148,7 +148,7 @@ item 8, see `docs/BATCH_A3_DECISIONS.md` A3-D01):
 - `test/batch_a3_cr51_test.dart` 8 passed; `flutter analyze` 0; full suite 354 passed.
 - UNVERIFIED-ON-DEVICE: live episode/cast/relation data, thumbnails, cache-offline path.
 
-## M5 — CR-52 comments (code + tests)
+## M5 — CR-52 comments (commit `c2cc60c`)
 
 - `lib/features/comments/` models, `CommentsRepository`, `LocalDemoCommentsRepository`,
   `CommentsSection`: one thread per title, count, Top/Newest, 500-character composer with
@@ -160,3 +160,20 @@ item 8, see `docs/BATCH_A3_DECISIONS.md` A3-D01):
 - SPEC_V2 records the Batch B moderation needs (rate limit, report flow, block user,
   spam/profanity, author deletion).
 - UNVERIFIED-ON-DEVICE: release "Comments open soon" capture (STEP 3).
+
+## M6 — CR-53 profile V2 and share line (code + tests)
+
+- Pencil badge under the avatar; avatar and identity block lift an extra 3.5 % of
+  screen height on top of CR-31's 5 % (A3-D18); banner height/picture/fade untouched.
+- Dance asset generated locally from `user_assets/dance/ff5869c0303a712c66f843055ef933b9_720w.mp4`
+  with the bundled imageio ffmpeg: crop 560x600 at (80,360), chroma-key `#17FF06`,
+  12 fps, 360x386, 240 lossy WebP frames, **4,367,620 B** (budget 8 MB).
+- `ProfileDance` keeps one controller, `RepaintBoundary`, only three decoded frames
+  (current + two ahead), pauses with `TickerMode`, app lifecycle, Reduce motion,
+  Performance mode or the new Settings > Appearance > Profile dance animation toggle;
+  shows frame 60 as the still.
+- `AppStrings.shareLine` / `sharePayload`; share chip uses a small `ACTION_SEND`
+  method channel (no share_plus needed) and falls back to clipboard + SnackBar.
+- `test/batch_a3_cr53_test.dart` 6 passed; CR-53 lift/overlap covered at 390x844 and
+  360x640 in `test/batch_a_m3_test.dart`.
+- UNVERIFIED-ON-DEVICE: dance playback smoothness, share sheet, three-size overlap look.

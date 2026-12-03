@@ -257,6 +257,7 @@ class AppSettingsController extends ChangeNotifier {
   bool _badgeAccent = true;
   String _fontFamily = 'Inter';
   bool _reduceMotion = false;
+  bool _profileDanceEnabled = true;
   AppAnimationStyle _animationStyle = AppAnimationStyle.normal;
   PerformanceMode _performanceMode = PerformanceMode.auto;
   bool _autoPerformanceActive = false;
@@ -422,6 +423,8 @@ class AppSettingsController extends ChangeNotifier {
       _fontFamily = 'Inter';
     }
     _reduceMotion = _prefs.getBool('theme_prefs.reduceMotion') ?? _reduceMotion;
+    _profileDanceEnabled =
+        _prefs.getBool('appearance.profileDance') ?? _profileDanceEnabled;
     _animationStyle = AppAnimationStyle.fromStored(
       _prefs.getString('theme_prefs.animationStyle'),
     );
@@ -813,6 +816,9 @@ class AppSettingsController extends ChangeNotifier {
   bool get badgeAccent => _badgeAccent;
   String get fontFamily => _fontFamily;
   bool get reduceMotion => _reduceMotion;
+
+  /// CR-53: Settings > Appearance > Profile dance animation.
+  bool get profileDanceEnabled => _profileDanceEnabled;
   AppAnimationStyle get animationStyle => _animationStyle;
   PerformanceMode get performanceMode => _performanceMode;
   double get glassIntensity => _glassIntensity;
@@ -1155,6 +1161,13 @@ class AppSettingsController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setProfileDanceEnabled(bool value) {
+    if (_profileDanceEnabled == value) return;
+    _profileDanceEnabled = value;
+    _writeBool('appearance.profileDance', value);
+    notifyListeners();
+  }
+
   void setAnimationStyle(AppAnimationStyle value) {
     if (_animationStyle == value) return;
     _animationStyle = value;
@@ -1241,6 +1254,7 @@ class AppSettingsController extends ChangeNotifier {
     _badgeAccent = true;
     _fontFamily = 'Inter';
     _reduceMotion = false;
+    _profileDanceEnabled = true;
     _animationStyle = AppAnimationStyle.normal;
     _performanceMode = PerformanceMode.auto;
     _autoPerformanceActive = false;
@@ -1267,6 +1281,7 @@ class AppSettingsController extends ChangeNotifier {
     _writeBool('theme_prefs.badgeAccent', _badgeAccent);
     _writeString('theme_prefs.font', _fontFamily);
     _writeBool('theme_prefs.reduceMotion', _reduceMotion);
+    _writeBool('appearance.profileDance', _profileDanceEnabled);
     _writeString('theme_prefs.animationStyle', _animationStyle.name);
     _writeString('theme_prefs.performanceMode', _performanceMode.name);
     _writeDouble('theme_prefs.glassIntensity', _glassIntensity);

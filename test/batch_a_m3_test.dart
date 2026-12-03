@@ -14,9 +14,12 @@ void main() {
   test('the CR-31 lift stays inside the requested 4-6 % band', () {
     expect(AppSizes.profileTabLiftFraction, greaterThanOrEqualTo(0.04));
     expect(AppSizes.profileTabLiftFraction, lessThanOrEqualTo(0.06));
+    // CR-53 moves the identity block up a little more (3-5 %).
+    expect(AppSizes.profileTabExtraLiftFraction, greaterThanOrEqualTo(0.03));
+    expect(AppSizes.profileTabExtraLiftFraction, lessThanOrEqualTo(0.05));
   });
 
-  testWidgets('profile identity lifts 5 % and the banner never moves',
+  testWidgets('profile identity lifts 5 % + CR-53 extra and banner never moves',
       (WidgetTester tester) async {
     usePhoneSize(tester);
     final AppSettingsController settings = await testSettings();
@@ -46,7 +49,9 @@ void main() {
       await tester.pumpAndSettle();
 
       final double bannerHeight = size.height * 0.44;
-      final double lift = size.height * AppSizes.profileTabLiftFraction;
+      final double lift = size.height *
+          (AppSizes.profileTabLiftFraction +
+              AppSizes.profileTabExtraLiftFraction);
       final double avatarSize = AppSizes.profileHeaderAvatar;
 
       final Rect bannerRect = tester.getRect(banner);
@@ -66,15 +71,22 @@ void main() {
       expect(avatarRect.top, closeTo(oldAvatarTop - lift, 0.01));
       expect(nameRect.top, closeTo(oldNameTop - lift, 0.01));
 
-      // The fade still meets the avatar: its bottom sits within 12 % of the
-      // avatar height of the banner edge at both resolutions.
+      // CR-53 moves the avatar further into the banner, so it no longer sits
+      // on the banner edge. It must stay inside the fade tail, clear of the
+      // visible picture (the gradient is solid bg over the last ~10 %).
+      expect(avatarRect.bottom, lessThanOrEqualTo(bannerRect.bottom + 0.01));
       expect(
-        (avatarRect.bottom - bannerRect.bottom).abs(),
-        lessThanOrEqualTo(avatarSize * 0.12),
+        avatarRect.bottom,
+        greaterThan(bannerRect.top + bannerRect.height * 0.88),
       );
 
-      // No text starts on top of the banner or its fade.
-      expect(nameRect.top, greaterThan(bannerRect.bottom));
+      // No text starts on top of the banner picture. CR-53 may place the name
+      // over the last, fully opaque tail of the fade (the final 5 %), never
+      // over the visible picture.
+      expect(
+        nameRect.top,
+        greaterThan(bannerRect.top + bannerRect.height * 0.95),
+      );
 
       // The stats block rides with the identity block: the internal gap is
       // unchanged between resolutions.

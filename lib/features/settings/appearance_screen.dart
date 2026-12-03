@@ -414,6 +414,15 @@ class AppearanceScreen extends StatelessWidget {
               value: settings.reduceMotion,
               onChanged: settings.setReduceMotion,
             ),
+            SettingsSwitchTile(
+              key: const ValueKey<String>('appearance-profile-dance'),
+              icon: Icons.directions_run_rounded,
+              title: 'Profile dance animation',
+              subtitle: 'The 20-second character loop below the profile stats. '
+                  'Off hides it; Reduce motion keeps a still frame.',
+              value: settings.profileDanceEnabled,
+              onChanged: settings.setProfileDanceEnabled,
+            ),
             Padding(
               key: const ValueKey<String>('appearance-launch-animation'),
               padding: const EdgeInsets.fromLTRB(

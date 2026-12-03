@@ -358,6 +358,9 @@ class AppSizes {
   /// fraction of the screen height. The banner geometry is not affected.
   static const double profileTabLiftFraction = 0.05;
 
+  /// CR-53: additional lift on top of CR-31 (3.5 % of the screen height).
+  static const double profileTabExtraLiftFraction = 0.035;
+
   /// CR-18: Edit-profile avatar (S90 96 dp).
   static const double editProfileAvatar = 96;
 

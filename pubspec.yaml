@@ -172,6 +172,8 @@ flutter:
     - assets/companions/e007l1bj/
     - assets/companions/4er9pvi9/
     # END companion assets
+    # CR-53 profile dance frames (20 s, 12 fps, transparent WebP).
+    - assets/dance/
     - assets/branding/logo.png
     - assets/backgrounds/profile/
     - assets/icons/house.png

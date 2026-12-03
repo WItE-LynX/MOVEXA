@@ -2,15 +2,19 @@ import 'dart:io';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import '../../core/app_strings.dart';
 import '../../core/navigation/app_navigator.dart';
 import '../../core/navigation/app_route.dart';
 import '../../core/navigation/root_shell.dart';
 import '../../core/settings/app_settings.dart';
+import '../../core/share/share_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/app_dialog.dart';
 import '../../core/ui/brand_mark.dart';
 import '../../core/ui/press_scale.dart';
+import 'profile_dance.dart';
 import 'profile_picker_screen.dart';
 import 'profile_stats.dart';
 
@@ -69,6 +73,19 @@ class _ProfileHomeScreenState extends State<ProfileHomeScreen>
   void _openEditor() {
     AppHaptics.selection(context);
     AppNavigator.push(context, AppRoute.s90EditProfile);
+  }
+
+  Future<void> _share() async {
+    AppHaptics.selection(context);
+    final bool shared = await ShareService.shareText(AppStrings.sharePayload);
+    if (shared || !mounted) return;
+    await Clipboard.setData(
+      const ClipboardData(text: AppStrings.sharePayload),
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Share text copied to the clipboard.')),
+    );
   }
 
   void _openMyList() {
@@ -201,10 +218,11 @@ class _ProfileHomeScreenState extends State<ProfileHomeScreen>
     final Size screen = MediaQuery.sizeOf(context);
     final double bannerHeight = screen.height * 0.44;
     final double avatarSize = AppSizes.profileHeaderAvatar;
-    // CR-31: lift the identity block by 5 % of the screen height. The banner
+    // CR-31/CR-53: lift the identity block above the banner fade. The banner
     // keeps its height, picture and fade; the stack simply ends earlier and
-    // the avatar rides up with it.
-    final double lift = screen.height * AppSizes.profileTabLiftFraction;
+    // the avatar, name, bio and stats ride up together.
+    final double lift = screen.height *
+        (AppSizes.profileTabLiftFraction + AppSizes.profileTabExtraLiftFraction);
     final bool reduceMotion =
         settings.motionDisabled || settings.performanceModeOn;
 
@@ -292,10 +310,39 @@ class _ProfileHomeScreenState extends State<ProfileHomeScreen>
                     child: GestureDetector(
                       key: const ValueKey<String>('profile-avatar'),
                       onTap: _openEditor,
-                      child: _ProfileAvatar(
-                        size: avatarSize,
-                        initials: settings.profileInitials,
-                        path: settings.profileAvatarPath,
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: <Widget>[
+                          _ProfileAvatar(
+                            size: avatarSize,
+                            initials: settings.profileInitials,
+                            path: settings.profileAvatarPath,
+                          ),
+                          Positioned(
+                            right: 0,
+                            bottom: 0,
+                            child: Container(
+                              key: const ValueKey<String>(
+                                'profile-avatar-edit-badge',
+                              ),
+                              width: 26,
+                              height: 26,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: palette.accent,
+                                border: Border.all(
+                                  color: palette.bg,
+                                  width: 2,
+                                ),
+                              ),
+                              child: Icon(
+                                Icons.edit_rounded,
+                                size: 13,
+                                color: palette.onAccent,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -367,9 +414,63 @@ class _ProfileHomeScreenState extends State<ProfileHomeScreen>
               ),
               0.30,
             ),
+            const SizedBox(height: AppSpacing.x3),
+            _stagger(
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.pageInset,
+                ),
+                child: Column(
+                  children: <Widget>[
+                    if (settings.profileDanceEnabled) ...<Widget>[
+                      ProfileDance(
+                        reduceMotion: reduceMotion,
+                        width: (screen.width - AppSpacing.pageInset * 2)
+                            .clamp(200.0, 260.0),
+                      ),
+                      const SizedBox(height: AppSpacing.x3),
+                    ],
+                    _ShareLine(onTap: _share),
+                  ],
+                ),
+              ),
+              0.45,
+            ),
           ],
         ),
       ),
+    );
+  }
+}
+
+class _ShareLine extends StatelessWidget {
+  const _ShareLine({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    return Column(
+      children: <Widget>[
+        Text(
+          AppStrings.shareLine,
+          key: const ValueKey<String>('profile-share-line'),
+          textAlign: TextAlign.center,
+          style: AppText.body.copyWith(color: palette.textSecondary),
+        ),
+        const SizedBox(height: AppSpacing.x2),
+        ActionChip(
+          key: const ValueKey<String>('profile-share'),
+          avatar: Icon(
+            Icons.ios_share_rounded,
+            size: 16,
+            color: palette.accent,
+          ),
+          label: const Text('Share MOVEXA'),
+          onPressed: onTap,
+        ),
+      ],
     );
   }
 }
