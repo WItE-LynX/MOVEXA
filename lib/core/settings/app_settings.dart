@@ -352,7 +352,7 @@ class AppSettingsController extends ChangeNotifier {
   /// Batch A3 CR-48/CR-50 privacy and playback switches.
   bool _onlineMetadata = true;
   ImageLoadPolicy _loadImages = ImageLoadPolicy.always;
-  TrailerAutoplayPolicy _autoplayTrailers = TrailerAutoplayPolicy.wifiOnly;
+  TrailerAutoplayPolicy _autoplayTrailers = TrailerAutoplayPolicy.always;
 
   void _read() {
     // CR-44: the companion mock balance from M6 becomes the shared mock ledger.

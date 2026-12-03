@@ -19,4 +19,22 @@ class ConnectivityProbe {
       return false;
     }
   }
+
+  /// CR-50: a lightweight offline guard for autoplay. Airplane mode leaves no
+  /// non-loopback interface, so the hero keeps its poster instead of asking the
+  /// WebView to load an embed that cannot resolve.
+  Future<bool> isOnline() async {
+    try {
+      final List<NetworkInterface> interfaces =
+          await NetworkInterface.list(includeLinkLocal: false);
+      for (final NetworkInterface interface in interfaces) {
+        for (final InternetAddress address in interface.addresses) {
+          if (!address.isLoopback) return true;
+        }
+      }
+      return false;
+    } on Object {
+      return false;
+    }
+  }
 }

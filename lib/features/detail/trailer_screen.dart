@@ -4,14 +4,16 @@ import '../../core/theme/app_theme.dart';
 import '../../core/ui/artwork.dart';
 import '../../core/ui/content_widgets.dart';
 import '../../core/ui/fullscreen_landscape.dart';
-import '../../core/ui/page_scaffold.dart';
 import '../catalogue/data/mock_catalogue.dart';
+import 'hero_trailer_policy.dart';
+import 'trailer_embed.dart';
 
-/// S30 - Trailer.
+/// S30 — Trailer.
 ///
-/// No trailer provider key exists in v1, so the screen never pretends to load
-/// third-party video. It shows the kit player surface, a short local loading
-/// state and the documented "unavailable without a provider key" state.
+/// CR-50: when AniList supplied an official YouTube id, the screen plays the
+/// official embed in landscape and restores portrait on exit. Titles without
+/// a trailer keep the designed unavailable state; no third-party stream is
+/// ever extracted or downloaded.
 class TrailerScreen extends StatefulWidget {
   const TrailerScreen({super.key, required this.entry});
 
@@ -22,14 +24,25 @@ class TrailerScreen extends StatefulWidget {
 }
 
 class _TrailerScreenState extends State<TrailerScreen> {
-  bool _loading = true;
-  bool _muted = true;
+  late bool _audio = HeroTrailerSession.audioEnabled;
+  bool _ready = false;
+  bool _error = false;
+  int _attempt = 0;
 
-  @override
-  void initState() {
-    super.initState();
-    Future<void>.delayed(const Duration(milliseconds: 650), () {
-      if (mounted) setState(() => _loading = false);
+  String? get _trailerId => widget.entry.title.trailerId;
+
+  bool get _hasTrailer => isValidTrailerId(_trailerId);
+
+  void _toggleAudio() {
+    setState(() => _audio = !_audio);
+    HeroTrailerSession.audioEnabled = _audio;
+  }
+
+  void _retry() {
+    setState(() {
+      _ready = false;
+      _error = false;
+      _attempt++;
     });
   }
 
@@ -37,107 +50,218 @@ class _TrailerScreenState extends State<TrailerScreen> {
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
     return FullscreenLandscape(
-      child: AppPageScaffold(
+      child: Scaffold(
         key: const ValueKey<String>('trailer-screen'),
-        title: 'Trailer',
-        actions: <Widget>[
-          IconButton(
-            tooltip: _muted ? 'Unmute' : 'Mute',
-            onPressed: () => setState(() => _muted = !_muted),
-            icon: Icon(
-              _muted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
-            ),
-          ),
-        ],
-        body: ListView(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.pageInset,
-              AppSpacing.x4,
-              AppSpacing.pageInset,
-              AppSpacing.x8,
-            ),
-            children: <Widget>[
-              ClipRRect(
-                borderRadius: BorderRadius.circular(AppRadius.card),
-                child: AspectRatio(
-                  aspectRatio: 16 / 9,
-                  child: Stack(
-                    fit: StackFit.expand,
+        backgroundColor: AppColors.bg,
+        body: Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            if (_hasTrailer && !_error)
+              OfficialTrailerView(
+                key: ValueKey<String>('trailer-embed-$_attempt'),
+                videoId: _trailerId!,
+                muted: !_audio,
+                controls: true,
+                onReady: () {
+                  if (mounted) setState(() => _ready = true);
+                },
+                onError: () {
+                  if (mounted) {
+                    setState(() {
+                      _ready = false;
+                      _error = true;
+                    });
+                  }
+                },
+              )
+            else
+              _TrailerUnavailable(
+                entry: widget.entry,
+                hasTrailer: _hasTrailer,
+              ),
+            if (_hasTrailer && !_ready && !_error)
+              const Center(child: CircularProgressIndicator()),
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: SafeArea(
+                bottom: false,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.x2,
+                    vertical: AppSpacing.x1,
+                  ),
+                  child: Row(
                     children: <Widget>[
-                      Artwork(
-                        artIndex: widget.entry.title.artIndex,
-                        seed: widget.entry.title.title,
-                        glyphSize: 90,
-                        glyphOpacity: 0.12,
-                        dim: 0.25,
+                      Container(
+                        width: 42,
+                        height: 42,
+                        decoration: BoxDecoration(
+                          color: AppColors.glassStrong,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: AppColors.glassBorder),
+                        ),
+                        child: IconButton(
+                          key: const ValueKey<String>('trailer-back'),
+                          tooltip: 'Back',
+                          padding: EdgeInsets.zero,
+                          onPressed: () => Navigator.of(context).maybePop(),
+                          icon: const Icon(Icons.arrow_back_rounded),
+                          color: AppColors.textPrimary,
+                        ),
                       ),
-                      Center(
-                        child: _loading
-                            ? const CircularProgressIndicator()
-                            : Container(
-                                width: 56,
-                                height: 56,
-                                decoration: BoxDecoration(
-                                  color: AppColors.scrim,
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: palette.divider,
-                                  ),
-                                ),
-                                child: const Icon(
-                                  Icons.play_arrow_rounded,
-                                  size: 32,
-                                ),
-                              ),
-                      ),
+                      const Spacer(),
+                      if (_hasTrailer)
+                        _ChromeButton(
+                          key: const ValueKey<String>('trailer-audio'),
+                          tooltip: _audio ? 'Mute trailer' : 'Unmute trailer',
+                          icon: _audio
+                              ? Icons.volume_up_rounded
+                              : Icons.volume_off_rounded,
+                          onTap: _toggleAudio,
+                        ),
+                      if (_hasTrailer && _error)
+                        _ChromeButton(
+                          key: const ValueKey<String>('trailer-retry'),
+                          tooltip: 'Retry trailer',
+                          icon: Icons.refresh_rounded,
+                          onTap: _retry,
+                        ),
                     ],
                   ),
                 ),
               ),
-              const SizedBox(height: AppSpacing.x4),
-              Text(
-                _loading
-                    ? 'Preparing the local trailer surface…'
-                    : 'Trailer unavailable',
-                style: AppText.title,
-              ),
-              const SizedBox(height: AppSpacing.x2),
-              Text(
-                _loading
-                    ? 'No network request is made while this local state runs.'
-                    : 'No trailer provider key is configured for v1, so no '
-                        'third-party video is requested. The title itself stays '
-                        'fully available.',
-                style: AppText.body,
-              ),
-              const SizedBox(height: AppSpacing.x4),
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: _loading ? null : () => setState(() {}),
-                      icon: const Icon(Icons.refresh_rounded),
-                      label: const Text('Retry'),
-                    ),
+            ),
+            if (_hasTrailer)
+              Positioned(
+                left: AppSpacing.pageInset,
+                bottom: AppSpacing.x2,
+                child: Text(
+                  'Official YouTube embed · youtube-nocookie.com',
+                  style: AppText.caption.copyWith(
+                    color: palette.textTertiary,
                   ),
-                  const SizedBox(width: AppSpacing.x3),
-                  Expanded(
-                    child: FilledButton.icon(
-                      onPressed: () => Navigator.of(context).maybePop(),
-                      icon: const Icon(Icons.arrow_back_rounded),
-                      label: const Text('Back to title'),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TrailerUnavailable extends StatelessWidget {
+  const _TrailerUnavailable({required this.entry, required this.hasTrailer});
+
+  final CatalogueEntry entry;
+  final bool hasTrailer;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.pageInset,
+          vertical: AppSpacing.x8,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            ClipRRect(
+              borderRadius: BorderRadius.circular(AppRadius.card),
+              child: AspectRatio(
+                aspectRatio: 16 / 9,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: <Widget>[
+                    Artwork(
+                      artIndex: entry.title.artIndex,
+                      seed: entry.title.title,
+                      asset: entry.title.artAsset,
+                      glyphSize: 90,
+                      glyphOpacity: 0.12,
+                      dim: 0.25,
                     ),
-                  ),
-                ],
+                    const Center(
+                      child: Icon(
+                        Icons.movie_filter_outlined,
+                        size: 48,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(height: AppSpacing.x4),
-              MetaPill(
-                label: 'No provider key · U13',
-                color: palette.warning,
-                icon: Icons.key_off_outlined,
-              ),
-            ],
+            ),
+            const SizedBox(height: AppSpacing.x4),
+            Text(
+              hasTrailer
+                  ? 'Trailer unavailable'
+                  : 'No official trailer for this title',
+              style: AppText.title,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: AppSpacing.x2),
+            Text(
+              hasTrailer
+                  ? 'The official embed could not load. The title stays fully '
+                      'available and the poster remains in the hero.'
+                  : 'AniList has not supplied an official trailer id for this '
+                      'title. The title stays fully available.',
+              style: AppText.body,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: AppSpacing.x4),
+            MetaPill(
+              label: 'Official embeds only',
+              color: palette.warning,
+              icon: Icons.verified_outlined,
+            ),
+            const SizedBox(height: AppSpacing.x4),
+            FilledButton.icon(
+              key: const ValueKey<String>('trailer-back-to-title'),
+              onPressed: () => Navigator.of(context).maybePop(),
+              icon: const Icon(Icons.arrow_back_rounded),
+              label: const Text('Back to title'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ChromeButton extends StatelessWidget {
+  const _ChromeButton({
+    super.key,
+    required this.tooltip,
+    required this.icon,
+    required this.onTap,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onTap,
+        customBorder: const CircleBorder(),
+        child: Container(
+          width: 42,
+          height: 42,
+          decoration: BoxDecoration(
+            color: AppColors.glassStrong,
+            shape: BoxShape.circle,
+            border: Border.all(color: AppColors.glassBorder),
           ),
+          child: Icon(icon, color: AppColors.textPrimary),
+        ),
       ),
     );
   }

@@ -41,20 +41,42 @@ class NetworkAllowlist {
       (!uri.hasPort || uri.port == 443);
 
   /// Official trailer embed URL for a YouTube id.
-  static Uri youtubeEmbed(String videoId) {
+  static Uri youtubeEmbed(
+    String videoId, {
+    bool autoplay = true,
+    bool muted = true,
+    bool controls = true,
+    bool enableJsApi = false,
+  }) {
     final String id = videoId.trim();
     if (id.isEmpty) {
       throw ArgumentError.value(videoId, 'videoId');
     }
     return Uri.https('www.youtube-nocookie.com', '/embed/$id', <String, String>{
-      'autoplay': '1',
-      'mute': '1',
-      'controls': '1',
+      'autoplay': autoplay ? '1' : '0',
+      'mute': muted ? '1' : '0',
+      'controls': controls ? '1' : '0',
       'rel': '0',
       'playsinline': '1',
       'modestbranding': '1',
+      if (enableJsApi) 'enablejsapi': '1',
     });
   }
+
+  /// CR-50: the WebView may only navigate to the official embed hosts. The
+  /// player's own subresources (video segments) are handled inside the embed.
+  static bool isYoutubeEmbedHost(String host) {
+    final String value = host.toLowerCase();
+    return youtubeEmbedHosts.contains(value) ||
+        value == youtubeImageHost ||
+        value.endsWith('.youtube.com') ||
+        value.endsWith('.youtube-nocookie.com') ||
+        value.endsWith('.ytimg.com');
+  }
+
+  /// AniList ids are numeric strings after the `anilist-` prefix.
+  static bool isAniListId(String id) =>
+      RegExp(r'^anilist-\d+$').hasMatch(id);
 
   static Uri youtubeThumbnail(String videoId) =>
       Uri.https('i.ytimg.com', '/vi/$videoId/hqdefault.jpg');

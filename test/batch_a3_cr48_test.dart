@@ -352,7 +352,7 @@ void main() {
       final AppSettingsController settings = AppSettingsController(prefs);
       expect(settings.onlineMetadata, isTrue);
       expect(settings.loadImages, ImageLoadPolicy.always);
-      expect(settings.autoplayTrailers, TrailerAutoplayPolicy.wifiOnly);
+      expect(settings.autoplayTrailers, TrailerAutoplayPolicy.always);
 
       settings.onlineMetadata = false;
       settings.loadImages = ImageLoadPolicy.wifiOnly;
