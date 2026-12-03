@@ -92,6 +92,7 @@ class _SeeAllScreenState extends State<SeeAllScreen> {
       entries: entries,
       type: _type,
       title: 'Filter ${widget.title}',
+      presetKey: 'seeall:${widget.title}',
     );
     if (!mounted || result == null) return;
     _setFilters(result);

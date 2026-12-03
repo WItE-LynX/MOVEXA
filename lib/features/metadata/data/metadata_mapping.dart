@@ -49,6 +49,7 @@ MediaTitle mapAniListMedia(
     trailerId: trailer != null && trailer.isYoutube ? trailer.id : null,
     providerAdult: isMatureMedia(media),
     tags: tags,
+    durationMinutes: media.duration ?? 0,
   );
 }
 

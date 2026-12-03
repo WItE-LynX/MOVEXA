@@ -72,6 +72,7 @@ class _StreamingProviderScreenState extends State<StreamingProviderScreen> {
       entries: entries,
       type: _type,
       title: 'Filter ${widget.provider.name}',
+      presetKey: 'provider:${widget.provider.id}',
     );
     if (!mounted || result == null) return;
     setState(() => _filters = result);

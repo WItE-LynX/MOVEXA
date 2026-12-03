@@ -55,6 +55,7 @@ class _GenresScreenState extends State<GenresScreen> {
       entries: entries,
       type: AppSettingsScope.of(context).contentType,
       title: 'Filter genres',
+      presetKey: 'genres:${AppSettingsScope.of(context).contentType.name}',
     );
     if (!mounted || result == null) return;
     setState(() => _filters = result);

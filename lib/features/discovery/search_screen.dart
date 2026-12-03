@@ -169,6 +169,7 @@ class _SearchScreenState extends State<SearchScreen> {
       entries: _results,
       type: _universal ? null : _type,
       title: 'Filter results',
+      presetKey: 'search:${_universal ? 'all' : _type.name}',
     );
     if (!mounted || result == null) return;
     setState(() => _filters = result);

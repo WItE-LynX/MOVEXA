@@ -37,6 +37,7 @@ class MediaTitle {
     this.trailerId,
     this.providerAdult = false,
     this.tags = const <String>[],
+    this.durationMinutes = 0,
   });
 
   final String id;
@@ -113,6 +114,9 @@ class MediaTitle {
 
   /// Provider tags used by the detail page and Kids Mode maturity gate.
   final List<String> tags;
+
+  /// CR-49 duration facet; 0 when the provider supplied no runtime.
+  final int durationMinutes;
 
   bool get hasNetworkArtwork =>
       (posterUrl != null && posterUrl!.isNotEmpty) ||
