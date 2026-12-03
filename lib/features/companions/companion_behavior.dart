@@ -62,14 +62,6 @@ class CompanionBehavior {
     'panic',
   };
 
-  static const Set<String> _longPressPoses = <String>{
-    'shy',
-    'sad',
-    'angry',
-    'panic',
-    'guitar',
-  };
-
   static const Map<String, double> _manualDurations = <String, double>{
     'smile': 5.0,
     'shy': 5.0,
@@ -125,16 +117,8 @@ class CompanionBehavior {
     if (dt <= 0 || pose == 'drag') return;
     _poseAge += dt;
 
-    // Legacy fall settling, kept for the pre-port overlay until STEP 1 swaps
-    // in the 2D throw physics that calls [land].
-    if (pose == 'fall') {
-      if (_poseAge >= 0.55) _setPose('flop');
-      return;
-    }
-    if (pose == 'flop') {
-      if (_poseAge >= 0.8) _setPose('idle');
-      return;
-    }
+    // The overlay owns 2D throw physics and calls [land] when it settles.
+    if (pose == 'fall') return;
 
     if (_poseDuration > 0) {
       if (_poseAge >= _poseDuration) _enterIdle();
@@ -239,15 +223,8 @@ class CompanionBehavior {
     _setPose('joy', duration: 1.6);
   }
 
-  /// Kept for the pre-port overlay. STEP 1 replaces this with the pose panel.
-  void longPress() {
-    if (!reactionsEnabled) return;
-    final List<String> options = _longPressPoses.toList()..sort();
-    _setPose(
-      options[_random.nextInt(options.length)],
-      duration: 2.2,
-    );
-  }
+  /// Holding the sprite opens the pose panel in the overlay; there is no
+  /// random long-press pose in the ported behaviour.
 
   void dragStart() {
     moving = false;

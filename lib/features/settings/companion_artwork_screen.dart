@@ -33,7 +33,7 @@ class CompanionArtworkScreen extends StatelessWidget {
           },
           resetMessage:
               'Companion returns on with Hitori, medium size, normal speed, '
-              'Home and browsing, wander and 24 fps. Decorative artwork '
+              'Home and browsing, wander and 30 fps. Decorative artwork '
               'returns off. Unlocked companions and tokens are kept.',
           children: <Widget>[
             const InfoBanner(
@@ -86,7 +86,7 @@ class CompanionArtworkScreen extends StatelessWidget {
                   key: const ValueKey<String>('companion-size'),
                   icon: Icons.straighten_rounded,
                   title: 'Size',
-                  subtitle: 'Sprite height on screen',
+                  subtitle: '96 px on phones, 120 px on desktop, before scale',
                   options: <SettingsSegmentedOption<CompanionSize>>[
                     for (final CompanionSize size in CompanionSize.values)
                       SettingsSegmentedOption<CompanionSize>(size, size.label),
@@ -121,7 +121,8 @@ class CompanionArtworkScreen extends StatelessWidget {
                   key: const ValueKey<String>('companion-reactions'),
                   icon: Icons.touch_app_outlined,
                   title: 'Touch reactions',
-                  subtitle: 'Tap, double-tap, long-press and drag responses',
+                  subtitle:
+                      'Tap, double-tap and drag responses; hold for poses',
                   value: library.reactions,
                   onChanged: library.setReactions,
                 ),
@@ -180,7 +181,7 @@ class CompanionArtworkScreen extends StatelessWidget {
                   title: 'Frame rate cap',
                   subtitle: 'Lower saves battery; one ticker is always used',
                   options: const <SettingsSegmentedOption<int>>[
-                    SettingsSegmentedOption<int>(24, '24 fps'),
+                    SettingsSegmentedOption<int>(30, '30 fps'),
                     SettingsSegmentedOption<int>(12, '12 fps'),
                   ],
                   value: library.frameRateCap,

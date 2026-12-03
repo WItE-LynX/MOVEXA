@@ -258,6 +258,7 @@ class CompanionVisibilityPolicy {
     'TvPlayerScreen',
     'LocalVideoPlayerScreen',
     'SenpaiScreen',
+    'TrailerScreen',
   };
 
   static const Set<String> mainTabs = <String>{
@@ -277,7 +278,9 @@ class CompanionVisibilityPolicy {
   static bool hiddenForRoute(String? name) {
     if (name == null) return false;
     if (alwaysHidden.contains(name)) return true;
-    return name.endsWith('PlayerScreen') || name.endsWith('ReaderScreen');
+    return name.endsWith('PlayerScreen') ||
+        name.endsWith('ReaderScreen') ||
+        name.endsWith('TrailerScreen');
   }
 
   static bool shouldShow({

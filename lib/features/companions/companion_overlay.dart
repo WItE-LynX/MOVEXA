@@ -1,12 +1,18 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/settings/app_settings.dart';
+import '../../core/theme/app_theme.dart';
+import '../senpai/senpai_screen.dart';
 import 'companion_behavior.dart';
+import 'companion_blink.dart';
+import 'companion_effects.dart';
+import 'companion_physics.dart';
 import 'data/companion_library.dart';
 import 'data/companion_models.dart';
 
@@ -75,13 +81,15 @@ class CompanionRouteTracker extends NavigatorObserver with ChangeNotifier {
 }
 
 /// The global Senpai layer. It sits above app content, below popup routes,
-/// and only its sprite rectangle participates in hit testing.
+/// and only its sprite rectangle and open pose panel participate in hit
+/// testing.
 class CompanionOverlay extends StatelessWidget {
   const CompanionOverlay({
     super.key,
     required this.child,
     this.tracker,
     this.motionEnabled = true,
+    this.navigatorKey,
   });
 
   final Widget child;
@@ -92,6 +100,10 @@ class CompanionOverlay extends StatelessWidget {
   /// tap/drag so the hide and accessibility rules remain testable.
   final bool motionEnabled;
 
+  /// The app's root navigator, used by the pose panel's Companions action.
+  /// The overlay lives above the Navigator, so it cannot use `Navigator.of`.
+  final GlobalKey<NavigatorState>? navigatorKey;
+
   @override
   Widget build(BuildContext context) {
     return Stack(
@@ -101,6 +113,7 @@ class CompanionOverlay extends StatelessWidget {
         _CompanionLayer(
           tracker: tracker ?? CompanionRouteTracker.instance,
           motionEnabled: motionEnabled,
+          navigatorKey: navigatorKey,
         ),
       ],
     );
@@ -111,10 +124,12 @@ class _CompanionLayer extends StatefulWidget {
   const _CompanionLayer({
     required this.tracker,
     required this.motionEnabled,
+    this.navigatorKey,
   });
 
   final CompanionRouteTracker tracker;
   final bool motionEnabled;
+  final GlobalKey<NavigatorState>? navigatorKey;
 
   @override
   State<_CompanionLayer> createState() => _CompanionLayerState();
@@ -182,6 +197,7 @@ class _CompanionLayerState extends State<_CompanionLayer>
                 active: show,
                 motionEnabled: widget.motionEnabled,
                 settings: settings,
+                navigatorKey: widget.navigatorKey,
               ),
             ),
           ),
@@ -199,12 +215,16 @@ class CompanionStage extends StatefulWidget {
     required this.active,
     this.motionEnabled = true,
     required this.settings,
+    this.navigatorKey,
+    this.onOpenGallery,
   });
 
   final CompanionLibrary library;
   final bool active;
   final bool motionEnabled;
   final AppSettingsController settings;
+  final GlobalKey<NavigatorState>? navigatorKey;
+  final VoidCallback? onOpenGallery;
 
   @override
   State<CompanionStage> createState() => _CompanionStageState();
@@ -212,8 +232,13 @@ class CompanionStage extends StatefulWidget {
 
 class _CompanionStageState extends State<CompanionStage>
     with SingleTickerProviderStateMixin {
+  static const Duration _holdDuration = Duration(milliseconds: 550);
+
   late final Ticker _ticker;
   late CompanionBehavior _behavior;
+  final CompanionBlink _blink = CompanionBlink();
+  final CompanionEffectSystem _effects = CompanionEffectSystem();
+  final math.Random _random = math.Random();
 
   Duration _lastElapsed = Duration.zero;
   double _accumulator = 0;
@@ -221,11 +246,15 @@ class _CompanionStageState extends State<CompanionStage>
   double _y = 0;
   double _targetX = 0;
   double _targetY = 0;
+  double _velocityX = 0;
   double _velocityY = 0;
-  bool _falling = false;
+  bool _airborne = false;
   bool _dragging = false;
   bool _initialised = false;
   bool _verticalWalk = false;
+  bool _panelOpen = false;
+  bool _holdFired = false;
+  Timer? _holdTimer;
   String _lastPrecacheKey = '';
   String _pose = 'idle';
   int _frameIndex = 0;
@@ -241,7 +270,22 @@ class _CompanionStageState extends State<CompanionStage>
   int get _fpsCap =>
       widget.settings.performanceModeOn ? 12 : widget.library.frameRateCap;
 
-  double get _spriteSize => 96 * widget.library.size.scale;
+  /// The verified reference is 96 px on a phone and 120 px on desktop, before
+  /// the user's Small/Medium/Large choice.
+  double get _baseSpriteSize {
+    switch (defaultTargetPlatform) {
+      case TargetPlatform.android:
+      case TargetPlatform.iOS:
+      case TargetPlatform.fuchsia:
+        return 96;
+      case TargetPlatform.linux:
+      case TargetPlatform.macOS:
+      case TargetPlatform.windows:
+        return 120;
+    }
+  }
+
+  double get _spriteSize => _baseSpriteSize * widget.library.size.scale;
 
   @override
   void initState() {
@@ -269,21 +313,30 @@ class _CompanionStageState extends State<CompanionStage>
     super.didUpdateWidget(oldWidget);
     _behavior.idleBehaviour = widget.library.idleBehaviour;
     _behavior.reactionsEnabled = widget.library.reactions;
-    if (oldWidget.library.activeCompanion.id !=
-            widget.library.activeCompanion.id ||
-        oldWidget.library.size != widget.library.size) {
+    final bool companionChanged =
+        oldWidget.library.activeCompanion.id != _seed.id;
+    if (companionChanged || oldWidget.library.size != widget.library.size) {
       _behavior.reset();
+      _blink.reset();
+      _effects.clear();
       _placeAtStart();
       _lastPrecacheKey = '';
+    } else if (oldWidget.library.roamAnywhere && !widget.library.roamAnywhere) {
+      final Rect bounds = _boundsFor(MediaQuery.sizeOf(context));
+      _y = bounds.bottom;
+      _targetY = bounds.bottom;
     }
     if (!oldWidget.active && widget.active) {
       _precacheActive();
     }
+    if (!widget.active) _panelOpen = false;
+    if (!_staticMode) _precacheActive();
     _syncTicker();
   }
 
   @override
   void dispose() {
+    _holdTimer?.cancel();
     _ticker.dispose();
     super.dispose();
   }
@@ -297,29 +350,45 @@ class _CompanionStageState extends State<CompanionStage>
       }
     } else if (_ticker.isActive) {
       _ticker.stop();
+      _blink.reset();
+      _effects.clear();
     }
   }
 
+  Rect _boundsFor(Size screen) {
+    final EdgeInsets safe = MediaQuery.paddingOf(context);
+    final double size = _spriteSize;
+    final double left = 8;
+    final double right = math.max(left, screen.width - size - 8);
+    final double top = math.max(8, safe.top + 8);
+    final double bottom = math.max(top, screen.height - safe.bottom - size - 8);
+    return Rect.fromLTRB(left, top, right, bottom);
+  }
+
+  Rect get _currentBounds => _boundsFor(MediaQuery.sizeOf(context));
+
   void _placeAtStart() {
     final Size screen = MediaQuery.sizeOf(context);
-    final double size = _spriteSize;
-    final double floor = _floorFor(screen);
-    _x = (screen.width - size) * 0.18;
-    _y = floor;
+    final Rect bounds = _boundsFor(screen);
+    _x = (screen.width * 0.18).clamp(bounds.left, bounds.right);
+    // Spawn just above the dock so a still companion never swallows the first
+    // navigation tap after launch. Roaming still uses the full safe screen.
+    final double startY =
+        screen.height - MediaQuery.paddingOf(context).bottom - _spriteSize - 88;
+    _y = startY.clamp(bounds.top, bounds.bottom);
     _targetX = _x;
-    _targetY = floor;
+    _targetY = _y;
+    _velocityX = 0;
+    _velocityY = 0;
     _frameIndex = 0;
     _clipSeconds = 0;
     _pose = 'idle';
     _verticalWalk = false;
-    _falling = false;
+    _airborne = false;
     _dragging = false;
-  }
-
-  double _floorFor(Size screen) {
-    final double size = _spriteSize;
-    final double bottom = 88 + MediaQuery.paddingOf(context).bottom;
-    return math.max(16, screen.height - size - bottom);
+    _panelOpen = false;
+    _holdFired = false;
+    _holdTimer?.cancel();
   }
 
   void _precacheActive() {
@@ -334,7 +403,7 @@ class _CompanionStageState extends State<CompanionStage>
     final List<int> frames = seed.usedFrames;
     unawaited(() async {
       for (final int frame in frames) {
-        if (!mounted) return;
+        if (!mounted || _lastPrecacheKey != key) return;
         try {
           await precacheImage(
             ResizeImage(
@@ -382,71 +451,69 @@ class _CompanionStageState extends State<CompanionStage>
   }
 
   void _update(double dt) {
-    final Size screen = MediaQuery.sizeOf(context);
-    final double size = _spriteSize;
-    final double floor = _floorFor(screen);
-    final double margin = 8;
-    final double maxX = math.max(margin, screen.width - size - margin);
+    final Rect bounds = _currentBounds;
 
-    if (_falling) {
-      _velocityY += 760 * dt;
-      _y += _velocityY * dt;
-      if (_y >= floor) {
-        _y = floor;
-        _falling = false;
-        _velocityY = 0;
-        _syncTicker();
+    if (_dragging) {
+      _advanceClip(dt);
+      setState(() {});
+      return;
+    }
+
+    if (_airborne) {
+      final CompanionThrowStep step = CompanionThrow.step(
+        position: Offset(_x, _y),
+        velocity: Offset(_velocityX, _velocityY),
+        bounds: bounds,
+        dt: dt,
+      );
+      _x = step.position.dx;
+      _y = step.position.dy;
+      _velocityX = step.velocity.dx;
+      _velocityY = step.velocity.dy;
+      if (step.settled) {
+        _airborne = false;
+        _behavior.land();
       }
       _advanceClip(dt);
       setState(() {});
       return;
     }
 
-    _behavior.update(dt, canWander: !_dragging);
+    _behavior.update(dt, canWander: !_panelOpen);
     if (_behavior.consumeWalkRequest()) {
-      _pickTarget(screen, size, floor, maxX, margin);
+      _pickTarget(bounds);
     }
-    if (_behavior.moving && !_dragging) {
+    if (_behavior.moving) {
       final double dx = _targetX - _x;
       final double dy = _targetY - _y;
-      final double speed = 32 * widget.library.speed.scale;
-      final double stepX = dx.abs() <= speed * dt
-          ? dx
-          : (dx.isNegative ? -speed * dt : speed * dt);
-      final double stepY = dy.abs() <= speed * dt
-          ? dy
-          : (dy.isNegative ? -speed * dt : speed * dt);
-      _x = (_x + stepX).clamp(margin, maxX);
-      _y = (_y + stepY).clamp(16, floor);
-      _behavior.lookTowards(dx);
-      _verticalWalk = dy.abs() > dx.abs() * 1.4;
-      if (dx.abs() < 0.6 && dy.abs() < 0.6) {
+      final double distance = math.sqrt(dx * dx + dy * dy);
+      final double speed = 34 * widget.library.speed.scale;
+      if (distance <= speed * dt || distance < 0.5) {
+        _x = _targetX;
+        _y = _targetY;
         _behavior.arrive();
         _verticalWalk = false;
+      } else {
+        _x += dx / distance * speed * dt;
+        _y += dy / distance * speed * dt;
+        _behavior.lookTowards(dx);
+        _verticalWalk = dy.abs() > dx.abs() * 1.4;
       }
+      _x = _x.clamp(bounds.left, bounds.right);
+      _y = _y.clamp(bounds.top, bounds.bottom);
     }
     _advanceClip(dt);
     setState(() {});
   }
 
-  void _pickTarget(
-    Size screen,
-    double size,
-    double floor,
-    double maxX,
-    double margin,
-  ) {
-    final math.Random random = math.Random();
-    _targetX = margin + random.nextDouble() * (maxX - margin);
+  void _pickTarget(Rect bounds) {
+    _targetX = bounds.left + _random.nextDouble() * bounds.width;
     if (widget.library.roamAnywhere) {
-      final double maxY = math.max(16, floor);
-      final double top = 90;
-      _targetY = top + random.nextDouble() * math.max(1, maxY - top);
+      _targetY = bounds.top + _random.nextDouble() * bounds.height;
     } else {
-      _targetY = floor;
+      _targetY = bounds.bottom;
     }
-    final double dx = _targetX - _x;
-    if (dx.abs() > 1) _behavior.facingRight = dx > 0;
+    if ((_targetX - _x).abs() > 1) _behavior.facingRight = _targetX > _x;
   }
 
   void _advanceClip(double dt) {
@@ -464,76 +531,188 @@ class _CompanionStageState extends State<CompanionStage>
       index %= length;
     }
     _frameIndex = index;
+    _blink.update(
+      dt,
+      canBlink: _canBlink && _seed.eyesFor(_currentFrame).isNotEmpty,
+    );
+    _effects.update(dt);
+  }
+
+  bool get _canBlink =>
+      _pose == 'idle' ||
+      _pose == 'walk_side' ||
+      _pose == 'walk_front' ||
+      _pose == 'walk_back';
+
+  int get _currentFrame {
+    final CompanionClip clip = _seed.clip(_pose);
+    return clip.frames[_frameIndex.clamp(0, clip.frames.length - 1)];
+  }
+
+  void _applyPoseNow() {
+    _pose = _behavior.pose;
+    _frameIndex = 0;
+    _clipSeconds = 0;
+  }
+
+  void _onTapDown(TapDownDetails details) {
+    if (!widget.active) return;
+    _holdTimer?.cancel();
+    _holdFired = false;
+    _holdTimer = Timer(_holdDuration, _openPosePanel);
+  }
+
+  void _cancelHold() {
+    _holdTimer?.cancel();
+    _holdTimer = null;
+  }
+
+  void _openPosePanel() {
+    if (!mounted || !widget.active || _panelOpen) return;
+    _holdTimer = null;
+    _holdFired = true;
+    _haptic(HapticFeedback.mediumImpact);
+    setState(() => _panelOpen = true);
+  }
+
+  void _closePosePanel() {
+    if (!_panelOpen) return;
+    setState(() => _panelOpen = false);
   }
 
   void _onTap() {
+    _cancelHold();
+    if (_holdFired) {
+      _holdFired = false;
+      return;
+    }
     if (!widget.library.reactions) return;
     _haptic(HapticFeedback.selectionClick);
     if (_staticMode) return;
     _behavior.tap();
     _clipSeconds = 0;
+    _effects.hearts(_headPosition(), color: _seed.accentColor);
+    _applyPoseNow();
     setState(() {});
     _syncTicker();
   }
 
   void _onDoubleTap() {
+    _cancelHold();
+    _holdFired = false;
     if (!widget.library.reactions) return;
     _haptic(HapticFeedback.lightImpact);
     if (_staticMode) return;
     _behavior.doubleTap();
     _clipSeconds = 0;
+    final Offset head = _headPosition();
+    _effects.sparkles(head, color: _sparkleColor);
+    _effects.hearts(head, color: _seed.accentColor);
+    _applyPoseNow();
     setState(() {});
     _syncTicker();
   }
 
-  void _onLongPress() {
-    if (!widget.library.reactions) return;
-    _haptic(HapticFeedback.mediumImpact);
-    if (_staticMode) return;
-    _behavior.longPress();
-    _clipSeconds = 0;
-    setState(() {});
-    _syncTicker();
+  Color get _sparkleColor {
+    final AppPalette palette = AppPalette.of(context);
+    return palette.accent;
+  }
+
+  Offset _headPosition() {
+    final Rect bounds = _currentBounds;
+    final double x = _x.clamp(bounds.left, bounds.right) + _spriteSize * 0.5;
+    final double y = _y.clamp(bounds.top, bounds.bottom) + _spriteSize * 0.26;
+    return Offset(x, y);
   }
 
   void _haptic(Future<void> Function() feedback) {
     if (widget.settings.hapticsEnabled) unawaited(feedback());
   }
 
+  void _selectPose(String key) {
+    _haptic(HapticFeedback.selectionClick);
+    _behavior.setManualPose(key);
+    _applyPoseNow();
+    if (!_staticMode) {
+      if (key == 'joy') {
+        final Offset head = _headPosition();
+        _effects.sparkles(head, color: _sparkleColor);
+        _effects.hearts(head, color: _seed.accentColor);
+      } else if (key == 'smile') {
+        _effects.hearts(_headPosition(), color: _seed.accentColor);
+      }
+    }
+    setState(() {});
+    _syncTicker();
+  }
+
+  void _openGallery() {
+    _closePosePanel();
+    final VoidCallback? callback = widget.onOpenGallery;
+    if (callback != null) {
+      callback();
+      return;
+    }
+    final NavigatorState? navigator = widget.navigatorKey?.currentState;
+    if (navigator == null) return;
+    navigator.push(
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: 'SenpaiScreen'),
+        builder: (_) => const SenpaiScreen(),
+      ),
+    );
+  }
+
   void _onPanStart(DragStartDetails details) {
+    _holdTimer?.cancel();
+    if (_holdFired) return;
+    _panelOpen = false;
     _dragging = true;
     _behavior.dragStart();
+    _velocityX = 0;
     _velocityY = 0;
-    _falling = false;
+    _airborne = false;
     _clipSeconds = 0;
     _syncTicker();
     setState(() {});
   }
 
   void _onPanUpdate(DragUpdateDetails details) {
-    final Size screen = MediaQuery.sizeOf(context);
-    final double size = _spriteSize;
-    final double floor = _floorFor(screen);
-    final double maxX = math.max(8, screen.width - size - 8);
-    final double maxY = math.max(16, floor);
+    if (!_dragging) return;
+    final Rect bounds = _currentBounds;
     setState(() {
-      _x = (_x + details.delta.dx).clamp(8, maxX);
-      _y = (_y + details.delta.dy).clamp(16, maxY);
+      _x = (_x + details.delta.dx).clamp(bounds.left, bounds.right);
+      _y = (_y + details.delta.dy).clamp(bounds.top, bounds.bottom);
     });
   }
 
   void _onPanEnd(DragEndDetails details) {
+    if (!_dragging) return;
+    _finishDrag(details.velocity.pixelsPerSecond);
+  }
+
+  void _onPanCancel() {
+    if (!_dragging) return;
+    _finishDrag(Offset.zero);
+  }
+
+  void _finishDrag(Offset pixelsPerSecond) {
     _dragging = false;
+    final Rect bounds = _currentBounds;
     if (_staticMode) {
-      _y = _floorFor(MediaQuery.sizeOf(context));
+      _y = bounds.bottom;
+      _velocityX = 0;
       _velocityY = 0;
-      _falling = false;
-      _behavior.dragEnd();
+      _airborne = false;
+      _behavior.land();
+      _applyPoseNow();
       setState(() {});
       return;
     }
-    _velocityY = (details.velocity.pixelsPerSecond.dy).clamp(-500, 900);
-    _falling = true;
+    final Offset velocity = CompanionThrow.velocityFromDrag(pixelsPerSecond);
+    _velocityX = velocity.dx;
+    _velocityY = velocity.dy;
+    _airborne = true;
     _behavior.dragEnd();
     _clipSeconds = 0;
     _syncTicker();
@@ -543,21 +722,27 @@ class _CompanionStageState extends State<CompanionStage>
   @override
   Widget build(BuildContext context) {
     final Size screen = MediaQuery.sizeOf(context);
+    final Rect bounds = _boundsFor(screen);
     final double size = _spriteSize;
-    final double floor = _floorFor(screen);
+    final double left = _x.clamp(bounds.left, bounds.right);
+    final double top = _y.clamp(bounds.top, bounds.bottom);
     final CompanionClip clip = _seed.clip(_pose);
     final int frame = clip.frames[_frameIndex.clamp(0, clip.frames.length - 1)];
     final double decodePx =
         (size * MediaQuery.devicePixelRatioOf(context)).clamp(48.0, 384.0);
-    final double clipOffset = clip.y * size / _seed.canvas;
-    final Widget sprite = Transform.translate(
-      offset: Offset(0, clipOffset),
-      child: Transform.scale(
-        scale: clip.scale,
-        alignment: Alignment.bottomCenter,
-        child: Transform.scale(
-          scaleX: _behavior.facingRight ? 1 : -1,
-          child: Image.asset(
+    final double canvasScale = size / _seed.canvas;
+    final double clipOffsetY = clip.y * canvasScale;
+    final double frameShift = _seed.frameShift(frame) * canvasScale;
+    final List<CompanionEye> eyes = _seed.eyesFor(frame);
+    final double blinkAlpha = _blink.lidAlpha;
+
+    final Widget spriteContent = SizedBox(
+      width: size,
+      height: size,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: <Widget>[
+          Image.asset(
             _seed.frameAsset(frame),
             width: size,
             height: size,
@@ -568,30 +753,303 @@ class _CompanionStageState extends State<CompanionStage>
             filterQuality: FilterQuality.medium,
             semanticLabel: '${_seed.name}, ${_pose.replaceAll('_', ' ')}',
           ),
+          Positioned.fill(
+            child: IgnorePointer(
+              child: CustomPaint(
+                key: const ValueKey<String>('companion-blink'),
+                painter: _BlinkPainter(
+                  eyes: eyes,
+                  sourceCanvas: _seed.canvas.toDouble(),
+                  size: size,
+                  alpha: blinkAlpha,
+                  skin: _seed.skinColor,
+                  lash: _seed.lashColor,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    final Widget sprite = Transform.scale(
+      scaleX: _behavior.facingRight ? 1 : -1,
+      alignment: Alignment.center,
+      child: Transform.scale(
+        scale: clip.scale,
+        alignment: Alignment.bottomCenter,
+        child: Transform.translate(
+          offset: Offset(frameShift, clipOffsetY),
+          child: spriteContent,
         ),
       ),
     );
 
+    final AppPalette palette = AppPalette.of(context);
+
     return Stack(
       children: <Widget>[
+        Positioned.fill(
+          child: IgnorePointer(
+            child: RepaintBoundary(
+              child: CustomPaint(
+                key: const ValueKey<String>('companion-effects'),
+                painter: CompanionEffectsPainter(
+                  particles: _effects.particles,
+                  version: _effects.version,
+                ),
+              ),
+            ),
+          ),
+        ),
         Positioned(
-          left: _x,
-          top: _y.clamp(8, math.max(8, floor)),
+          left: left,
+          top: top,
           width: size,
           height: size,
           child: GestureDetector(
             key: const ValueKey<String>('companion-sprite'),
             behavior: HitTestBehavior.opaque,
+            onTapDown: _onTapDown,
+            onTapUp: (_) => _cancelHold(),
+            onTapCancel: _cancelHold,
             onTap: _onTap,
             onDoubleTap: _onDoubleTap,
-            onLongPress: _onLongPress,
             onPanStart: _onPanStart,
             onPanUpdate: _onPanUpdate,
             onPanEnd: _onPanEnd,
+            onPanCancel: _onPanCancel,
             child: RepaintBoundary(child: sprite),
           ),
         ),
+        if (_panelOpen)
+          _PosePanel(
+            seed: _seed,
+            currentPose: _behavior.pose,
+            onPose: _selectPose,
+            onClose: _closePosePanel,
+            onGallery: _openGallery,
+            palette: palette,
+            maxHeight: math.max(
+              120,
+              screen.height -
+                  MediaQuery.paddingOf(context).top -
+                  MediaQuery.paddingOf(context).bottom -
+                  20,
+            ),
+          ),
       ],
     );
   }
+}
+
+class _PosePanel extends StatelessWidget {
+  const _PosePanel({
+    required this.seed,
+    required this.currentPose,
+    required this.onPose,
+    required this.onClose,
+    required this.onGallery,
+    required this.palette,
+    required this.maxHeight,
+  });
+
+  final CompanionSeed seed;
+  final String currentPose;
+  final ValueChanged<String> onPose;
+  final VoidCallback onClose;
+  final VoidCallback onGallery;
+  final AppPalette palette;
+  final double maxHeight;
+
+  @override
+  Widget build(BuildContext context) {
+    final double top = MediaQuery.paddingOf(context).top + 10;
+    return Positioned(
+      top: top,
+      right: 10,
+      child: TapRegion(
+        onTapOutside: (_) => onClose(),
+        child: Material(
+          key: const ValueKey<String>('companion-pose-panel'),
+          color: palette.surface.withValues(alpha: 0.97),
+          elevation: 12,
+          shadowColor: palette.shadow,
+          borderRadius: BorderRadius.circular(12),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: 168,
+              maxHeight: math.max(180, maxHeight),
+            ),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(6),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Wrap(
+                    spacing: 4,
+                    runSpacing: 3,
+                    children: <Widget>[
+                      for (final String key in CompanionBehavior.poseMenuOrder)
+                        _PoseButton(
+                          key: ValueKey<String>('companion-pose-$key'),
+                          label: key == 'close'
+                              ? 'Close'
+                              : seed.poseLabel(
+                                  key,
+                                  CompanionBehavior.defaultPoseLabels[key] ??
+                                      key,
+                                ),
+                          selected: key == 'close'
+                              ? false
+                              : currentPose == key ||
+                                  (key == 'walk' &&
+                                      currentPose.startsWith('walk')),
+                          onTap: key == 'close' ? onClose : () => onPose(key),
+                          palette: palette,
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 32,
+                    child: TextButton(
+                      key: const ValueKey<String>('companion-pose-gallery'),
+                      onPressed: onGallery,
+                      style: TextButton.styleFrom(
+                        backgroundColor: palette.accent.withValues(alpha: 0.14),
+                        foregroundColor: palette.accent,
+                        padding: EdgeInsets.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                      child: Text(
+                        'Companions',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.labelSmall,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PoseButton extends StatelessWidget {
+  const _PoseButton({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    required this.palette,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final AppPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 76,
+      height: 32,
+      child: TextButton(
+        onPressed: onTap,
+        style: TextButton.styleFrom(
+          backgroundColor: selected
+              ? palette.accent.withValues(alpha: 0.20)
+              : palette.surface2,
+          foregroundColor: selected ? palette.accent : palette.textPrimary,
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(7),
+            side: BorderSide(
+              color: selected ? palette.accent : palette.divider,
+            ),
+          ),
+        ),
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.labelSmall,
+        ),
+      ),
+    );
+  }
+}
+
+/// Draws skin-coloured lids and a lash line over the supplied eye boxes. The
+/// painter lives inside the same transforms as the sprite, so flipping and
+/// per-frame centring line up automatically.
+class _BlinkPainter extends CustomPainter {
+  const _BlinkPainter({
+    required this.eyes,
+    required this.sourceCanvas,
+    required this.size,
+    required this.alpha,
+    required this.skin,
+    required this.lash,
+  });
+
+  final List<CompanionEye> eyes;
+  final double sourceCanvas;
+  final double size;
+  final double alpha;
+  final Color skin;
+  final Color lash;
+
+  @override
+  void paint(Canvas canvas, Size canvasSize) {
+    if (alpha <= 0.01 || eyes.isEmpty || sourceCanvas <= 0) return;
+    final double scale = size / sourceCanvas;
+    final Paint lid = Paint()
+      ..isAntiAlias = true
+      ..style = PaintingStyle.fill
+      ..color = skin.withValues(alpha: alpha);
+    final Paint line = Paint()
+      ..isAntiAlias = true
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..color = lash.withValues(alpha: alpha);
+    for (final CompanionEye eye in eyes) {
+      final double cx = (eye.left + eye.width * 0.5) * scale;
+      final double cy = (eye.top + eye.height * 0.5) * scale;
+      final double ew = eye.width * scale;
+      final double eh = eye.height * scale;
+      line.strokeWidth = math.max(1, ew * 0.10);
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset(cx, cy),
+          width: ew,
+          height: eh * 1.04,
+        ),
+        lid,
+      );
+      final Path lashPath = Path()
+        ..moveTo(cx - ew * 0.44, cy - eh * 0.04)
+        ..lineTo(cx, cy + eh * 0.16)
+        ..lineTo(cx + ew * 0.44, cy - eh * 0.04);
+      canvas.drawPath(lashPath, line);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_BlinkPainter oldDelegate) =>
+      oldDelegate.alpha != alpha ||
+      oldDelegate.eyes != eyes ||
+      oldDelegate.size != size ||
+      oldDelegate.sourceCanvas != sourceCanvas;
 }

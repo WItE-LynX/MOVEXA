@@ -33,6 +33,7 @@ class MovexaApp extends StatefulWidget {
 
 class _MovexaAppState extends State<MovexaApp> with WidgetsBindingObserver {
   late final CompanionRouteTracker _companionTracker = CompanionRouteTracker();
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
 
   @override
   void initState() {
@@ -80,6 +81,7 @@ class _MovexaAppState extends State<MovexaApp> with WidgetsBindingObserver {
           child: MaterialApp(
             title: 'MOVEXA',
             debugShowCheckedModeBanner: false,
+            navigatorKey: _navigatorKey,
             navigatorObservers: observers,
             theme: AppTheme.build(
               light: light,
@@ -111,6 +113,7 @@ class _MovexaAppState extends State<MovexaApp> with WidgetsBindingObserver {
                 child: CompanionOverlay(
                   tracker: _companionTracker,
                   motionEnabled: widget.companionMotion,
+                  navigatorKey: _navigatorKey,
                   child: child ?? const SizedBox.shrink(),
                 ),
               );

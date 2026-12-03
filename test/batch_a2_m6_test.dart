@@ -196,16 +196,14 @@ void main() {
 
       behavior.doubleTap();
       expect(behavior.pose, 'joy');
-      behavior.longPress();
-      expect(CompanionBehavior.reactionPoses, contains(behavior.pose));
 
       behavior.dragStart();
       expect(behavior.pose, 'drag');
       behavior.dragEnd();
       expect(behavior.pose, 'fall');
       behavior.update(0.6);
-      expect(behavior.pose, 'flop');
-      behavior.update(0.9);
+      expect(behavior.pose, 'fall');
+      behavior.land();
       expect(behavior.pose, 'idle');
 
       behavior.reactionsEnabled = false;
@@ -255,6 +253,8 @@ void main() {
       's35NovelReader',
       's62PhonePlayer',
       's37',
+      'TrailerScreen',
+      's92TrailerScreen',
     ]) {
       expect(
         show(route: route, scope: CompanionShowScope.allScreens),

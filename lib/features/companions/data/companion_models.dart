@@ -67,6 +67,8 @@ class CompanionSeed {
     this.poseLabels = const <String, String>{},
     this.eyes = const <int, List<CompanionEye>>{},
     this.frameRects = const <int, CompanionRect>{},
+    this.skin = 0xFFFDEAE4,
+    this.lash = 0xFF5A3542,
   });
 
   final String id;
@@ -96,7 +98,13 @@ class CompanionSeed {
   /// Supplied used-pixel rectangles by source frame number.
   final Map<int, CompanionRect> frameRects;
 
+  /// Supplied skin and lash colours used by the blink overlay.
+  final int skin;
+  final int lash;
+
   Color get accentColor => Color(accent);
+  Color get skinColor => Color(skin);
+  Color get lashColor => Color(lash);
 
   CompanionClip get idle => clip('idle');
 
@@ -108,6 +116,15 @@ class CompanionSeed {
       eyes[frame] ?? const <CompanionEye>[];
 
   CompanionRect? frameRect(int frame) => frameRects[frame];
+
+  /// Horizontal correction in source-canvas pixels: the Godot renderer centres
+  /// each frame's used rectangle instead of the full transparent canvas, which
+  /// stops walking frames from popping sideways.
+  double frameShift(int frame) {
+    final CompanionRect? rect = frameRects[frame];
+    if (rect == null) return 0;
+    return canvas * 0.5 - rect.centerX;
+  }
 
   bool get canBlink => eyes.isNotEmpty;
 
