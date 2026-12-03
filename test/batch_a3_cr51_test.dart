@@ -7,6 +7,7 @@ import 'package:movexa/features/catalogue/data/mock_catalogue.dart';
 import 'package:movexa/features/detail/title_detail_screen.dart';
 import 'package:movexa/features/home/models/home_models.dart';
 import 'package:movexa/features/metadata/data/anilist_models.dart';
+import 'package:movexa/features/metadata/data/anilist_queries.dart';
 import 'package:movexa/features/metadata/data/metadata_mapping.dart';
 
 import 'test_harness.dart';
@@ -132,6 +133,25 @@ CatalogueEntry entryFor(AniListMedia primary) {
 
 
 void main() {
+  test('live media queries ask for rankings, not the removed rank field', () {
+    final String home = AniListQueries.home(ContentType.anime);
+    expect(home, contains('rankings { rank type allTime season year }'));
+    expect(home, isNot(contains(' favourites rank ')));
+    final String details = AniListQueries.details;
+    expect(details, contains('rankings {'));
+  });
+
+  test('the best ranking becomes the single rank row', () {
+    final AniListMedia parsed = AniListMedia.fromJson(<String, dynamic>{
+      'id': 21,
+      'rankings': <Object?>[
+        <String, dynamic>{'rank': 42, 'type': 'POPULAR', 'allTime': true},
+        <String, dynamic>{'rank': 7, 'type': 'RATED', 'allTime': false},
+      ],
+    });
+    expect(parsed.rank, 7);
+  });
+
   group('CR-51 sections', () {
     testWidgets('episodes use real listings, language and season chips',
         (WidgetTester tester) async {

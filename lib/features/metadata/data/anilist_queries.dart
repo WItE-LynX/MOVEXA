@@ -27,7 +27,7 @@ class AniListQueries {
       'averageScore '
       'popularity '
       'favourites '
-      'rank '
+      'rankings { rank type allTime season year } '
       'genres '
       'tags { name rank isMediaSpoiler isGeneralSpoiler category } '
       'studios(isMain: true) { nodes { id name } } '

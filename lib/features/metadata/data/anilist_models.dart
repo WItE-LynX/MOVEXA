@@ -380,7 +380,7 @@ class AniListMedia {
       averageScore: _int(value['averageScore']),
       popularity: _int(value['popularity']),
       favourites: _int(value['favourites']),
-      rank: _int(value['rank']),
+      rank: _bestRank(value['rankings']),
       genres: _strings(value['genres']),
       tags: _list(value['tags'], AniListTag.fromJson),
       studios: _studioNodes(value['studios']),
@@ -458,6 +458,21 @@ String _stripHtml(String? value) {
 
 String? _string(Object? value) => value is String ? value : null;
 int? _int(Object? value) => value is num ? value.toInt() : null;
+
+/// AniList exposes a list of rankings (rated/popular, all-time/season). The UI
+/// has one rank row, so use the best (lowest) numeric rank. Ties keep the order
+/// AniList returned; a missing list keeps the row hidden.
+int? _bestRank(Object? value) {
+  if (value is! List<Object?>) return null;
+  int? best;
+  for (final Object? entry in value) {
+    if (entry is! Map<String, dynamic>) continue;
+    final int? rank = _int(entry['rank']);
+    if (rank == null || rank <= 0) continue;
+    if (best == null || rank < best) best = rank;
+  }
+  return best;
+}
 
 List<String> _strings(Object? value) {
   if (value is! List) return const <String>[];
