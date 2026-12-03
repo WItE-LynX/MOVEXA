@@ -1,0 +1,32 @@
+Ye lo report
+
+Checkpoint updated. No further work performed.
+Recorded state:
+HEAD: d1db779 (M8 code 16ca61d, docs d1db779); working tree clean except ignored build_logs\.
+Build on device: profile APK (151,222,830 bytes), installed over debug, data preserved.
+M8 evidence: 24 captures through a2_m8_24_language_sheet; latest perf screenshots a2_m8_25–a2_m8_29.
+CR-45 second pass (in progress): profile measurements gathered for Home route settle (/ and s37), Home scroll, My List scroll, dock collapse, Search (s05Search), provider page (s91), Senpai overlay (SenpaiScreen); PSS at Senpai 170,705 KB and Home overlay 169,699 KB vs M2 baseline 156,778 KB. Logs in build_logs\a2_m8_perf_*.txt and a2_m8_pss_*.txt.
+Pending: release --split-per-abi arm64 build + 3 heaviest scenario repeats, STEP 3 device checks doc/captures/cleanup, STEP 4 report, settings audit refresh, handoff ≤250 lines, final scans.
+Ready to resume from the release build when you say go.
+
+
+Abhi koi prompt mat Dena 
+
+Isme mujhe kuch kuch chije ko sahi karwane hai or isme jo companion wala kiya tha vo bohot accha laga sab kuch lekin usme kuch kuch chije add karwana tha to mene jaha us companion app bnawaya tha usi agent ko bola ki ye problem aara hai mere app me companion acche hai lekin jo hamne app bnaya tha vese nahi hai yo usne ek prompt diya or bola use dedo vo theek kardega fir mene use dediya hai or abhi aadha kaam me daily limit hit hogya tha to jab reset hoga tab fir ek new session me kaam karunga to usi new session me adha ruka companion wala kaam or me jo jo add ya sahi karwane bolunga use bhi vahi se karenge  pehle companion ka kaam khtm karna hai  me iska chat ka kuch Notes de rha hu yaha 
+
+Ye hai last companion kaam 
+
+I’ll start by locating the app, verifying its git state, and inventorying the companion implementation and reference assets before making any changes.
+The app is Flutter at D:\MOVEXA\app, clean on master at d1db779, and already has a lib/features/companions subsystem plus partial companion assets. I’m reading that implementation and the Godot reference in detail next.
+The current code already copies all 143 asset folders and generates a Dart catalogue, but the runtime is incomplete: bottom-only roaming by default, no hold pose menu, no effects, no full-screen gallery from the overlay, and the existing Senpai shelf still has token/lock gating. I’m checking the generator, settings, and tests before writing the findings note and backup.
+Backup complete: branch companion-port-backup-20261203 and zip D:\MOVEXA\backups\app_pre_companion_port_20261203.zip (source/docs/tests/tools). No working-tree changes. Now I’m capturing the reference details needed for the findings note.       Backup is in place. Now finishing the audit — I need the full current overlay/behaviour/library code plus the reference interaction details before writing the findings note.
+
+The reference confirms the full interaction model. Before coding I’m verifying every copied frame byte-for-byte and checking which packages carry blink/pose-label metadata.
+
+Audit is clean: 143 packages, 53,547,587 bytes, zero missing/mismatched/extra frames. Only Hitori and Dazai carry blink eye boxes (12 frames total), and only Dazai/Gojo carry pose-label overrides. I’m recording the findings before editing code.
+
+Findings note written. Now I’m extending the generated model for pose labels and blink boxes, then regenerating the catalogue without touching any PNG bytes.
+
+Catalogue regenerated and verified. Now the overlay: full-screen roam, 2D throw/bounce, pose panel, hearts/sparkles, blinks, 96/120 px sizing, and the gallery action.
+
+The generated seed now carries Dazai/Gojo labels and Hitori/Dazai blink boxes, and the byte check still passes. I’m adding the supplied per-frame used rectangles too, so walking frames stay horizontally centered like the Godot renderer.

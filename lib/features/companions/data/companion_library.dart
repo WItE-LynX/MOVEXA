@@ -75,6 +75,10 @@ enum CompanionUnlockResult {
 }
 
 /// Companion preferences, the unlocked shelf and the token boundary.
+///
+/// Hitori Gotou is the one free companion. Everything else stays locked at its
+/// token price and unlocks only through the existing ledger (mock in debug and
+/// profile builds, read-only "coming with accounts" in release).
 class CompanionLibrary {
   CompanionLibrary({
     required this.settings,
@@ -97,6 +101,8 @@ class CompanionLibrary {
   List<CompanionSeed> get companions => kCompanions;
 
   CompanionSeed get firstCompanion => kCompanions.first;
+
+  int get count => kCompanions.length;
 
   CompanionSeed? byId(String? id) {
     if (id == null) return null;
@@ -176,7 +182,9 @@ class CompanionLibrary {
   void setSpeed(CompanionSpeed value) =>
       settings.setPrefString(speedKey, value.name);
 
-  bool get roamAnywhere => settings.getPref<bool>(roamKey, false);
+  /// Full-screen roaming is the default. The switch remains available for
+  /// users who prefer the old floor-only walk.
+  bool get roamAnywhere => settings.getPref<bool>(roamKey, true);
 
   void setRoamAnywhere(bool value) => settings.setPrefBool(roamKey, value);
 
@@ -197,13 +205,15 @@ class CompanionLibrary {
   void setIdleBehaviour(CompanionIdleBehaviour value) =>
       settings.setPrefString(idleKey, value.name);
 
+  /// The verified target is 30 fps. Performance mode lowers the overlay to
+  /// 12 fps; the user-facing switch keeps 30 fps or 12 fps.
   int get frameRateCap {
-    final int value = settings.getPref<int>(fpsKey, 24);
-    return value == 12 ? 12 : 24;
+    final int value = settings.getPref<int>(fpsKey, 30);
+    return value == 12 ? 12 : 30;
   }
 
   void setFrameRateCap(int value) =>
-      settings.setPrefInt(fpsKey, value == 12 ? 12 : 24);
+      settings.setPrefInt(fpsKey, value == 12 ? 12 : 30);
 
   /// Presentation preferences only. Unlocks and the mock token balance are
   /// purchases/dev state and are deliberately kept.
@@ -247,6 +257,7 @@ class CompanionVisibilityPolicy {
     'DrmPlayerScreen',
     'TvPlayerScreen',
     'LocalVideoPlayerScreen',
+    'SenpaiScreen',
   };
 
   static const Set<String> mainTabs = <String>{

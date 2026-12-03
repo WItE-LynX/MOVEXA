@@ -25,26 +25,27 @@ const List<CompanionSeed> kCompanions = <CompanionSeed>[
       "shy": CompanionClip(frames: <int>[8], fps: 1),
       "joy": CompanionClip(frames: <int>[9, 10], fps: 9, y: 2),
       "sit": CompanionClip(frames: <int>[11], fps: 1, y: 3),
-      "sleep": CompanionClip(
-          frames: <int>[34, 35, 36, 35], fps: 0.9, scale: 0.86, y: 8),
+      "sleep": CompanionClip(frames: <int>[34, 35, 36, 35], fps: 0.9, scale: 0.86, y: 8),
       "guitar": CompanionClip(frames: <int>[15, 16, 17, 16], fps: 7, y: 4),
-      "sad":
-          CompanionClip(frames: <int>[31, 32, 33, 32], fps: 3.2, scale: 0.86),
+      "sad": CompanionClip(frames: <int>[31, 32, 33, 32], fps: 3.2, scale: 0.86),
       "angry": CompanionClip(frames: <int>[32, 33], fps: 5.5, scale: 0.86),
-      "melt": CompanionClip(
-          frames: <int>[20, 21, 22, 21], fps: 2.2, scale: 0.86, y: 8),
-      "box": CompanionClip(
-          frames: <int>[27, 28, 29], fps: 3.5, hold: true, scale: 0.88, y: 3),
-      "roll": CompanionClip(
-          frames: <int>[23, 24, 25, 24], fps: 10, scale: 0.88, y: 32),
-      "crawl": CompanionClip(
-          frames: <int>[34, 35, 36, 35], fps: 5, scale: 0.86, y: 8),
+      "melt": CompanionClip(frames: <int>[20, 21, 22, 21], fps: 2.2, scale: 0.86, y: 8),
+      "box": CompanionClip(frames: <int>[27, 28, 29], fps: 3.5, hold: true, scale: 0.88, y: 3),
+      "roll": CompanionClip(frames: <int>[23, 24, 25, 24], fps: 10, scale: 0.88, y: 32),
+      "crawl": CompanionClip(frames: <int>[34, 35, 36, 35], fps: 5, scale: 0.86, y: 8),
       "flop": CompanionClip(frames: <int>[18], fps: 1, y: 2),
       "panic": CompanionClip(frames: <int>[26], fps: 1),
-      "fall":
-          CompanionClip(frames: <int>[23, 24, 25, 24], fps: 12, scale: 0.88),
+      "fall": CompanionClip(frames: <int>[23, 24, 25, 24], fps: 12, scale: 0.88),
       "drag": CompanionClip(frames: <int>[9, 10], fps: 10, y: 2),
       "go_out": CompanionClip(frames: <int>[46], fps: 1),
+    },
+    eyes: <int, List<CompanionEye>>{
+      1: <CompanionEye>[CompanionEye(49, 24, 14, 17), CompanionEye(64, 24, 16, 17)],
+      2: <CompanionEye>[CompanionEye(49, 24, 14, 17), CompanionEye(64, 24, 16, 17)],
+      3: <CompanionEye>[CompanionEye(49, 24, 14, 17), CompanionEye(64, 24, 16, 17)],
+      4: <CompanionEye>[CompanionEye(49, 24, 15, 16), CompanionEye(65, 24, 16, 17)],
+      5: <CompanionEye>[CompanionEye(46, 24, 19, 16), CompanionEye(63, 24, 11, 15)],
+      6: <CompanionEye>[CompanionEye(56, 24, 11, 15), CompanionEye(63, 24, 19, 16)],
     },
   ),
   CompanionSeed(
@@ -69,23 +70,30 @@ const List<CompanionSeed> kCompanions = <CompanionSeed>[
       "joy": CompanionClip(frames: <int>[9, 10], fps: 9, y: 2),
       "sit": CompanionClip(frames: <int>[26], fps: 1, scale: 0.97, y: 3),
       "sleep": CompanionClip(frames: <int>[18], fps: 1, scale: 0.86, y: 4),
-      "guitar": CompanionClip(
-          frames: <int>[31, 32, 31, 33], fps: 7, scale: 0.88, y: 4),
+      "guitar": CompanionClip(frames: <int>[31, 32, 31, 33], fps: 7, scale: 0.88, y: 4),
       "sad": CompanionClip(frames: <int>[11], fps: 1, scale: 0.9, y: 3),
       "angry": CompanionClip(frames: <int>[7, 8], fps: 5.5),
-      "melt": CompanionClip(
-          frames: <int>[20, 21, 20, 21], fps: 2.2, scale: 0.86, y: 8),
-      "box": CompanionClip(
-          frames: <int>[39, 40, 41], fps: 3.5, hold: true, scale: 0.84, y: 2),
-      "roll": CompanionClip(
-          frames: <int>[23, 24, 25, 24], fps: 10, scale: 0.86, y: 32),
-      "crawl": CompanionClip(
-          frames: <int>[20, 21, 20, 21], fps: 5, scale: 0.86, y: 8),
+      "melt": CompanionClip(frames: <int>[20, 21, 20, 21], fps: 2.2, scale: 0.86, y: 8),
+      "box": CompanionClip(frames: <int>[39, 40, 41], fps: 3.5, hold: true, scale: 0.84, y: 2),
+      "roll": CompanionClip(frames: <int>[23, 24, 25, 24], fps: 10, scale: 0.86, y: 32),
+      "crawl": CompanionClip(frames: <int>[20, 21, 20, 21], fps: 5, scale: 0.86, y: 8),
       "flop": CompanionClip(frames: <int>[21], fps: 1, scale: 0.86, y: 2),
       "panic": CompanionClip(frames: <int>[19, 22], fps: 12, scale: 0.95),
       "fall": CompanionClip(frames: <int>[4, 19, 22, 19], fps: 12),
       "drag": CompanionClip(frames: <int>[9, 7, 1, 8, 10], fps: 10, y: 2),
       "go_out": CompanionClip(frames: <int>[13], fps: 1),
+    },
+    poseLabels: <String, String>{
+      "box": "Clone",
+      "guitar": "Hum",
+    },
+    eyes: <int, List<CompanionEye>>{
+      1: <CompanionEye>[CompanionEye(42, 41, 17, 13), CompanionEye(71, 41, 16, 13)],
+      2: <CompanionEye>[CompanionEye(42, 41, 17, 13), CompanionEye(71, 41, 16, 13)],
+      3: <CompanionEye>[CompanionEye(42, 41, 17, 13), CompanionEye(71, 41, 16, 13)],
+      34: <CompanionEye>[CompanionEye(42, 41, 17, 13), CompanionEye(71, 41, 16, 13)],
+      35: <CompanionEye>[CompanionEye(42, 41, 17, 13), CompanionEye(71, 41, 16, 13)],
+      36: <CompanionEye>[CompanionEye(42, 41, 17, 13), CompanionEye(71, 41, 16, 13)],
     },
   ),
   CompanionSeed(
@@ -109,23 +117,23 @@ const List<CompanionSeed> kCompanions = <CompanionSeed>[
       "shy": CompanionClip(frames: <int>[11], fps: 1),
       "joy": CompanionClip(frames: <int>[22], fps: 1),
       "sit": CompanionClip(frames: <int>[30], fps: 1, scale: 0.93),
-      "sleep":
-          CompanionClip(frames: <int>[31, 32, 33, 32], fps: 0.9, scale: 0.9),
+      "sleep": CompanionClip(frames: <int>[31, 32, 33, 32], fps: 0.9, scale: 0.9),
       "guitar": CompanionClip(frames: <int>[15], fps: 1),
       "sad": CompanionClip(frames: <int>[18], fps: 1, scale: 0.95),
       "angry": CompanionClip(frames: <int>[5, 6], fps: 5.5),
-      "melt":
-          CompanionClip(frames: <int>[20, 21, 20, 21], fps: 2.2, scale: 0.95),
-      "box": CompanionClip(
-          frames: <int>[43, 44, 45, 46], fps: 3.5, hold: true, scale: 0.84),
-      "roll": CompanionClip(
-          frames: <int>[23, 24, 25, 24], fps: 10, scale: 0.86, y: 10),
+      "melt": CompanionClip(frames: <int>[20, 21, 20, 21], fps: 2.2, scale: 0.95),
+      "box": CompanionClip(frames: <int>[43, 44, 45, 46], fps: 3.5, hold: true, scale: 0.84),
+      "roll": CompanionClip(frames: <int>[23, 24, 25, 24], fps: 10, scale: 0.86, y: 10),
       "crawl": CompanionClip(frames: <int>[20, 21], fps: 5, scale: 0.95),
       "flop": CompanionClip(frames: <int>[21], fps: 1, scale: 0.95),
       "panic": CompanionClip(frames: <int>[9, 10], fps: 12),
       "fall": CompanionClip(frames: <int>[4, 19, 22, 19], fps: 12),
       "drag": CompanionClip(frames: <int>[9, 8, 9, 8], fps: 10),
       "go_out": CompanionClip(frames: <int>[13], fps: 1),
+    },
+    poseLabels: <String, String>{
+      "box": "Clone",
+      "guitar": "Energy",
     },
   ),
   CompanionSeed(
@@ -3358,8 +3366,7 @@ const List<CompanionSeed> kCompanions = <CompanionSeed>[
       "sad": CompanionClip(frames: <int>[1, 2, 3, 4, 5, 6], fps: 2.2),
       "angry": CompanionClip(frames: <int>[1, 2, 3, 4, 5, 6], fps: 8),
       "melt": CompanionClip(frames: <int>[1, 2, 3, 4, 5, 6], fps: 2.2),
-      "box":
-          CompanionClip(frames: <int>[1, 2, 3, 4, 5, 6], fps: 3.2, hold: true),
+      "box": CompanionClip(frames: <int>[1, 2, 3, 4, 5, 6], fps: 3.2, hold: true),
       "roll": CompanionClip(frames: <int>[1, 2, 3, 4, 5, 6], fps: 9),
       "crawl": CompanionClip(frames: <int>[1, 2, 3, 4, 5, 6], fps: 5),
       "flop": CompanionClip(frames: <int>[1, 2, 3, 4, 5, 6], fps: 2),
@@ -4259,8 +4266,7 @@ const List<CompanionSeed> kCompanions = <CompanionSeed>[
       "sad": CompanionClip(frames: <int>[1], fps: 1),
       "angry": CompanionClip(frames: <int>[1], fps: 1),
       "melt": CompanionClip(frames: <int>[1], fps: 1),
-      "box":
-          CompanionClip(frames: <int>[1, 2, 3, 4, 5, 6], fps: 3.2, hold: true),
+      "box": CompanionClip(frames: <int>[1, 2, 3, 4, 5, 6], fps: 3.2, hold: true),
       "roll": CompanionClip(frames: <int>[1], fps: 1),
       "crawl": CompanionClip(frames: <int>[1, 2, 3, 4, 5, 6], fps: 5),
       "flop": CompanionClip(frames: <int>[1], fps: 1),

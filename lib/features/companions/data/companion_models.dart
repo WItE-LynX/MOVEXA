@@ -24,6 +24,30 @@ class CompanionClip {
   bool get isStill => frames.length <= 1;
 }
 
+/// One open-eye box in source-canvas pixels, used for the blink overlay.
+@immutable
+class CompanionEye {
+  const CompanionEye(this.left, this.top, this.width, this.height);
+
+  final double left;
+  final double top;
+  final double width;
+  final double height;
+}
+
+/// The used-pixel rectangle of one source frame, in canvas pixels.
+@immutable
+class CompanionRect {
+  const CompanionRect(this.left, this.top, this.width, this.height);
+
+  final double left;
+  final double top;
+  final double width;
+  final double height;
+
+  double get centerX => left + width * 0.5;
+}
+
 /// Immutable metadata for one supplied companion.
 @immutable
 class CompanionSeed {
@@ -40,6 +64,9 @@ class CompanionSeed {
     required this.previewFrame,
     required this.frameCount,
     required this.clips,
+    this.poseLabels = const <String, String>{},
+    this.eyes = const <int, List<CompanionEye>>{},
+    this.frameRects = const <int, CompanionRect>{},
   });
 
   final String id;
@@ -50,6 +77,9 @@ class CompanionSeed {
   /// ARGB colour from the supplied accent hex.
   final int accent;
   final int order;
+
+  /// Hitori Gotou is the one free companion; every other companion is sold
+  /// through the existing token ledger.
   final bool free;
   final int tokenPrice;
   final int canvas;
@@ -57,11 +87,29 @@ class CompanionSeed {
   final int frameCount;
   final Map<String, CompanionClip> clips;
 
+  /// Supplied pose-menu overrides, for example Dazai guitar -> Hum.
+  final Map<String, String> poseLabels;
+
+  /// Supplied open-eye boxes by source frame number.
+  final Map<int, List<CompanionEye>> eyes;
+
+  /// Supplied used-pixel rectangles by source frame number.
+  final Map<int, CompanionRect> frameRects;
+
   Color get accentColor => Color(accent);
 
   CompanionClip get idle => clip('idle');
 
   CompanionClip clip(String name) => clips[name] ?? clips['idle']!;
+
+  String poseLabel(String key, String fallback) => poseLabels[key] ?? fallback;
+
+  List<CompanionEye> eyesFor(int frame) =>
+      eyes[frame] ?? const <CompanionEye>[];
+
+  CompanionRect? frameRect(int frame) => frameRects[frame];
+
+  bool get canBlink => eyes.isNotEmpty;
 
   String frameAsset(int frame) =>
       'assets/companions/$id/frame${frame.toString().padLeft(2, '0')}.png';

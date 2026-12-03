@@ -1473,8 +1473,14 @@ class AppSettingsController extends ChangeNotifier {
     final String trimmed = name.trim();
     if (trimmed.isEmpty || hasCustomListName(trimmed, type)) return null;
     final DateTime now = DateTime.now();
+    String id = 'cl_${now.microsecondsSinceEpoch}';
+    int suffix = 0;
+    while (_customLists.any((CustomList list) => list.id == id)) {
+      suffix++;
+      id = 'cl_${now.microsecondsSinceEpoch}_$suffix';
+    }
     final CustomList list = CustomList(
-      id: 'cl_${now.microsecondsSinceEpoch}',
+      id: id,
       name: trimmed,
       contentType: type,
       createdAt: now,

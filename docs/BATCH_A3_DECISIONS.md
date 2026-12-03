@@ -1,0 +1,8 @@
+# Batch A3 — decision log
+
+| ID | decision | why | how to change |
+|---|---|---|---|
+| A3-D01 | The Senpai shelf keeps **Hitori Gotou as the only free companion**; the other 142 stay locked at 90 tokens through the existing `TokenService` (mock ledger in debug/profile, read-only "coming with accounts" in release). | CR-47 in `BATCH_A3.md` is marked "my words, final". `docs/COMPANION_PORT_FINDINGS.md` item 8 (all companions free) came from the reference-app port notes and contradicts that final rule. The task file wins. | Change `FREE_COMPANION_ID` / `TOKEN_PRICE` in `tools/generate_companion_assets.py`, regenerate the seed, and update `CompanionLibrary` + `SenpaiScreen`. |
+| A3-D02 | `CompanionBehavior.longPress` and the legacy fall→flop settling stay for the STEP 0 repair only. STEP 1 replaces long press with the pose panel and swaps in the 2D throw/bounce physics. | STEP 0 must commit a green WIP without discarding the in-progress behaviour rewrite. | Remove the compatibility block in STEP 1 and update the overlay/tests. |
+| A3-D03 | Custom-list ids get a collision suffix (`cl_<micros>_<n>`) when two lists are created in the same microsecond. | `phase4_m4_test` failed consistently because both ids were `cl_1796298240413730`; a real bug unrelated to the companion port. | Revert if ids must stay strictly `cl_<micros>`; the UI treats ids as opaque. |
+| A3-D04 | STEP 0 repair restored `free` / `tokenPrice` / `unlockedIds` in the companion data layer instead of rewriting the three existing lock-aware screens to the all-free model. | The screens already implement CR-47's final token rule exactly; only the data layer had drifted. | Rework all three screens and the ledger boundary together. |

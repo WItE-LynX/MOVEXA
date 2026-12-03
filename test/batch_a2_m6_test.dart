@@ -149,11 +149,11 @@ void main() {
       expect(library.activeCompanion.id, 'hitori');
       expect(library.size, CompanionSize.medium);
       expect(library.speed, CompanionSpeed.normal);
-      expect(library.roamAnywhere, isFalse);
+      expect(library.roamAnywhere, isTrue);
       expect(library.reactions, isTrue);
       expect(library.scope, CompanionShowScope.mainTabs);
       expect(library.idleBehaviour, CompanionIdleBehaviour.wander);
-      expect(library.frameRateCap, 24);
+      expect(library.frameRateCap, 30);
       expect(library.isUnlocked(gojo), isTrue);
       expect(tokens.balance, 210);
     });
@@ -360,7 +360,7 @@ void main() {
     );
     await tester.tap(find.byKey(const ValueKey<String>('companion-roam')));
     await tester.pumpAndSettle();
-    expect(settings.getPref<bool>(CompanionLibrary.roamKey, false), isTrue);
+    expect(settings.getPref<bool>(CompanionLibrary.roamKey, true), isFalse);
 
     await tester.tap(find.byKey(const ValueKey<String>('companion-reactions')));
     await tester.pumpAndSettle();
@@ -390,7 +390,7 @@ void main() {
       const ValueKey<String>('companion-fps'),
       '12 fps',
     );
-    expect(settings.getPref<int>(CompanionLibrary.fpsKey, 24), 12);
+    expect(settings.getPref<int>(CompanionLibrary.fpsKey, 30), 12);
 
     await scrollUntilFound(
       tester,
