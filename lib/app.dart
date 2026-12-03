@@ -7,6 +7,7 @@ import 'core/diagnostics/frame_timing_recorder.dart';
 import 'core/services/launcher_icon.dart';
 import 'core/settings/app_settings.dart';
 import 'core/theme/app_theme.dart';
+import 'features/companions/companion_overlay.dart';
 import 'features/startup/splash_screen.dart';
 
 class MovexaApp extends StatefulWidget {
@@ -14,16 +15,23 @@ class MovexaApp extends StatefulWidget {
     super.key,
     required this.settings,
     this.home,
+    this.companionMotion = true,
   });
 
   final AppSettingsController settings;
   final Widget? home;
+
+  /// Tests hold the companion on one frame so `pumpAndSettle` cannot chase a
+  /// perpetual ticker. Production keeps the default.
+  final bool companionMotion;
 
   @override
   State<MovexaApp> createState() => _MovexaAppState();
 }
 
 class _MovexaAppState extends State<MovexaApp> with WidgetsBindingObserver {
+  late final CompanionRouteTracker _companionTracker = CompanionRouteTracker();
+
   @override
   void initState() {
     super.initState();
@@ -58,14 +66,16 @@ class _MovexaAppState extends State<MovexaApp> with WidgetsBindingObserver {
         final bool light = settings.themeMode == AppThemeMode.light ||
             (settings.themeMode == AppThemeMode.system &&
                 platform == Brightness.light);
+        final List<NavigatorObserver> observers = <NavigatorObserver>[
+          if (kProfileMode) FrameTimingNavigatorObserver(),
+          _companionTracker,
+        ];
         return AppSettingsScope(
           settings: settings,
           child: MaterialApp(
             title: 'MOVEXA',
             debugShowCheckedModeBanner: false,
-            navigatorObservers: kProfileMode
-                ? <NavigatorObserver>[FrameTimingNavigatorObserver()]
-                : const <NavigatorObserver>[],
+            navigatorObservers: observers,
             theme: AppTheme.build(
               light: light,
               dim: settings.dim,
@@ -89,7 +99,11 @@ class _MovexaAppState extends State<MovexaApp> with WidgetsBindingObserver {
                 data: MediaQuery.of(context).copyWith(
                   textScaler: TextScaler.linear(settings.textScale),
                 ),
-                child: child ?? const SizedBox.shrink(),
+                child: CompanionOverlay(
+                  tracker: _companionTracker,
+                  motionEnabled: widget.companionMotion,
+                  child: child ?? const SizedBox.shrink(),
+                ),
               );
             },
             home: widget.home ?? const SplashScreen(),

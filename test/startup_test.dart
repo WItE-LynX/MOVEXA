@@ -248,7 +248,10 @@ void main() {
     });
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     await tester.pumpWidget(
-      MovexaApp(settings: AppSettingsController(prefs)),
+      MovexaApp(
+        settings: AppSettingsController(prefs),
+        companionMotion: false,
+      ),
     );
     await tester.pump();
 

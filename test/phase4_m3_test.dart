@@ -20,7 +20,9 @@ Future<void> _bootToShell(
   AppSettingsController settings,
 ) async {
   settings.selectProfile();
-  await tester.pumpWidget(MovexaApp(settings: settings));
+  await tester.pumpWidget(
+    MovexaApp(settings: settings, companionMotion: false),
+  );
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 1600));
   await tester.pumpAndSettle();
@@ -100,10 +102,19 @@ void main() {
       find.byKey(const ValueKey<String>('senpai-screen')),
       findsOneWidget,
     );
-    expect(find.text('Companions coming soon.'), findsOneWidget);
+    expect(find.text('Companions coming soon.'), findsNothing);
+    expect(find.text('143 companions'), findsOneWidget);
+    expect(find.text('Hitori Gotou'), findsWidgets);
+    expect(
+      find.byKey(const ValueKey<String>('companion-card-hitori')),
+      findsOneWidget,
+    );
     expect(find.text('Free'), findsOneWidget);
-    expect(find.text('Unlock with tokens'), findsNWidgets(3));
-    expect(find.textContaining('Transparent PNG or WebP'), findsOneWidget);
+    expect(find.text('90 tokens'), findsWidgets);
+    expect(
+      find.byKey(const ValueKey<String>('companion-filter-locked')),
+      findsOneWidget,
+    );
 
     await tester.pageBack();
     await tester.pumpAndSettle();

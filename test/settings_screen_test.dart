@@ -386,6 +386,11 @@ void main() {
     await tester.tap(find.byKey(const ValueKey<String>('companion-toggle')));
     await tester.pumpAndSettle();
     expect(settings.companionEnabled, isFalse);
+    await scrollUntilFound(
+      tester,
+      find.byKey(const ValueKey<String>('artwork-toggle')),
+      const ValueKey<String>('settings-page-Companion and artwork'),
+    );
     await tester.tap(find.byKey(const ValueKey<String>('artwork-toggle')));
     await tester.pumpAndSettle();
     expect(settings.decorativeArtwork, isTrue);

@@ -12,7 +12,9 @@ Future<void> _bootToProfileGate(
   AppSettingsController settings,
 ) async {
   settings.completeOnboarding();
-  await tester.pumpWidget(MovexaApp(settings: settings));
+  await tester.pumpWidget(
+    MovexaApp(settings: settings, companionMotion: false),
+  );
   await tester.pump();
   expect(find.byKey(const ValueKey<String>('splash-screen')), findsOneWidget);
   await tester.pump(const Duration(milliseconds: 1600));

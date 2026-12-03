@@ -1,140 +1,435 @@
 import 'package:flutter/material.dart';
 
+import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
-import '../../core/ui/artwork.dart';
+import '../../core/tokens/token_service.dart';
+import '../../core/ui/app_dialog.dart';
 import '../../core/ui/page_scaffold.dart';
+import '../companions/data/companion_library.dart';
+import '../companions/data/companion_models.dart';
 
-/// S88 — Senpai companions (shell only).
+/// S88 — Senpai companion gallery (CR-42).
 ///
-/// Phase 4 ships the hamburger entry, the empty state and the free/locked
-/// placeholder cards. Roaming, touch reactions, idle animation and token
-/// unlock are explicitly not built; no third-party character art is used.
-class SenpaiScreen extends StatelessWidget {
+/// The shelf follows the supplied 143-companion library. Hitori Gotou is the
+/// first companion and is always free. Every other card is locked at the same
+/// token price; the local ledger can only be granted in debug/profile builds.
+class SenpaiScreen extends StatefulWidget {
   const SenpaiScreen({super.key});
 
-  static const List<_CompanionSlot> _slots = <_CompanionSlot>[
-    _CompanionSlot(
-      name: 'Senpai',
-      tagline: 'Your first companion',
-      artIndex: 0,
-      free: true,
-    ),
-    _CompanionSlot(
-      name: 'Kohai',
-      tagline: 'Unlocks with tokens',
-      artIndex: 2,
-    ),
-    _CompanionSlot(
-      name: 'Sensei',
-      tagline: 'Unlocks with tokens',
-      artIndex: 5,
-    ),
-    _CompanionSlot(
-      name: 'Rival',
-      tagline: 'Unlocks with tokens',
-      artIndex: 6,
-    ),
-  ];
+  @override
+  State<SenpaiScreen> createState() => _SenpaiScreenState();
+}
+
+enum _ShelfFilter { all, unlocked, locked }
+
+class _SenpaiScreenState extends State<SenpaiScreen> {
+  _ShelfFilter _filter = _ShelfFilter.all;
+
+  void _showMessage(BuildContext context, String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  void _summon(CompanionLibrary library, CompanionSeed seed) {
+    library.select(seed);
+    _showMessage(context, '${seed.name} summoned.');
+  }
+
+  void _dismiss(CompanionLibrary library, CompanionSeed seed) {
+    library.dismiss();
+    _showMessage(context, '${seed.name} dismissed.');
+  }
+
+  void _unlock(CompanionLibrary library, CompanionSeed seed) {
+    final CompanionUnlockResult result = library.unlock(seed);
+    switch (result) {
+      case CompanionUnlockResult.unlocked:
+        library.select(seed);
+        _showMessage(context, '${seed.name} unlocked and summoned.');
+        return;
+      case CompanionUnlockResult.alreadyUnlocked:
+        library.select(seed);
+        return;
+      case CompanionUnlockResult.notEnoughTokens:
+        showAppDialog(
+          context,
+          title: 'Not enough tokens',
+          message:
+              '${seed.name} costs ${seed.tokenPrice} tokens. The DEV grant is '
+              'in the top-right menu; the real ledger arrives with accounts.',
+          confirmLabel: 'OK',
+          cancelLabel: 'Close',
+        );
+        return;
+      case CompanionUnlockResult.readOnly:
+        _showMessage(context, 'Unlock with tokens, coming with accounts.');
+        return;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppSettingsController settings = AppSettingsScope.of(context);
+    final AppPalette palette = AppPalette.of(context);
+    final CompanionLibrary library = CompanionLibrary(settings: settings);
+    final MockTokenService? mock = library.tokens is MockTokenService
+        ? library.tokens as MockTokenService
+        : null;
+    final List<CompanionSeed> seeds = <CompanionSeed>[
+      for (final CompanionSeed seed in library.companions)
+        if (_filter == _ShelfFilter.all ||
+            (_filter == _ShelfFilter.unlocked && library.isUnlocked(seed)) ||
+            (_filter == _ShelfFilter.locked && !library.isUnlocked(seed)))
+          seed,
+    ];
+
+    return AnimatedBuilder(
+      animation: settings,
+      builder: (BuildContext context, Widget? _) {
+        return AppPageScaffold(
+          key: const ValueKey<String>('senpai-screen'),
+          title: 'Senpai',
+          actions: <Widget>[
+            _BalanceChip(balance: library.tokens.balance),
+            if (mock != null)
+              PopupMenuButton<String>(
+                key: const ValueKey<String>('companion-dev-menu'),
+                tooltip: 'Companion dev tools',
+                onSelected: (String value) {
+                  if (value == 'grant') {
+                    final int next = mock.grant(300);
+                    _showMessage(context, 'Granted 300 tokens. Balance $next.');
+                  }
+                },
+                itemBuilder: (BuildContext context) =>
+                    const <PopupMenuEntry<String>>[
+                  PopupMenuItem<String>(
+                    value: 'grant',
+                    child: Text('Grant 300 tokens (DEV)'),
+                  ),
+                ],
+              ),
+          ],
+          body: CustomScrollView(
+            slivers: <Widget>[
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.pageInset,
+                  AppSpacing.x2,
+                  AppSpacing.pageInset,
+                  AppSpacing.x4,
+                ),
+                sliver: SliverToBoxAdapter(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      _ActiveCard(
+                        library: library,
+                        onSummon: () =>
+                            _summon(library, library.activeCompanion),
+                        onDismiss: () =>
+                            _dismiss(library, library.activeCompanion),
+                      ),
+                      const SizedBox(height: AppSpacing.x5),
+                      Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: Text(
+                              '${library.companions.length} companions',
+                              style: AppText.headline,
+                            ),
+                          ),
+                          Text(
+                            '${library.unlockedCount} unlocked',
+                            style: AppText.caption.copyWith(
+                              color: palette.textTertiary,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.x1),
+                      Text(
+                        'Free companion plus locked art. Token unlocks work in '
+                        'debug and profile builds; release builds wait for accounts.',
+                        style: AppText.caption.copyWith(
+                          color: palette.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.x3),
+                      Wrap(
+                        spacing: AppSpacing.x2,
+                        runSpacing: AppSpacing.x2,
+                        children: <Widget>[
+                          for (final _ShelfFilter filter in _ShelfFilter.values)
+                            ChoiceChip(
+                              key: ValueKey<String>(
+                                'companion-filter-${filter.name}',
+                              ),
+                              label: Text(_filterLabel(filter, library)),
+                              selected: _filter == filter,
+                              onSelected: (_) =>
+                                  setState(() => _filter = filter),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.pageInset,
+                  0,
+                  AppSpacing.pageInset,
+                  AppSpacing.x8,
+                ),
+                sliver: SliverGrid(
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    crossAxisSpacing: AppSizes.gridSpacing,
+                    mainAxisSpacing: AppSizes.gridSpacing,
+                    childAspectRatio: 0.70,
+                  ),
+                  delegate: SliverChildBuilderDelegate(
+                    (BuildContext context, int index) {
+                      final CompanionSeed seed = seeds[index];
+                      return _CompanionCard(
+                        key: ValueKey<String>('companion-card-${seed.id}'),
+                        seed: seed,
+                        library: library,
+                        onSummon: () => _summon(library, seed),
+                        onDismiss: () => _dismiss(library, seed),
+                        onUnlock: () => _unlock(library, seed),
+                      );
+                    },
+                    childCount: seeds.length,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  String _filterLabel(_ShelfFilter filter, CompanionLibrary library) {
+    switch (filter) {
+      case _ShelfFilter.all:
+        return 'All';
+      case _ShelfFilter.unlocked:
+        return 'Unlocked';
+      case _ShelfFilter.locked:
+        return 'Locked';
+    }
+  }
+}
+
+class _BalanceChip extends StatelessWidget {
+  const _BalanceChip({required this.balance});
+
+  final int balance;
 
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
-    return AppPageScaffold(
-      key: const ValueKey<String>('senpai-screen'),
-      title: 'Senpai',
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.pageInset,
-          AppSpacing.x2,
-          AppSpacing.pageInset,
-          AppSpacing.x8,
-        ),
+    return Container(
+      key: const ValueKey<String>('companion-balance'),
+      margin: const EdgeInsets.symmetric(vertical: AppSpacing.x2),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.x3,
+        vertical: AppSpacing.x1,
+      ),
+      decoration: BoxDecoration(
+        color: palette.surface2,
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+        border: Border.all(color: palette.divider),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          Container(
-            padding: const EdgeInsets.all(AppSpacing.x5),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(AppRadius.card),
-              border: Border.all(color: palette.divider),
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: <Color>[
-                  palette.accent.withValues(alpha: 0.14),
-                  palette.surface,
-                ],
-              ),
-            ),
+          Icon(Icons.workspace_premium_outlined,
+              size: 16, color: palette.accent),
+          const SizedBox(width: AppSpacing.x1),
+          Text('$balance', style: AppText.rowLabel),
+        ],
+      ),
+    );
+  }
+}
+
+class _ActiveCard extends StatelessWidget {
+  const _ActiveCard({
+    required this.library,
+    required this.onSummon,
+    required this.onDismiss,
+  });
+
+  final CompanionLibrary library;
+  final VoidCallback onSummon;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    final CompanionSeed active = library.activeCompanion;
+    final bool visible = library.visible;
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.x4),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(color: palette.divider),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: <Color>[
+            active.accentColor.withValues(alpha: 0.20),
+            palette.surface,
+          ],
+        ),
+      ),
+      child: Row(
+        children: <Widget>[
+          _Preview(seed: active, size: 74, dimmed: !visible),
+          const SizedBox(width: AppSpacing.x4),
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Text('Companions coming soon.', style: AppText.headline),
+                Text(active.name, style: AppText.rowTitle),
+                const SizedBox(height: 2),
+                Text(
+                  active.source,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.caption.copyWith(color: palette.textSecondary),
+                ),
                 const SizedBox(height: AppSpacing.x2),
                 Text(
-                  'Original chibi companions will live on top of MOVEXA, '
-                  'roam the screen and react when you touch them. This build '
-                  'shows the shell only.',
-                  style: AppText.body.copyWith(color: palette.textSecondary),
+                  visible ? 'Roaming now' : 'Dismissed',
+                  style: AppText.caption.copyWith(
+                    color: visible ? palette.accent : palette.textTertiary,
+                  ),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: AppSpacing.x5),
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: _slots.length,
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              crossAxisSpacing: AppSizes.gridSpacing,
-              mainAxisSpacing: AppSizes.gridSpacing,
-              childAspectRatio: 0.86,
-            ),
-            itemBuilder: (BuildContext context, int index) {
-              return _CompanionCard(slot: _slots[index]);
-            },
+          const SizedBox(width: AppSpacing.x2),
+          FilledButton.tonal(
+            key: const ValueKey<String>('companion-active-toggle'),
+            onPressed: visible ? onDismiss : onSummon,
+            child: Text(visible ? 'Dismiss' : 'Summon'),
           ),
-          const SizedBox(height: AppSpacing.x5),
-          Container(
-            padding: const EdgeInsets.all(AppSpacing.x4),
-            decoration: BoxDecoration(
-              color: palette.surface,
-              borderRadius: BorderRadius.circular(AppRadius.card),
-              border: Border.all(color: palette.divider),
+        ],
+      ),
+    );
+  }
+}
+
+class _CompanionCard extends StatelessWidget {
+  const _CompanionCard({
+    super.key,
+    required this.seed,
+    required this.library,
+    required this.onSummon,
+    required this.onDismiss,
+    required this.onUnlock,
+  });
+
+  final CompanionSeed seed;
+  final CompanionLibrary library;
+  final VoidCallback onSummon;
+  final VoidCallback onDismiss;
+  final VoidCallback onUnlock;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    final bool unlocked = library.isUnlocked(seed);
+    final bool active =
+        library.activeCompanion.id == seed.id && library.visible;
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(
+          color: active ? palette.accent : palette.divider,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Expanded(
+            child: Stack(
+              fit: StackFit.expand,
+              children: <Widget>[
+                ColoredBox(
+                  color: Color.alphaBlend(
+                    seed.accentColor.withValues(alpha: 0.12),
+                    palette.surface2,
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(AppSpacing.x3),
+                  child: _Preview(
+                    seed: seed,
+                    size: 96,
+                    dimmed: !unlocked,
+                  ),
+                ),
+                Positioned(
+                  top: AppSpacing.x2,
+                  left: AppSpacing.x2,
+                  child: _StatePill(
+                    label: seed.free
+                        ? 'Free'
+                        : unlocked
+                            ? 'Unlocked'
+                            : '${seed.tokenPrice} tokens',
+                    accent: seed.free || unlocked,
+                  ),
+                ),
+                if (!unlocked)
+                  Positioned(
+                    top: AppSpacing.x2,
+                    right: AppSpacing.x2,
+                    child: Icon(
+                      Icons.lock_outline_rounded,
+                      size: 18,
+                      color: palette.textSecondary,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.x3,
+              AppSpacing.x2,
+              AppSpacing.x3,
+              AppSpacing.x3,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    Icon(
-                      Icons.lock_clock_outlined,
-                      size: 18,
-                      color: palette.textSecondary,
-                    ),
-                    const SizedBox(width: AppSpacing.x2),
-                    Expanded(
-                      child: Text(
-                        'Not enabled in this build',
-                        style: AppText.rowTitle,
-                      ),
-                    ),
-                  ],
+                Text(
+                  seed.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.rowTitle,
+                ),
+                Text(
+                  seed.source,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.caption.copyWith(color: palette.textTertiary),
                 ),
                 const SizedBox(height: AppSpacing.x2),
-                Text(
-                  'Roaming, touch reactions, idle animation and token unlock '
-                  'arrive in a later phase. The first companion is free; the '
-                  'others use the token system when it exists.',
-                  style: AppText.caption.copyWith(color: palette.textSecondary),
-                ),
-                const SizedBox(height: AppSpacing.x3),
-                Text('Asset request', style: AppText.overline),
-                const SizedBox(height: AppSpacing.x1),
-                Text(
-                  'Transparent PNG or WebP, at least 1024 px tall, one neutral '
-                  'idle pose and 2–3 reaction poses per companion. Original '
-                  'characters only; no third-party character or logo.',
-                  style: AppText.caption.copyWith(color: palette.textSecondary),
+                SizedBox(
+                  width: double.infinity,
+                  child: _action(context, palette, unlocked, active),
                 ),
               ],
             ),
@@ -143,128 +438,96 @@ class SenpaiScreen extends StatelessWidget {
       ),
     );
   }
+
+  Widget _action(
+    BuildContext context,
+    AppPalette palette,
+    bool unlocked,
+    bool active,
+  ) {
+    if (!unlocked) {
+      if (!library.tokens.isMock) {
+        return Text(
+          'Unlock with tokens, coming with accounts',
+          key: ValueKey<String>('companion-action-${seed.id}'),
+          style: AppText.caption.copyWith(color: palette.textTertiary),
+        );
+      }
+      return OutlinedButton(
+        key: ValueKey<String>('companion-action-${seed.id}'),
+        onPressed: onUnlock,
+        child: Text('Unlock · ${seed.tokenPrice}'),
+      );
+    }
+    return FilledButton.tonal(
+      key: ValueKey<String>('companion-action-${seed.id}'),
+      onPressed: active ? onDismiss : onSummon,
+      child: Text(active ? 'Dismiss' : 'Summon'),
+    );
+  }
 }
 
-class _CompanionSlot {
-  const _CompanionSlot({
-    required this.name,
-    required this.tagline,
-    required this.artIndex,
-    this.free = false,
+class _Preview extends StatelessWidget {
+  const _Preview({
+    required this.seed,
+    required this.size,
+    required this.dimmed,
   });
 
-  final String name;
-  final String tagline;
-  final int artIndex;
-  final bool free;
-}
-
-class _CompanionCard extends StatelessWidget {
-  const _CompanionCard({required this.slot});
-
-  final _CompanionSlot slot;
+  final CompanionSeed seed;
+  final double size;
+  final bool dimmed;
 
   @override
   Widget build(BuildContext context) {
-    final AppPalette palette = AppPalette.of(context);
-    return Semantics(
-      label: '${slot.name}, ${slot.free ? 'free' : 'locked'}',
-      child: Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(AppRadius.card),
-          border: Border.all(color: palette.divider),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Stack(
-          fit: StackFit.expand,
-          children: <Widget>[
-            Artwork(
-              artIndex: slot.artIndex,
-              seed: slot.name,
-              glyphSize: 96,
-              glyphOpacity: 0.10,
-              dim: 0.28,
-            ),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: <Color>[
-                    Colors.transparent,
-                    AppColors.overlayStrong,
-                    palette.bg,
-                  ],
-                  stops: const <double>[0, 0.62, 1],
-                ),
-              ),
-            ),
-            Positioned(
-              top: AppSpacing.x3,
-              right: AppSpacing.x3,
-              child: _SlotPill(free: slot.free),
-            ),
-            if (!slot.free)
-              Center(
-                child: Icon(
-                  Icons.lock_outline_rounded,
-                  size: 30,
-                  color: Colors.white.withValues(alpha: 0.55),
-                ),
-              ),
-            Positioned(
-              left: AppSpacing.x3,
-              right: AppSpacing.x3,
-              bottom: AppSpacing.x3,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(
-                    slot.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppText.rowTitle,
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    slot.tagline,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppText.caption.copyWith(
-                      color: palette.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
+    return Center(
+      child: Opacity(
+        opacity: dimmed ? 0.42 : 1,
+        child: Image.asset(
+          seed.previewAsset,
+          width: size,
+          height: size,
+          fit: BoxFit.contain,
+          cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).round(),
+          filterQuality: FilterQuality.medium,
+          errorBuilder:
+              (BuildContext context, Object error, StackTrace? stack) {
+            return Icon(
+              Icons.auto_awesome_rounded,
+              size: size * 0.55,
+              color: seed.accentColor,
+            );
+          },
         ),
       ),
     );
   }
 }
 
-class _SlotPill extends StatelessWidget {
-  const _SlotPill({required this.free});
+class _StatePill extends StatelessWidget {
+  const _StatePill({required this.label, required this.accent});
 
-  final bool free;
+  final String label;
+  final bool accent;
 
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
-    final Color color = free ? AppColors.success : palette.textSecondary;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.x2,
+        vertical: 2,
+      ),
       decoration: BoxDecoration(
-        color: AppColors.overlayBar,
+        color: accent
+            ? palette.accent.withValues(alpha: 0.16)
+            : palette.surface2.withValues(alpha: 0.88),
         borderRadius: BorderRadius.circular(AppRadius.pill),
-        border: Border.all(color: color.withValues(alpha: 0.42)),
       ),
       child: Text(
-        free ? 'Free' : 'Unlock with tokens',
-        style: AppText.pill.copyWith(
-          color: color,
-          fontWeight: FontWeight.w600,
+        label,
+        style: AppText.caption.copyWith(
+          color: accent ? palette.accent : palette.textSecondary,
         ),
       ),
     );
