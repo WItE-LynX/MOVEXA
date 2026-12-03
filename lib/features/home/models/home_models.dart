@@ -32,6 +32,11 @@ class MediaTitle {
     this.colour = '',
     this.demographic = '',
     this.region = '',
+    this.posterUrl,
+    this.bannerUrl,
+    this.trailerId,
+    this.providerAdult = false,
+    this.tags = const <String>[],
   });
 
   final String id;
@@ -95,6 +100,23 @@ class MediaTitle {
   /// intentionally separate from [origin] so `India` can expand into its
   /// region rows without inventing a second country.
   final String region;
+
+  /// Batch A3 CR-48: AniList image URLs. Null for local sample titles.
+  final String? posterUrl;
+  final String? bannerUrl;
+
+  /// Official YouTube trailer id from AniList. Never extracted.
+  final String? trailerId;
+
+  /// Provider adult flag (AniList `isAdult`). Kids Mode always hides it.
+  final bool providerAdult;
+
+  /// Provider tags used by the detail page and Kids Mode maturity gate.
+  final List<String> tags;
+
+  bool get hasNetworkArtwork =>
+      (posterUrl != null && posterUrl!.isNotEmpty) ||
+      (bannerUrl != null && bannerUrl!.isNotEmpty);
 
   /// CR-38: [type] is the title's format (TV, Movie, OVA, Manga, Novel...).
   String get format => type;

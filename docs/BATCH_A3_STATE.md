@@ -71,7 +71,7 @@ item 8, see `docs/BATCH_A3_DECISIONS.md` A3-D01):
 | Batch A2 M8 | PARTIAL | CR-46 fixes + 24 device captures; release build and final CR-45 tables open |
 | Batch A2 STEP 3 | NOT STARTED | `BATCH_A2_DEVICE_CHECKS.md` not written |
 | Batch A2 STEP 4 | NOT STARTED | `BATCH_A2_REPORT.md`, final scans, handoff refresh open |
-| Batch A3 STEP 2 (CR-48…CR-53) | NOT STARTED | — |
+| Batch A3 STEP 2 (CR-48...CR-53) | IN PROGRESS | M1 CR-48 DONE; M2...M6 open |
 | Batch A3 STEP 3 | NOT STARTED | — |
 | Batch A3 STEP 4 | NOT STARTED | — |
 
@@ -83,3 +83,25 @@ item 8, see `docs/BATCH_A3_DECISIONS.md` A3-D01):
 2. STEP 2: SPEC_V2 CR-47…CR-53, `docs/BATCH_A3_PLAN.md`, then M1…M6.
 3. STEP 3: CR-45 tables, release APK, `docs/BATCH_A3_DEVICE_CHECKS.md`, settings audit.
 4. STEP 4: trace, report, handoff, scans.
+
+## M1 — CR-48 AniList metadata (M1)
+
+- Added `lib/core/network/network_allowlist.dart`, `connectivity_probe.dart`,
+  `network_images.dart`; `lib/features/metadata/data/{metadata_transport,anilist_models,
+  anilist_queries,anilist_client,metadata_cache,metadata_mapping,metadata_provider,
+  anilist_provider,metadata_service}.dart`; `lib/core/ui/network_artwork.dart`.
+- One HTTPS transport, POST to `graphql.anilist.co` only, host allowlist rejects cleartext,
+  lookalike hosts, userinfo and non-443 ports. `INTERNET` was already declared; cleartext stays off.
+- Typed mapping to `MediaTitle` with CR-38 origin rules, `averageScore/10`, HTML stripping,
+  missing languages empty, AniList poster/banner/trailer fields, Kids Mode mature gate.
+- Home (Anime/Manga/Novel) tries six aliased AniList rails then falls back to the local seed;
+  Search merges AniList hits with local Movies & Series; Genres merges the AniList collection.
+- Disk cache under the app cache directory with TTL 6 h lists / 24 h details / 7 days
+  collections, 64 MB cap, stale-on-failure; in-flight dedupe, 30/min token bucket, 429
+  `Retry-After`, 15 s timeout.
+- Settings > Privacy Centre > Metadata and trailers: Online metadata, Load images,
+  Autoplay trailers, Clear metadata cache with size, AniList attribution; About links to
+  anilist.co through `url_launcher` (new pinned dependency 6.3.2, offline resolution).
+- Tests: `test/batch_a3_cr48_test.dart` — allowlist, lib URL scan, manifest, mapping,
+  origin rules, maturity, TTL, dedupe/cache, 429, home rails, settings persistence.
+- UNVERIFIED-ON-DEVICE: live AniList rail/search rendering, real cache size, Wi-Fi-only policy.

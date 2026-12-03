@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../network/network_allowlist.dart';
+import '../network/network_images.dart';
 import '../theme/app_theme.dart';
 
 /// Deterministic local artwork with a drop-in slot for owned assets.
@@ -19,10 +21,17 @@ class Artwork extends StatelessWidget {
     this.dim = 0,
     this.fit = BoxFit.cover,
     this.colors,
+    this.imageUrl,
+    this.imageCacheWidth = 360,
   });
 
   final int artIndex;
   final String? asset;
+
+  /// CR-48: AniList artwork. Loaded only through [NetworkImageGate] and the
+  /// host allowlist; the gradient stays underneath as the fallback.
+  final String? imageUrl;
+  final int imageCacheWidth;
   final String seed;
   final Widget? child;
   final double glyphSize;
@@ -52,6 +61,11 @@ class Artwork extends StatelessWidget {
       glyphAlignment: glyphAlignment,
     );
 
+    final Uri? networkUri = imageUrl == null ? null : Uri.tryParse(imageUrl!);
+    final bool loadNetwork = networkUri != null &&
+        NetworkImageGate.isAllowed() &&
+        NetworkAllowlist.isAllowed(networkUri);
+
     return Stack(
       fit: StackFit.expand,
       children: <Widget>[
@@ -61,6 +75,22 @@ class Artwork extends StatelessWidget {
             fit: fit,
             errorBuilder: (BuildContext context, Object error, StackTrace? _) {
               return fallback;
+            },
+          )
+        else if (loadNetwork)
+          Image.network(
+            imageUrl!,
+            fit: fit,
+            cacheWidth: imageCacheWidth,
+            errorBuilder: (BuildContext context, Object error, StackTrace? _) {
+              return fallback;
+            },
+            loadingBuilder: (
+              BuildContext context,
+              Widget child,
+              ImageChunkEvent? progress,
+            ) {
+              return progress == null ? child : fallback;
             },
           )
         else

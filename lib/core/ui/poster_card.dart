@@ -4,6 +4,7 @@ import '../../features/home/models/home_models.dart';
 import '../content/content_type.dart';
 import '../settings/app_settings.dart';
 import '../theme/app_theme.dart';
+import 'network_artwork.dart';
 import 'poster_badges.dart';
 
 /// Shared poster card used by Home rows and the S45 preview.
@@ -110,6 +111,11 @@ class PosterCard extends StatelessWidget {
                         ),
                       ),
                     ),
+                    if (mediaTitle?.posterUrl != null)
+                      NetworkArtwork(
+                        url: mediaTitle!.posterUrl,
+                        cacheWidth: (width * 2.5).round(),
+                      ),
                     const DecoratedBox(
                       decoration: BoxDecoration(
                         gradient: LinearGradient(

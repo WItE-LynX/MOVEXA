@@ -152,6 +152,25 @@ enum LaunchAnimationMode {
 /// expensive layers (backdrop blur, parallax, shimmer and Ken Burns) without
 /// changing layout or content. Off keeps the full effects unless the user has
 /// also enabled reduce motion.
+/// CR-48: network image loading policy. Online metadata is the master switch.
+enum ImageLoadPolicy {
+  always('Always'),
+  wifiOnly('Wi-Fi only');
+
+  const ImageLoadPolicy(this.label);
+  final String label;
+}
+
+/// CR-50: hero trailer autoplay policy, wired to connectivity.
+enum TrailerAutoplayPolicy {
+  always('Always'),
+  wifiOnly('Wi-Fi only'),
+  off('Off');
+
+  const TrailerAutoplayPolicy(this.label);
+  final String label;
+}
+
 enum PerformanceMode {
   auto('Auto'),
   on('On'),
@@ -329,6 +348,11 @@ class AppSettingsController extends ChangeNotifier {
   bool _trackerSyncOnStart = true;
   bool _trackerSyncProgress = true;
   bool _discordPresence = false;
+
+  /// Batch A3 CR-48/CR-50 privacy and playback switches.
+  bool _onlineMetadata = true;
+  ImageLoadPolicy _loadImages = ImageLoadPolicy.always;
+  TrailerAutoplayPolicy _autoplayTrailers = TrailerAutoplayPolicy.wifiOnly;
 
   void _read() {
     // CR-44: the companion mock balance from M6 becomes the shared mock ledger.
@@ -593,6 +617,48 @@ class AppSettingsController extends ChangeNotifier {
         _prefs.getBool('tracker_prefs.syncProgress') ?? _trackerSyncProgress;
     _discordPresence =
         _prefs.getBool('discord_prefs.presence') ?? _discordPresence;
+
+    _onlineMetadata =
+        _prefs.getBool('metadata_prefs.online') ?? _onlineMetadata;
+    final String? images = _prefs.getString('metadata_prefs.images');
+    if (images != null) {
+      _loadImages = ImageLoadPolicy.values.firstWhere(
+        (ImageLoadPolicy value) => value.name == images,
+        orElse: () => _loadImages,
+      );
+    }
+    final String? autoplay = _prefs.getString('trailer_prefs.autoplay');
+    if (autoplay != null) {
+      _autoplayTrailers = TrailerAutoplayPolicy.values.firstWhere(
+        (TrailerAutoplayPolicy value) => value.name == autoplay,
+        orElse: () => _autoplayTrailers,
+      );
+    }
+  }
+
+  bool get onlineMetadata => _onlineMetadata;
+  ImageLoadPolicy get loadImages => _loadImages;
+  TrailerAutoplayPolicy get autoplayTrailers => _autoplayTrailers;
+
+  set onlineMetadata(bool value) {
+    if (_onlineMetadata == value) return;
+    _onlineMetadata = value;
+    _writeBool('metadata_prefs.online', value);
+    notifyListeners();
+  }
+
+  set loadImages(ImageLoadPolicy value) {
+    if (_loadImages == value) return;
+    _loadImages = value;
+    _writeString('metadata_prefs.images', value.name);
+    notifyListeners();
+  }
+
+  set autoplayTrailers(TrailerAutoplayPolicy value) {
+    if (_autoplayTrailers == value) return;
+    _autoplayTrailers = value;
+    _writeString('trailer_prefs.autoplay', value.name);
+    notifyListeners();
   }
 
   void _readLibrary() {

@@ -10,6 +10,8 @@ import '../../core/ui/content_widgets.dart';
 import '../../core/ui/state_views.dart';
 import '../catalogue/data/mock_catalogue.dart';
 import '../detail/title_detail_screen.dart';
+import '../home/models/home_models.dart';
+import '../metadata/data/metadata_service.dart';
 
 /// S05 - Search.
 ///
@@ -94,10 +96,43 @@ class _SearchScreenState extends State<SearchScreen> {
       type: _universal ? null : _type,
       kidsMode: _kidsMode,
     );
+    // CR-48: scoped and universal search ask AniList for Anime, Manga and
+    // Novels; Movies & Series stay local. Failure quietly keeps local hits.
+    if (MetadataService.instance.online) {
+      final List<ContentType> types = _universal
+          ? const <ContentType>[
+              ContentType.anime,
+              ContentType.manga,
+              ContentType.novel,
+            ]
+          : <ContentType>[_type];
+      final List<List<MediaTitle>> network = await Future.wait(
+        <Future<List<MediaTitle>>>[
+          for (final ContentType type in types)
+            if (type != ContentType.movieTv)
+              MetadataService.instance.search(
+                query,
+                type: type,
+                kidsMode: _kidsMode,
+              ),
+        ],
+      );
+      final Set<String> seen = <String>{
+        for (final CatalogueEntry entry in results) entry.id,
+      };
+      for (int index = 0; index < network.length; index++) {
+        final ContentType type = types[index];
+        for (final MediaTitle title in network[index]) {
+          if (seen.add(title.id)) {
+            results.add(CatalogueEntry(contentType: type, title: title));
+          }
+        }
+      }
+    }
     await Future<void>.delayed(const Duration(milliseconds: 90));
     if (!mounted || _query.trim() != query) return;
     setState(() {
-      _results = results;
+      _results = List<CatalogueEntry>.unmodifiable(results);
       _loading = false;
     });
   }

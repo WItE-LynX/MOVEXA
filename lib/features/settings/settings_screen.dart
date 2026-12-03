@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../config/app_config.dart';
 import '../../core/build_info.dart';
@@ -570,6 +571,16 @@ class _SettingsEntry {
 class _AboutScreen extends StatelessWidget {
   const _AboutScreen();
 
+  Future<void> _openAniList(BuildContext context) async {
+    final Uri uri = Uri.https('anilist.co', '/');
+    final bool ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!ok && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No browser available to open AniList.')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return AppPageScaffold(
@@ -581,13 +592,26 @@ class _AboutScreen extends StatelessWidget {
           AppSpacing.pageInset,
           AppSpacing.x8,
         ),
-        children: const <Widget>[
-          InfoBanner(
-            message: 'MOVEXA Phase 3 is a local-only discovery and library '
-                'build. It makes no network request and contains no real '
-                'service credential.',
+        children: <Widget>[
+          const InfoBanner(
+            message: 'MOVEXA keeps your library, lists and playback on this '
+                'device. With Online metadata on, Anime, Manga and Novel '
+                'titles and artwork come from AniList; no account, analytics '
+                'or local library data is sent.',
           ),
-          SettingsSectionLabel('Build'),
+          const SettingsSectionLabel('Metadata'),
+          SettingsCard(
+            children: <Widget>[
+              SettingsTile(
+                key: const ValueKey<String>('about-anilist'),
+                icon: Icons.public_rounded,
+                title: 'Metadata provided by AniList',
+                subtitle: 'graphql.anilist.co · no account or API key',
+                onTap: () => _openAniList(context),
+              ),
+            ],
+          ),
+          const SettingsSectionLabel('Build'),
           SettingsCard(
             children: <Widget>[
               SettingsTile(

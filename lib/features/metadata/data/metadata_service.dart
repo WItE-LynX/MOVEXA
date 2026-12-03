@@ -1,0 +1,125 @@
+import '../../../core/content/content_type.dart';
+import '../../../core/network/connectivity_probe.dart';
+import '../../../core/network/network_images.dart';
+import '../../../core/settings/app_settings.dart';
+import '../../home/models/home_models.dart';
+import 'anilist_models.dart';
+import 'metadata_cache.dart';
+import 'metadata_provider.dart';
+
+/// App-wide metadata entry point. It is deliberately unconfigured in tests:
+/// only `main()` wires a real network provider, so widget tests never open a
+/// socket and never need a fake unless they inject one.
+class MetadataService {
+  MetadataService._();
+
+  static final MetadataService instance = MetadataService._();
+
+  MetadataProvider? provider;
+  MetadataCacheStore? cache;
+  AppSettingsController? settings;
+  ConnectivityProbe connectivity = const ConnectivityProbe();
+  bool _lastWifi = true;
+
+  bool get isConfigured => provider != null;
+
+  bool get online =>
+      provider != null && (settings?.onlineMetadata ?? true);
+
+  /// Images load only through the metadata layer and only when the user allows
+  /// them. `Wi-Fi only` is checked against the local interface names.
+  bool get imagesAllowed {
+    if (!online) return false;
+    final ImageLoadPolicy policy =
+        settings?.loadImages ?? ImageLoadPolicy.always;
+    if (policy == ImageLoadPolicy.always) return true;
+    return _lastWifi;
+  }
+
+  bool get trailersAllowed {
+    final TrailerAutoplayPolicy policy =
+        settings?.autoplayTrailers ?? TrailerAutoplayPolicy.wifiOnly;
+    switch (policy) {
+      case TrailerAutoplayPolicy.always:
+        return true;
+      case TrailerAutoplayPolicy.wifiOnly:
+        return _lastWifi;
+      case TrailerAutoplayPolicy.off:
+        return false;
+    }
+  }
+
+  void configure({
+    required MetadataProvider provider,
+    required MetadataCacheStore cache,
+    required AppSettingsController settings,
+  }) {
+    this.provider = provider;
+    this.cache = cache;
+    this.settings = settings;
+    NetworkImageGate.isAllowed = () => imagesAllowed;
+    refreshConnectivity();
+  }
+
+  Future<void> refreshConnectivity() async {
+    _lastWifi = await connectivity.isWifi();
+  }
+
+  Future<HomeFeed?> home(ContentType type, {bool kidsMode = false}) async {
+    final MetadataProvider? source = provider;
+    if (source == null || !online) return null;
+    if (type == ContentType.movieTv) return null;
+    try {
+      final HomeFeed feed =
+          await source.home(type, kidsMode: kidsMode);
+      if (feed.isEmpty) return null;
+      return feed;
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<List<MediaTitle>> search(
+    String query, {
+    required ContentType type,
+    bool kidsMode = false,
+  }) async {
+    final MetadataProvider? source = provider;
+    if (source == null || !online || query.trim().isEmpty) {
+      return const <MediaTitle>[];
+    }
+    if (type == ContentType.movieTv) return const <MediaTitle>[];
+    try {
+      return await source.search(query, type: type, kidsMode: kidsMode);
+    } on Object {
+      return const <MediaTitle>[];
+    }
+  }
+
+  Future<TitleMetadataBundle?> details(
+    String id, {
+    bool kidsMode = false,
+  }) async {
+    final MetadataProvider? source = provider;
+    if (source == null || !online) return null;
+    try {
+      return await source.details(id, kidsMode: kidsMode);
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<List<String>> genres() async {
+    final MetadataProvider? source = provider;
+    if (source == null || !online) return const <String>[];
+    try {
+      return await source.genres();
+    } on Object {
+      return const <String>[];
+    }
+  }
+
+  Future<int> cacheSizeBytes() async => await cache?.sizeBytes() ?? 0;
+
+  Future<void> clearCache() async => cache?.clear();
+}

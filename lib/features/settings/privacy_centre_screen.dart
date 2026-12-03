@@ -6,6 +6,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/ui/app_dialog.dart';
 import '../../core/ui/page_scaffold.dart';
 import '../../core/ui/settings_widgets.dart';
+import '../metadata/data/metadata_service.dart';
 import '../profiles/edit_profile_screen.dart';
 import 'app_preferences_screen.dart';
 import 'import_export_screen.dart';
@@ -143,6 +144,61 @@ class PrivacyCentreScreen extends StatelessWidget {
                     builder: (_) => const AppPreferencesScreen(),
                   ),
                 ),
+              ),
+            ],
+          ),
+          const SettingsSectionLabel(
+            'Metadata and trailers',
+            icon: Icons.public_rounded,
+          ),
+          SettingsCard(
+            children: <Widget>[
+              SettingsSwitchTile(
+                key: const ValueKey<String>('privacy-online-metadata'),
+                icon: Icons.cloud_download_outlined,
+                title: 'Online metadata',
+                subtitle: settings.onlineMetadata
+                    ? 'Titles, artwork and details come from AniList'
+                    : 'Off — the local sample catalogue is used',
+                value: settings.onlineMetadata,
+                onChanged: (bool value) => settings.onlineMetadata = value,
+              ),
+              SettingsSelectTile<ImageLoadPolicy>(
+                key: const ValueKey<String>('privacy-load-images'),
+                icon: Icons.image_outlined,
+                title: 'Load images',
+                value: settings.loadImages,
+                options: <SettingsChoiceOption<ImageLoadPolicy>>[
+                  for (final ImageLoadPolicy policy in ImageLoadPolicy.values)
+                    SettingsChoiceOption<ImageLoadPolicy>(
+                      value: policy,
+                      title: policy.label,
+                    ),
+                ],
+                onChanged: (ImageLoadPolicy value) =>
+                    settings.loadImages = value,
+              ),
+              SettingsSelectTile<TrailerAutoplayPolicy>(
+                key: const ValueKey<String>('privacy-autoplay-trailers'),
+                icon: Icons.smart_display_outlined,
+                title: 'Autoplay trailers',
+                value: settings.autoplayTrailers,
+                options: <SettingsChoiceOption<TrailerAutoplayPolicy>>[
+                  for (final TrailerAutoplayPolicy policy
+                      in TrailerAutoplayPolicy.values)
+                    SettingsChoiceOption<TrailerAutoplayPolicy>(
+                      value: policy,
+                      title: policy.label,
+                    ),
+                ],
+                onChanged: (TrailerAutoplayPolicy value) =>
+                    settings.autoplayTrailers = value,
+              ),
+              const _MetadataCacheTile(),
+              const SettingsTile(
+                icon: Icons.info_outline_rounded,
+                title: 'Metadata provided by AniList',
+                subtitle: 'No account, analytics or local library data is sent',
               ),
             ],
           ),
@@ -290,6 +346,51 @@ class PrivacyCentreScreen extends StatelessWidget {
       message: message,
       confirmLabel: 'OK',
       cancelLabel: 'Close',
+    );
+  }
+}
+
+class _MetadataCacheTile extends StatefulWidget {
+  const _MetadataCacheTile();
+
+  @override
+  State<_MetadataCacheTile> createState() => _MetadataCacheTileState();
+}
+
+class _MetadataCacheTileState extends State<_MetadataCacheTile> {
+  late Future<int> _size = MetadataService.instance.cacheSizeBytes();
+
+  String _label(int bytes) {
+    if (bytes <= 0) return 'No saved metadata';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).ceil()} KB saved';
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB saved';
+  }
+
+  Future<void> _clear() async {
+    await MetadataService.instance.clearCache();
+    if (!mounted) return;
+    setState(() {
+      _size = MetadataService.instance.cacheSizeBytes();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<int>(
+      future: _size,
+      builder: (BuildContext context, AsyncSnapshot<int> snapshot) {
+        final int bytes = snapshot.data ?? 0;
+        return SettingsTile(
+          key: const ValueKey<String>('privacy-clear-metadata-cache'),
+          icon: Icons.cached_rounded,
+          title: 'Clear metadata cache',
+          subtitle: snapshot.connectionState == ConnectionState.waiting
+              ? 'Measuring cache…'
+              : _label(bytes),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: bytes == 0 ? null : _clear,
+        );
+      },
     );
   }
 }

@@ -15,6 +15,7 @@ import '../catalogue/data/mock_catalogue.dart';
 import '../catalogue/data/mock_providers.dart';
 import '../detail/title_detail_screen.dart';
 import '../library/save_to_list_sheet.dart';
+import '../metadata/data/metadata_service.dart';
 import '../discovery/see_all_screen.dart';
 import '../senpai/senpai_screen.dart';
 import '../settings/content_language_sheet.dart';
@@ -172,10 +173,17 @@ class HomeScreenState extends State<HomeScreen> {
       });
     }
     try {
-      final HomeFeed feed = await widget.repository.load(
+      // CR-48: Anime, Manga and Novels prefer live AniList metadata. The local
+      // sample catalogue supplies Movies & Series and every offline fallback.
+      HomeFeed? networkFeed = await MetadataService.instance.home(
         _activeType,
         kidsMode: _kidsMode,
       );
+      final HomeFeed feed = networkFeed ??
+          await widget.repository.load(
+            _activeType,
+            kidsMode: _kidsMode,
+          );
       if (!mounted) return;
       _topBarVisible.value = true;
       setState(() {

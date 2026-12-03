@@ -9,6 +9,7 @@ import '../../core/ui/content_widgets.dart';
 import '../../core/ui/page_scaffold.dart';
 import '../../core/ui/state_views.dart';
 import '../catalogue/data/mock_catalogue.dart';
+import '../metadata/data/metadata_service.dart';
 import 'see_all_screen.dart';
 
 /// S10 - Genres (CR-05) with the shared CR-29 filter sheet.
@@ -33,6 +34,19 @@ class GenresScreen extends StatefulWidget {
 
 class _GenresScreenState extends State<GenresScreen> {
   ContentFilters _filters = const ContentFilters();
+  List<String> _networkGenres = const <String>[];
+  ContentType? _genreType;
+  bool _genreRequested = false;
+
+  void _loadNetworkGenres(ContentType type) {
+    if (_genreRequested || type == ContentType.movieTv) return;
+    _genreRequested = true;
+    _genreType = type;
+    MetadataService.instance.genres().then((List<String> genres) {
+      if (!mounted || genres.isEmpty) return;
+      setState(() => _networkGenres = genres);
+    });
+  }
 
   Future<void> _openFilters(List<CatalogueEntry> entries) async {
     final ContentFilters? result = await showContentFilterSheet(
@@ -52,6 +66,12 @@ class _GenresScreenState extends State<GenresScreen> {
     final AppPalette palette = AppPalette.of(context);
     final ContentType type = settings.contentType;
     final bool kidsMode = settings.profileKidsMode;
+    if (_genreType != type) {
+      _genreRequested = false;
+      _networkGenres = const <String>[];
+      _genreType = type;
+    }
+    _loadNetworkGenres(type);
     final List<CatalogueEntry> all = MockCatalogue.visibleAll(
       kidsMode: kidsMode,
     ).where((CatalogueEntry entry) => entry.contentType == type).toList(
@@ -61,6 +81,7 @@ class _GenresScreenState extends State<GenresScreen> {
         applyContentFilters(all, _filters, now: DateTime.now());
     final List<String> genres = <String>{
       for (final CatalogueEntry entry in filtered) ...entry.title.genres,
+      ..._networkGenres,
     }.toList()
       ..sort();
 
