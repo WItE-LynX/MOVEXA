@@ -2,7 +2,7 @@
 
 **Updated:** 3 December 2026
 **Task:** `D:\MOVEXA\prompts\BATCH_A2.md\TASK_ MOVEXA BATCH A2_ apply my change l.txt`
-**Position:** M5 DONE. Next: M6 companions.
+**Position:** M6 DONE. Next: M7 settings, player, tokens.
 
 ## Baseline
 
@@ -28,7 +28,7 @@
 | M3 launch animations V3 | DONE | `0eeaef0`; `batch_a2_m3_test.dart` (migration, timing, distinct widget structures, modes/preview, manifest/Kotlin, X hold golden); analyze 0; 231 tests green; debug APK built; device X/M/dragon preview and launch sheets, alias switches, reset (see M3 detail) | — |
 | M4 filters and rail chips | DONE | `batch_a2_m4_test.dart` (facet generation/counts/validity, India nesting, Asian shortcut, rail sets/session/one-line swap, See All persistence); analyze 0; 250 tests green; debug APK built; device chips for all four types, filter sheet, combined chip+facets, persistence and Reset (see M4 detail) | — |
 | M5 streaming logos | DONE | `batch_a2_m5_test.dart` (manifest/asset completeness, 78 providers, types, coverage, tone policy, tile rendering, Home/S52/S91 logos, S52 browsing line); `tools/optimize_streaming_logos.py` + `--self-test`; analyze 0; 260 tests green; debug APK built; device Home/S52/S91 dark + light (see M5 detail) | — |
-| M6 companions | NOT STARTED | — | Gallery, overlay, settings |
+| M6 companions | DONE | `batch_a2_m6_test.dart` (143 seed/asset completeness, free/locked/price, mock ledger, release refusal, reset keeps unlocks, behavior, visibility, gallery unlock/filters, S85 controls, overlay hide); analyze 0; 273 tests green; debug APK built; device gallery/grant/unlock/S85/roaming (see M6 detail) | — |
 | M7 settings, player, tokens | NOT STARTED | — | Registry/audit, local player, readers, S74 |
 | M8 home look + performance second pass | NOT STARTED | — | Flagged surfaces, final tables |
 
@@ -81,9 +81,20 @@
 - **Device evidence** (`build_logs\`, uncommitted by design): `a2_m5_02.png`/`a2_m5_03.png`/`a2_m5_04.png` (Home logo row, dark), `a2_m5_14.png` (Home row, light), `a2_m5_05.png` (S52 grid + browsing line, dark), `a2_m5_15.png` (S52, light), `a2_m5_06.png` (S91 Crunchyroll header, dark), `a2_m5_16.png` (S91 header, light).
 - **Checks:** `flutter analyze` 0; full `flutter test` 260 passed; debug APK built and installed on `RZ8N824RNGF`. Script self-test passed.
 
+## M6 detail
+
+- **Bundled library.** All 143 supplied companions are in the app: 2,422 referenced PNG frames, 53,547,587 bytes. `tools\generate_companion_assets.py` copies only the frames used by the 21 supplied clips plus the gallery preview, writes `companion_seed.dart`, the pubspec markers and `docs\BATCH_A2_COMPANION_MAP.md`, and supports `--check`. Unreferenced frames and the 21 MP4 clips are not packaged. The 140 packs at 144 × 144 and 3 originals at 128 × 128 keep their art; standing height is 96 px at Medium on a phone.
+- **CR-42 gallery.** Hitori Gotou is the one free companion (`order 0`); the other 142 are locked at a flat 90 tokens pending pricing. Senpai is a 143-entry gallery with preview/name/source/state/price, All/Unlocked/Locked filters, Summon/Dismiss and a mock token balance. The top-right dev menu (debug/profile only) grants 300 tokens and spends through `MockTokenService`; release uses `ReadOnlyTokenService` and shows “Unlock with tokens, coming with accounts.” Unlocks and balance persist under `settings_prefs`; resetting presentation does not clear them. Decision `D-TOK-77`, `D-TOK-78`.
+- **Overlay.** One `CompanionOverlay` above routed content, one ticker, one `RepaintBoundary`, 24 fps cap (12 fps with Performance mode), frames decoded at sprite size × device pixel ratio (288 px at Medium on the 3× test device). The first precache logs `MOVEXA_COMPANION id=… frames=… decodePx=… approxKb=… fps=… size=…` to logcat. Only the sprite rectangle accepts taps; the rest passes through. Behaviour uses the supplied poses only: idle wander, sit after 9 s, sleep after a quiet minute, tap/double/long-press reactions, drag → fall → flop, haptics gated by the Haptics setting. Visibility follows Home only / main browsing tabs / every screen except launch, profile picker, players and readers; popups hide it temporarily. Reduce motion and Performance mode keep it visible but still. Decision `D-TOK-79`.
+- **S85 controls.** Settings > Companion and artwork now carries presence, the gallery entry with unlocked count and balance, the active companion card, size (Small/Medium/Large), speed (Slow/Normal/Fast), Roam anywhere, Touch reactions, scope (Home only / Home and browsing / Every screen), idle behaviour (Wander/Sit/Sleep), frame-rate cap (24/12 fps), Decorative artwork and the three-empty-slot notice. Every control writes a pref and the overlay reacts without a restart.
+- **Tests.** `test\batch_a2_m6_test.dart` (13 tests) covers the 143-entry seed and all 143 preview assets, free/locked pricing, mock ledger spending/persistence/refusal, reset keeping unlocks, behaviour transitions, visibility policy, gallery unlock + filters + dev grant, S85 persistence and the overlay hide rules. `phase4_m3_test.dart`, `navigation_test.dart`, `startup_test.dart` and `settings_screen_test.dart` were updated for the real gallery/controls. Widget tests pass `companionMotion: false` so the perpetual overlay ticker does not break `pumpAndSettle`.
+- **Device evidence** (`build_logs\`, uncommitted by design): `a2_m6_06_senpai.png` (gallery, free Hitori + locked cards), `a2_m6_07_devmenu.png` / `a2_m6_08_grant.png` (dev grant, balance 300), `a2_m6_12_unlocked.png` (Dazai unlocked, balance 210, 2 unlocked), `a2_m6_26_companion_settings.png` / `a2_m6_27_companion_settings2.png` / `a2_m6_28_companion_settings3.png` (S85 controls), `a2_m6_38_roam_a.png` / `a2_m6_39_roam_b.png` (Performance mode On: visible but held), `a2_m6_45_roam_a.png` / `a2_m6_46_roam_b.png` / `a2_m6_47_roam_c.png` (Performance mode Off: roaming across the Home floor), `a2_m6_53_senpai_top.png` (3 unlocked, balance 120 after a second unlock).
+- **Device state at handoff:** debug build installed; Performance mode Off (left off for the roaming capture). The mock ledger now holds 3 unlocked companions (Hitori, Dazai, Mafuyu) and 120 tokens from the device test, not a fresh install state.
+- **Checks:** `flutter analyze` 0; full `flutter test` 273 passed; debug APK built and installed on `RZ8N824RNGF`.
+
 ## Working tree
 
-M5 code, tests and docs are ready to commit as `batch A2: M5 streaming logos`; `build_logs\` remains uncommitted by design. M1–M4 are in history.
+M6 code, tests and generated companion assets are committed as `709d88c` (`batch A2: M6 companions`). This state/decisions/index update follows in `docs: batch A2 M6 state`. `build_logs\` remains uncommitted by design. M1–M5 are in history.
 
 ## Known problems / questions
 
