@@ -4,12 +4,13 @@ import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/page_scaffold.dart';
 import '../../core/ui/settings_widgets.dart';
+import '../player/player_settings.dart';
 
-/// S41 — Video player settings (CR-34).
+/// S41 - Local video player settings (CR-43).
 ///
-/// The native player is not part of this batch, so every value is stored,
-/// previewed and covered by settings tests, and marked “wired later” in the
-/// report. Nothing here claims a player behaviour that does not exist.
+/// Every row here is read by the local player. Picture-in-picture, background
+/// play, stream quality, data saver and language tracks are removed because a
+/// user-picked local file cannot provide them; they are not stored dead flags.
 class PlayerSettingsScreen extends StatelessWidget {
   const PlayerSettingsScreen({super.key});
 
@@ -20,11 +21,6 @@ class PlayerSettingsScreen extends StatelessWidget {
     'player.seekStep',
     'player.defaultSpeed',
     'player.speedList',
-    'player.skipIntro',
-    'player.skipIntroSeconds',
-    'player.skipOutro',
-    'player.skipOutroSeconds',
-    'player.autoplayNext',
     'player.resumePrompt',
     'player.subtitleSize',
     'player.subtitleColour',
@@ -32,18 +28,12 @@ class PlayerSettingsScreen extends StatelessWidget {
     'player.subtitleBackground',
     'player.subtitlePosition',
     'player.subtitleDelay',
-    'player.audioLanguage',
-    'player.subtitleLanguage',
     'player.aspect',
     'player.controlsHide',
     'player.showClock',
     'player.showBattery',
     'player.showRemaining',
     'player.keepScreenOn',
-    'player.pictureInPicture',
-    'player.backgroundPlay',
-    'player.quality',
-    'player.dataSaver',
     'player.brightnessSensitivity',
     'player.volumeSensitivity',
   ];
@@ -69,9 +59,8 @@ class PlayerSettingsScreen extends StatelessWidget {
         ),
         children: <Widget>[
           const InfoBanner(
-            message: 'The native player arrives in a later phase. These values '
-                'are stored now and marked “wired later”; nothing here claims '
-                'playback behaviour that does not exist.',
+            message: 'These values apply to the local player. Play opens the '
+                'Android system picker; only the file you choose is played.',
           ),
           const SettingsSectionLabel('Playback'),
           SettingsCard(
@@ -141,51 +130,6 @@ class PlayerSettingsScreen extends StatelessWidget {
                 value: pref('player.speedList', 'Standard'),
                 onChanged: (String value) =>
                     settings.setPrefString('player.speedList', value),
-              ),
-              SettingsSwitchTile(
-                key: const ValueKey<String>('player-skip-intro'),
-                icon: Icons.skip_next_rounded,
-                title: 'Skip intro button',
-                subtitle: 'Show a skip button while the intro plays',
-                value: flag('player.skipIntro', true),
-                onChanged: (bool value) =>
-                    settings.setPrefBool('player.skipIntro', value),
-              ),
-              _SegmentedPref(
-                keyName: 'player-skip-intro-seconds',
-                title: 'Intro length',
-                subtitle: 'How long the skip button stays',
-                options: const <String>['60 s', '90 s', '120 s'],
-                value: pref('player.skipIntroSeconds', '90 s'),
-                onChanged: (String value) =>
-                    settings.setPrefString('player.skipIntroSeconds', value),
-              ),
-              SettingsSwitchTile(
-                key: const ValueKey<String>('player-skip-outro'),
-                icon: Icons.skip_previous_rounded,
-                title: 'Skip outro button',
-                subtitle: 'Offer the next episode near the credits',
-                value: flag('player.skipOutro', true),
-                onChanged: (bool value) =>
-                    settings.setPrefBool('player.skipOutro', value),
-              ),
-              _SegmentedPref(
-                keyName: 'player-skip-outro-seconds',
-                title: 'Outro length',
-                subtitle: 'How early the outro button appears',
-                options: const <String>['30 s', '60 s', '90 s'],
-                value: pref('player.skipOutroSeconds', '60 s'),
-                onChanged: (String value) =>
-                    settings.setPrefString('player.skipOutroSeconds', value),
-              ),
-              SettingsSwitchTile(
-                key: const ValueKey<String>('player-autoplay-next'),
-                icon: Icons.playlist_play_rounded,
-                title: 'Autoplay next episode',
-                subtitle: 'Count down, then play the next episode',
-                value: flag('player.autoplayNext', true),
-                onChanged: (bool value) =>
-                    settings.setPrefBool('player.autoplayNext', value),
               ),
               SettingsSwitchTile(
                 key: const ValueKey<String>('player-resume-prompt'),
@@ -258,29 +202,7 @@ class PlayerSettingsScreen extends StatelessWidget {
                 onChanged: (double value) =>
                     settings.setPrefDouble('player.subtitleDelay', value),
               ),
-            ],
-          ),
-          const SettingsSectionLabel('Languages'),
-          SettingsCard(
-            children: <Widget>[
-              _SegmentedPref(
-                keyName: 'player-audio-language',
-                title: 'Default audio',
-                subtitle: 'Linked to Content language where available',
-                options: const <String>['English', 'Japanese', 'Hindi'],
-                value: pref('player.audioLanguage', 'English'),
-                onChanged: (String value) =>
-                    settings.setPrefString('player.audioLanguage', value),
-              ),
-              _SegmentedPref(
-                keyName: 'player-subtitle-language',
-                title: 'Default subtitles',
-                subtitle: 'Off unless a track is chosen',
-                options: const <String>['Off', 'English', 'Hindi'],
-                value: pref('player.subtitleLanguage', 'Off'),
-                onChanged: (String value) =>
-                    settings.setPrefString('player.subtitleLanguage', value),
-              ),
+              _SubtitlePreview(settings: settings),
             ],
           ),
           const SettingsSectionLabel('Picture & controls'),
@@ -346,47 +268,11 @@ class PlayerSettingsScreen extends StatelessWidget {
                 onChanged: (bool value) =>
                     settings.setPrefBool('player.keepScreenOn', value),
               ),
-              SettingsSwitchTile(
-                key: const ValueKey<String>('player-pip'),
-                icon: Icons.picture_in_picture_alt_outlined,
-                title: 'Picture-in-picture',
-                subtitle: 'Stored now · needs platform support (wired later)',
-                value: flag('player.pictureInPicture', false),
-                onChanged: (bool value) =>
-                    settings.setPrefBool('player.pictureInPicture', value),
-              ),
-              SettingsSwitchTile(
-                key: const ValueKey<String>('player-background-play'),
-                icon: Icons.headphones_rounded,
-                title: 'Background play',
-                subtitle: 'Stored now · needs platform support (wired later)',
-                value: flag('player.backgroundPlay', false),
-                onChanged: (bool value) =>
-                    settings.setPrefBool('player.backgroundPlay', value),
-              ),
             ],
           ),
-          const SettingsSectionLabel('Quality & data'),
+          const SettingsSectionLabel('Gesture sensitivity'),
           SettingsCard(
             children: <Widget>[
-              _SegmentedPref(
-                keyName: 'player-quality',
-                title: 'Default quality',
-                subtitle: 'Used when a source offers a choice',
-                options: const <String>['Auto', '1080p', '720p', '480p'],
-                value: pref('player.quality', 'Auto'),
-                onChanged: (String value) =>
-                    settings.setPrefString('player.quality', value),
-              ),
-              SettingsSwitchTile(
-                key: const ValueKey<String>('player-data-saver'),
-                icon: Icons.data_saver_on_rounded,
-                title: 'Data saver on mobile data',
-                subtitle: 'Prefer lower quality when not on Wi-Fi',
-                value: flag('player.dataSaver', false),
-                onChanged: (bool value) =>
-                    settings.setPrefBool('player.dataSaver', value),
-              ),
               _SliderPref(
                 keyName: 'player-brightness-sensitivity',
                 title: 'Brightness sensitivity',
@@ -424,11 +310,81 @@ class PlayerSettingsScreen extends StatelessWidget {
             message: 'Video player settings return to their defaults.',
           ),
           Text(
-            'Wired later: picture-in-picture, background play and source '
-            'quality selection need the native player and provider layer.',
+            'Local files have no source quality ladder, picture-in-picture, '
+            'background audio or alternate language tracks, so those rows are '
+            'not part of this build.',
             style: AppText.caption.copyWith(color: palette.textTertiary),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _SubtitlePreview extends StatelessWidget {
+  const _SubtitlePreview({required this.settings});
+
+  final AppSettingsController settings;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color colour = PlayerSettings.subtitleColour(settings);
+    final SubtitleBackground background =
+        PlayerSettings.subtitleBackground(settings);
+    final SubtitleOutline outline = PlayerSettings.subtitleOutline(settings);
+    return Container(
+      key: const ValueKey<String>('player-subtitle-preview'),
+      margin: const EdgeInsets.all(AppSpacing.x4),
+      height: 108,
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: <Color>[Color(0xFF2A1830), Color(0xFF101013)],
+        ),
+        borderRadius: BorderRadius.circular(AppRadius.card),
+      ),
+      alignment: PlayerSettings.subtitlePosition(settings) ==
+              SubtitlePosition.top
+          ? Alignment.topCenter
+          : PlayerSettings.subtitlePosition(settings) ==
+                  SubtitlePosition.lower
+              ? Alignment.bottomCenter
+              : Alignment.center,
+      padding: const EdgeInsets.all(AppSpacing.x4),
+      child: Container(
+        padding: background == SubtitleBackground.off
+            ? EdgeInsets.zero
+            : const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: background == SubtitleBackground.off
+            ? null
+            : BoxDecoration(
+                color: Colors.black.withValues(
+                  alpha: background == SubtitleBackground.solid ? 0.82 : 0.48,
+                ),
+                borderRadius: BorderRadius.circular(6),
+              ),
+        child: Text(
+          'Local subtitles preview',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: colour,
+            fontSize: PlayerSettings.subtitleSize(settings),
+            fontWeight: FontWeight.w600,
+            shadows: switch (outline) {
+              SubtitleOutline.none => null,
+              SubtitleOutline.shadow => const <Shadow>[
+                  Shadow(blurRadius: 4, color: Colors.black),
+                ],
+              SubtitleOutline.outline => const <Shadow>[
+                  Shadow(offset: Offset(-1.4, -1.4), color: Colors.black),
+                  Shadow(offset: Offset(1.4, -1.4), color: Colors.black),
+                  Shadow(offset: Offset(-1.4, 1.4), color: Colors.black),
+                  Shadow(offset: Offset(1.4, 1.4), color: Colors.black),
+                ],
+            },
+          ),
+        ),
       ),
     );
   }

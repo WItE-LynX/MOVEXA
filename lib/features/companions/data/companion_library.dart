@@ -152,7 +152,11 @@ class CompanionLibrary {
   CompanionUnlockResult unlock(CompanionSeed seed) {
     if (isUnlocked(seed)) return CompanionUnlockResult.alreadyUnlocked;
     if (!tokens.isMock) return CompanionUnlockResult.readOnly;
-    if (!tokens.spend(seed.tokenPrice)) {
+    if (!tokens.spend(
+      seed.tokenPrice,
+      title: 'Companion unlocked',
+      detail: seed.name,
+    )) {
       return CompanionUnlockResult.notEnoughTokens;
     }
     final Set<String> next = unlockedIds..add(seed.id);

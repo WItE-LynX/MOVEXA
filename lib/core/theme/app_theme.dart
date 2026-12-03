@@ -548,37 +548,81 @@ class AppText {
   /// CR-33: light mode maps the kit's semantic text colours without touching
   /// every call site. Dark mode returns the shared const style unchanged.
   static bool _light = false;
+  static bool _bold = false;
+  static bool _highContrast = false;
   static final Map<TextStyle, TextStyle> _lightCache = <TextStyle, TextStyle>{};
 
   static void applyBrightness(Brightness brightness) {
     _light = brightness == Brightness.light;
   }
 
+  /// CR-43: Bold text and high contrast are global reading aids applied on top
+  /// of the light/dark mapping, so every AppText call site follows the switch.
+  static void applyAccessibility({
+    required bool bold,
+    required bool highContrast,
+  }) {
+    _bold = bold;
+    _highContrast = highContrast;
+  }
+
+  static FontWeight _boldWeight(FontWeight? weight) {
+    final int value = (weight ?? FontWeight.w400).value + 200;
+    if (value >= 900) return FontWeight.w900;
+    if (value >= 800) return FontWeight.w800;
+    if (value >= 700) return FontWeight.w700;
+    if (value >= 600) return FontWeight.w600;
+    return FontWeight.w500;
+  }
+
   static TextStyle _adapt(TextStyle style) {
-    if (!_light) return style;
-    return _lightCache.putIfAbsent(style, () {
-      final Color? source = style.color;
-      final Color mapped;
-      if (source == AppColors.textPrimary) {
-        mapped = AppColors.lightTextPrimary;
-      } else if (source == AppColors.textSecondary) {
-        mapped = AppColors.lightTextSecondary;
-      } else if (source == AppColors.textTertiary) {
-        mapped = AppColors.lightTextTertiary;
-      } else if (source == AppColors.accent) {
-        mapped = AppColors.lightAccent;
-      } else if (source == const Color(0xFFC7C7C7) ||
-          source == const Color(0xFFC9C9C9)) {
-        mapped = AppColors.lightTextSecondary;
-      } else if (source == const Color(0xFF9A9A9A)) {
-        mapped = AppColors.lightTextTertiary;
-      } else if (source == AppColors.onAccent) {
-        mapped = AppColors.onAccent;
-      } else {
-        return style;
+    TextStyle result = style;
+    if (_light) {
+      result = _lightCache.putIfAbsent(style, () {
+        final Color? source = style.color;
+        final Color mapped;
+        if (source == AppColors.textPrimary) {
+          mapped = AppColors.lightTextPrimary;
+        } else if (source == AppColors.textSecondary) {
+          mapped = AppColors.lightTextSecondary;
+        } else if (source == AppColors.textTertiary) {
+          mapped = AppColors.lightTextTertiary;
+        } else if (source == AppColors.accent) {
+          mapped = AppColors.lightAccent;
+        } else if (source == const Color(0xFFC7C7C7) ||
+            source == const Color(0xFFC9C9C9)) {
+          mapped = AppColors.lightTextSecondary;
+        } else if (source == const Color(0xFF9A9A9A)) {
+          mapped = AppColors.lightTextTertiary;
+        } else if (source == AppColors.onAccent) {
+          mapped = AppColors.onAccent;
+        } else {
+          return style;
+        }
+        return style.copyWith(color: mapped);
+      });
+    }
+    if (_highContrast) {
+      final Color? colour = result.color;
+      if (colour == AppColors.textSecondary ||
+          colour == AppColors.lightTextSecondary ||
+          colour == const Color(0xFFC7C7C7) ||
+          colour == const Color(0xFFC9C9C9)) {
+        result = result.copyWith(
+          color: _light ? AppColors.lightTextPrimary : const Color(0xFFF2F2F2),
+        );
+      } else if (colour == AppColors.textTertiary ||
+          colour == AppColors.lightTextTertiary ||
+          colour == const Color(0xFF9A9A9A)) {
+        result = result.copyWith(
+          color: _light ? AppColors.lightTextSecondary : const Color(0xFFD0D0D0),
+        );
       }
-      return style.copyWith(color: mapped);
-    });
+    }
+    if (_bold) {
+      result = result.copyWith(fontWeight: _boldWeight(result.fontWeight));
+    }
+    return result;
   }
 
   AppText._();
@@ -1261,10 +1305,14 @@ class AppTheme {
     String? fontFamily,
     double glassIntensity = 1,
     Color glassTint = const Color(0xFF101013),
+    bool highContrast = false,
+    bool boldText = false,
+    bool largeTapTargets = false,
   }) {
     final Brightness brightness = light ? Brightness.light : Brightness.dark;
     AppText.applyBrightness(brightness);
-    final AppPalette palette;
+    AppText.applyAccessibility(bold: boldText, highContrast: highContrast);
+    AppPalette palette;
     if (light) {
       palette = AppPalette.light(accent: accent);
     } else if (dim) {
@@ -1275,6 +1323,15 @@ class AppTheme {
         bg: amoled ? AppColors.bgAmoled : AppColors.bg,
         surface: amoled ? AppColors.surfaceAmoled : AppColors.surface,
         surface2: amoled ? AppColors.surface2Amoled : AppColors.surface2,
+      );
+    }
+    if (highContrast) {
+      palette = palette.copyWith(
+        textSecondary:
+            light ? AppColors.lightTextPrimary : const Color(0xFFF2F2F2),
+        textTertiary:
+            light ? AppColors.lightTextSecondary : const Color(0xFFD0D0D0),
+        divider: light ? const Color(0x5517131F) : const Color(0x55FFFFFF),
       );
     }
 
@@ -1362,10 +1419,13 @@ class AppTheme {
       scaffoldBackgroundColor: palette.bg,
       canvasColor: palette.bg,
       colorScheme: scheme,
-      visualDensity: VisualDensity(
-        horizontal: density.visualDensity,
-        vertical: density.visualDensity,
-      ),
+      materialTapTargetSize: MaterialTapTargetSize.padded,
+      visualDensity: largeTapTargets
+          ? VisualDensity.comfortable
+          : VisualDensity(
+              horizontal: density.visualDensity,
+              vertical: density.visualDensity,
+            ),
       extensions: <ThemeExtension<dynamic>>[
         palette,
         AppShapes(
@@ -1512,12 +1572,20 @@ class AppTheme {
       listTileTheme: ListTileThemeData(
         iconColor: palette.textSecondary,
         textColor: palette.textPrimary,
+        minVerticalPadding: largeTapTargets ? 14 : 4,
+      ),
+      iconButtonTheme: IconButtonThemeData(
+        style: ButtonStyle(
+          minimumSize: WidgetStatePropertyAll<Size>(
+            Size.square(largeTapTargets ? 56 : 48),
+          ),
+        ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           backgroundColor: accent,
           foregroundColor: AppColors.onAccent,
-          minimumSize: const Size(0, AppSpacing.minTapTarget),
+          minimumSize: Size(0, largeTapTargets ? 56 : AppSpacing.minTapTarget),
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x5),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppRadius.button * radius),
@@ -1528,7 +1596,7 @@ class AppTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: palette.textPrimary,
-          minimumSize: const Size(0, AppSpacing.minTapTarget),
+          minimumSize: Size(0, largeTapTargets ? 56 : AppSpacing.minTapTarget),
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x5),
           side: BorderSide(color: palette.divider),
           shape: RoundedRectangleBorder(
@@ -1540,9 +1608,9 @@ class AppTheme {
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: accent,
-          minimumSize: const Size(
-            AppSpacing.minTapTarget,
-            AppSpacing.minTapTarget,
+          minimumSize: Size(
+            largeTapTargets ? 56 : AppSpacing.minTapTarget,
+            largeTapTargets ? 56 : AppSpacing.minTapTarget,
           ),
           textStyle: AppText.button.copyWith(fontFamily: fontFamily),
         ),

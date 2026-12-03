@@ -328,7 +328,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _SettingsEntry(
         section: 'Appearance & navigation',
         title: 'Navigation bar',
-        subtitle: 'Five fixed tabs and dock preview',
+        subtitle: 'Four fixed tabs and dock preview',
         icon: Icons.space_dashboard_outlined,
         onTap: () => _open(context, const NavigationBarScreen()),
       ),
@@ -382,9 +382,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _SettingsEntry(
         section: 'Playback & downloads',
         title: 'Video player',
-        subtitle: 'Gestures, subtitles and quality · '
-            '${settings.getPref<String>('player.defaultSpeed', '1x')} · '
-            '${settings.getPref<String>('player.quality', 'Auto')}',
+        subtitle: 'Orientation, gestures and subtitles · '
+            '${settings.getPref<String>('player.defaultSpeed', '1×')}',
         icon: Icons.play_circle_outline_rounded,
         onTap: () => _open(context, const PlayerSettingsScreen()),
       ),

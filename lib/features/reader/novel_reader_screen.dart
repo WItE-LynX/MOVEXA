@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import '../../core/services/player_platform.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/fullscreen_landscape.dart';
@@ -8,8 +11,8 @@ import '../catalogue/data/mock_library.dart';
 
 /// S35 - Novel reader.
 ///
-/// Local sample text, immediate font/size/theme changes and saved chapter
-/// progress. No translation fetch and no network request.
+/// Local sample text, live font/size/spacing/theme changes and saved chapter
+/// progress. CR-43 wires every novel preference exposed in Settings.
 class NovelReaderScreen extends StatefulWidget {
   const NovelReaderScreen({
     super.key,
@@ -25,9 +28,19 @@ class NovelReaderScreen extends StatefulWidget {
 }
 
 class _NovelReaderScreenState extends State<NovelReaderScreen> {
+  static const int _paragraphsPerPage = 3;
+
+  final ScrollController _scroll = ScrollController();
+  final PageController _paged = PageController();
   late int _chapter = widget.chapter;
   bool _chrome = true;
   bool _savedEnd = false;
+  bool _platformApplied = false;
+  int _pageIndex = 0;
+  double _autoSpeed = 0;
+  bool _autoPaged = false;
+  Timer? _autoTimer;
+  AppSettingsController? _settings;
 
   @override
   void initState() {
@@ -35,8 +48,112 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _save(0));
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final AppSettingsController settings = AppSettingsScope.of(context);
+    _settings = settings;
+    if (!_platformApplied) {
+      _platformApplied = true;
+      unawaited(PlayerPlatform.setKeepScreenOn(
+        settings.getPref<bool>('reader.novel.keepScreenOn', true),
+      ));
+      final double brightness =
+          settings.getPref<double>('reader.novel.brightness', 0);
+      if (brightness > 0) {
+        unawaited(PlayerPlatform.setBrightness(brightness));
+      }
+      if (settings.getPref<bool>('reader.novel.volumeKeys', false)) {
+        unawaited(PlayerPlatform.setVolumeKeysEnabled(true));
+        PlayerPlatform.onVolumeKey((bool up) {
+          if (!mounted) return;
+          _turn(up);
+        });
+      }
+    }
+    _configureAutoScroll(settings);
+  }
+
+  @override
+  void dispose() {
+    _autoTimer?.cancel();
+    _scroll.dispose();
+    _paged.dispose();
+    PlayerPlatform.clearVolumeKeyHandler();
+    unawaited(PlayerPlatform.setVolumeKeysEnabled(false));
+    unawaited(PlayerPlatform.setBrightness(-1));
+    unawaited(PlayerPlatform.setKeepScreenOn(false));
+    super.dispose();
+  }
+
   int get _totalChapters =>
       widget.entry.title.episodes <= 0 ? 1 : widget.entry.title.episodes;
+
+  bool get _pagedMode =>
+      _settings?.getPref<String>('reader.novel.scrollMode', 'Scroll') ==
+      'Paged';
+
+  void _configureAutoScroll(AppSettingsController settings) {
+    final double speed = settings.getPref<double>(
+      'reader.novel.autoScrollSpeed',
+      0,
+    );
+    final bool paged = _pagedMode;
+    if (speed == _autoSpeed && paged == _autoPaged && _autoTimer != null) {
+      return;
+    }
+    _autoSpeed = speed <= 0 ? 0 : speed.clamp(1, 10).toDouble();
+    _autoPaged = paged;
+    _autoTimer?.cancel();
+    _autoTimer = null;
+    if (_autoSpeed <= 0) return;
+    if (paged) {
+      final int seconds = (11 - _autoSpeed).round().clamp(2, 10);
+      _autoTimer = Timer.periodic(Duration(seconds: seconds), (_) {
+        if (mounted) _turn(true);
+      });
+    } else {
+      _autoTimer = Timer.periodic(const Duration(milliseconds: 60), (_) {
+        if (!mounted || !_scroll.hasClients) return;
+        final double next = (_scroll.position.pixels + _autoSpeed * 0.35)
+            .clamp(0.0, _scroll.position.maxScrollExtent);
+        if (next >= _scroll.position.maxScrollExtent) {
+          _autoTimer?.cancel();
+          _autoTimer = null;
+          return;
+        }
+        _scroll.jumpTo(next);
+      });
+    }
+  }
+
+  void _turn(bool forward) {
+    if (_pagedMode) {
+      final int pages = (7 / _paragraphsPerPage).ceil();
+      final int target = forward ? _pageIndex + 1 : _pageIndex - 1;
+      if (target < 0) return;
+      if (target >= pages) {
+        _nextChapter();
+        return;
+      }
+      _paged.animateToPage(
+        target,
+        duration: AppDurations.normal,
+        curve: AppCurves.standard,
+      );
+      return;
+    }
+    if (!_scroll.hasClients) return;
+    final double viewport = _scroll.position.viewportDimension * 0.82;
+    final double target = forward
+        ? _scroll.position.pixels + viewport
+        : _scroll.position.pixels - viewport;
+    _scroll.animateTo(
+      target.clamp(0.0, _scroll.position.maxScrollExtent),
+      duration: AppDurations.normal,
+      curve: AppCurves.standard,
+    );
+  }
 
   /// [withinChapter] is 0 at the start and 1 at the end of this chapter.
   void _save(double withinChapter) {
@@ -58,7 +175,10 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
     setState(() {
       _chapter += 1;
       _savedEnd = false;
+      _pageIndex = 0;
     });
+    if (_paged.hasClients) _paged.jumpToPage(0);
+    if (_scroll.hasClients) _scroll.jumpTo(0);
     _save(0);
   }
 
@@ -67,7 +187,10 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
     setState(() {
       _chapter -= 1;
       _savedEnd = false;
+      _pageIndex = 0;
     });
+    if (_paged.hasClients) _paged.jumpToPage(0);
+    if (_scroll.hasClients) _scroll.jumpTo(0);
     _save(0);
   }
 
@@ -81,9 +204,51 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
     setState(() {});
   }
 
+  String _chapterTitle(int chapter) {
+    return MockReader
+        .chapterTitles[(chapter - 1) % MockReader.chapterTitles.length];
+  }
+
+  TextStyle _bodyStyle(
+    AppSettingsController settings,
+    Color ink, {
+    bool heading = false,
+  }) {
+    final String family =
+        settings.getPref<String>('reader.novel.font', 'System');
+    final bool bold = settings.getPref<bool>('reader.novel.bold', false);
+    return TextStyle(
+      color: ink,
+      fontFamily: family == 'System' ? null : family,
+      fontSize: heading ? settings.novelFontSize + 4 : settings.novelFontSize,
+      height: settings.novelLineHeight,
+      fontWeight: bold
+          ? (heading ? FontWeight.w800 : FontWeight.w600)
+          : (heading ? FontWeight.w700 : FontWeight.w400),
+    );
+  }
+
+  TextParagraph _paragraph(
+    AppSettingsController settings,
+    Color ink,
+    String text,
+  ) {
+    final bool indent =
+        settings.getPref<bool>('reader.novel.firstLineIndent', false);
+    final bool justify =
+        settings.getPref<String>('reader.novel.alignment', 'Left') == 'Justify';
+    return TextParagraph(
+      text: indent ? '\u3000\u3000$text' : text,
+      style: _bodyStyle(settings, ink),
+      align: justify ? TextAlign.justify : TextAlign.left,
+      spacing: settings.getPref<double>('reader.novel.paragraphSpacing', 0.8),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final AppSettingsController settings = AppSettingsScope.of(context);
+    _settings = settings;
     final ReaderTheme theme = settings.novelTheme;
     final Color surface = switch (theme) {
       ReaderTheme.dark => AppColors.readerDarkBg,
@@ -96,9 +261,14 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
       ReaderTheme.light => AppColors.readerLightText,
     };
     final double fontSize = settings.novelFontSize;
-    final double lineHeight = settings.novelLineHeight;
+    final double margins =
+        settings.getPref<double>('reader.novel.margins', 28);
+    final String orientation =
+        settings.getPref<String>('reader.novel.orientation', 'Landscape');
+    final bool paged = _pagedMode;
 
     return FullscreenLandscape(
+      mode: orientation,
       child: Scaffold(
         key: const ValueKey<String>('novel-reader'),
         backgroundColor: surface,
@@ -109,112 +279,9 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
                 child: GestureDetector(
                   behavior: HitTestBehavior.translucent,
                   onTap: () => setState(() => _chrome = !_chrome),
-                  child: NotificationListener<ScrollNotification>(
-                    onNotification: (ScrollNotification notification) {
-                      if (notification.metrics.maxScrollExtent <= 0) {
-                        return false;
-                      }
-                      final double value = notification.metrics.pixels /
-                          notification.metrics.maxScrollExtent;
-                      if (value > 0.92 && !_savedEnd) {
-                        _savedEnd = true;
-                        _save(0.95);
-                      }
-                      return false;
-                    },
-                    child: SingleChildScrollView(
-                      key: const ValueKey<String>('novel-scroll'),
-                      padding: const EdgeInsets.fromLTRB(
-                        AppSizes.readerPageInset,
-                        AppSpacing.x8,
-                        AppSizes.readerPageInset,
-                        AppSizes.readerBottomBarHeight + AppSpacing.x4,
-                      ),
-                      child: Center(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(
-                            maxWidth: AppSizes.readerMaxWidth,
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Text(
-                                'CHAPTER $_chapter',
-                                style: AppText.readerChapter.copyWith(
-                                  color: ink.withValues(alpha: 0.60),
-                                ),
-                              ),
-                              const SizedBox(height: AppSpacing.x2),
-                              Text(
-                                _chapterTitle(_chapter),
-                                style: AppText.readerHeading.copyWith(
-                                  color: ink,
-                                ),
-                              ),
-                              const SizedBox(height: AppSpacing.x5),
-                              for (int index = 0;
-                                  index < 7;
-                                  index++) ...<Widget>[
-                                Text(
-                                  MockReader.novelParagraphs[
-                                      (index + _chapter - 1) %
-                                          MockReader.novelParagraphs.length],
-                                  style: AppText.readerBody.copyWith(
-                                    color: ink,
-                                    fontSize: fontSize,
-                                    height: lineHeight,
-                                  ),
-                                ),
-                                const SizedBox(height: AppSpacing.x4),
-                              ],
-                              const SizedBox(height: AppSpacing.x4),
-                              Container(
-                                width: double.infinity,
-                                padding: const EdgeInsets.all(AppSpacing.x4),
-                                decoration: BoxDecoration(
-                                  color: ink.withValues(alpha: 0.06),
-                                  borderRadius: BorderRadius.circular(
-                                    AppRadius.card,
-                                  ),
-                                  border: Border.all(
-                                    color: ink.withValues(alpha: 0.16),
-                                  ),
-                                ),
-                                child: Column(
-                                  children: <Widget>[
-                                    Text(
-                                      'End of Chapter $_chapter',
-                                      style: AppText.title.copyWith(color: ink),
-                                    ),
-                                    const SizedBox(height: AppSpacing.x2),
-                                    Text(
-                                      'Progress is saved locally. The next '
-                                      'chapter is a local sample.',
-                                      textAlign: TextAlign.center,
-                                      style: AppText.body.copyWith(
-                                        color: ink.withValues(alpha: 0.70),
-                                      ),
-                                    ),
-                                    const SizedBox(height: AppSpacing.x4),
-                                    FilledButton.icon(
-                                      key: const ValueKey<String>(
-                                        'novel-next-chapter',
-                                      ),
-                                      onPressed: _nextChapter,
-                                      icon: const Icon(
-                                        Icons.arrow_forward_rounded,
-                                      ),
-                                      label: const Text('Next chapter'),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+                  child: paged
+                      ? _pagedBody(settings, ink, margins, fontSize)
+                      : _scrollBody(settings, ink, margins, fontSize),
                 ),
               ),
               _NovelChrome(
@@ -246,9 +313,200 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
     );
   }
 
-  String _chapterTitle(int chapter) {
-    return MockReader
-        .chapterTitles[(chapter - 1) % MockReader.chapterTitles.length];
+  Widget _scrollBody(
+    AppSettingsController settings,
+    Color ink,
+    double margins,
+    double fontSize,
+  ) {
+    return NotificationListener<ScrollNotification>(
+      onNotification: (ScrollNotification notification) {
+        if (notification.metrics.maxScrollExtent <= 0) return false;
+        final double value =
+            notification.metrics.pixels / notification.metrics.maxScrollExtent;
+        if (value > 0.92 && !_savedEnd) {
+          _savedEnd = true;
+          _save(0.95);
+        }
+        return false;
+      },
+      child: SingleChildScrollView(
+        key: const ValueKey<String>('novel-scroll'),
+        controller: _scroll,
+        padding: EdgeInsets.fromLTRB(
+          margins,
+          AppSpacing.x8,
+          margins,
+          AppSizes.readerBottomBarHeight + AppSpacing.x4,
+        ),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: AppSizes.readerMaxWidth,
+            ),
+            child: _chapterColumn(settings, ink, fontSize),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _pagedBody(
+    AppSettingsController settings,
+    Color ink,
+    double margins,
+    double fontSize,
+  ) {
+    final int pages = (7 / _paragraphsPerPage).ceil();
+    return PageView.builder(
+      key: const ValueKey<String>('novel-paged'),
+      controller: _paged,
+      itemCount: pages,
+      onPageChanged: (int page) {
+        setState(() => _pageIndex = page);
+        if (page == pages - 1 && !_savedEnd) {
+          _savedEnd = true;
+          _save(0.95);
+        }
+      },
+      itemBuilder: (BuildContext context, int page) {
+        final int start = page * _paragraphsPerPage;
+        final int end = (start + _paragraphsPerPage).clamp(0, 7);
+        return SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+            margins,
+            AppSpacing.x8,
+            margins,
+            AppSizes.readerBottomBarHeight + AppSpacing.x4,
+          ),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: AppSizes.readerMaxWidth,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  if (page == 0) ...<Widget>[
+                    Text(
+                      'CHAPTER $_chapter',
+                      style: AppText.readerChapter.copyWith(
+                        color: ink.withValues(alpha: 0.60),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.x2),
+                    Text(
+                      _chapterTitle(_chapter),
+                      style: _bodyStyle(settings, ink, heading: true),
+                    ),
+                    const SizedBox(height: AppSpacing.x5),
+                  ],
+                  for (int index = start; index < end; index++)
+                    _paragraph(
+                      settings,
+                      ink,
+                      MockReader.novelParagraphs[
+                          index % MockReader.novelParagraphs.length],
+                    ).build(fontSize),
+                  if (page == pages - 1) _endCard(ink),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _chapterColumn(
+    AppSettingsController settings,
+    Color ink,
+    double fontSize,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(
+          'CHAPTER $_chapter',
+          style: AppText.readerChapter.copyWith(
+            color: ink.withValues(alpha: 0.60),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.x2),
+        Text(
+          _chapterTitle(_chapter),
+          style: _bodyStyle(settings, ink, heading: true),
+        ),
+        const SizedBox(height: AppSpacing.x5),
+        for (int index = 0; index < 7; index++)
+          _paragraph(
+            settings,
+            ink,
+            MockReader.novelParagraphs[
+                (index + _chapter - 1) % MockReader.novelParagraphs.length],
+          ).build(fontSize),
+        const SizedBox(height: AppSpacing.x4),
+        _endCard(ink),
+      ],
+    );
+  }
+
+  Widget _endCard(Color ink) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(AppSpacing.x4),
+      decoration: BoxDecoration(
+        color: ink.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(color: ink.withValues(alpha: 0.16)),
+      ),
+      child: Column(
+        children: <Widget>[
+          Text(
+            'End of Chapter $_chapter',
+            style: AppText.title.copyWith(color: ink),
+          ),
+          const SizedBox(height: AppSpacing.x2),
+          Text(
+            'Progress is saved locally. The next chapter is a local sample.',
+            textAlign: TextAlign.center,
+            style: AppText.body.copyWith(
+              color: ink.withValues(alpha: 0.70),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.x4),
+          FilledButton.icon(
+            key: const ValueKey<String>('novel-next-chapter'),
+            onPressed: _nextChapter,
+            icon: const Icon(Icons.arrow_forward_rounded),
+            label: const Text('Next chapter'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Paragraph with the configured spacing. Kept as a small helper so scroll and
+/// paged modes share identical text styling.
+class TextParagraph {
+  const TextParagraph({
+    required this.text,
+    required this.style,
+    required this.align,
+    required this.spacing,
+  });
+
+  final String text;
+  final TextStyle style;
+  final TextAlign align;
+  final double spacing;
+
+  Widget build(double fontSize) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: fontSize * spacing),
+      child: Text(text, textAlign: align, style: style),
+    );
   }
 }
 

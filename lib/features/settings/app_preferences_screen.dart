@@ -1,20 +1,46 @@
 import 'package:flutter/material.dart';
 
 import '../../core/content/content_type.dart';
+import '../../core/services/app_cache.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/ui/app_dialog.dart';
 import '../../core/ui/page_scaffold.dart';
 import '../../core/ui/settings_widgets.dart';
 import 'appearance_screen.dart';
 import 'content_language_screen.dart';
 
-/// S41 — App preferences (CR-34).
+/// S41 - App preferences (CR-43).
 ///
-/// Startup, accessibility, sounds, storage and privacy switches that are not
-/// owned by a more specific page. Every value persists; platform-level items
-/// are stored and labelled “wired later” where the platform hook is absent.
-class AppPreferencesScreen extends StatelessWidget {
+/// Startup, accessibility, storage and privacy switches that are not owned by
+/// a more specific page. No row is stored-only: startup is applied after
+/// Who's watching, the accessibility switches rebuild the theme, and cache
+/// clear measures real decoded-image and temporary bytes.
+class AppPreferencesScreen extends StatefulWidget {
   const AppPreferencesScreen({super.key});
+
+  @override
+  State<AppPreferencesScreen> createState() => _AppPreferencesScreenState();
+}
+
+class _AppPreferencesScreenState extends State<AppPreferencesScreen> {
+  static const List<String> _keys = <String>[
+    'app.startupType',
+    'app.startTab',
+    'app.startTab.last',
+    'app.largeTapTargets',
+    'app.highContrast',
+    'app.boldText',
+    'app.cacheSize',
+  ];
+
+  late Future<int> _cacheFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _cacheFuture = AppCache.totalBytes();
+  }
 
   void _push(BuildContext context, Widget screen) {
     Navigator.of(context).push(
@@ -25,18 +51,25 @@ class AppPreferencesScreen extends StatelessWidget {
     );
   }
 
-  static const List<String> _keys = <String>[
-    'app.startupType',
-    'app.startTab',
-    'app.kidsDefault',
-    'app.sounds',
-    'app.uiLanguage',
-    'app.largeTapTargets',
-    'app.highContrast',
-    'app.boldText',
-    'app.appLock',
-    'app.cacheSize',
-  ];
+  Future<void> _clearCache() async {
+    final bool confirmed = await showAppDialog(
+      context,
+      title: 'Clear cache?',
+      message: 'Decoded images and this app\'s temporary files are removed. '
+          'Library, lists, history and settings are unchanged.',
+      confirmLabel: 'Clear',
+      destructive: true,
+    );
+    if (!confirmed) return;
+    final int freed = await AppCache.clear();
+    if (!mounted) return;
+    setState(() => _cacheFuture = AppCache.totalBytes());
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text('Freed ${AppCache.formatBytes(freed)}')),
+      );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -64,7 +97,7 @@ class AppPreferencesScreen extends StatelessWidget {
               _SegmentedPref(
                 keyName: 'app-startup-type',
                 title: 'Default content type',
-                subtitle: 'What opens after Who’s watching',
+                subtitle: 'Applied after Who’s watching on a cold start',
                 options: const <String>[
                   'Remember last',
                   'Movies & Series',
@@ -83,22 +116,13 @@ class AppPreferencesScreen extends StatelessWidget {
                 options: const <String>[
                   'Remember last',
                   'Home',
-                  'Search',
                   'My List',
+                  'Tokens',
                   'Profile',
                 ],
                 value: pref('app.startTab', 'Remember last'),
                 onChanged: (String value) =>
                     settings.setPrefString('app.startTab', value),
-              ),
-              SettingsSwitchTile(
-                key: const ValueKey<String>('app-kids-default'),
-                icon: Icons.child_care_rounded,
-                title: 'Kids Mode by default',
-                subtitle: 'Applies to newly created profiles only',
-                value: flag('app.kidsDefault', false),
-                onChanged: (bool value) =>
-                    settings.setPrefBool('app.kidsDefault', value),
               ),
             ],
           ),
@@ -109,7 +133,7 @@ class AppPreferencesScreen extends StatelessWidget {
                 key: const ValueKey<String>('app-large-tap-targets'),
                 icon: Icons.touch_app_outlined,
                 title: 'Larger tap targets',
-                subtitle: 'Adds breathing room around small controls',
+                subtitle: 'Adds padding to buttons and list rows',
                 value: flag('app.largeTapTargets', false),
                 onChanged: (bool value) =>
                     settings.setPrefBool('app.largeTapTargets', value),
@@ -118,7 +142,7 @@ class AppPreferencesScreen extends StatelessWidget {
                 key: const ValueKey<String>('app-high-contrast'),
                 icon: Icons.contrast_rounded,
                 title: 'High contrast',
-                subtitle: 'Stronger text and divider contrast',
+                subtitle: 'Stronger secondary text and dividers',
                 value: flag('app.highContrast', false),
                 onChanged: (bool value) =>
                     settings.setPrefBool('app.highContrast', value),
@@ -127,7 +151,7 @@ class AppPreferencesScreen extends StatelessWidget {
                 key: const ValueKey<String>('app-bold-text'),
                 icon: Icons.format_bold_rounded,
                 title: 'Bold text',
-                subtitle: 'Heavier body text throughout the app',
+                subtitle: 'Heavier text throughout the app',
                 value: flag('app.boldText', false),
                 onChanged: (bool value) =>
                     settings.setPrefBool('app.boldText', value),
@@ -142,28 +166,9 @@ class AppPreferencesScreen extends StatelessWidget {
               ),
             ],
           ),
-          const SettingsSectionLabel('Sounds & privacy'),
+          const SettingsSectionLabel('Privacy'),
           SettingsCard(
             children: <Widget>[
-              SettingsSwitchTile(
-                key: const ValueKey<String>('app-sounds'),
-                icon: Icons.volume_up_outlined,
-                title: 'Interface sounds',
-                subtitle: 'Off by default · stored now, wired later',
-                value: flag('app.sounds', false),
-                onChanged: (bool value) =>
-                    settings.setPrefBool('app.sounds', value),
-              ),
-              SettingsSwitchTile(
-                key: const ValueKey<String>('app-lock'),
-                icon: Icons.fingerprint_rounded,
-                title: 'App lock on exit',
-                subtitle:
-                    'Stored now · needs platform biometrics (wired later)',
-                value: flag('app.appLock', false),
-                onChanged: (bool value) =>
-                    settings.setPrefBool('app.appLock', value),
-              ),
               SettingsSwitchTile(
                 key: const ValueKey<String>('app-incognito'),
                 icon: Icons.visibility_off_outlined,
@@ -171,32 +176,6 @@ class AppPreferencesScreen extends StatelessWidget {
                 subtitle: 'Do not write history while browsing',
                 value: settings.incognito,
                 onChanged: settings.setIncognito,
-              ),
-            ],
-          ),
-          const SettingsSectionLabel('Storage'),
-          SettingsCard(
-            children: <Widget>[
-              _SegmentedPref(
-                keyName: 'app-cache-size',
-                title: 'Cache limit',
-                subtitle: 'Local image and metadata cache',
-                options: const <String>['256 MB', '512 MB', '1 GB', '2 GB'],
-                value: pref('app.cacheSize', '512 MB'),
-                onChanged: (String value) =>
-                    settings.setPrefString('app.cacheSize', value),
-              ),
-              SettingsTile(
-                icon: Icons.cleaning_services_outlined,
-                title: 'Clear cache',
-                subtitle: 'Settings-only counter · no files are deleted here',
-                onTap: () {
-                  ScaffoldMessenger.of(context)
-                    ..hideCurrentSnackBar()
-                    ..showSnackBar(
-                      const SnackBar(content: Text('Cache cleared (local UI)')),
-                    );
-                },
               ),
               SettingsTile(
                 icon: Icons.delete_sweep_outlined,
@@ -206,18 +185,42 @@ class AppPreferencesScreen extends StatelessWidget {
               ),
             ],
           ),
-          const SettingsSectionLabel('Language'),
+          const SettingsSectionLabel('Storage'),
           SettingsCard(
             children: <Widget>[
               _SegmentedPref(
-                keyName: 'app-ui-language',
-                title: 'App UI language',
-                subtitle: 'Spec only · English is the only bundled UI language',
-                options: const <String>['English'],
-                value: pref('app.uiLanguage', 'English'),
+                keyName: 'app-cache-size',
+                title: 'Cache limit',
+                subtitle: 'Decoded image cache budget',
+                options: const <String>['256 MB', '512 MB', '1 GB', '2 GB'],
+                value: pref('app.cacheSize', '512 MB'),
                 onChanged: (String value) =>
-                    settings.setPrefString('app.uiLanguage', value),
+                    settings.setPrefString('app.cacheSize', value),
               ),
+              FutureBuilder<int>(
+                future: _cacheFuture,
+                builder: (
+                  BuildContext context,
+                  AsyncSnapshot<int> snapshot,
+                ) {
+                  final String size = snapshot.hasData
+                      ? AppCache.formatBytes(snapshot.data!)
+                      : 'Measuring…';
+                  return SettingsTile(
+                    key: const ValueKey<String>('app-clear-cache'),
+                    icon: Icons.cleaning_services_outlined,
+                    title: 'Clear cache',
+                    subtitle: '$size on this device',
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: _clearCache,
+                  );
+                },
+              ),
+            ],
+          ),
+          const SettingsSectionLabel('Language'),
+          SettingsCard(
+            children: <Widget>[
               SettingsTile(
                 icon: Icons.translate_rounded,
                 title: 'Content language',
@@ -231,15 +234,11 @@ class AppPreferencesScreen extends StatelessWidget {
             message: 'App preferences return to their defaults.',
           ),
           Text(
-            'Wired later: interface sounds, biometric app lock and real cache '
-            'clearing need platform hooks that are not part of this build.',
+            'Current type: ${settings.contentType.label}. Interface sounds, '
+            'app lock and extra UI languages are not included in this build.',
             style: AppText.caption.copyWith(color: palette.textTertiary),
           ),
           const SizedBox(height: AppSpacing.x2),
-          Text(
-            'Current type: ${settings.contentType.label}',
-            style: AppText.caption.copyWith(color: palette.textTertiary),
-          ),
         ],
       ),
     );

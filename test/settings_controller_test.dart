@@ -34,7 +34,6 @@ void main() {
     expect(settings.showPosterTitle, isTrue);
     expect(settings.showPosterRating, isTrue);
     expect(settings.showSubtitlesControl, isTrue);
-    expect(settings.showAudioControl, isTrue);
     expect(settings.companionEnabled, isTrue);
     expect(settings.decorativeArtwork, isFalse);
     for (final NotificationCategory category in NotificationCategory.values) {
@@ -110,15 +109,12 @@ void main() {
     expect(settings.homeRowsHidden, isEmpty);
   });
 
-  test('player controls keep only the two optional tracks and reset', () async {
+  test('player subtitle button hides and resets', () async {
     final AppSettingsController settings = await testSettings();
     settings.setShowSubtitlesControl(false);
-    settings.setShowAudioControl(false);
     expect(settings.showSubtitlesControl, isFalse);
-    expect(settings.showAudioControl, isFalse);
     settings.resetPlayerControls();
     expect(settings.showSubtitlesControl, isTrue);
-    expect(settings.showAudioControl, isTrue);
   });
 
   test('notification categories are opt-in and account security is locked',
@@ -199,7 +195,6 @@ void main() {
     settings.setShowPosterTitle(false);
     settings.setShowPosterRating(false);
     settings.setShowSubtitlesControl(false);
-    settings.setShowAudioControl(false);
     settings.setCompanionEnabled(false);
     settings.setDecorativeArtwork(true);
     settings.setNotificationEnabled(NotificationCategory.newEpisodes, true);
@@ -226,7 +221,7 @@ void main() {
     expect(prefs.getBool('poster_prefs.showTitle'), isFalse);
     expect(prefs.getBool('poster_prefs.showRating'), isFalse);
     expect(prefs.getBool('playback_prefs.subtitles'), isFalse);
-    expect(prefs.getBool('playback_prefs.audio'), isFalse);
+    expect(prefs.containsKey('playback_prefs.audio'), isFalse);
     expect(prefs.getBool('home_prefs.companion'), isFalse);
     expect(prefs.getBool('home_prefs.artwork'), isTrue);
     expect(prefs.getBool('notification_prefs.newEpisodes'), isTrue);
@@ -252,7 +247,6 @@ void main() {
     expect(restored.showPosterTitle, isFalse);
     expect(restored.showPosterRating, isFalse);
     expect(restored.showSubtitlesControl, isFalse);
-    expect(restored.showAudioControl, isFalse);
     expect(restored.companionEnabled, isFalse);
     expect(restored.decorativeArtwork, isTrue);
     expect(

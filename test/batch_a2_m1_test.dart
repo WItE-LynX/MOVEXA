@@ -262,7 +262,7 @@ void main() {
       (WidgetTester tester) async {
     usePhoneSize(tester);
     final AppSettingsController settings = await testSettings(<String, Object>{
-      'settings_prefs.dev.tokenScenario': 'signedIn',
+      'settings_prefs.tokens.balance': 42,
     });
     await tester.pumpWidget(
       testApp(

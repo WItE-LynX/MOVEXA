@@ -340,7 +340,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('player editor fixes transport controls and optional tracks',
+  testWidgets('player editor wires the subtitle button and hides dead rows',
       (WidgetTester tester) async {
     usePhoneSize(tester);
     final AppSettingsController settings = await testSettings();
@@ -350,6 +350,13 @@ void main() {
     expect(find.text('Play / pause'), findsOneWidget);
     expect(find.text('Seek bar'), findsOneWidget);
     expect(find.text('Back'), findsOneWidget);
+    expect(find.text('Quality'), findsNothing);
+    expect(find.text('Sleep timer'), findsNothing);
+    expect(find.text('Cast'), findsNothing);
+    expect(
+      find.byKey(const ValueKey<String>('control-audio')),
+      findsNothing,
+    );
 
     await scrollUntilFound(
       tester,
@@ -359,17 +366,6 @@ void main() {
     await tester.tap(find.byKey(const ValueKey<String>('control-subtitles')));
     await tester.pumpAndSettle();
     expect(settings.showSubtitlesControl, isFalse);
-    await tester.tap(find.byKey(const ValueKey<String>('control-audio')));
-    await tester.pumpAndSettle();
-    expect(settings.showAudioControl, isFalse);
-
-    await scrollUntilFound(
-      tester,
-      find.text('Quality'),
-      const ValueKey<String>('settings-page-Player controls'),
-    );
-    expect(find.text('Quality'), findsOneWidget);
-    expect(find.text('Cast'), findsNothing);
 
     await tester.pumpWidget(const SizedBox.shrink());
   });

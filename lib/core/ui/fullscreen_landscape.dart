@@ -1,17 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-/// CR-12 — fullscreen landscape for the video player and the readers only.
+/// CR-12/CR-43 — fullscreen reader and player chrome with an orientation mode.
 ///
-/// The app is portrait by default (see `main.dart`). This wrapper asks the
-/// platform for either landscape direction, hides the system bars, and restores
-/// portrait plus edge-to-edge chrome when the route is disposed. Safe-area
-/// handling stays with the child screens so notches and cutouts are respected
-/// in both orientations.
+/// [mode] accepts the reader/player preference labels. `Auto` allows both
+/// directions, `Portrait` and `Landscape` lock one axis, and `System` leaves the
+/// device decision alone. Disposing restores portrait plus edge-to-edge chrome.
 class FullscreenLandscape extends StatefulWidget {
-  const FullscreenLandscape({super.key, required this.child});
+  const FullscreenLandscape({
+    super.key,
+    required this.child,
+    this.mode = 'Landscape',
+  });
 
   final Widget child;
+  final String mode;
 
   /// The orientations the player and readers may use. Kept public so tests and
   /// future surfaces share one list instead of copying device values.
@@ -27,6 +30,23 @@ class FullscreenLandscape extends StatefulWidget {
     DeviceOrientation.portraitUp,
   ];
 
+  static List<DeviceOrientation> orientationsFor(String mode) {
+    switch (mode) {
+      case 'Portrait':
+        return portraitOrientations;
+      case 'Landscape':
+        return landscapeOrientations;
+      case 'Auto':
+        return <DeviceOrientation>[
+          ...portraitOrientations,
+          ...landscapeOrientations,
+        ];
+      case 'System':
+      default:
+        return const <DeviceOrientation>[];
+    }
+  }
+
   @override
   State<FullscreenLandscape> createState() => _FullscreenLandscapeState();
 }
@@ -40,7 +60,7 @@ class _FullscreenLandscapeState extends State<FullscreenLandscape> {
 
   Future<void> _enter() async {
     await SystemChrome.setPreferredOrientations(
-      FullscreenLandscape.landscapeOrientations,
+      FullscreenLandscape.orientationsFor(widget.mode),
     );
     await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
   }

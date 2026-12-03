@@ -31,6 +31,7 @@ class RootShellState extends State<RootShell> {
 
   late AppRoute _selected;
   final ValueNotifier<bool> _dockCollapsed = ValueNotifier<bool>(false);
+  bool _startupApplied = false;
 
   @override
   void initState() {
@@ -43,6 +44,33 @@ class RootShellState extends State<RootShell> {
     }
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_startupApplied) return;
+    _startupApplied = true;
+    final AppSettingsController? settings =
+        AppSettingsScope.maybeOf(context);
+    if (settings == null || widget.initialTab != AppRoute.s04Home) return;
+    final String choice =
+        settings.getPref<String>('app.startTab', 'Remember last');
+    final String label = choice == 'Remember last'
+        ? settings.getPref<String>('app.startTab.last', 'Home')
+        : choice;
+    final AppRoute? route = switch (label) {
+      'Home' => AppRoute.s04Home,
+      'My List' => AppRoute.s06MyList,
+      'Tokens' => AppRoute.s74Tokens,
+      'Profile' => AppRoute.s38ProfileHome,
+      _ => null,
+    };
+    final AppRoute? dockRoute =
+        route == null ? null : dockTabByRoute(route)?.route;
+    if (dockRoute != null && dockRoute != _selected) {
+      _selected = dockRoute;
+    }
+  }
+
   bool isTabVisible(AppRoute route) => dockTabByRoute(route) != null;
 
   /// F1: keeps the selected tab and Home's chrome in sync. IndexedStack keeps
@@ -50,6 +78,11 @@ class RootShellState extends State<RootShell> {
   void _onTabSelected(AppRoute route) {
     if (_selected != route) {
       setState(() => _selected = route);
+    }
+    final String? label = dockTabByRoute(route)?.label;
+    if (label != null) {
+      AppSettingsScope.maybeOf(context)
+          ?.setPrefString('app.startTab.last', label);
     }
     if (kProfileMode) {
       FrameTimingRecorder.instance.setScenario(

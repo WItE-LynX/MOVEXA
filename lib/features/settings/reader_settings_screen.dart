@@ -5,34 +5,27 @@ import '../../core/theme/app_theme.dart';
 import '../../core/ui/settings_widgets.dart';
 import 'tap_zones_screen.dart';
 
+/// S33 - Reader settings (CR-43).
+///
+/// Only controls that both readers actually read are listed. Reader features
+/// that need a remote source, page decoding or platform chrome are not shipped
+/// as dead toggles.
 class ReaderSettingsScreen extends StatelessWidget {
   const ReaderSettingsScreen({super.key});
 
   static const List<String> _extraKeys = <String>[
     'reader.manga.orientation',
-    'reader.manga.layout',
     'reader.manga.imageScale',
-    'reader.manga.zoomStart',
-    'reader.manga.cropBorders',
     'reader.manga.background',
     'reader.manga.invertTapZones',
     'reader.manga.volumeKeys',
     'reader.manga.pageNumberOverlay',
-    'reader.manga.pageTransition',
     'reader.manga.keepScreenOn',
     'reader.manga.brightness',
-    'reader.manga.colourFilter',
     'reader.manga.grayscale',
     'reader.manga.invert',
     'reader.manga.doubleTapZoom',
-    'reader.manga.systemBars',
-    'reader.manga.preloadCount',
-    'reader.manga.dataSaver',
     'reader.manga.webtoonPadding',
-    'reader.manga.autoScrollSpeed',
-    'reader.manga.chapterTransition',
-    'reader.manga.rememberPerTitle',
-    'reader.manga.skipRead',
     'reader.novel.font',
     'reader.novel.paragraphSpacing',
     'reader.novel.margins',
@@ -41,7 +34,6 @@ class ReaderSettingsScreen extends StatelessWidget {
     'reader.novel.bold',
     'reader.novel.brightness',
     'reader.novel.scrollMode',
-    'reader.novel.pageTurn',
     'reader.novel.volumeKeys',
     'reader.novel.keepScreenOn',
     'reader.novel.orientation',
@@ -60,13 +52,12 @@ class ReaderSettingsScreen extends StatelessWidget {
       },
       resetMessage:
           'Manga and novel defaults return to vertical, fit width, dark theme, '
-          '16 sp body and 1.5 line height; extended reader rows return to '
-          'their stored defaults.',
+          '16 sp body and 1.5 line height; extended reader rows return to their '
+          'stored defaults.',
       children: <Widget>[
         const InfoBanner(
-          message: 'These are the default reading preferences for the manga '
-              'and novel readers. The readers arrive in a later phase; the '
-              'values are saved now.',
+          message: 'Every value on this page is read by the manga and novel '
+              'readers. Changes apply the next time a chapter opens.',
         ),
         const SettingsSectionLabel('Manga'),
         SettingsCard(
@@ -124,56 +115,6 @@ class ReaderSettingsScreen extends StatelessWidget {
             ),
           ],
         ),
-        const SettingsSectionLabel('Novel'),
-        SettingsCard(
-          children: <Widget>[
-            SettingsStepperTile(
-              icon: Icons.format_size_rounded,
-              title: 'Font size',
-              subtitle: 'Novel body text',
-              valueLabel: '${settings.novelFontSize.toStringAsFixed(0)} sp',
-              onDecrement: () => settings.setNovelFontSize(
-                settings.novelFontSize - 1,
-              ),
-              onIncrement: () => settings.setNovelFontSize(
-                settings.novelFontSize + 1,
-              ),
-              decrementEnabled: settings.novelFontSize > 12,
-              incrementEnabled: settings.novelFontSize < 24,
-            ),
-            SettingsStepperTile(
-              icon: Icons.format_line_spacing_rounded,
-              title: 'Line height',
-              subtitle: 'Space between lines',
-              valueLabel: settings.novelLineHeight.toStringAsFixed(1),
-              onDecrement: () => settings.setNovelLineHeight(
-                settings.novelLineHeight - 0.1,
-              ),
-              onIncrement: () => settings.setNovelLineHeight(
-                settings.novelLineHeight + 0.1,
-              ),
-              decrementEnabled: settings.novelLineHeight > 1.2,
-              incrementEnabled: settings.novelLineHeight < 2.2,
-            ),
-            _SegmentedSetting<ReaderTheme>(
-              title: 'Reader theme',
-              subtitle: 'Background and text colour',
-              options: const <SettingsSegmentedOption<ReaderTheme>>[
-                SettingsSegmentedOption<ReaderTheme>(ReaderTheme.dark, 'Dark'),
-                SettingsSegmentedOption<ReaderTheme>(
-                  ReaderTheme.sepia,
-                  'Sepia',
-                ),
-                SettingsSegmentedOption<ReaderTheme>(
-                  ReaderTheme.light,
-                  'Light',
-                ),
-              ],
-              value: settings.novelTheme,
-              onChanged: settings.setNovelTheme,
-            ),
-          ],
-        ),
         const SettingsSectionLabel('Manga reading'),
         SettingsCard(
           children: <Widget>[
@@ -189,7 +130,7 @@ class ReaderSettingsScreen extends StatelessWidget {
               ],
               value: settings.getPref<String>(
                 'reader.manga.orientation',
-                'System',
+                'Landscape',
               ),
               onChanged: (String value) => settings.setPrefString(
                 'reader.manga.orientation',
@@ -197,18 +138,9 @@ class ReaderSettingsScreen extends StatelessWidget {
               ),
             ),
             _PrefSegmented(
-              keyName: 'reader-manga-layout',
-              title: 'Page layout',
-              subtitle: 'How many pages are drawn at once',
-              options: const <String>['Single', 'Double', 'Auto'],
-              value: settings.getPref<String>('reader.manga.layout', 'Single'),
-              onChanged: (String value) =>
-                  settings.setPrefString('reader.manga.layout', value),
-            ),
-            _PrefSegmented(
               keyName: 'reader-manga-scale',
               title: 'Image scale',
-              subtitle: 'How the page fills the viewport',
+              subtitle: 'How the page fits its viewport',
               options: const <String>[
                 'Fit screen',
                 'Fit width',
@@ -224,28 +156,6 @@ class ReaderSettingsScreen extends StatelessWidget {
                 'reader.manga.imageScale',
                 value,
               ),
-            ),
-            _PrefSegmented(
-              keyName: 'reader-manga-zoom-start',
-              title: 'Zoom start',
-              subtitle: 'Initial zoom when a page opens',
-              options: const <String>['Fit', 'Top left', 'Top right', 'Centre'],
-              value: settings.getPref<String>(
-                'reader.manga.zoomStart',
-                'Fit',
-              ),
-              onChanged: (String value) => settings.setPrefString(
-                'reader.manga.zoomStart',
-                value,
-              ),
-            ),
-            _PrefSwitch(
-              keyName: 'reader-manga-crop',
-              title: 'Crop borders',
-              subtitle: 'Trim white page margins',
-              value: settings.getPref<bool>('reader.manga.cropBorders', false),
-              onChanged: (bool value) =>
-                  settings.setPrefBool('reader.manga.cropBorders', value),
             ),
             _PrefSegmented(
               keyName: 'reader-manga-background',
@@ -295,20 +205,6 @@ class ReaderSettingsScreen extends StatelessWidget {
                 value,
               ),
             ),
-            _PrefSegmented(
-              keyName: 'reader-manga-transition',
-              title: 'Page transition',
-              subtitle: 'Animation between pages',
-              options: const <String>['None', 'Fade', 'Slide', 'Curl'],
-              value: settings.getPref<String>(
-                'reader.manga.pageTransition',
-                'Slide',
-              ),
-              onChanged: (String value) => settings.setPrefString(
-                'reader.manga.pageTransition',
-                value,
-              ),
-            ),
             _PrefSwitch(
               keyName: 'reader-manga-keep-screen',
               title: 'Keep screen on',
@@ -332,20 +228,6 @@ class ReaderSettingsScreen extends StatelessWidget {
                   value <= 0 ? 'System' : '${(value * 100).round()}%',
               onChanged: (double value) =>
                   settings.setPrefDouble('reader.manga.brightness', value),
-            ),
-            _PrefSegmented(
-              keyName: 'reader-manga-colour-filter',
-              title: 'Colour filter',
-              subtitle: 'Tint the page',
-              options: const <String>['None', 'Sepia', 'Night', 'Custom'],
-              value: settings.getPref<String>(
-                'reader.manga.colourFilter',
-                'None',
-              ),
-              onChanged: (String value) => settings.setPrefString(
-                'reader.manga.colourFilter',
-                value,
-              ),
             ),
             _PrefSwitch(
               keyName: 'reader-manga-grayscale',
@@ -374,46 +256,10 @@ class ReaderSettingsScreen extends StatelessWidget {
               onChanged: (bool value) =>
                   settings.setPrefBool('reader.manga.doubleTapZoom', value),
             ),
-            _PrefSegmented(
-              keyName: 'reader-manga-system-bars',
-              title: 'System bars',
-              subtitle: 'Show or hide status and navigation bars',
-              options: const <String>['Show', 'Hide', 'Auto'],
-              value: settings.getPref<String>(
-                'reader.manga.systemBars',
-                'Auto',
-              ),
-              onChanged: (String value) => settings.setPrefString(
-                'reader.manga.systemBars',
-                value,
-              ),
-            ),
-            _PrefSlider(
-              keyName: 'reader-manga-preload',
-              title: 'Preload pages',
-              subtitle: 'Pages decoded ahead of the current one',
-              value: settings
-                  .getPref<int>('reader.manga.preloadCount', 3)
-                  .toDouble(),
-              min: 0,
-              max: 8,
-              divisions: 8,
-              label: (double value) => '${value.round()} pages',
-              onChanged: (double value) => settings.setPrefInt(
-                  'reader.manga.preloadCount', value.round()),
-            ),
-            _PrefSwitch(
-              keyName: 'reader-manga-data-saver',
-              title: 'Data saver',
-              subtitle: 'Prefer smaller chapter images',
-              value: settings.getPref<bool>('reader.manga.dataSaver', false),
-              onChanged: (bool value) =>
-                  settings.setPrefBool('reader.manga.dataSaver', value),
-            ),
             _PrefSlider(
               keyName: 'reader-manga-webtoon-padding',
               title: 'Webtoon side padding',
-              subtitle: 'Breathing room in continuous mode',
+              subtitle: 'Breathing room in vertical mode',
               value: settings.getPref<double>(
                 'reader.manga.webtoonPadding',
                 0,
@@ -427,57 +273,55 @@ class ReaderSettingsScreen extends StatelessWidget {
                 value,
               ),
             ),
-            _PrefSlider(
-              keyName: 'reader-manga-auto-scroll',
-              title: 'Auto-scroll speed',
-              subtitle: '0 turns auto-scroll off',
-              value: settings.getPref<double>(
-                'reader.manga.autoScrollSpeed',
-                0,
+          ],
+        ),
+        const SettingsSectionLabel('Novel'),
+        SettingsCard(
+          children: <Widget>[
+            SettingsStepperTile(
+              icon: Icons.format_size_rounded,
+              title: 'Font size',
+              subtitle: 'Novel body text',
+              valueLabel: '${settings.novelFontSize.toStringAsFixed(0)} sp',
+              onDecrement: () => settings.setNovelFontSize(
+                settings.novelFontSize - 1,
               ),
-              min: 0,
-              max: 10,
-              divisions: 10,
-              label: (double value) =>
-                  value <= 0 ? 'Off' : '${value.toStringAsFixed(0)}/10',
-              onChanged: (double value) => settings.setPrefDouble(
-                'reader.manga.autoScrollSpeed',
-                value,
+              onIncrement: () => settings.setNovelFontSize(
+                settings.novelFontSize + 1,
               ),
+              decrementEnabled: settings.novelFontSize > 12,
+              incrementEnabled: settings.novelFontSize < 24,
             ),
-            _PrefSwitch(
-              keyName: 'reader-manga-chapter-transition',
-              title: 'Chapter transition pages',
-              subtitle: 'Show an end-of-chapter card',
-              value: settings.getPref<bool>(
-                'reader.manga.chapterTransition',
-                true,
+            SettingsStepperTile(
+              icon: Icons.format_line_spacing_rounded,
+              title: 'Line height',
+              subtitle: 'Space between lines',
+              valueLabel: settings.novelLineHeight.toStringAsFixed(1),
+              onDecrement: () => settings.setNovelLineHeight(
+                settings.novelLineHeight - 0.1,
               ),
-              onChanged: (bool value) => settings.setPrefBool(
-                'reader.manga.chapterTransition',
-                value,
+              onIncrement: () => settings.setNovelLineHeight(
+                settings.novelLineHeight + 0.1,
               ),
+              decrementEnabled: settings.novelLineHeight > 1.2,
+              incrementEnabled: settings.novelLineHeight < 2.2,
             ),
-            _PrefSwitch(
-              keyName: 'reader-manga-remember-title',
-              title: 'Remember mode per title',
-              subtitle: 'A title can override the global reading mode',
-              value: settings.getPref<bool>(
-                'reader.manga.rememberPerTitle',
-                true,
-              ),
-              onChanged: (bool value) => settings.setPrefBool(
-                'reader.manga.rememberPerTitle',
-                value,
-              ),
-            ),
-            _PrefSwitch(
-              keyName: 'reader-manga-skip-read',
-              title: 'Skip chapters already read',
-              subtitle: 'Jump to the next unread chapter',
-              value: settings.getPref<bool>('reader.manga.skipRead', false),
-              onChanged: (bool value) =>
-                  settings.setPrefBool('reader.manga.skipRead', value),
+            _SegmentedSetting<ReaderTheme>(
+              title: 'Reader theme',
+              subtitle: 'Background and text colour',
+              options: const <SettingsSegmentedOption<ReaderTheme>>[
+                SettingsSegmentedOption<ReaderTheme>(ReaderTheme.dark, 'Dark'),
+                SettingsSegmentedOption<ReaderTheme>(
+                  ReaderTheme.sepia,
+                  'Sepia',
+                ),
+                SettingsSegmentedOption<ReaderTheme>(
+                  ReaderTheme.light,
+                  'Light',
+                ),
+              ],
+              value: settings.novelTheme,
+              onChanged: settings.setNovelTheme,
             ),
           ],
         ),
@@ -575,15 +419,6 @@ class ReaderSettingsScreen extends StatelessWidget {
               onChanged: (String value) =>
                   settings.setPrefString('reader.novel.scrollMode', value),
             ),
-            _PrefSegmented(
-              keyName: 'reader-novel-page-turn',
-              title: 'Page-turn animation',
-              subtitle: 'Used in paged mode',
-              options: const <String>['None', 'Fade', 'Slide', 'Curl'],
-              value: settings.getPref<String>('reader.novel.pageTurn', 'Slide'),
-              onChanged: (String value) =>
-                  settings.setPrefString('reader.novel.pageTurn', value),
-            ),
             _PrefSwitch(
               keyName: 'reader-novel-volume-keys',
               title: 'Volume-key navigation',
@@ -615,7 +450,7 @@ class ReaderSettingsScreen extends StatelessWidget {
               ],
               value: settings.getPref<String>(
                 'reader.novel.orientation',
-                'System',
+                'Landscape',
               ),
               onChanged: (String value) => settings.setPrefString(
                 'reader.novel.orientation',
@@ -719,8 +554,16 @@ class _NovelPreview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ReaderTheme theme = settings.novelTheme;
-    final String? font =
-        settings.fontFamily == 'System' ? null : settings.fontFamily;
+    final String family =
+        settings.getPref<String>('reader.novel.font', 'System');
+    final String? font = family == 'System' ? null : family;
+    final bool justify =
+        settings.getPref<String>('reader.novel.alignment', 'Left') == 'Justify';
+    final bool bold = settings.getPref<bool>('reader.novel.bold', false);
+    final bool indent =
+        settings.getPref<bool>('reader.novel.firstLineIndent', false);
+    final double spacing =
+        settings.getPref<double>('reader.novel.paragraphSpacing', 0.8);
     return Container(
       padding: const EdgeInsets.all(AppSpacing.x5),
       decoration: BoxDecoration(
@@ -740,13 +583,29 @@ class _NovelPreview extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.x2),
           Text(
-            'The ship had been travelling for two hundred years, and the '
-            'window still showed the same patient dark.',
+            '${indent ? '\u3000\u3000' : ''}The ship had been travelling for '
+            'two hundred years, and the window still showed the same patient '
+            'dark.',
+            textAlign: justify ? TextAlign.justify : TextAlign.left,
             style: TextStyle(
               color: theme.foreground,
               fontFamily: font,
               fontSize: settings.novelFontSize,
               height: settings.novelLineHeight,
+              fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
+            ),
+          ),
+          SizedBox(height: settings.novelFontSize * spacing),
+          Text(
+            '${indent ? '\u3000\u3000' : ''}A second paragraph shows the '
+            'spacing and alignment without leaving this page.',
+            textAlign: justify ? TextAlign.justify : TextAlign.left,
+            style: TextStyle(
+              color: theme.foreground,
+              fontFamily: font,
+              fontSize: settings.novelFontSize,
+              height: settings.novelLineHeight,
+              fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
             ),
           ),
         ],

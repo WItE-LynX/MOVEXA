@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import 'core/services/app_cache.dart';
+
 import 'core/diagnostics/frame_timing_recorder.dart';
 import 'core/services/launcher_icon.dart';
 import 'core/settings/app_settings.dart';
@@ -61,6 +63,9 @@ class _MovexaAppState extends State<MovexaApp> with WidgetsBindingObserver {
     return AnimatedBuilder(
       animation: settings,
       builder: (BuildContext context, Widget? child) {
+        AppCache.applyImageLimit(
+          settings.getPref<String>('app.cacheSize', '512 MB'),
+        );
         final Brightness platform =
             WidgetsBinding.instance.platformDispatcher.platformBrightness;
         final bool light = settings.themeMode == AppThemeMode.light ||
@@ -93,6 +98,10 @@ class _MovexaAppState extends State<MovexaApp> with WidgetsBindingObserver {
               glassTint: settings.glassTintColor,
               fontFamily:
                   settings.fontFamily == 'System' ? null : settings.fontFamily,
+              highContrast: settings.getPref<bool>('app.highContrast', false),
+              boldText: settings.getPref<bool>('app.boldText', false),
+              largeTapTargets:
+                  settings.getPref<bool>('app.largeTapTargets', false),
             ),
             builder: (BuildContext context, Widget? child) {
               return MediaQuery(

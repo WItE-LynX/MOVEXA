@@ -4,6 +4,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 
 import '../../core/app_strings.dart';
+import '../../core/content/content_type.dart';
 import '../../core/navigation/app_navigator.dart';
 import '../../core/navigation/app_route.dart';
 import '../../core/navigation/root_shell.dart';
@@ -35,6 +36,18 @@ class ProfilePickerScreen extends StatelessWidget {
   Future<void> _enterApp(BuildContext context) async {
     final AppSettingsController settings = AppSettingsScope.of(context);
     settings.selectProfile();
+    final String startup =
+        settings.getPref<String>('app.startupType', 'Remember last');
+    final ContentType? startupType = switch (startup) {
+      'Movies & Series' => ContentType.movieTv,
+      'Anime' => ContentType.anime,
+      'Manga' => ContentType.manga,
+      'Novels' => ContentType.novel,
+      _ => null,
+    };
+    if (startupType != null && startupType != settings.contentType) {
+      settings.setContentType(startupType);
+    }
     if (returnToProfile) {
       Navigator.of(context).pop();
       return;

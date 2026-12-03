@@ -2,12 +2,15 @@ import 'package:flutter/material.dart';
 
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/ui/page_scaffold.dart';
 import '../../core/ui/settings_widgets.dart';
 
-/// S46 — player controls editor.
+/// S46 — player controls editor (CR-43).
 ///
-/// P2-D10: play/pause, seek and back are always present; subtitles and audio
-/// are optional; quality lives in overflow; Cast is absent.
+/// Only rows that the local player consumes are shown. Play/pause, seek and
+/// back are fixed; the subtitle button can be hidden. Audio-track selection,
+/// quality, a sleep timer and Cast are absent because a user-picked local file
+/// and this build cannot provide them.
 class PlayerControlsScreen extends StatelessWidget {
   const PlayerControlsScreen({super.key});
 
@@ -15,96 +18,70 @@ class PlayerControlsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppSettingsController settings = AppSettingsScope.of(context);
     final AppPalette palette = AppPalette.of(context);
-    return SettingsPage(
+    return AppPageScaffold(
+      key: const ValueKey<String>('settings-page-Player controls'),
       title: 'Player controls',
-      onReset: settings.resetPlayerControls,
-      resetMessage:
-          'Subtitles and audio return to visible. The fixed controls never '
-          'change.',
-      children: <Widget>[
-        const InfoBanner(
-          message: 'Play/pause, seek and back are always present. Subtitles '
-              'and audio appear only when the source provides tracks. Quality '
-              'stays in the overflow menu and Cast is not part of v1.',
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.pageInset,
+          AppSpacing.x3,
+          AppSpacing.pageInset,
+          AppSpacing.x8,
         ),
-        const SettingsSectionLabel('Always on'),
-        SettingsCard(
-          children: const <Widget>[
-            SettingsTile(
-              icon: Icons.play_arrow_rounded,
-              title: 'Play / pause',
-              subtitle: 'Primary transport control',
-              trailing: _LockedBadge(),
-            ),
-            SettingsTile(
-              icon: Icons.linear_scale_rounded,
-              title: 'Seek bar',
-              subtitle: 'Scrub through the current episode',
-              trailing: _LockedBadge(),
-            ),
-            SettingsTile(
-              icon: Icons.arrow_back_rounded,
-              title: 'Back',
-              subtitle: 'Leave the player and keep progress',
-              trailing: _LockedBadge(),
-            ),
-          ],
-        ),
-        const SettingsSectionLabel('Optional'),
-        SettingsCard(
-          children: <Widget>[
-            SwitchListTile(
-              key: const ValueKey<String>('control-subtitles'),
-              value: settings.showSubtitlesControl,
-              onChanged: settings.setShowSubtitlesControl,
-              title: Text('Subtitles', style: AppText.rowTitle),
-              subtitle: Text(
-                'Show the track picker when subtitles exist',
-                style: AppText.rowSubtitle,
+        children: <Widget>[
+          const InfoBanner(
+            message: 'Play/pause, seek and back are always present. Subtitles '
+                'come from a local file you choose; this build has no '
+                'alternate audio tracks, quality ladder, sleep timer or Cast.',
+          ),
+          const SettingsSectionLabel('Always on'),
+          SettingsCard(
+            children: const <Widget>[
+              SettingsTile(
+                icon: Icons.play_arrow_rounded,
+                title: 'Play / pause',
+                subtitle: 'Primary transport control',
+                trailing: _LockedBadge(),
               ),
-              secondary: Icon(
-                Icons.subtitles_outlined,
-                color: palette.textSecondary,
+              SettingsTile(
+                icon: Icons.linear_scale_rounded,
+                title: 'Seek bar',
+                subtitle: 'Scrub through the current file',
+                trailing: _LockedBadge(),
               ),
-            ),
-            Divider(height: 1, color: palette.divider),
-            SwitchListTile(
-              key: const ValueKey<String>('control-audio'),
-              value: settings.showAudioControl,
-              onChanged: settings.setShowAudioControl,
-              title: Text('Audio', style: AppText.rowTitle),
-              subtitle: Text(
-                'Show the audio-track picker when tracks exist',
-                style: AppText.rowSubtitle,
+              SettingsTile(
+                icon: Icons.arrow_back_rounded,
+                title: 'Back',
+                subtitle: 'Leave the player and keep progress',
+                trailing: _LockedBadge(),
               ),
-              secondary: Icon(
-                Icons.audiotrack_outlined,
-                color: palette.textSecondary,
+            ],
+          ),
+          const SettingsSectionLabel('Optional'),
+          SettingsCard(
+            children: <Widget>[
+              SettingsSwitchTile(
+                key: const ValueKey<String>('control-subtitles'),
+                icon: Icons.subtitles_outlined,
+                title: 'Subtitle button',
+                subtitle: 'Show the button that loads an .srt or .vtt file',
+                value: settings.showSubtitlesControl,
+                onChanged: settings.setShowSubtitlesControl,
               ),
-            ),
-          ],
-        ),
-        const SettingsSectionLabel('Overflow'),
-        SettingsCard(
-          children: const <Widget>[
-            SettingsTile(
-              icon: Icons.high_quality_outlined,
-              title: 'Quality',
-              subtitle: 'Manual quality selection lives in the overflow menu',
-            ),
-            SettingsTile(
-              icon: Icons.speed_rounded,
-              title: 'Speed',
-              subtitle: 'Playback rate lives in the overflow menu',
-            ),
-            SettingsTile(
-              icon: Icons.timer_outlined,
-              title: 'Sleep timer',
-              subtitle: 'Lives in the overflow menu',
-            ),
-          ],
-        ),
-      ],
+            ],
+          ),
+          const SizedBox(height: AppSpacing.x4),
+          Text(
+            'Audio tracks, quality and a sleep timer are not stored as dead '
+            'switches. They wait for a playback engine that can expose them.',
+            style: AppText.caption.copyWith(color: palette.textTertiary),
+          ),
+          SettingsResetButton(
+            onReset: settings.resetPlayerControls,
+            message: 'The subtitle button returns to visible.',
+          ),
+        ],
+      ),
     );
   }
 }

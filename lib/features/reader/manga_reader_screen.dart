@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import '../../core/services/player_platform.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/fullscreen_landscape.dart';
@@ -9,7 +12,8 @@ import '../catalogue/data/mock_library.dart';
 /// S34 - Manga reader.
 ///
 /// Paged, zoomable, local sample pages. No network image, no automatic
-/// translation fetch and no source switch on a failed page.
+/// translation fetch and no source switch on a failed page. CR-43 wires every
+/// manga preference exposed in Settings to this screen.
 class MangaReaderScreen extends StatefulWidget {
   const MangaReaderScreen({
     super.key,
@@ -33,6 +37,8 @@ class _MangaReaderScreenState extends State<MangaReaderScreen> {
       widget.initialPage.clamp(0, MockReader.mangaPageCount).toInt();
   bool _chrome = true;
   bool _translation = false;
+  bool _platformApplied = false;
+  AppSettingsController? _settings;
 
   @override
   void initState() {
@@ -42,8 +48,36 @@ class _MangaReaderScreenState extends State<MangaReaderScreen> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _settings = AppSettingsScope.of(context);
+    if (_platformApplied) return;
+    _platformApplied = true;
+    final AppSettingsController settings = _settings!;
+    unawaited(PlayerPlatform.setKeepScreenOn(
+      settings.getPref<bool>('reader.manga.keepScreenOn', true),
+    ));
+    final double brightness =
+        settings.getPref<double>('reader.manga.brightness', 0);
+    if (brightness > 0) {
+      unawaited(PlayerPlatform.setBrightness(brightness));
+    }
+    if (settings.getPref<bool>('reader.manga.volumeKeys', false)) {
+      unawaited(PlayerPlatform.setVolumeKeysEnabled(true));
+      PlayerPlatform.onVolumeKey((bool up) {
+        if (!mounted) return;
+        _goToPage(up ? _page + 1 : _page - 1);
+      });
+    }
+  }
+
+  @override
   void dispose() {
     _controller.dispose();
+    PlayerPlatform.clearVolumeKeyHandler();
+    unawaited(PlayerPlatform.setVolumeKeysEnabled(false));
+    unawaited(PlayerPlatform.setBrightness(-1));
+    unawaited(PlayerPlatform.setKeepScreenOn(false));
     super.dispose();
   }
 
@@ -74,7 +108,7 @@ class _MangaReaderScreenState extends State<MangaReaderScreen> {
     );
   }
 
-  void _handleTap(TapAction action, double width) {
+  void _handleTap(TapAction action) {
     switch (action) {
       case TapAction.previousPage:
         _goToPage(_page - 1);
@@ -88,14 +122,26 @@ class _MangaReaderScreenState extends State<MangaReaderScreen> {
     }
   }
 
-  void _handleZoneTap(double x, double width, AppSettingsController settings) {
+  void _handleZoneTap(double x, double width) {
+    final AppSettingsController settings = _settings!;
+    final bool invert =
+        settings.getPref<bool>('reader.manga.invertTapZones', false);
     if (x < width * 0.3) {
-      _handleTap(settings.tapLeft, width);
+      _handleTap(invert ? settings.tapRight : settings.tapLeft);
     } else if (x > width * 0.7) {
-      _handleTap(settings.tapRight, width);
+      _handleTap(invert ? settings.tapLeft : settings.tapRight);
     } else {
-      _handleTap(settings.tapCenter, width);
+      _handleTap(settings.tapCenter);
     }
+  }
+
+  Color _pageBackground(AppSettingsController settings, Color themed) {
+    return switch (settings.getPref<String>('reader.manga.background', 'Black')) {
+      'White' => const Color(0xFFF4F1EA),
+      'Grey' => const Color(0xFF3A3A40),
+      'Black' => Colors.black,
+      _ => themed,
+    };
   }
 
   @override
@@ -103,11 +149,12 @@ class _MangaReaderScreenState extends State<MangaReaderScreen> {
     final AppSettingsController settings = AppSettingsScope.of(context);
     final AppPalette palette = AppPalette.of(context);
     final ReaderTheme theme = settings.mangaTheme;
-    final Color surface = switch (theme) {
+    final Color themedSurface = switch (theme) {
       ReaderTheme.dark => AppColors.readerDarkBg,
       ReaderTheme.sepia => AppColors.readerSepiaBg,
       ReaderTheme.light => AppColors.readerLightBg,
     };
+    final Color surface = _pageBackground(settings, themedSurface);
     final Color ink = switch (theme) {
       ReaderTheme.dark => AppColors.textPrimary,
       ReaderTheme.sepia => AppColors.readerSepiaText,
@@ -115,8 +162,23 @@ class _MangaReaderScreenState extends State<MangaReaderScreen> {
     };
     final bool vertical = settings.mangaDirection == MangaDirection.vertical;
     final bool reverse = settings.mangaDirection == MangaDirection.rightToLeft;
+    final String orientation =
+        settings.getPref<String>('reader.manga.orientation', 'Landscape');
+    final double webtoonPadding =
+        settings.getPref<double>('reader.manga.webtoonPadding', 0);
+    final bool overlay =
+        settings.getPref<bool>('reader.manga.pageNumberOverlay', true);
+    final bool grayscale =
+        settings.getPref<bool>('reader.manga.grayscale', false);
+    final bool invertColours =
+        settings.getPref<bool>('reader.manga.invert', false);
+    final bool doubleTapZoom =
+        settings.getPref<bool>('reader.manga.doubleTapZoom', true);
+    final String scale =
+        settings.getPref<String>('reader.manga.imageScale', 'Fit width');
 
     return FullscreenLandscape(
+      mode: orientation,
       child: Scaffold(
         key: const ValueKey<String>('manga-reader'),
         backgroundColor: surface,
@@ -136,7 +198,6 @@ class _MangaReaderScreenState extends State<MangaReaderScreen> {
                         onTapUp: (TapUpDetails details) => _handleZoneTap(
                           details.localPosition.dx,
                           constraints.maxWidth,
-                          settings,
                         ),
                         child: PageView.builder(
                           key: const ValueKey<String>('manga-pages'),
@@ -166,14 +227,64 @@ class _MangaReaderScreenState extends State<MangaReaderScreen> {
                                 },
                               );
                             }
-                            return InteractiveViewer(
-                              minScale: 1,
-                              maxScale: 3,
+                            Widget illustration = SizedBox(
+                              width: 400,
+                              height: 600,
                               child: _MangaPage(
                                 page: index,
                                 chapter: _chapter,
                                 ink: ink,
                                 palette: palette,
+                              ),
+                            );
+                            if (grayscale) {
+                              illustration = ColorFiltered(
+                                colorFilter: const ColorFilter.matrix(
+                                  <double>[
+                                    0.2126, 0.7152, 0.0722, 0, 0,
+                                    0.2126, 0.7152, 0.0722, 0, 0,
+                                    0.2126, 0.7152, 0.0722, 0, 0,
+                                    0, 0, 0, 1, 0,
+                                  ],
+                                ),
+                                child: illustration,
+                              );
+                            }
+                            if (invertColours) {
+                              illustration = ColorFiltered(
+                                colorFilter: const ColorFilter.matrix(
+                                  <double>[
+                                    -1, 0, 0, 0, 255,
+                                    0, -1, 0, 0, 255,
+                                    0, 0, -1, 0, 255,
+                                    0, 0, 0, 1, 0,
+                                  ],
+                                ),
+                                child: illustration,
+                              );
+                            }
+                            final BoxFit fit = switch (scale) {
+                              'Fit screen' => BoxFit.contain,
+                              'Fit height' => BoxFit.fitHeight,
+                              'Original' => BoxFit.none,
+                              'Smart fit' => BoxFit.cover,
+                              _ => BoxFit.fitWidth,
+                            };
+                            return Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: vertical
+                                    ? webtoonPadding
+                                    : AppSpacing.x3,
+                                vertical: AppSpacing.x3,
+                              ),
+                              child: _ZoomablePage(
+                                enabled: doubleTapZoom,
+                                child: FittedBox(
+                                  fit: fit,
+                                  alignment: Alignment.center,
+                                  clipBehavior: Clip.hardEdge,
+                                  child: illustration,
+                                ),
                               ),
                             );
                           },
@@ -183,6 +294,30 @@ class _MangaReaderScreenState extends State<MangaReaderScreen> {
                   ),
                 ),
               ),
+              if (overlay && _page < MockReader.mangaPageCount)
+                Positioned(
+                  right: AppSpacing.x4,
+                  bottom: _chrome
+                      ? AppSizes.readerBottomBarHeight + AppSpacing.x2
+                      : AppSpacing.x4,
+                  child: IgnorePointer(
+                    child: Container(
+                      key: const ValueKey<String>('manga-page-overlay'),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.x2,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.62),
+                        borderRadius: BorderRadius.circular(AppRadius.pill),
+                      ),
+                      child: Text(
+                        '${_page + 1} / ${MockReader.mangaPageCount}',
+                        style: AppText.caption,
+                      ),
+                    ),
+                  ),
+                ),
               _Chrome(
                 visible: _chrome,
                 top: _TopChrome(
@@ -224,6 +359,62 @@ class _MangaReaderScreenState extends State<MangaReaderScreen> {
   }
 }
 
+/// InteractiveViewer with a double-tap zoom toggle. Pinch and pan always work;
+/// [enabled] controls only the double-tap shortcut.
+class _ZoomablePage extends StatefulWidget {
+  const _ZoomablePage({required this.enabled, required this.child});
+
+  final bool enabled;
+  final Widget child;
+
+  @override
+  State<_ZoomablePage> createState() => _ZoomablePageState();
+}
+
+class _ZoomablePageState extends State<_ZoomablePage> {
+  final TransformationController _controller = TransformationController();
+  TapDownDetails? _doubleTap;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _handleDoubleTap() {
+    if (!widget.enabled) return;
+    final Offset position = _doubleTap?.localPosition ?? Offset.zero;
+    final Matrix4 current = _controller.value;
+    if (current.getMaxScaleOnAxis() > 1.05) {
+      _controller.value = Matrix4.identity();
+      return;
+    }
+    const double scale = 2.4;
+    _controller.value = Matrix4.identity()
+      ..translateByDouble(
+        -position.dx * (scale - 1),
+        -position.dy * (scale - 1),
+        0,
+        1,
+      )
+      ..scaleByDouble(scale, scale, scale, 1);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onDoubleTapDown: (TapDownDetails details) => _doubleTap = details,
+      onDoubleTap: _handleDoubleTap,
+      child: InteractiveViewer(
+        transformationController: _controller,
+        minScale: 1,
+        maxScale: 4,
+        child: widget.child,
+      ),
+    );
+  }
+}
+
 class _MangaPage extends StatelessWidget {
   const _MangaPage({
     required this.page,
@@ -242,7 +433,7 @@ class _MangaPage extends StatelessWidget {
     final List<Color> gradient =
         AppColors.posterGradients[page % AppColors.posterGradients.length];
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.x6),
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.x4),
       child: Column(
         children: <Widget>[
           Padding(

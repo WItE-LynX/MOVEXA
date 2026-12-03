@@ -117,7 +117,7 @@ void main() {
       'Landscape',
     );
 
-    settings.setPrefString('player.skipIntroSeconds', '120 s');
+    settings.setPrefString('player.seekStep', '30 s');
     settings.setPrefBool('player.lock', true);
     await tester.pumpAndSettle();
 
@@ -130,7 +130,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(settings.getPref<String>('player.orientation', 'Auto'), 'Auto');
-    expect(settings.getPref<String>('player.skipIntroSeconds', '90 s'), '90 s');
+    expect(settings.getPref<String>('player.seekStep', '10 s'), '10 s');
     expect(settings.getPref<bool>('player.lock', false), isFalse);
 
     // Everything is written, so a fresh controller reads the same defaults.
@@ -185,8 +185,8 @@ void main() {
     settings.setTextScale(1.2);
     settings.setMangaDirection(MangaDirection.leftToRight);
     settings.setContentLanguage('Hindi');
-    settings.setPrefString('player.defaultSpeed', '2x');
-    settings.setPrefString('player.skipIntroSeconds', '120 s');
+    settings.setPrefString('player.defaultSpeed', '2×');
+    settings.setPrefString('player.seekStep', '30 s');
     settings.setPrefString('app.startTab', 'Search');
     settings.setPrefBool('reader.novel.bold', true);
     settings.addRecentSearch('dune');
@@ -235,12 +235,12 @@ void main() {
     expect(settings.mangaDirection, MangaDirection.vertical);
     expect(settings.contentLanguage, 'English');
     expect(
-      settings.getPref<String>('player.defaultSpeed', '1x'),
-      '1x',
+      settings.getPref<String>('player.defaultSpeed', '1×'),
+      '1×',
     );
     expect(
-      settings.getPref<String>('player.skipIntroSeconds', '90 s'),
-      '90 s',
+      settings.getPref<String>('player.seekStep', '10 s'),
+      '10 s',
     );
     expect(
       settings.getPref<String>('app.startTab', 'Remember last'),

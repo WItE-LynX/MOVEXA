@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show kDebugMode, kReleaseMode;
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -295,7 +295,6 @@ class AppSettingsController extends ChangeNotifier {
   bool _showPosterRating = true;
 
   bool _showSubtitlesControl = true;
-  bool _showAudioControl = true;
 
   bool _companionEnabled = true;
   bool _decorativeArtwork = false;
@@ -332,6 +331,16 @@ class AppSettingsController extends ChangeNotifier {
   bool _discordPresence = false;
 
   void _read() {
+    // CR-44: the companion mock balance from M6 becomes the shared mock ledger.
+    // Copy once, then drop the old key so later spends cannot be undone by the
+    // legacy value.
+    if (!_prefs.containsKey('settings_prefs.tokens.balance') &&
+        _prefs.containsKey('settings_prefs.companion.mockTokens')) {
+      final int legacy =
+          _prefs.getInt('settings_prefs.companion.mockTokens') ?? 0;
+      _prefs.setInt('settings_prefs.tokens.balance', legacy);
+      _prefs.remove('settings_prefs.companion.mockTokens');
+    }
     final String? storedMode = _prefs.getString('theme_prefs.mode');
     if (storedMode != null) {
       _themeMode = AppThemeMode.values.firstWhere(
@@ -491,8 +500,10 @@ class AppSettingsController extends ChangeNotifier {
 
     _showSubtitlesControl =
         _prefs.getBool('playback_prefs.subtitles') ?? _showSubtitlesControl;
-    _showAudioControl =
-        _prefs.getBool('playback_prefs.audio') ?? _showAudioControl;
+    // CR-43: the old audio-track toggle had no consumer and the local player
+    // has no track-selection API. Drop its stored value instead of keeping a
+    // dead preference behind a hidden row.
+    _prefs.remove('playback_prefs.audio');
 
     _companionEnabled =
         _prefs.getBool('home_prefs.companion') ?? _companionEnabled;
@@ -940,18 +951,10 @@ class AppSettingsController extends ChangeNotifier {
   // CR-34 generic preference store
   // ---------------------------------------------------------------------------
 
-  /// Batch A2 CR-36: the dock's small token badge reads the same local mock
-  /// ledger as S74. The value is never authoritative and stays zero in
-  /// release; CR-44 replaces this with the read-only release ledger.
-  int get tokenBalance {
-    const Map<String, int> balances = <String, int>{
-      'signedIn': 42,
-      'premium': 120,
-      'capped': 64,
-      'expired': 8,
-    };
-    return balances[getPref<String>('dev.tokenScenario', 'guest')] ?? 0;
-  }
+  /// Batch A2 CR-44: the dock badge and the tokens tab read the same local
+  /// mock ledger. Release builds have no ledger, so the badge is zero.
+  int get tokenBalance =>
+      kReleaseMode ? 0 : getPref<int>('tokens.balance', 0);
 
   /// Settings that do not need a bespoke controller field (reader, player and
   /// app preferences) are persisted under `settings_prefs.<key>`. Values stay
@@ -1015,29 +1018,17 @@ class AppSettingsController extends ChangeNotifier {
     _writeBool('content_prefs.languageChosen', true);
     for (final String key in <String>[
       'reader.manga.orientation',
-      'reader.manga.layout',
       'reader.manga.imageScale',
-      'reader.manga.zoomStart',
-      'reader.manga.cropBorders',
       'reader.manga.background',
       'reader.manga.invertTapZones',
       'reader.manga.volumeKeys',
       'reader.manga.pageNumberOverlay',
-      'reader.manga.pageTransition',
       'reader.manga.keepScreenOn',
       'reader.manga.brightness',
-      'reader.manga.colourFilter',
       'reader.manga.grayscale',
       'reader.manga.invert',
       'reader.manga.doubleTapZoom',
-      'reader.manga.systemBars',
-      'reader.manga.preloadCount',
-      'reader.manga.dataSaver',
       'reader.manga.webtoonPadding',
-      'reader.manga.autoScrollSpeed',
-      'reader.manga.chapterTransition',
-      'reader.manga.rememberPerTitle',
-      'reader.manga.skipRead',
       'reader.novel.font',
       'reader.novel.paragraphSpacing',
       'reader.novel.margins',
@@ -1046,7 +1037,6 @@ class AppSettingsController extends ChangeNotifier {
       'reader.novel.bold',
       'reader.novel.brightness',
       'reader.novel.scrollMode',
-      'reader.novel.pageTurn',
       'reader.novel.volumeKeys',
       'reader.novel.keepScreenOn',
       'reader.novel.orientation',
@@ -1057,11 +1047,6 @@ class AppSettingsController extends ChangeNotifier {
       'player.seekStep',
       'player.defaultSpeed',
       'player.speedList',
-      'player.skipIntro',
-      'player.skipIntroSeconds',
-      'player.skipOutro',
-      'player.skipOutroSeconds',
-      'player.autoplayNext',
       'player.resumePrompt',
       'player.subtitleSize',
       'player.subtitleColour',
@@ -1069,29 +1054,20 @@ class AppSettingsController extends ChangeNotifier {
       'player.subtitleBackground',
       'player.subtitlePosition',
       'player.subtitleDelay',
-      'player.audioLanguage',
-      'player.subtitleLanguage',
       'player.aspect',
       'player.controlsHide',
       'player.showClock',
       'player.showBattery',
       'player.showRemaining',
       'player.keepScreenOn',
-      'player.pictureInPicture',
-      'player.backgroundPlay',
-      'player.quality',
-      'player.dataSaver',
       'player.brightnessSensitivity',
       'player.volumeSensitivity',
       'app.startupType',
       'app.startTab',
-      'app.kidsDefault',
-      'app.sounds',
-      'app.uiLanguage',
+      'app.startTab.last',
       'app.largeTapTargets',
       'app.highContrast',
       'app.boldText',
-      'app.appLock',
       'app.cacheSize',
     ]) {
       _prefs.remove('settings_prefs.$key');
@@ -2387,7 +2363,6 @@ class AppSettingsController extends ChangeNotifier {
   // Player controls
   // ---------------------------------------------------------------------------
   bool get showSubtitlesControl => _showSubtitlesControl;
-  bool get showAudioControl => _showAudioControl;
 
   void setShowSubtitlesControl(bool value) {
     if (_showSubtitlesControl == value) return;
@@ -2396,18 +2371,9 @@ class AppSettingsController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setShowAudioControl(bool value) {
-    if (_showAudioControl == value) return;
-    _showAudioControl = value;
-    _writeBool('playback_prefs.audio', value);
-    notifyListeners();
-  }
-
   void resetPlayerControls() {
     _showSubtitlesControl = true;
-    _showAudioControl = true;
     _writeBool('playback_prefs.subtitles', true);
-    _writeBool('playback_prefs.audio', true);
     notifyListeners();
   }
 

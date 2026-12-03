@@ -8,6 +8,7 @@ import 'package:movexa/core/library/library_models.dart';
 import 'package:movexa/core/navigation/app_navigator.dart';
 import 'package:movexa/core/navigation/app_route.dart';
 import 'package:movexa/core/settings/app_settings.dart';
+import 'package:movexa/core/tokens/token_service.dart';
 import 'package:movexa/features/notifications/data/mock_notifications.dart';
 import 'package:movexa/features/notifications/notifications_screen.dart';
 import 'package:movexa/features/premium/tokens_premium_screen.dart';
@@ -294,7 +295,7 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
-    testWidgets('deferred controls explain what is stored and wired later',
+    testWidgets('cache opens real storage controls and dead locks are gone',
         (WidgetTester tester) async {
       usePhoneSize(tester);
       final AppSettingsController settings = await testSettings();
@@ -304,6 +305,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      expect(
+        find.byKey(const ValueKey<String>('privacy-app-lock')),
+        findsNothing,
+      );
       await _scrollTo(
         tester,
         find.byKey(const ValueKey<String>('privacy-cache')),
@@ -312,21 +317,13 @@ void main() {
         find.byKey(const ValueKey<String>('privacy-cache')),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Cache clearing is wired later'), findsOneWidget);
-      expect(find.textContaining('256 MB'), findsWidgets);
-      await tester.tap(find.text('Close'));
-      await tester.pumpAndSettle();
-
+      expect(find.text('App preferences'), findsOneWidget);
       await _scrollTo(
         tester,
-        find.byKey(const ValueKey<String>('privacy-app-lock')),
+        find.byKey(const ValueKey<String>('app-cache-size')),
       );
-      await tester.tap(
-        find.byKey(const ValueKey<String>('privacy-app-lock')),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('App lock is wired later'), findsOneWidget);
-      await tester.tap(find.text('Close'));
+      expect(find.text('Cache limit'), findsOneWidget);
+      await tester.pageBack();
       await tester.pumpAndSettle();
 
       await _scrollTo(
@@ -557,11 +554,13 @@ void main() {
     });
   });
 
-  group('S74 Tokens and Premium DEV surface', () {
-    testWidgets('guest state gates earning and history',
+  group('S74 Tokens and Premium', () {
+    testWidgets('mock ledger grants, earns, caps and redeems Premium',
         (WidgetTester tester) async {
       usePhoneSize(tester);
       final AppSettingsController settings = await testSettings();
+      final MockTokenService service = MockTokenService(settings);
+      service.resetMock();
       await tester.pumpWidget(
         testApp(const TokensPremiumScreen(), settings),
       );
@@ -571,16 +570,31 @@ void main() {
         find.byKey(const ValueKey<String>('tokens-premium-screen')),
         findsOneWidget,
       );
-      expect(find.textContaining('DEV ONLY'), findsOneWidget);
-      expect(
-        find.byKey(const ValueKey<String>('tokens-guest-chip')),
-        findsOneWidget,
-      );
-      expect(find.textContaining('not earning'), findsOneWidget);
-      expect(find.textContaining('Login is not configured'), findsOneWidget);
-      expect(find.textContaining('Buy'), findsNothing);
+      expect(find.textContaining('LOCAL MOCK'), findsOneWidget);
+      expect(service.balance, 0);
 
       await _scrollTo(
+        tester,
+        find.byKey(const ValueKey<String>('tokens-dev-grant')),
+      );
+      await tester.tap(
+        find.byKey(const ValueKey<String>('tokens-dev-grant')),
+      );
+      await tester.pumpAndSettle();
+      expect(service.balance, 300);
+
+      await _scrollTo(
+        tester,
+        find.byKey(const ValueKey<String>('tokens-dev-watch-30')),
+      );
+      await tester.tap(
+        find.byKey(const ValueKey<String>('tokens-dev-watch-30')),
+      );
+      await tester.pumpAndSettle();
+      expect(service.balance, 303);
+      expect(service.earnedToday, 3);
+
+      await _scrollUpTo(
         tester,
         find.byKey(const ValueKey<String>('tokens-redeem')),
       );
@@ -588,102 +602,59 @@ void main() {
         find.byKey(const ValueKey<String>('tokens-redeem')),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Sign in to earn tokens'), findsOneWidget);
-      expect(
-        find.textContaining('Google sign-in and the token server are deferred'),
-        findsOneWidget,
-      );
-      await tester.tap(find.text('Keep browsing as guest'));
-      await tester.pumpAndSettle();
-
-      await _scrollUpTo(tester, find.text('History'));
-      await tester.tap(find.text('History'));
-      await tester.pumpAndSettle();
-      expect(find.text('No token history'), findsOneWidget);
-
-      await tester.pumpWidget(const SizedBox.shrink());
-    });
-
-    testWidgets('signed-in mock pages and filters an append-only ledger',
-        (WidgetTester tester) async {
-      usePhoneSize(tester);
-      final AppSettingsController settings = await testSettings();
-      await tester.pumpWidget(
-        testApp(const TokensPremiumScreen(), settings),
-      );
-      await _settleLocal(tester);
-
-      await tester.tap(
-        find.byKey(const ValueKey<String>('token-scenario-signedIn')),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('42'), findsOneWidget);
-
-      await _scrollTo(tester, find.text('9 / 15 tokens'));
-      expect(find.text('9 / 15 tokens'), findsOneWidget);
-
-      await _scrollUpTo(tester, find.text('History'));
-      await tester.tap(find.text('History'));
-      await tester.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey<String>('token-ledger-ledger-0')),
-        findsOneWidget,
-      );
-      await _scrollTo(tester, find.text('Page 1 of 2'));
-      expect(find.text('Page 1 of 2'), findsOneWidget);
-
-      await tester.tap(find.text('Next'));
-      await tester.pumpAndSettle();
-      expect(find.text('Page 2 of 2'), findsOneWidget);
-
-      await _scrollUpTo(tester, find.text('Spent'));
-      await tester.tap(find.text('Spent'));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('Episode completion'), findsNothing);
-      expect(find.textContaining('7-day pass'), findsWidgets);
-
-      await tester.pumpWidget(const SizedBox.shrink());
-    });
-
-    testWidgets('premium and offline scenarios show explicit mock states',
-        (WidgetTester tester) async {
-      usePhoneSize(tester);
-      final AppSettingsController settings = await testSettings(
-        <String, Object>{'settings_prefs.dev.tokenScenario': 'premium'},
-      );
-      await tester.pumpWidget(
-        testApp(const TokensPremiumScreen(), settings),
-      );
-      await _settleLocal(tester);
+      expect(service.balance, 134);
+      expect(service.premiumActive, isTrue);
       expect(
         find.byKey(const ValueKey<String>('tokens-premium-badge')),
         findsOneWidget,
       );
-      await _scrollTo(tester, find.text('Active until 8 December 2026'));
-      expect(find.text('Active until 8 December 2026'), findsOneWidget);
 
-      await _scrollUpTo(
-        tester,
-        find.byKey(const ValueKey<String>('token-scenario-offline')),
-      );
-      await tester.tap(
-        find.byKey(const ValueKey<String>('token-scenario-offline')),
+      await _scrollUpTo(tester, find.text('History'));
+      await tester.tap(find.text('History'));
+      await tester.pumpAndSettle();
+      await tester.drag(
+        find.byKey(const ValueKey<String>('tokens-scroll')),
+        const Offset(0, 1200),
       );
       await tester.pumpAndSettle();
-      await _scrollTo(tester, find.text('Tokens are unavailable'));
-      expect(find.text('Tokens are unavailable'), findsOneWidget);
-      expect(find.textContaining('No request was made'), findsOneWidget);
-
-      await tester.tap(find.text('Use signed-in mock'));
-      await tester.pumpAndSettle();
-      await _scrollUpTo(tester, find.text('42'));
-      expect(find.text('42'), findsOneWidget);
-      expect(
-        settings.getPref<String>('dev.tokenScenario', ''),
-        'signedIn',
-      );
+      expect(find.text('HISTORY · 3 ROWS'), findsOneWidget);
+      expect(find.textContaining('Premium redeemed'), findsOneWidget);
+      expect(find.textContaining('Watch reward'), findsWidgets);
+      expect(find.textContaining('Dev grant'), findsWidgets);
 
       await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    test('watch formula caps daily credit and Premium extends', () async {
+      final AppSettingsController settings = await testSettings();
+      final MockTokenService service = MockTokenService(settings);
+      service.resetMock();
+      expect(service.simulateWatch(30), 3);
+      expect(service.simulateWatch(120), 12);
+      expect(service.simulateWatch(120), 0);
+      expect(service.balance, 15);
+      expect(service.earnedToday, 15);
+
+      service.grant(1000);
+      expect(service.redeemPremium(tokens: 549, days: 30), isTrue);
+      final DateTime first = service.premiumUntil!;
+      expect(service.redeemPremium(tokens: 169, days: 7), isTrue);
+      expect(service.premiumUntil!.isAfter(first), isTrue);
+      expect(
+        service.history
+            .where((TokenLedgerEntry row) => row.kind == TokenEntryKind.spent)
+            .length,
+        2,
+      );
+    });
+
+    test('release ledger is read-only and invents nothing', () {
+      const ReadOnlyTokenService service = ReadOnlyTokenService();
+      expect(service.balance, 0);
+      expect(service.isMock, isFalse);
+      expect(service.history, isEmpty);
+      expect(service.spend(10), isFalse);
+      expect(service.redeemPremium(tokens: 169, days: 7), isFalse);
     });
   });
 

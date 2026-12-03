@@ -18,6 +18,7 @@ import '../reader/chapter_downloads_screen.dart';
 import '../reader/manga_reader_screen.dart';
 import '../reader/novel_reader_screen.dart';
 import '../library/downloads_screen.dart';
+import '../player/local_video_player_screen.dart';
 import 'person_screen.dart';
 import 'trailer_screen.dart';
 
@@ -93,19 +94,13 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
       );
       return;
     }
-    AppSettingsScope.of(context).recordProgress(
-      titleId: entry.id,
-      contentType: type,
-      unit: resume?.unit ?? 'Episode 1',
-      percent: resume?.percent ?? 0.02,
-      positionSeconds: resume?.positionSeconds ?? 0,
-    );
-    _snack(
-      resume == null
-          ? 'Playback is a Phase 9 surface. Your local position was saved '
-              'for History.'
-          : 'Playback is a Phase 9 surface. Resumed from your saved '
-              'position.',
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => LocalVideoPlayerScreen(
+          entry: entry,
+          title: entry.title.title,
+        ),
+      ),
     );
   }
 
@@ -667,14 +662,28 @@ class _Episodes extends StatelessWidget {
                   color: palette.textTertiary,
                 ),
                 onTap: () {
-                  final ScaffoldMessengerState messenger =
-                      ScaffoldMessenger.of(context);
-                  messenger.hideCurrentSnackBar();
-                  messenger.showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        '$label ${index + 1} is a local fixture. '
-                        '${entry.contentType.isReading ? 'Open the reader from the primary action.' : 'Playback arrives in Phase 9.'}',
+                  final int chapter = index + 1;
+                  if (entry.contentType.isReading) {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => entry.contentType == ContentType.manga
+                            ? MangaReaderScreen(
+                                entry: entry,
+                                chapter: chapter,
+                              )
+                            : NovelReaderScreen(
+                                entry: entry,
+                                chapter: chapter,
+                              ),
+                      ),
+                    );
+                    return;
+                  }
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => LocalVideoPlayerScreen(
+                        entry: entry,
+                        title: '$label $chapter · ${entry.title.title}',
                       ),
                     ),
                   );

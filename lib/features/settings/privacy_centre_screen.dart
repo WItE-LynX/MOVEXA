@@ -7,6 +7,7 @@ import '../../core/ui/app_dialog.dart';
 import '../../core/ui/page_scaffold.dart';
 import '../../core/ui/settings_widgets.dart';
 import '../profiles/edit_profile_screen.dart';
+import 'app_preferences_screen.dart';
 
 /// S80 - Privacy Centre.
 ///
@@ -21,9 +22,6 @@ class PrivacyCentreScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppSettingsController settings = AppSettingsScope.of(context);
     final AppPalette palette = AppPalette.of(context);
-    final String cacheSize =
-        settings.getPref<String>('app.cacheSize', '512 MB');
-    final bool appLock = settings.getPref<bool>('app.appLock', false);
 
     return AppPageScaffold(
       key: const ValueKey<String>('privacy-centre-screen'),
@@ -144,34 +142,13 @@ class PrivacyCentreScreen extends StatelessWidget {
               SettingsTile(
                 key: const ValueKey<String>('privacy-cache'),
                 icon: Icons.cleaning_services_outlined,
-                title: 'Cache size limit',
-                subtitle: '$cacheSize · stored as a local preference',
-                trailing: const StatusPill(
-                  label: 'Stored',
-                  configured: true,
-                ),
-                onTap: () => _showNote(
-                  context,
-                  title: 'Cache clearing is wired later',
-                  message: 'The limit is stored and shown here. This build '
-                      'writes no cache files, so there is nothing to delete '
-                      'and no storage permission is requested.',
-                ),
-              ),
-              SettingsTile(
-                key: const ValueKey<String>('privacy-app-lock'),
-                icon: Icons.fingerprint_rounded,
-                title: 'App lock',
-                subtitle: 'Stored flag · biometric unlock is wired later',
-                trailing: StatusPill(
-                  label: appLock ? 'On' : 'Off',
-                  configured: appLock,
-                ),
-                onTap: () => _showNote(
-                  context,
-                  title: 'App lock is wired later',
-                  message: 'The flag is stored with your settings. This build '
-                      'does not request biometrics or lock the app.',
+                title: 'Cache and storage',
+                subtitle: 'Measure and clear decoded images and temporary files',
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const AppPreferencesScreen(),
+                  ),
                 ),
               ),
             ],
