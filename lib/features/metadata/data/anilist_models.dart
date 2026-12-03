@@ -49,13 +49,23 @@ class AniListDate {
 }
 
 class AniListTitleNames {
-  const AniListTitleNames({this.romaji, this.english, this.native});
+  const AniListTitleNames({
+    this.romaji,
+    this.english,
+    this.native,
+    this.full,
+  });
 
   final String? romaji;
   final String? english;
   final String? native;
 
-  String get preferred => english ?? romaji ?? native ?? '';
+  /// Character and staff names arrive as `name { full }` from AniList; media
+  /// titles use romaji/english/native. Keeping both shapes in one type avoids
+  /// dropping live cast rows.
+  final String? full;
+
+  String get preferred => english ?? romaji ?? full ?? native ?? '';
 
   static AniListTitleNames fromJson(Object? value) {
     if (value is! Map<String, dynamic>) return const AniListTitleNames();
@@ -63,6 +73,7 @@ class AniListTitleNames {
       romaji: _string(value['romaji']),
       english: _string(value['english']),
       native: _string(value['native']),
+      full: _string(value['full']),
     );
   }
 }

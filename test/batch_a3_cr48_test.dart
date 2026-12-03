@@ -180,6 +180,46 @@ void main() {
       expect(title.trailerId, isNull);
     });
 
+    test('parses character and staff names supplied as full', () {
+      final Map<String, dynamic> json = mediaJson(213457);
+      json['characters'] = <String, dynamic>{
+        'edges': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'role': 'MAIN',
+            'node': <String, dynamic>{
+              'id': 305110,
+              'name': <String, dynamic>{'full': 'Toshirou Kamiya'},
+              'image': <String, dynamic>{
+                'large': 'https://s4.anilist.co/file/character.png',
+              },
+            },
+            'voiceActors': <Map<String, dynamic>>[
+              <String, dynamic>{
+                'id': 96764,
+                'name': <String, dynamic>{'full': 'Kouki Uchiyama'},
+                'languageV2': 'Japanese',
+              },
+            ],
+          },
+        ],
+      };
+      json['staff'] = <String, dynamic>{
+        'edges': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'role': 'Director',
+            'node': <String, dynamic>{
+              'id': 1,
+              'name': <String, dynamic>{'full': 'A Director'},
+            },
+          },
+        ],
+      };
+      final AniListMedia media = AniListMedia.fromJson(json);
+      expect(media.characters.single.name, 'Toshirou Kamiya');
+      expect(media.characters.single.voiceActors.single.name, 'Kouki Uchiyama');
+      expect(media.staff.single.name, 'A Director');
+    });
+
     test('CR-38 origin rules: Donghua, Manhwa and Manhua', () {
       expect(
         mapAniListMedia(
