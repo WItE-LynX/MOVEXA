@@ -2,7 +2,8 @@
 
 **Updated:** 4 December 2026
 **Task:** `D:\MOVEXA\prompts\BATCH_A4 .md\TASK_ MOVEXA BATCH A4_ apply my change l.txt`
-**Position:** STEP 0 complete. STEP 1 (record CR-54..CR-63 and write the plan) is next.
+**Position:** STEP 0 complete. STEP 1 complete (spec commit `98aab6a` in `SPEC_V2`; plan and
+decisions written). STEP 2 starts at M1 (CR-55 + CR-56).
 **Batch B:** not started (per task).
 
 ## Baseline
@@ -34,18 +35,20 @@
 - STEP 0.1: git status clean; no stash; no WIP to commit or repair.
 - STEP 0.2: tag `batch-a4-start`; source backup + SHA-256 recorded above.
 - STEP 0.3: device present and authorised; free storage 2.95 GB (≥ 1 GB).
+- STEP 1: CR-54..CR-63 recorded in `SPEC_V2/12_CHANGE_REQUESTS.md` (63 rows total); affected
+  screen specs and token spec updated; `00_README` counts corrected to 82 active / 9 archived;
+  spec commit `98aab6a`. `docs\BATCH_A4_PLAN.md` and `docs\BATCH_A4_DECISIONS.md` written.
 
 ## In flight
 
-- STEP 1: CR records, affected specs, `docs\BATCH_A4_PLAN.md`, spec commit.
+- STEP 2 M1: CR-55 dock collapse regression and CR-56 streaming archive/removal.
 
 ## Next
 
-1. Read `SPEC_V2\12_CHANGE_REQUESTS.md`, affected screen specs and `BATCH_A3_DECISIONS.md`.
-2. Record CR-54..CR-63, update specs/decisions, recompute counts.
-3. Write `docs\BATCH_A4_PLAN.md` with M1–M7, visual-reference table and risks.
-4. Commit `batch A4: record CR-54 to CR-63 and plan`.
-5. Start M1 (CR-55 dock regression + CR-56 streaming archive/removal).
+1. Archive streaming services (tag/branch/zip + `docs\ARCHIVED_FEATURES.md`).
+2. Reproduce and fix the dock collapse regression with a failing test first.
+3. Remove the streaming feature and assets; run gates; commit M1.
+4. Continue M2 CR-63(c) performance pass.
 
 ## Known problems
 
