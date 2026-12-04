@@ -1,9 +1,11 @@
-# Batch A2 dependency log
+# Dependency log — Batch A2 and Batch A3
 
-CR-43 needs two local-device plugins. Both are pinned to exact versions that
-were published at least 14 days before this work, and neither adds an account,
-analytics, provider, resolver or network client. The app still makes no network
-requests of its own.
+CR-43 needs two local-device plugins. Batch A3 adds the official YouTube embed
+WebView and the external-link launcher. Every direct dependency is pinned to an
+exact version that was published at least 14 days before this work. None adds an
+account, analytics, a content provider, a stream resolver or an automatic
+updater. From Batch A3 the app makes HTTPS requests only through the AniList
+metadata layer and the official YouTube embed hosts (`network_allowlist.dart`).
 
 | Package | Pinned version | Published | Why it is essential | Platform behaviour |
 |---|---|---|---|---|
@@ -30,13 +32,37 @@ Recorded in `pubspec.lock`; they exist only to implement the two plugins above.
 implementation and the other platform packages are pulled by the lock file but
 are not compiled or registered in this Android build.
 
+## Batch A3 additions
+
+| Package | Pinned version | Published | Why it is essential | Platform behaviour |
+|---|---|---|---|---|
+| `webview_flutter` | `^4.9.0` (resolved `4.9.0` in `pubspec.lock`) | 9 July 2024 (well over 14 days before 4 December 2026) | CR-50 needs the official YouTube embedded player inside the title hero and the full-screen trailer. The package supplies one `WebViewController`; the app never loads arbitrary web content. | Android system WebView. `TrailerEmbed` restricts every navigation to the official HTTPS embed hosts and loads a local wrapper with base `https://www.youtube-nocookie.com`. No cookies, no login, no JavaScript channel carrying user data. |
+| `url_launcher` | `^6.3.2` (resolved `6.3.2`) | Published before the 14-day window; already in `pubspec.lock` | CR-51 “Official links” open AniList external links (official site, streaming pages) in the system browser. MOVEXA never plays from those links. | Android `ACTION_VIEW` intent. Only `https` links from AniList's `externalLinks` are offered; no in-app browser and no page content is read back. |
+
+Pinned transitive implementation packages for these two plugins:
+
+| Package | Version |
+|---|---|
+| `webview_flutter_android` | 3.16.9 |
+| `webview_flutter_platform_interface` | 2.15.1 |
+| `webview_flutter_wkwebview` | 3.26.0 |
+| `url_launcher_android` | 6.3.29 |
+| `url_launcher_platform_interface` | 2.3.2 |
+
+The metadata HTTP client is the Dart SDK `HttpClient` from `dart:io`
+(`metadata_transport.dart`), not a pub package. It is wrapped by one
+`MetadataTransport` interface so tests inject a fake, and it is gated by
+`network_allowlist.dart`.
+
 ## Notes
 
-- `shared_preferences`, `path_provider` and `image_picker` remain the only other
-  direct dependencies and were introduced in earlier phases.
-- No Firebase, HTTP, authentication, provider/scraper, downloader or keystore
+- `shared_preferences`, `path_provider` and `image_picker` remain the other
+  direct dependencies from earlier phases.
+- No Firebase, authentication, provider/scraper, downloader or keystore
   dependency was added.
-- Neither plugin requests internet access. `video_player` can play network URLs
-  in general, but this app never constructs such a controller.
-- APK size and memory impact are measured in `docs/BATCH_A2_REPORT.md`, not
+- `video_player` can play network URLs in general, but this app never constructs
+  such a controller; it still plays only the user-picked local file.
+- The only network features are AniList metadata (Dart `HttpClient`) and the
+  official YouTube embed (`webview_flutter`), both behind the host allowlist.
+- APK size and memory impact are measured in `docs/BATCH_A3_REPORT.md`, not
   guessed here.

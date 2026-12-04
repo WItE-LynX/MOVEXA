@@ -1,8 +1,9 @@
 # Batch A3 — state
 
-**Updated:** 3 December 2026
+**Updated:** 4 December 2026
 **Task:** `D:\MOVEXA\prompts\batch a3 .md\TASK_ MOVEXA BATCH A3 (RESUME + NEW WORK.txt`
-**Position:** STEP 0–2: M1–M5 code complete (CR-48, CR-49, CR-50, CR-51, CR-52); M6 CR-53 next. STEP 3–4 open.
+**Position:** STEP 0–4 complete. CR-47–CR-53 built and verified; device release
+pass, trace, report, handoff and scans finished. Batch B not started (per task).
 
 ## Baseline
 

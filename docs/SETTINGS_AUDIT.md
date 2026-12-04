@@ -1,12 +1,15 @@
-# Settings audit — Batch A2 CR-43
+# Settings audit — Batch A2 CR-43, refreshed for Batch A3
 
-**Updated:** 3 December 2026
+**Updated:** 4 December 2026
 **Method:** `lib/core/settings/settings_registry.dart` is the machine-readable
 registry. `test/settings_registry_test.dart` enforces three rules: every key
 written by the Settings UI is registered, a removed key never appears in the
 Settings UI, and every WIRED key has a reader outside `lib/features/settings`.
 The counts below are generated from the registry: **52 WIRED, 0 WIRED-LATER,
-28 REMOVED**.
+28 REMOVED**. Batch A3 adds three preference groups outside the
+`player`/`reader`/`app` registry namespaces (metadata, trailer autoplay and the
+profile dance); they are recorded in the Batch A3 section below and read by
+non-Settings code.
 
 Status meanings:
 
@@ -140,6 +143,24 @@ the registry rule in M7.
 | Tokens | mock balance, grant, history, redeems | WIRED (debug/profile); read-only in release | `batch_a2_m7_test.dart`, `batch_a_m5_test.dart`, M7 device capture |
 | Navigation bar | preview only, four fixed tabs | Informational, not a setting | `navigation_test.dart` |
 | Pair TV, signing info, contributors, donate | informational screens | Not settings | screen render tests |
+
+## Batch A3 additions
+
+These are real, persisted rows with readers outside Settings. They use their own
+namespaces (`metadata_prefs.*`, `appearance.profileDance`) rather than the
+player/reader/app registry, so the A2 registry counts above do not change.
+
+| Key / surface | Default | Consumer evidence |
+|---|---|---|
+| `metadata_prefs.online` — Privacy Centre > Online metadata | `true` | `MetadataService` / `AniListProvider` gate every GraphQL call; `batch_a3_cr48_test.dart` (settings persistence and offline path). Device: `a3_privacy_metadata.png`. |
+| `metadata_prefs.images` — Load images | `Always` | `NetworkArtwork` / `NetworkImages` chooses network vs poster placeholder; CR-48 tests. Device: Always shown. |
+| `metadata_prefs.trailers` — Autoplay trailers | `Always` | `HeroTrailerPolicy` (Always / Wi-Fi only / Off) drives the CR-50 hero; `batch_a3_cr50_test.dart`; device shows Always. |
+| `appearance.profileDance` — Appearance > Profile dance animation | `true` | `ProfileHomeScreen` hides the loop and `ProfileDance` keeps the still frame; `batch_a3_cr53_test.dart`; device toggle captured (`a3_appearance_motion2.png`, `a3_dance_toggle_off.png`). |
+| Kids Mode (profile-level) | `Off` | Home/metadata mapping drops adult-rated titles and hides the comments section; CR-48/CR-52 tests; row visible in `a3_privacy_centre.png`. |
+
+The metadata cache is measured and cleared from Privacy Centre
+(`Clear metadata cache`); the profile build showed **1.9 MB saved**, then
+**No saved metadata** after clearing.
 
 ## Hidden settings and the feature each one waits for
 

@@ -314,6 +314,24 @@ void main() {
       expect(transport.uris.single.host, 'graphql.anilist.co');
     });
 
+    test('token bucket drains, refills and reports the wait', () {
+      DateTime now = DateTime(2026, 12, 4, 12);
+      final TokenBucket bucket = TokenBucket(
+        capacity: 2,
+        refillPerMinute: 60,
+        clock: () => now,
+      );
+      expect(bucket.delayFor(), Duration.zero);
+      bucket.take();
+      bucket.take();
+      expect(bucket.tokens, lessThan(1));
+      expect(bucket.delayFor(), greaterThan(Duration.zero));
+      now = now.add(const Duration(seconds: 1));
+      expect(bucket.delayFor(), Duration.zero);
+      bucket.take();
+      expect(bucket.delayFor(), greaterThan(Duration.zero));
+    });
+
     test('429 honours Retry-After and retries', () async {
       final Map<String, dynamic> data = <String, dynamic>{'ok': true};
       int attempts = 0;
