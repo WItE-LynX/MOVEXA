@@ -25,8 +25,8 @@ class RailDefinition {
 
 /// CR-29: exactly nine content rails per type.
 ///
-/// Continue Watching/Reading and Streaming services are fixed Home blocks and
-/// are deliberately not in this list. The names are the task's recommended set;
+/// Continue Watching/Reading is a fixed Home block and is deliberately not in
+/// this list. The names are the task's recommended set;
 /// every one is short enough to read at a glance.
 const Map<ContentType, List<RailDefinition>> _catalogue =
     <ContentType, List<RailDefinition>>{

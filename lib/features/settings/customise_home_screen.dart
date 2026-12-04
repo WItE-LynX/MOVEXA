@@ -100,13 +100,6 @@ class _CustomiseHomeScreenState extends State<CustomiseHomeScreen> {
               subtitle: 'Shown only when a title is 5–95 % complete',
               trailing: const Icon(Icons.lock_outline_rounded),
             ),
-            if (type == ContentType.movieTv)
-              const SettingsTile(
-                icon: Icons.live_tv_outlined,
-                title: 'Streaming services',
-                subtitle: 'Movies & Series only · local provider catalogues',
-                trailing: Icon(Icons.lock_outline_rounded),
-              ),
           ],
         ),
         SettingsSectionLabel('${type.label} rails'),

@@ -27,7 +27,6 @@ class MediaTitle {
     this.dubLanguages = const <String>[],
     this.subtitleLanguages = const <String>[],
     this.translationLanguages = const <String>[],
-    this.providerIds = const <String>[],
     this.kind = '',
     this.colour = '',
     this.demographic = '',
@@ -79,9 +78,6 @@ class MediaTitle {
 
   /// CR-30: languages with a translation (Manga and Novels).
   final List<String> translationLanguages;
-
-  /// CR-27: local mock provider ids that carry this title.
-  final List<String> providerIds;
 
   /// Batch A2 CR-38: the real sub-type behind the content type. Anime uses
   /// Anime (Japan) / Donghua (China) / Korean animation / Western animation;

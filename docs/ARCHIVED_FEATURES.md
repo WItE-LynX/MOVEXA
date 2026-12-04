@@ -6,10 +6,11 @@
 `archive-streaming-services-2026-12-04`; branch
 `archive-streaming-services-2026-12-04` points at the same commit.
 **Related-file zip:** `D:\MOVEXA_BACKUPS\archive_streaming_services\streaming_services_2026-12-04.zip`
-**SHA-256:** `F5645F05F95FCFEA9B2586F3FAE8D895BA2C4FB9F0836C9778F8736F2FFD0D78`
-**Zip size:** 1,234,071 B.
+**SHA-256:** `1BC5E1E1C7B99ED06631C226B7DC2DD42E5ED73E6D6401D2E935258A0868EA9A`
+**Zip size:** 1,273,374 B.
 
-The zip holds the removed source, tests, bundled logo assets and the three screen specs:
+The zip holds the removed source, tests, generator tool, bundled logo assets, the `tmdb.png`
+provider mark and the related docs/specs: `ASSET_INDEX.md`, `BATCH_A2_LOGO_MAP.md`,
 `S15_Providers_hub.md`, `S52_Streaming_services.md`, `S91_Streaming_provider.md`. Shared files
 that lost streaming branches are fully preserved by the archive tag/branch.
 

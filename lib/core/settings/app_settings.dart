@@ -831,6 +831,9 @@ class AppSettingsController extends ChangeNotifier {
   bool get hapticsEnabled => _hapticsEnabled;
   AppFace get appFace => _appFace;
 
+  /// CR-55: Settings > Appearance > Collapse dock while scrolling.
+  bool get collapseDockOnScroll => getPref<bool>('app.dockCollapse', true);
+
   /// True when decorative motion should be suppressed for any reason.
   bool get motionDisabled =>
       _reduceMotion || _animationStyle == AppAnimationStyle.off;
@@ -1025,8 +1028,7 @@ class AppSettingsController extends ChangeNotifier {
 
   /// Batch A2 CR-44: the dock badge and the tokens tab read the same local
   /// mock ledger. Release builds have no ledger, so the badge is zero.
-  int get tokenBalance =>
-      kReleaseMode ? 0 : getPref<int>('tokens.balance', 0);
+  int get tokenBalance => kReleaseMode ? 0 : getPref<int>('tokens.balance', 0);
 
   /// Settings that do not need a bespoke controller field (reader, player and
   /// app preferences) are persisted under `settings_prefs.<key>`. Values stay
@@ -1207,6 +1209,9 @@ class AppSettingsController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setCollapseDockOnScroll(bool value) =>
+      setPrefBool('app.dockCollapse', value);
+
   void setLaunchAnimationMode(LaunchAnimationMode value) {
     if (_launchMode == value) return;
     _launchMode = value;
@@ -1290,6 +1295,7 @@ class AppSettingsController extends ChangeNotifier {
     _writeString('startup_prefs.launchAnimationMode', _launchMode.name);
     _writeBool('startup_prefs.launchAnimation', true);
     _writeBool('theme_prefs.haptics', true);
+    _prefs.remove('settings_prefs.app.dockCollapse');
     notifyListeners();
   }
 

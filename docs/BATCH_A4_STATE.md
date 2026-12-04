@@ -3,7 +3,7 @@
 **Updated:** 4 December 2026
 **Task:** `D:\MOVEXA\prompts\BATCH_A4 .md\TASK_ MOVEXA BATCH A4_ apply my change l.txt`
 **Position:** STEP 0 complete. STEP 1 complete (spec commit `98aab6a` in `SPEC_V2`; plan and
-decisions written). STEP 2 starts at M1 (CR-55 + CR-56).
+decisions written). STEP 2 M1 complete (CR-55 dock + CR-56 streaming removal). Next: M2.
 **Batch B:** not started (per task).
 
 ## Baseline
@@ -38,18 +38,40 @@ decisions written). STEP 2 starts at M1 (CR-55 + CR-56).
 - STEP 1: CR-54..CR-63 recorded in `SPEC_V2/12_CHANGE_REQUESTS.md` (63 rows total); affected
   screen specs and token spec updated; `00_README` counts corrected to 82 active / 9 archived;
   spec commit `98aab6a`. `docs\BATCH_A4_PLAN.md` and `docs\BATCH_A4_DECISIONS.md` written.
+- M1 CR-55: dock collapse now has one persisted setting (`app.dockCollapse`, default On) and one
+  `DockVisibilityController` shared by Home, My List, Tokens and Profile through the root shell.
+  The collapse threshold is the Home hero height (58 % of the window); the pill slides out while
+  the fixed round section-switcher button stays in place. Root cause: the Home-only callback was
+  introduced in `e4adbcf` (phase4 m3 dock collapse) and `RootShell` never passed it to the other
+  tabs. Regression coverage: `test/batch_a4_m1_test.dart` (controller rules, Home, Tokens,
+  settings-off, Appearance toggle persistence).
+- M1 CR-56: streaming services removed after the archive was re-verified. Deleted S52/S91
+  screens, `StreamingRow`, `StreamingBanner`, mock providers/seed, `ProviderTile`, app routes
+  `s52`/`s91`, the Home rail, Settings and Customise Home entries, provider filter copy and the
+  dead `MediaTitle.providerIds` field. Bundled `assets/streaming_logos` (78 logos + manifest) and
+  `assets/providers/tmdb.png` are gone; `user_assets\streaming_logos` is untouched. Archive:
+  `D:\MOVEXA_BACKUPS\archive_streaming_services\streaming_services_2026-12-04.zip`,
+  1,273,374 B, SHA-256 `1BC5E1E1C7B99ED06631C226B7DC2DD42E5ED73E6D6401D2E935258A0868EA9A`.
+  `docs\ASSET_INDEX.md` records the removal.
+- M1 gates: `flutter analyze` 0; full `flutter test` **353 passed**; arm64 debug APK
+  **209,397,847 B** (SHA-256 `0761E11E0D4797D2B8DF2F0A7E04EC1906530ED14A4054C7100B2EFA78209E86`);
+  all-ABI debug APK 234,474,392 B
+  (SHA-256 `897D4E35653BFAE64D3A53A1352DEA16A26CDC27FA4EFA7410A871DFDE8AB0A6`).
 
 ## In flight
 
-- STEP 2 M1: CR-55 dock collapse regression and CR-56 streaming archive/removal.
+- STEP 2 M2: CR-63(c) performance pass, starting from the A3 Home decode and rapid-reversal
+  measurements.
 
 ## Next
 
-1. Archive streaming services (tag/branch/zip + `docs\ARCHIVED_FEATURES.md`).
-2. Reproduce and fix the dock collapse regression with a failing test first.
-3. Remove the streaming feature and assets; run gates; commit M1.
-4. Continue M2 CR-63(c) performance pass.
+1. M2: CR-63(c) image decode/cache and scroll work; measure before/after; commit.
+2. M3–M7 in `docs\BATCH_A4_PLAN.md` order.
+3. STEP 3 device verification/performance/release APK, then STEP 4 trace/report/handoff/scans.
 
 ## Known problems
 
-- None at STEP 0. Watch for the pre-existing raw literals outside the theme (reported in A3) and the two A3 image-decode performance misses; CR-63 must address the decode path.
+- Pre-existing raw literals outside the theme (player subtitle/scrim, reader theme options, dock
+  chrome) remain; A4 adds none.
+- A3 performance misses still apply to CR-63: Home poster decode **25.7 % jank / 141 ms** and
+  rapid-reversal **25.3 % / p91 21.41 ms**.

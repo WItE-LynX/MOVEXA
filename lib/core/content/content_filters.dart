@@ -132,7 +132,7 @@ const List<String> kIndiaRegionValues = <String>[
   'India · Other Indian',
 ];
 
-/// Immutable filter state shared by See All, Search, Genres and provider pages.
+/// Immutable filter state shared by See All, Search and Genres.
 ///
 /// Values in the sets are the labels shown by the sheet (for example
 /// `Hollywood and US`, `OVA or ONA`, `India · Hindi`). Multi-select facets are
@@ -265,8 +265,7 @@ class ContentFilters {
       case FilterFacetId.genre:
         return copyWith(
           genres: values,
-          excludedGenres: Set<String>.of(excludedGenres)
-            ..removeAll(values),
+          excludedGenres: Set<String>.of(excludedGenres)..removeAll(values),
         );
       case FilterFacetId.colour:
         return copyWith(colours: values);
@@ -1051,8 +1050,7 @@ class _FilterSheetBodyState extends State<_FilterSheetBody> {
                       : '${option.label} · ${option.count}',
                 ),
                 selected: _filters.genres.contains(option.value),
-                onSelected: (_) =>
-                    _update(_filters.cycleGenre(option.value)),
+                onSelected: (_) => _update(_filters.cycleGenre(option.value)),
               )
             else
               FilterChip(
@@ -1195,7 +1193,8 @@ class _FilterSheetBodyState extends State<_FilterSheetBody> {
   }
 
   Widget _quickPresets() {
-    final bool reading = _type == ContentType.manga || _type == ContentType.novel;
+    final bool reading =
+        _type == ContentType.manga || _type == ContentType.novel;
     final String airing = reading ? 'Ongoing' : 'Airing';
     final List<Widget> chips = <Widget>[
       FilterChip(
@@ -1263,7 +1262,8 @@ class _FilterSheetBodyState extends State<_FilterSheetBody> {
     if (_tagOptions.isEmpty) return const SizedBox.shrink();
     final String query = _tagQuery.text.trim().toLowerCase();
     final List<String> visible = _tagOptions
-        .where((String tag) => query.isEmpty || tag.toLowerCase().contains(query))
+        .where(
+            (String tag) => query.isEmpty || tag.toLowerCase().contains(query))
         .take(40)
         .toList(growable: false);
     return _section(
@@ -1333,7 +1333,8 @@ class _FilterSheetBodyState extends State<_FilterSheetBody> {
   }
 
   Widget _lengthFacet() {
-    final bool reading = _type == ContentType.manga || _type == ContentType.novel;
+    final bool reading =
+        _type == ContentType.manga || _type == ContentType.novel;
     return _section(
       reading ? 'Chapter count' : 'Episode count',
       Wrap(
@@ -1345,8 +1346,7 @@ class _FilterSheetBodyState extends State<_FilterSheetBody> {
               key: ValueKey<String>('filter-length-${preset.name}'),
               label: Text(preset.label),
               selected: _filters.length == preset,
-              onSelected: (_) =>
-                  _update(_filters.copyWith(length: preset)),
+              onSelected: (_) => _update(_filters.copyWith(length: preset)),
             ),
         ],
       ),
@@ -1370,8 +1370,7 @@ class _FilterSheetBodyState extends State<_FilterSheetBody> {
               key: ValueKey<String>('filter-duration-${preset.name}'),
               label: Text(preset.label),
               selected: _filters.duration == preset,
-              onSelected: (_) =>
-                  _update(_filters.copyWith(duration: preset)),
+              onSelected: (_) => _update(_filters.copyWith(duration: preset)),
             ),
         ],
       ),

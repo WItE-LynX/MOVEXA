@@ -10,7 +10,6 @@ import 'package:movexa/features/home/home_screen.dart';
 import 'package:movexa/features/home/models/home_models.dart';
 import 'package:movexa/features/settings/app_preferences_screen.dart';
 import 'package:movexa/features/settings/privacy_centre_screen.dart';
-import 'package:movexa/features/settings/streaming_services_screen.dart';
 
 import 'test_harness.dart';
 
@@ -217,30 +216,6 @@ void main() {
     expect(trimmed.data, endsWith('[English]'));
     expect(trimmed.data, contains('…'));
     expect(tester.takeException(), isNull);
-
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
-
-  testWidgets('S52 provider cards paint their ink on a Material surface',
-      (tester) async {
-    usePhoneSize(tester);
-    final AppSettingsController settings = await testSettings();
-    settings.setContentType(ContentType.movieTv);
-    await tester.pumpWidget(testApp(const StreamingServicesScreen(), settings));
-    await tester.pumpAndSettle();
-
-    final Finder card = find.byKey(
-      const ValueKey<String>('streaming-provider-netflix'),
-    );
-    expect(card, findsOneWidget);
-    expect(
-      find.descendant(of: card, matching: find.byType(InkWell)),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: card, matching: find.byType(Material)),
-      findsWidgets,
-    );
 
     await tester.pumpWidget(const SizedBox.shrink());
   });

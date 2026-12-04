@@ -192,8 +192,6 @@ flutter:
     - assets/providers/anilist.png
     - assets/providers/mal.png
     - assets/providers/simkl.png
-    - assets/providers/tmdb.png
-    - assets/streaming_logos/
     - assets/licenses/LICENSE-MPL-2.0.txt
     - assets/licenses/LUCIDE_LICENSE.txt
     - assets/licenses/FONT_NOTICE.txt

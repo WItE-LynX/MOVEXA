@@ -11,6 +11,7 @@ import '../theme/app_theme.dart';
 import '../ui/press_scale.dart';
 import '../ui/shell_dock.dart';
 import 'app_route.dart';
+import 'dock_visibility.dart';
 
 /// Fixed four-tab shell with the reference glass dock and a separate round
 /// section-switcher button.
@@ -30,7 +31,7 @@ class RootShellState extends State<RootShell> {
   final GlobalKey<HomeScreenState> _homeKey = GlobalKey<HomeScreenState>();
 
   late AppRoute _selected;
-  final ValueNotifier<bool> _dockCollapsed = ValueNotifier<bool>(false);
+  final DockVisibilityController _dockVisibility = DockVisibilityController();
   bool _startupApplied = false;
 
   @override
@@ -47,10 +48,12 @@ class RootShellState extends State<RootShell> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _dockVisibility.enabled = AppSettingsScope.of(context).collapseDockOnScroll;
+    _dockVisibility.collapseAfter =
+        MediaQuery.sizeOf(context).height * AppSizes.heroHeightFraction;
     if (_startupApplied) return;
     _startupApplied = true;
-    final AppSettingsController? settings =
-        AppSettingsScope.maybeOf(context);
+    final AppSettingsController? settings = AppSettingsScope.maybeOf(context);
     if (settings == null || widget.initialTab != AppRoute.s04Home) return;
     final String choice =
         settings.getPref<String>('app.startTab', 'Remember last');
@@ -76,6 +79,7 @@ class RootShellState extends State<RootShell> {
   /// F1: keeps the selected tab and Home's chrome in sync. IndexedStack keeps
   /// Home alive, so selecting its tab must explicitly restore the top bar.
   void _onTabSelected(AppRoute route) {
+    _dockVisibility.expand();
     if (_selected != route) {
       setState(() => _selected = route);
     }
@@ -111,7 +115,7 @@ class RootShellState extends State<RootShell> {
 
   void _selectTab(DockTabInfo tab) {
     AppHaptics.selection(context);
-    _dockCollapsed.value = false;
+    _dockVisibility.expand();
     if (_selected == tab.route) {
       if (tab.route == AppRoute.s04Home) {
         _homeKey.currentState?.scrollToTop();
@@ -123,7 +127,7 @@ class RootShellState extends State<RootShell> {
 
   void _openSections() {
     AppHaptics.selection(context);
-    _dockCollapsed.value = false;
+    _dockVisibility.expand();
     if (_selected != AppRoute.s04Home) {
       _onTabSelected(AppRoute.s04Home);
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -135,12 +139,12 @@ class RootShellState extends State<RootShell> {
   }
 
   void _setDockCollapsed(bool value) {
-    _dockCollapsed.value = value;
+    _dockVisibility.setCollapsed(value);
   }
 
   @override
   void dispose() {
-    _dockCollapsed.dispose();
+    _dockVisibility.dispose();
     super.dispose();
   }
 
@@ -158,18 +162,24 @@ class RootShellState extends State<RootShell> {
     return Scaffold(
       backgroundColor: palette.bg,
       extendBody: true,
-      body: IndexedStack(
-        index: effectiveIndex,
-        children: <Widget>[
-          for (int index = 0; index < dockTabInfos.length; index++)
-            TickerMode(
-              enabled: index == effectiveIndex,
-              child: KeyedSubtree(
-                key: ValueKey<String>(dockTabInfos[index].id),
-                child: _screenForTab(dockTabInfos[index]),
-              ),
-            ),
-        ],
+      body: NotificationListener<ScrollNotification>(
+        onNotification: _dockVisibility.onScroll,
+        child: DockVisibilityScope(
+          controller: _dockVisibility,
+          child: IndexedStack(
+            index: effectiveIndex,
+            children: <Widget>[
+              for (int index = 0; index < dockTabInfos.length; index++)
+                TickerMode(
+                  enabled: index == effectiveIndex,
+                  child: KeyedSubtree(
+                    key: ValueKey<String>(dockTabInfos[index].id),
+                    child: _screenForTab(dockTabInfos[index]),
+                  ),
+                ),
+            ],
+          ),
+        ),
       ),
       bottomNavigationBar: SafeArea(
         top: false,
@@ -178,15 +188,15 @@ class RootShellState extends State<RootShell> {
           padding: const EdgeInsets.symmetric(
             horizontal: AppSizes.dockSideInset,
           ),
-          child: ValueListenableBuilder<bool>(
-            valueListenable: _dockCollapsed,
-            builder: (BuildContext context, bool collapsed, Widget? child) {
+          child: ListenableBuilder(
+            listenable: _dockVisibility,
+            builder: (BuildContext context, Widget? child) {
               return ShellDock(
                 selectedId: dockTabInfos[effectiveIndex].id,
                 onSelect: _selectTab,
                 onMenu: _openSections,
                 showLabels: false,
-                collapsed: collapsed,
+                collapsed: _dockVisibility.collapsed,
                 reduceMotion: settings.motionDisabled,
                 glassIntensity: settings.glassIntensity,
                 performanceMode: settings.performanceModeOn,
@@ -204,7 +214,10 @@ class RootShellState extends State<RootShell> {
       case 'home':
         return HomeScreen(
           key: _homeKey,
-          onDockCollapsedChanged: _setDockCollapsed,
+          onDockCollapsedChanged:
+              AppSettingsScope.of(context).collapseDockOnScroll
+                  ? _setDockCollapsed
+                  : null,
         );
       case 'myList':
         return const MyListScreen(isTab: true);

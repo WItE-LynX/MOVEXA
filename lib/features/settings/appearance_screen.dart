@@ -415,6 +415,15 @@ class AppearanceScreen extends StatelessWidget {
               onChanged: settings.setReduceMotion,
             ),
             SettingsSwitchTile(
+              key: const ValueKey<String>('appearance-collapse-dock'),
+              icon: Icons.vertical_align_bottom_rounded,
+              title: 'Collapse dock while scrolling',
+              subtitle: 'Scrolling down tucks the pill into the round button; '
+                  'scrolling up brings it back',
+              value: settings.collapseDockOnScroll,
+              onChanged: settings.setCollapseDockOnScroll,
+            ),
+            SettingsSwitchTile(
               key: const ValueKey<String>('appearance-profile-dance'),
               icon: Icons.directions_run_rounded,
               title: 'Profile dance animation',

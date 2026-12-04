@@ -12,14 +12,12 @@ import '../../core/theme/app_theme.dart';
 import '../../core/ui/page_scaffold.dart';
 import '../../core/ui/state_views.dart';
 import '../catalogue/data/mock_catalogue.dart';
-import '../catalogue/data/mock_providers.dart';
 import '../detail/title_detail_screen.dart';
 import '../library/save_to_list_sheet.dart';
 import '../metadata/data/metadata_service.dart';
 import '../discovery/see_all_screen.dart';
 import '../senpai/senpai_screen.dart';
 import '../settings/content_language_sheet.dart';
-import '../settings/streaming_provider_screen.dart';
 import 'data/mock_home_repository.dart';
 import 'models/home_models.dart';
 import 'widgets/content_row.dart';
@@ -29,7 +27,6 @@ import 'widgets/home_sheets.dart';
 import 'widgets/home_top_bar.dart';
 import 'widgets/quick_actions.dart';
 import 'widgets/section_switcher.dart';
-import 'widgets/streaming_row.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
@@ -526,20 +523,6 @@ class HomeScreenState extends State<HomeScreen> {
               ),
             ],
           ),
-          if (_activeType == ContentType.movieTv)
-            StreamingRow(
-              providers: kFeaturedStreamingProviders,
-              onOpen: (StreamingProvider provider) {
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    settings: const RouteSettings(name: 's91'),
-                    builder: (_) => StreamingProviderScreen(provider: provider),
-                  ),
-                );
-              },
-              onSeeAll: () =>
-                  AppNavigator.push(context, AppRoute.s52StreamingServices),
-            ),
           if (continueRow != null)
             ContinueRow(
               row: continueRow,

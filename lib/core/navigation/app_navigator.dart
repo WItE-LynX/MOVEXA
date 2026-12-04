@@ -20,9 +20,6 @@ import '../../features/settings/player_controls_screen.dart';
 import '../../features/settings/poster_cards_screen.dart';
 import '../../features/settings/reader_settings_screen.dart';
 import '../../features/settings/settings_screen.dart';
-import '../../features/settings/streaming_services_screen.dart';
-import '../../features/settings/streaming_provider_screen.dart';
-import '../../features/catalogue/data/mock_providers.dart';
 import '../../features/settings/tap_zones_screen.dart';
 import '../../features/settings/torrent_settings_screen.dart';
 import '../../features/settings/tracker_settings_screen.dart';
@@ -131,12 +128,6 @@ class AppNavigator {
         return const TorrentSettingsScreen();
       case AppRoute.s51TrackerSettings:
         return const TrackerSettingsScreen();
-      case AppRoute.s52StreamingServices:
-        return const StreamingServicesScreen();
-      case AppRoute.s91StreamingProvider:
-        return StreamingProviderScreen(
-          provider: kStreamingProviders.first,
-        );
       case AppRoute.s53Discord:
         return const DiscordSettingsScreen();
       case AppRoute.s54Backup:
