@@ -2402,20 +2402,66 @@ class AppSettingsController extends ChangeNotifier {
     }
   }
 
+  /// A4 CR-57 renamed the Home rails. Keep the order and hidden choices a user
+  /// made under the A3 names instead of silently resetting them, and drop the
+  /// old rows that no longer exist (for example the old "Action" rail).
+  static const Map<ContentType, Map<String, String>> _legacyRailIds =
+      <ContentType, Map<String, String>>{
+    ContentType.movieTv: <String, String>{
+      'trending': 'trendingNow',
+      'newReleases': 'recentlyReleased',
+      'popular': 'nowPlaying',
+      'coming': 'upcoming',
+      'topMovies': 'trendingMovies',
+      'topSeries': 'trendingSeries',
+      'action': 'airingNow',
+    },
+    ContentType.anime: <String, String>{
+      'airing': 'airingNow',
+      'newEpisodes': 'freshReleases',
+      'trending': 'trendingNow',
+      'seasonal': 'inProgress',
+      'nextSeason': 'comingSoon',
+      'allTime': 'classicAnime',
+      'animeMovies': 'classicAnime',
+    },
+    ContentType.manga: <String, String>{
+      'trending': 'trendingNow',
+      'popular': 'popularThisWeek',
+      'coming': 'comingSoon',
+      'action': 'fullColour',
+    },
+    ContentType.novel: <String, String>{
+      'trending': 'trendingNow',
+      'popular': 'popularThisWeek',
+      'coming': 'comingSoon',
+      'fantasy': 'reincarnation',
+    },
+  };
+
   void _normalizeHomeRowsFor(ContentType type) {
     final List<String> defaults = defaultRailIdsFor(type);
     final Set<String> seen = <String>{};
     final List<String> normalized = <String>[];
+    final Map<String, String> legacy =
+        _legacyRailIds[type] ?? <String, String>{};
     for (final String id in <String>[
       ...?_homeRowsOrderByType[type],
       ...defaults,
     ]) {
-      if (defaults.contains(id) && seen.add(id)) {
-        normalized.add(id);
+      final String mapped = legacy[id] ?? id;
+      if (defaults.contains(mapped) && seen.add(mapped)) {
+        normalized.add(mapped);
       }
     }
     _homeRowsOrderByType[type] = normalized;
     final Set<String> hidden = _homeRowsHiddenByType[type]!;
+    final Set<String> mappedHidden = <String>{
+      for (final String id in hidden) legacy[id] ?? id,
+    };
+    hidden
+      ..clear()
+      ..addAll(mappedHidden);
     hidden.removeWhere((String id) => !defaults.contains(id));
     final int visible =
         normalized.where((String id) => !hidden.contains(id)).length;

@@ -397,6 +397,9 @@ class AppSizes {
   static const double seeAllGap = 10.7;
   static const double seeAllSideMargin = 27.4;
   static const double seeAllRadius = 10.3;
+  static const double seeAllOptionPaneWidth = 116;
+  static const double seeAllOptionGap = 12;
+  static const double seeAllOptionRowHeight = 46;
 
   static const double chipHeight = 35.4;
   static const double chipPaddingH = 12.2;

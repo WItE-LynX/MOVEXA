@@ -90,12 +90,12 @@ void main() {
 
     await scrollUntilFound(tester, find.text('Continue Watching'), homeScroll);
     expect(find.text('Continue Watching'), findsOneWidget);
+    await scrollUntilFound(tester, find.text('Recently Released'), homeScroll);
+    expect(find.text('Recently Released'), findsOneWidget);
+    await scrollUntilFound(tester, find.text('Airing Now'), homeScroll);
+    expect(find.text('Airing Now'), findsOneWidget);
     await scrollUntilFound(tester, find.text('Trending Now'), homeScroll);
     expect(find.text('Trending Now'), findsOneWidget);
-    await scrollUntilFound(tester, find.text('New Releases'), homeScroll);
-    expect(find.text('New Releases'), findsOneWidget);
-    await scrollUntilFound(tester, find.text('Popular This Week'), homeScroll);
-    expect(find.text('Popular This Week'), findsOneWidget);
     await scrollUntilFound(tester, find.text('Top Rated'), homeScroll);
     expect(find.text('Top Rated'), findsOneWidget);
 
@@ -173,17 +173,17 @@ void main() {
 
   testWidgets('poster rail See All opens S11', (WidgetTester tester) async {
     await _pumpHome(tester);
-    await scrollUntilFound(tester, find.text('New Releases'), homeScroll);
+    await scrollUntilFound(tester, find.text('Recently Released'), homeScroll);
 
     await tester.tap(
-      find.byKey(const ValueKey<String>('see-all-newReleases')),
+      find.byKey(const ValueKey<String>('see-all-recentlyReleased')),
     );
     await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey<String>('see-all-screen')),
       findsOneWidget,
     );
-    expect(find.text('New Releases'), findsWidgets);
+    expect(find.text('Recently Released'), findsWidgets);
 
     await _dispose(tester);
   });

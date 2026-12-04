@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/content/content_type.dart';
 import '../../core/content/rail_catalogue.dart';
+import '../../core/library/library_models.dart';
 import '../../core/navigation/app_navigator.dart';
 import '../../core/navigation/app_route.dart';
 import '../../core/network/artwork_cache.dart';
@@ -374,12 +375,29 @@ class HomeScreenState extends State<HomeScreen> {
   }
 
   void _openSeeAll(HomeRow row) {
-    final List<CatalogueEntry> entries = <CatalogueEntry>[
-      for (final HomeRowItem item in row.items)
-        if (MockCatalogue.entryFor(item.title.id)
-            case final CatalogueEntry entry)
-          entry,
-    ];
+    // Recommended For You is a personalised subset, so its See All must show
+    // that subset rather than the whole catalogue for the rail's base filter.
+    final bool local = row.id != 'recommended' &&
+        row.items.isNotEmpty &&
+        row.items.every(
+          (HomeRowItem item) => MockCatalogue.entryFor(item.title.id) != null,
+        );
+    final List<CatalogueEntry> entries;
+    if (local) {
+      entries = <CatalogueEntry>[
+        for (final MediaTitle title in railTitlesFor(
+          _activeType,
+          row.id,
+          MockCatalogue.forType(_activeType, kidsMode: _kidsMode),
+        ))
+          CatalogueEntry(contentType: _activeType, title: title),
+      ];
+    } else {
+      entries = <CatalogueEntry>[
+        for (final HomeRowItem item in row.items)
+          CatalogueEntry(contentType: _activeType, title: item.title),
+      ];
+    }
     AppNavigator.pushScreen(
       context,
       SeeAllScreen(
@@ -565,21 +583,24 @@ class HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _railRow(HomeRow row, AppSettingsController settings) {
-    final List<RailSegment> all = railSegmentsFor(_activeType);
-    final List<RailSegment> available = all
-        .where(
-          (RailSegment segment) => row.items.any(
-            (HomeRowItem item) => segment.matches(item.title),
-          ),
-        )
-        .toList(growable: false);
-    final List<RailSegment> segments =
-        available.isEmpty ? <RailSegment>[all.first] : available;
-    final String stored = RailFilterStore.segmentIdFor(_activeType, row.id);
-    final RailSegment selected = segments.firstWhere(
-      (RailSegment segment) => segment.id == stored,
-      orElse: () => segments.first,
+    final DateTime now = DateTime.now();
+    final List<MediaTitle> railTitles = <MediaTitle>[
+      for (final HomeRowItem item in row.items) item.title,
+    ];
+    final List<RailSegment> segments = railSegmentsForRail(
+      _activeType,
+      row.id,
+      railTitles,
+      now: now,
     );
+    RailSegment selected = const RailSegment(id: 'all', label: 'All');
+    if (segments.isNotEmpty) {
+      final String? stored = RailFilterStore.selectedIdFor(_activeType, row.id);
+      selected = segments.firstWhere(
+        (RailSegment segment) => segment.id == stored,
+        orElse: () => segments.first,
+      );
+    }
     final List<HomeRowItem> items = selected.isMix
         ? row.items
         : row.items
@@ -611,13 +632,80 @@ class HomeScreenState extends State<HomeScreen> {
     final Map<String, HomeRow> byId = <String, HomeRow>{
       for (final HomeRow row in feed.rows) row.id: row,
     };
+    final Map<String, MediaTitle> poolById = <String, MediaTitle>{
+      for (final HomeRow row in feed.rows)
+        for (final HomeRowItem item in row.items) item.title.id: item.title,
+    };
     final List<HomeRow> rows = <HomeRow>[];
     for (final String id in settings.homeRowsOrderFor(_activeType)) {
       if (settings.homeRowsHiddenFor(_activeType).contains(id)) continue;
       final HomeRow? row = byId[id];
-      if (row != null) rows.add(row);
+      if (row == null) continue;
+      if (id == 'recommended') {
+        rows.add(
+          _recommendedRow(
+            row,
+            byId['trendingNow'],
+            settings,
+            poolById.values.toList(growable: false),
+          ),
+        );
+      } else {
+        rows.add(row);
+      }
     }
     return rows;
+  }
+
+  /// CR-58: Recommended For You uses the genres and kinds in the local
+  /// library. With no library yet it falls back to the Trending row.
+  HomeRow _recommendedRow(
+    HomeRow fallback,
+    HomeRow? trending,
+    AppSettingsController settings,
+    List<MediaTitle> pool,
+  ) {
+    final Set<String> genres = <String>{};
+    final Set<String> kinds = <String>{};
+    final Map<String, MediaTitle> byId = <String, MediaTitle>{
+      for (final MediaTitle title in pool) title.id: title,
+    };
+    for (final LibraryEntry entry in settings.libraryEntries) {
+      if (entry.contentType != _activeType) continue;
+      final MediaTitle? match = byId[entry.titleId];
+      if (match == null) continue;
+      genres.addAll(match.genres);
+      if (match.kind.isNotEmpty) kinds.add(match.kind);
+    }
+    if (genres.isEmpty && kinds.isEmpty) {
+      return trending ?? fallback;
+    }
+    final List<MediaTitle> scored = pool
+        .where(
+          (MediaTitle title) =>
+              title.genres.any(genres.contains) ||
+              (title.kind.isNotEmpty && kinds.contains(title.kind)),
+        )
+        .toList(growable: false)
+      ..sort((MediaTitle a, MediaTitle b) {
+        int score(MediaTitle title) {
+          int value = title.genres.where(genres.contains).length * 2;
+          if (kinds.contains(title.kind)) value += 2;
+          return value;
+        }
+
+        final int byScore = score(b).compareTo(score(a));
+        if (byScore != 0) return byScore;
+        return b.rating.compareTo(a.rating);
+      });
+    if (scored.isEmpty) return trending ?? fallback;
+    return HomeRow(
+      id: fallback.id,
+      title: fallback.title,
+      items: <HomeRowItem>[
+        for (final MediaTitle title in scored) HomeRowItem(title),
+      ],
+    );
   }
 }
 

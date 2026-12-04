@@ -5,8 +5,7 @@ import '../../../core/content/content_type.dart';
 class AniListQueries {
   const AniListQueries._();
 
-  static const String _mediaFields =
-      'id '
+  static const String _mediaFields = 'id '
       'title { romaji english native } '
       'description '
       'coverImage { extraLarge large medium color } '
@@ -39,8 +38,7 @@ class AniListQueries {
       'isAdult '
       'siteUrl';
 
-  static const String _cardFields =
-      'id '
+  static const String _cardFields = 'id '
       'title { romaji english native } '
       'coverImage { extraLarge large medium color } '
       'bannerImage '
@@ -67,25 +65,57 @@ class AniListQueries {
       'staff(perPage: 12, sort: [RELEVANCE, ID]) '
       '{ edges { role node { id name { full } image { large } } } }';
 
+  /// CR-57/58: one AniList page per Home rail. A rail therefore always has a
+  /// live source even when the generic trending/top pool would not contain its
+  /// niche (for example Classic Anime or Isekai). Chips filter each rail's own
+  /// pool locally, so a chip with no real match is hidden.
   static String home(ContentType type) {
     final String mediaType =
         type == ContentType.manga || type == ContentType.novel
             ? 'MANGA'
             : 'ANIME';
-    final String format =
-        type == ContentType.novel ? ', format: NOVEL' : '';
+    final String format = type == ContentType.novel ? ', format: NOVEL' : '';
     String rail(String name, String args) =>
-        '$name: Page(page: 1, perPage: 12) { '
+        '$name: Page(page: 1, perPage: 24) { '
         'pageInfo { total currentPage hasNextPage } '
         'media(type: $mediaType, $args, isAdult: false$format) '
         '{ $_mediaFields } } ';
+    if (type == ContentType.novel) {
+      return 'query { '
+          '${rail('latestChapters', 'status: RELEASING, sort: UPDATED_AT_DESC')}'
+          '${rail('trendingNow', 'sort: TRENDING_DESC')}'
+          '${rail('popularThisWeek', 'sort: POPULARITY_DESC')}'
+          '${rail('topRated', 'sort: SCORE_DESC')}'
+          '${rail('newReleases', 'sort: START_DATE_DESC')}'
+          '${rail('reincarnation', 'tag: "Reincarnation", sort: POPULARITY_DESC')}'
+          '${rail('completed', 'status: FINISHED, sort: POPULARITY_DESC')}'
+          '${rail('comingSoon', 'status: NOT_YET_RELEASED, sort: POPULARITY_DESC')}'
+          '${rail('recommended', 'sort: FAVOURITES_DESC')}'
+          '}';
+    }
+    if (type == ContentType.manga) {
+      return 'query { '
+          '${rail('latestChapters', 'status: RELEASING, sort: UPDATED_AT_DESC')}'
+          '${rail('trendingNow', 'sort: TRENDING_DESC')}'
+          '${rail('popularThisWeek', 'sort: POPULARITY_DESC')}'
+          '${rail('topRated', 'sort: SCORE_DESC')}'
+          '${rail('newReleases', 'sort: START_DATE_DESC')}'
+          '${rail('fullColour', 'tag: "Full Color", sort: POPULARITY_DESC')}'
+          '${rail('completed', 'status: FINISHED, sort: POPULARITY_DESC')}'
+          '${rail('comingSoon', 'status: NOT_YET_RELEASED, sort: POPULARITY_DESC')}'
+          '${rail('recommended', 'sort: FAVOURITES_DESC')}'
+          '}';
+    }
     return 'query { '
-        '${rail('trending', 'sort: TRENDING_DESC')}'
-        '${rail('popular', 'sort: POPULARITY_DESC')}'
-        '${rail('top', 'sort: SCORE_DESC')}'
-        '${rail('upcoming', 'status: NOT_YET_RELEASED, sort: POPULARITY_DESC')}'
-        '${rail('latest', 'status: RELEASING, sort: POPULARITY_DESC')}'
-        '${rail('favourites', 'sort: FAVOURITES_DESC')}'
+        '${rail('trendingNow', 'sort: TRENDING_DESC')}'
+        '${rail('freshReleases', 'status: RELEASING, sort: UPDATED_AT_DESC')}'
+        '${rail('airingNow', 'status: RELEASING, sort: POPULARITY_DESC')}'
+        '${rail('classicAnime', 'status: FINISHED, startDate_greater: 19900101, startDate_lesser: 20191231, sort: SCORE_DESC')}'
+        '${rail('isekai', 'tag: "Isekai", sort: POPULARITY_DESC')}'
+        '${rail('inProgress', 'status: RELEASING, sort: TRENDING_DESC')}'
+        '${rail('topRated', 'sort: SCORE_DESC')}'
+        '${rail('comingSoon', 'status: NOT_YET_RELEASED, sort: POPULARITY_DESC')}'
+        '${rail('recommended', 'sort: FAVOURITES_DESC')}'
         '}';
   }
 
@@ -112,8 +142,7 @@ class AniListQueries {
       'query (\$id: Int) { Media(id: \$id, isAdult: false) '
       '{ $_mediaFields $_relationFragment } }';
 
-  static const String schedule =
-      'query (\$page: Int, \$perPage: Int) { '
+  static const String schedule = 'query (\$page: Int, \$perPage: Int) { '
       'Page(page: \$page, perPage: \$perPage) { '
       'pageInfo { total currentPage hasNextPage } '
       'airingSchedules(airingAt_greater: \$since, sort: TIME) '
@@ -123,11 +152,20 @@ class AniListQueries {
       'query { GenreCollection MediaTagCollection { name rank isAdult category } }';
 
   static const List<String> homeAliases = <String>[
-    'trending',
-    'popular',
-    'top',
-    'upcoming',
-    'latest',
-    'favourites',
+    'trendingNow',
+    'freshReleases',
+    'airingNow',
+    'classicAnime',
+    'isekai',
+    'inProgress',
+    'topRated',
+    'comingSoon',
+    'recommended',
+    'latestChapters',
+    'popularThisWeek',
+    'newReleases',
+    'fullColour',
+    'completed',
+    'reincarnation',
   ];
 }

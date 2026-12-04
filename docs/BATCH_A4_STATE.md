@@ -76,15 +76,36 @@ decisions written). STEP 2 M1 complete (CR-55 dock + CR-56 streaming removal). M
   (A3: 25.3 % / 21.41 ms), driven by raster/image loads (build p50 0.99 ms, raster p50 11.46 ms).
   Warm `TOTAL PSS` **175,668 KB** versus A3 release Home 173,615 KB. Remeasure after M3–M6 and in
   STEP 3; this is a first pass, not the final result.
+- M3 CR-57/CR-58: `lib\core\content\rail_catalogue.dart` now owns the exact nine rails per type
+  (36 definitions) in the briefed order, with the exact chip labels, predicate fields, sort and
+  availability rules. `expanded_catalogue.dart` adds deterministic original titles and flags so
+  every visible chip has at least eight real results; empty chips are hidden. Chips swap with an
+  animation and are remembered per rail for the session. `NowPlayingRepository` supplies the
+  clearly labelled sample ordering (real stats need Batch B). Legacy rail IDs and hidden rows
+  migrate in `AppSettingsController`; Recommended For You scores the local library and falls back
+  to Trending. `test/batch_a4_m3_test.dart` covers rail/chip order, chip coverage, deterministic
+  Now Playing, the See All pane widths and 360 dp interaction.
+- M3 CR-58 online: `AniListQueries.home` now requests one real AniList page per new rail (anime,
+  manga and novel aliases), `AniListProvider.home` emits the new rail IDs, applies Kids Mode and
+  sorts each rail, and falls back to local predicate matching if an alias is missing. The A3
+  provider test now asserts the nine anime rail IDs.
+- M3 CR-59: See All is a two-pane page (left animated option list 96–116 dp, right lazy grid),
+  with the same chips, a fixed top-right Filters badge, session persistence, and a full-width
+  grid for chip-less rails. Captured on `RZ8N824RNGF` at 411 dp, 360 dp and 1080×2256
+  (`build_logs\a4_m3_now.png`, `a4_m3_seeall_rr.png`, `a4_m3_seeall_360.png`,
+  `a4_m3_seeall_1080.png`; captures stay local and were deleted from the phone).
+- M3 gates: `flutter analyze` 0; full `flutter test` **365 passed**; arm64 debug APK
+  **209,397,847 B** (SHA-256 `7988F05D2B3E82D0BB14235A7531D608728A96E732671DBC765393AFBE9B6A21`);
+  installed and launched on the device.
 
 ## In flight
 
-- None. M2 is committed after the state update; next is M3.
+- None. M3 is committed after this state update; next is M4.
 
 ## Next
 
-1. M3: CR-57 Movies & Series rails; CR-58 Anime/Manga/Novel rails; CR-59 two-pane See All.
-2. M4–M7 in `docs\BATCH_A4_PLAN.md` order.
+1. M4: CR-60 universal Filters V3 sheet and facet tests.
+2. M5–M7 in `docs\BATCH_A4_PLAN.md` order.
 3. STEP 3 device verification/performance/release APK, then STEP 4 trace/report/handoff/scans.
 
 ## Known problems

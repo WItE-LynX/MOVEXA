@@ -385,7 +385,14 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Filters · 2'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey<String>('see-all-filter')),
+          matching: find.text('2'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Filters · 2'), findsNothing);
       expect(
         find.byKey(const ValueKey<String>('filter-chip-audio-Hindi')),
         findsOneWidget,

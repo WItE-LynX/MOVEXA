@@ -96,11 +96,13 @@ void main() {
         isTrue,
       );
       expect(
-        NetworkAllowlist.isAllowed(Uri.parse('https://www.youtube.com/embed/x')),
+        NetworkAllowlist.isAllowed(
+            Uri.parse('https://www.youtube.com/embed/x')),
         isTrue,
       );
       expect(
-        NetworkAllowlist.isAllowed(Uri.parse('https://i.ytimg.com/vi/a/hq.jpg')),
+        NetworkAllowlist.isAllowed(
+            Uri.parse('https://i.ytimg.com/vi/a/hq.jpg')),
         isTrue,
       );
       expect(
@@ -163,7 +165,8 @@ void main() {
   group('CR-48 mapping', () {
     test('maps AniList media to MediaTitle without inventing languages', () {
       final AniListMedia media = AniListMedia.fromJson(mediaJson(7));
-      final MediaTitle title = mapAniListMedia(media, contentType: ContentType.anime);
+      final MediaTitle title =
+          mapAniListMedia(media, contentType: ContentType.anime);
       expect(title.id, 'anilist-7');
       expect(title.title, 'Title');
       expect(title.rating, 8.4);
@@ -355,10 +358,10 @@ void main() {
   });
 
   group('CR-48 home provider', () {
-    test('maps six aliased rails and filters mature media in Kids Mode',
+    test('maps the nine aliased rails and filters mature media in Kids Mode',
         () async {
       final Map<String, dynamic> pages = <String, dynamic>{};
-      for (int index = 0; index < 6; index++) {
+      for (int index = 0; index < 9; index++) {
         pages[AniListQueries.homeAliases[index]] = <String, dynamic>{
           'pageInfo': <String, dynamic>{'total': 1},
           'media': <Map<String, dynamic>>[
@@ -375,7 +378,21 @@ void main() {
       );
       final HomeFeed feed = await provider.home(ContentType.anime);
       expect(feed.heroes.length, 5);
-      expect(feed.rows.length, 6);
+      expect(feed.rows.length, 9);
+      expect(
+        feed.rows.map((HomeRow row) => row.id).toList(),
+        <String>[
+          'trendingNow',
+          'freshReleases',
+          'airingNow',
+          'classicAnime',
+          'isekai',
+          'inProgress',
+          'topRated',
+          'comingSoon',
+          'recommended',
+        ],
+      );
       expect(
         feed.rows.every((HomeRow row) => row.items.length == 2),
         isTrue,
@@ -383,7 +400,7 @@ void main() {
       final HomeFeed kids =
           await provider.home(ContentType.anime, kidsMode: true);
       expect(kids.heroes.length, 5);
-      expect(kids.rows.length, 6);
+      expect(kids.rows.length, 9);
       expect(
         kids.rows.every((HomeRow row) => row.items.length == 1),
         isTrue,

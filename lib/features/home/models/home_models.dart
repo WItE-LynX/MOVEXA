@@ -37,6 +37,8 @@ class MediaTitle {
     this.providerAdult = false,
     this.tags = const <String>[],
     this.durationMinutes = 0,
+    this.inCinemas = false,
+    this.newRelease = false,
   });
 
   final String id;
@@ -113,6 +115,12 @@ class MediaTitle {
 
   /// CR-49 duration facet; 0 when the provider supplied no runtime.
   final int durationMinutes;
+
+  /// CR-57: true when the title is currently in cinemas. Local sample only.
+  final bool inCinemas;
+
+  /// CR-57: true for a title tagged as a new release by the local catalogue.
+  final bool newRelease;
 
   bool get hasNetworkArtwork =>
       (posterUrl != null && posterUrl!.isNotEmpty) ||

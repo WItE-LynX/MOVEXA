@@ -25,7 +25,13 @@ void main() {
     expect(settings.homeRowsOrder.length, 9);
     expect(
       settings.homeRowsOrder.take(5),
-      <String>['trending', 'newReleases', 'popular', 'topRated', 'coming'],
+      <String>[
+        'nowPlaying',
+        'recentlyReleased',
+        'airingNow',
+        'trendingNow',
+        'trendingMovies',
+      ],
     );
     expect(settings.homeRowsOrderFor(ContentType.anime).length, 9);
     expect(settings.homeRowsOrderFor(ContentType.manga).length, 9);

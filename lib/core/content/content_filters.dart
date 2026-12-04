@@ -1618,12 +1618,17 @@ class ContentFilterBar extends StatelessWidget {
     required this.onChanged,
     required this.onOpen,
     this.count,
+    this.showOpenButton = true,
   });
 
   final ContentFilters filters;
   final ValueChanged<ContentFilters> onChanged;
   final VoidCallback onOpen;
   final int? count;
+
+  /// See All already has the top-right Filters button; other surfaces keep the
+  /// inline chip.
+  final bool showOpenButton;
 
   @override
   Widget build(BuildContext context) {
@@ -1640,16 +1645,17 @@ class ContentFilterBar extends StatelessWidget {
         runSpacing: AppSpacing.x2,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: <Widget>[
-          ActionChip(
-            key: const ValueKey<String>('filter-open'),
-            avatar: const Icon(Icons.tune_rounded, size: 16),
-            label: Text(
-              filters.activeCount == 0
-                  ? 'Filters'
-                  : 'Filters · ${filters.activeCount}',
+          if (showOpenButton)
+            ActionChip(
+              key: const ValueKey<String>('filter-open'),
+              avatar: const Icon(Icons.tune_rounded, size: 16),
+              label: Text(
+                filters.activeCount == 0
+                    ? 'Filters'
+                    : 'Filters · ${filters.activeCount}',
+              ),
+              onPressed: onOpen,
             ),
-            onPressed: onOpen,
-          ),
           for (final FilterFacetId facet in FilterFacetId.values)
             for (final String value in filters.selectedValues(facet))
               InputChip(

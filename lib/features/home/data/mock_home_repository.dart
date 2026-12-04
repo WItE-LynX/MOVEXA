@@ -1,6 +1,8 @@
+import '../../../core/content/content_type.dart';
 import '../../../core/content/rail_catalogue.dart';
 import '../../catalogue/data/mock_catalogue.dart';
 import '../models/home_models.dart';
+import 'now_playing_repository.dart';
 
 enum HomeScenario { success, empty, failure }
 
@@ -45,114 +47,35 @@ class MockHomeRepository {
         rows: const <HomeRow>[],
       );
     }
+    final DateTime now = DateTime.now();
     final List<RailDefinition> rails = homeRailsFor(mode);
     return HomeFeed(
       mode: mode,
       heroes: titles.take(5).toList(growable: false),
       watchList: _watchList(titles),
       rows: <HomeRow>[
-        for (int index = 0; index < rails.length; index++)
+        for (final RailDefinition rail in rails)
           HomeRow(
-            id: rails[index].id,
-            title: rails[index].title,
-            items: _itemsFor(rails[index].id, titles, index),
+            id: rail.id,
+            title: rail.title,
+            items: _itemsFor(mode, rail, titles, now),
           ),
       ],
     );
   }
 
   List<HomeRowItem> _itemsFor(
-    String id,
+    ContentType type,
+    RailDefinition rail,
     List<MediaTitle> titles,
-    int index,
+    DateTime now,
   ) {
-    List<MediaTitle> selected;
-    switch (id) {
-      case 'topRated':
-      case 'allTime':
-        selected = List<MediaTitle>.of(titles)
-          ..sort((MediaTitle a, MediaTitle b) => b.rating.compareTo(a.rating));
-        break;
-      case 'newReleases':
-      case 'newEpisodes':
-        selected = List<MediaTitle>.of(titles)
-          ..sort((MediaTitle a, MediaTitle b) {
-            final DateTime? left = a.releaseDateTime;
-            final DateTime? right = b.releaseDateTime;
-            if (left != null && right != null) return right.compareTo(left);
-            return b.year.compareTo(a.year);
-          });
-        break;
-      case 'coming':
-      case 'nextSeason':
-        selected = List<MediaTitle>.of(titles)
-          ..sort((MediaTitle a, MediaTitle b) {
-            final DateTime? left = a.releaseDateTime;
-            final DateTime? right = b.releaseDateTime;
-            if (left != null && right != null) return left.compareTo(right);
-            return a.year.compareTo(b.year);
-          });
-        break;
-      case 'topMovies':
-      case 'animeMovies':
-        selected = titles
-            .where((MediaTitle title) => title.episodes == 1)
-            .toList(growable: false);
-        break;
-      case 'topSeries':
-        selected = titles
-            .where((MediaTitle title) => title.episodes > 1)
-            .toList(growable: false);
-        break;
-      case 'action':
-        selected = titles
-            .where(
-              (MediaTitle title) => title.genres.any(
-                (String genre) =>
-                    genre == 'Action' ||
-                    genre == 'Adventure' ||
-                    genre == 'Thriller',
-              ),
-            )
-            .toList(growable: false);
-        break;
-      case 'fantasy':
-        selected = titles
-            .where(
-              (MediaTitle title) => title.genres.contains('Fantasy'),
-            )
-            .toList(growable: false);
-        break;
-      case 'completed':
-        selected = titles
-            .where((MediaTitle title) => title.status == 'Completed')
-            .toList(growable: false);
-        break;
-      case 'airing':
-        selected = titles
-            .where(
-              (MediaTitle title) =>
-                  title.status == 'Airing' || title.status == 'Ongoing',
-            )
-            .toList(growable: false);
-        break;
-      case 'latestChapters':
-        selected = List<MediaTitle>.of(titles).reversed.toList(growable: false);
-        break;
-      default:
-        selected = titles;
-    }
-    if (selected.isEmpty) selected = titles;
-    // CR-40 needs enough real titles behind each segment chip. Keeping a
-    // larger lazy list costs nothing on screen; every chip can then swap in
-    // six or more local titles instead of running dry.
-    const int railTarget = 30;
-    if (selected.length <= railTarget) {
-      return <HomeRowItem>[
-        for (final MediaTitle title in selected) HomeRowItem(title),
-      ];
-    }
-    return _cycle(selected, index, count: railTarget);
+    final List<MediaTitle> selected = rail.id == 'nowPlaying'
+        ? NowPlayingRepository.instance.order(titles)
+        : railTitlesFor(type, rail.id, titles, now: now);
+    return <HomeRowItem>[
+      for (final MediaTitle title in selected) HomeRowItem(title),
+    ];
   }
 
   List<HomeRowItem> _watchList(List<MediaTitle> titles) {
@@ -165,18 +88,5 @@ class MockHomeRepository {
           progress: progress[index],
         ),
     ];
-  }
-
-  List<HomeRowItem> _cycle(
-    List<MediaTitle> titles,
-    int offset, {
-    int count = 6,
-  }) {
-    return List<HomeRowItem>.generate(
-      count,
-      (int index) => HomeRowItem(
-        titles[(offset + index) % titles.length],
-      ),
-    );
   }
 }

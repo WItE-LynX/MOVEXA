@@ -694,24 +694,29 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await scrollUntilFound(
+        tester,
+        find.text('Recently Released'),
+        const ValueKey<String>('home-scroll'),
+      );
       final Finder movies = find.byKey(
-        const ValueKey<String>('rail-segment-trending-movies'),
+        const ValueKey<String>('rail-segment-recentlyReleased-movies'),
       );
       expect(movies, findsOneWidget);
       await tester.tap(movies);
       await tester.pumpAndSettle();
       expect(
-        RailFilterStore.segmentIdFor(ContentType.movieTv, 'trending'),
+        RailFilterStore.segmentIdFor(ContentType.movieTv, 'recentlyReleased'),
         'movies',
       );
       final Finder series = find.byKey(
-        const ValueKey<String>('rail-segment-trending-series'),
+        const ValueKey<String>('rail-segment-recentlyReleased-series'),
       );
       expect(series, findsOneWidget);
       await tester.tap(series);
       await tester.pumpAndSettle();
       expect(
-        RailFilterStore.segmentIdFor(ContentType.movieTv, 'trending'),
+        RailFilterStore.segmentIdFor(ContentType.movieTv, 'recentlyReleased'),
         'series',
       );
     });
@@ -765,16 +770,20 @@ void main() {
       usePhoneSize(tester);
       final AppSettingsController settings = await testSettings();
       final List<CatalogueEntry> entries = _entries(ContentType.movieTv);
+      Finder filterBadge(int count) => find.descendant(
+            of: find.byKey(const ValueKey<String>('see-all-filter')),
+            matching: find.text('$count'),
+          );
 
       Future<void> pumpPage({String key = 'm4-see-all'}) async {
         await tester.pumpWidget(
           testApp(
             SeeAllScreen(
               key: ValueKey<String>('see-all-$key'),
-              title: 'Trending Now',
+              title: 'Recently Released',
               entries: entries,
               type: ContentType.movieTv,
-              railId: 'trending',
+              railId: 'recentlyReleased',
               filterKey: key,
             ),
             settings,
@@ -785,16 +794,16 @@ void main() {
 
       await pumpPage();
       expect(
-        find.byKey(const ValueKey<String>('see-all-segment-mix')),
+        find.byKey(const ValueKey<String>('see-all-option-all')),
         findsOneWidget,
       );
       expect(
-        find.byKey(const ValueKey<String>('see-all-segment-movies')),
+        find.byKey(const ValueKey<String>('see-all-option-movies')),
         findsOneWidget,
       );
 
       await tester.tap(
-        find.byKey(const ValueKey<String>('see-all-segment-movies')),
+        find.byKey(const ValueKey<String>('see-all-option-movies')),
       );
       await tester.pumpAndSettle();
       List<CataloguePoster> posters = tester
@@ -823,7 +832,7 @@ void main() {
       await tester.tap(apply);
       await tester.pumpAndSettle();
 
-      expect(find.text('Filters · 1'), findsOneWidget);
+      expect(filterBadge(1), findsOneWidget);
       expect(
         find.byKey(const ValueKey<String>('filter-chip-rating')),
         findsOneWidget,
@@ -845,10 +854,10 @@ void main() {
       // rating position, while a different page starts clean.
       await pumpPage();
       expect(
-        RailFilterStore.segmentIdFor(ContentType.movieTv, 'trending'),
+        RailFilterStore.segmentIdFor(ContentType.movieTv, 'recentlyReleased'),
         'movies',
       );
-      expect(find.text('Filters · 1'), findsOneWidget);
+      expect(filterBadge(1), findsOneWidget);
       expect(
         find.byKey(const ValueKey<String>('filter-chip-rating')),
         findsOneWidget,
@@ -858,25 +867,25 @@ void main() {
         find.byKey(const ValueKey<String>('filter-reset-bar')),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Filters'), findsOneWidget);
+      expect(filterBadge(1), findsNothing);
       expect(
         find.byKey(const ValueKey<String>('filter-chip-rating')),
         findsNothing,
       );
       await pumpPage();
-      expect(find.text('Filters · 1'), findsNothing);
+      expect(filterBadge(1), findsNothing);
       expect(
         find.byKey(const ValueKey<String>('filter-chip-rating')),
         findsNothing,
       );
       // The rail chip is per rail, not per page key, so it stays Movies.
       expect(
-        RailFilterStore.segmentIdFor(ContentType.movieTv, 'trending'),
+        RailFilterStore.segmentIdFor(ContentType.movieTv, 'recentlyReleased'),
         'movies',
       );
 
       await pumpPage(key: 'm4-see-all-other');
-      expect(find.text('Filters · 1'), findsNothing);
+      expect(filterBadge(1), findsNothing);
       expect(
         find.byKey(const ValueKey<String>('filter-chip-rating')),
         findsNothing,

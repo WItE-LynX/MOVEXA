@@ -9,17 +9,16 @@ import '../../core/theme/app_theme.dart';
 import '../../core/ui/content_widgets.dart';
 import '../../core/ui/page_scaffold.dart';
 import '../../core/ui/prefetching_list.dart';
-import '../../core/ui/rail_segment_bar.dart';
 import '../../core/ui/state_views.dart';
 import '../catalogue/data/mock_catalogue.dart';
 import '../detail/title_detail_screen.dart';
 
 /// S11 - See all.
 ///
-/// Full 3-column grid for a Home row or a genre selection. The originating
-/// title stays in the app bar. CR-39 adds the type-aware facet sheet,
-/// removable active chips, Reset and an explicit filtered empty state. CR-40
-/// adds the rail's own segment chips and remembers them in session memory.
+/// CR-59: a narrow, vertically scrolling option pane on the left and a lazy
+/// result grid on the right. Rails with no chips keep a full-width grid. The
+/// chosen option and the universal filters persist for this page while the app
+/// runs; the top-right Filters button carries the active count.
 class SeeAllScreen extends StatefulWidget {
   const SeeAllScreen({
     super.key,
@@ -36,7 +35,7 @@ class SeeAllScreen extends StatefulWidget {
   final ContentFilters initialFilters;
   final ContentType? type;
 
-  /// When set, the page shows the same segment chips as the Home rail.
+  /// When set, the page shows that rail's own option list.
   final String? railId;
 
   /// Stable in-memory key so reopening this page restores its filters.
@@ -48,7 +47,7 @@ class SeeAllScreen extends StatefulWidget {
 
 class _SeeAllScreenState extends State<SeeAllScreen> {
   late ContentFilters _filters = _initialFilters();
-  late String _segmentId = _initialSegmentId();
+  late String? _segmentId = _initialSegmentId();
 
   ContentType? get _type {
     if (widget.type != null) return widget.type;
@@ -63,11 +62,11 @@ class _SeeAllScreenState extends State<SeeAllScreen> {
     return ContentFilterSession.read(key) ?? widget.initialFilters;
   }
 
-  String _initialSegmentId() {
+  String? _initialSegmentId() {
     final ContentType? type = _type;
     final String? railId = widget.railId;
-    if (type == null || railId == null) return 'mix';
-    return RailFilterStore.segmentIdFor(type, railId);
+    if (type == null || railId == null) return null;
+    return RailFilterStore.selectedIdFor(type, railId);
   }
 
   void _setFilters(ContentFilters next) {
@@ -78,12 +77,12 @@ class _SeeAllScreenState extends State<SeeAllScreen> {
 
   void _resetFilters() => _setFilters(const ContentFilters());
 
-  void _selectSegment(RailSegment segment) {
+  void _selectChip(RailChip chip) {
     final ContentType? type = _type;
     final String? railId = widget.railId;
-    setState(() => _segmentId = segment.id);
+    setState(() => _segmentId = chip.id);
     if (type != null && railId != null) {
-      RailFilterStore.select(type, railId, segment.id);
+      RailFilterStore.select(type, railId, chip.id);
     }
   }
 
@@ -114,31 +113,33 @@ class _SeeAllScreenState extends State<SeeAllScreen> {
         : widget.entries;
     final ContentType? type = _type;
     final String? railId = widget.railId;
-    final List<RailSegment> segments = type == null || railId == null
-        ? const <RailSegment>[]
-        : railSegmentsFor(type)
-            .where(
-              (RailSegment segment) => base.any(
-                (CatalogueEntry entry) => segment.matches(entry.title),
-              ),
-            )
-            .toList(growable: false);
-    RailSegment? segment;
-    if (segments.isNotEmpty) {
-      segment = segments.firstWhere(
-        (RailSegment value) => value.id == _segmentId,
-        orElse: () => segments.first,
+    final DateTime now = DateTime.now();
+    final List<RailChip> chips = type == null || railId == null
+        ? const <RailChip>[]
+        : availableRailChipsFor(
+            type,
+            railId,
+            base.map((CatalogueEntry entry) => entry.title),
+            now: now,
+          );
+    RailChip? selectedChip;
+    if (chips.isNotEmpty) {
+      selectedChip = chips.firstWhere(
+        (RailChip chip) => chip.id == _segmentId,
+        orElse: () => chips.first,
       );
     }
-    final List<CatalogueEntry> visible = segment == null || segment.isMix
-        ? base
-        : base
-            .where(
-              (CatalogueEntry entry) => segment!.matches(entry.title),
-            )
-            .toList(growable: false);
+    final List<CatalogueEntry> visible =
+        selectedChip == null || selectedChip.isAll
+            ? base
+            : base
+                .where(
+                  (CatalogueEntry entry) =>
+                      selectedChip!.matches(entry.title, now: now),
+                )
+                .toList(growable: false);
     final List<CatalogueEntry> filtered =
-        applyContentFilters(visible, _filters, now: DateTime.now());
+        applyContentFilters(visible, _filters, now: now);
 
     return AppPageScaffold(
       key: const ValueKey<String>('see-all-screen'),
@@ -168,101 +169,172 @@ class _SeeAllScreenState extends State<SeeAllScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   const SizedBox(height: AppSpacing.x2),
-                  if (segments.length > 1) ...<Widget>[
-                    RailSegmentBar(
-                      segments: segments,
-                      selectedId: segment!.id,
-                      onSelected: _selectSegment,
-                      keyPrefix: 'see-all-segment',
+                  if (chips.length > 1)
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                          AppSizes.seeAllSideMargin,
+                          0,
+                          AppSizes.seeAllSideMargin,
+                          0,
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            SizedBox(
+                              width: (MediaQuery.sizeOf(context).width * 0.30)
+                                  .clamp(
+                                96.0,
+                                AppSizes.seeAllOptionPaneWidth,
+                              ),
+                              child: _SeeAllOptionPane(
+                                chips: chips,
+                                selectedId: selectedChip?.id ?? chips.first.id,
+                                onSelected: _selectChip,
+                              ),
+                            ),
+                            const SizedBox(width: AppSizes.seeAllOptionGap),
+                            Expanded(
+                              child: _resultsPane(
+                                context,
+                                settings,
+                                visible,
+                                filtered,
+                                saved,
+                                filterBarPadding: EdgeInsets.zero,
+                                gridHorizontalPadding: 0,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  else
+                    Expanded(
+                      child: _resultsPane(
+                        context,
+                        settings,
+                        visible,
+                        filtered,
+                        saved,
+                        filterBarPadding: null,
+                        gridHorizontalPadding: AppSizes.seeAllSideMargin,
+                      ),
                     ),
-                    const SizedBox(height: AppSpacing.x1),
-                  ],
-                  ContentFilterBar(
-                    filters: _filters,
-                    count: filtered.length,
-                    onChanged: _setFilters,
-                    onOpen: () => _openFilters(visible),
-                  ),
-                  Expanded(
-                    child: filtered.isEmpty
-                        ? AppEmptyView(
-                            icon: Icons.filter_alt_off_rounded,
-                            title: 'No titles match these filters',
-                            message: 'Reset the filters to see all '
-                                '${visible.length} local '
-                                '${visible.length == 1 ? 'title' : 'titles'}.',
-                            actionLabel: 'Reset filters',
-                            onAction: _resetFilters,
-                          )
-                        : PrefetchingList(
-                            urls: <String?>[
-                              for (final CatalogueEntry entry in filtered)
-                                entry.title.posterUrl,
-                            ],
-                            cacheWidth: ArtworkCache.decodeWidth(
-                              context,
-                              AppSizes.seeAllPosterWidth,
-                            ),
-                            cacheHeight: ArtworkCache.decodeWidth(
-                              context,
-                              AppSizes.seeAllPosterHeight,
-                              max: 720,
-                            ),
-                            signature: 'see-all-${filtered.length}-'
-                                '${filtered.isEmpty ? '' : filtered.first.id}-'
-                                '${filtered.isEmpty ? '' : filtered.last.id}',
-                            child: GridView.builder(
-                              padding: const EdgeInsets.fromLTRB(
-                                AppSizes.seeAllSideMargin,
-                                AppSpacing.x2,
-                                AppSizes.seeAllSideMargin,
-                                AppSpacing.x8,
-                              ),
-                              itemCount: filtered.length,
-                              gridDelegate:
-                                  const SliverGridDelegateWithFixedCrossAxisCount(
-                                crossAxisCount: 3,
-                                crossAxisSpacing: AppSizes.seeAllGap,
-                                mainAxisSpacing: AppSizes.gridRowSpacing,
-                                childAspectRatio: 0.47,
-                              ),
-                              itemBuilder: (BuildContext context, int index) {
-                                final CatalogueEntry entry = filtered[index];
-                                final double? progress = settings
-                                    .progressForTitle(entry.id)
-                                    ?.percent;
-                                return CataloguePoster(
-                                  key: ValueKey<String>(
-                                    'see-all-${entry.id}',
-                                  ),
-                                  entry: entry,
-                                  saved: saved.contains(entry.id),
-                                  progress: progress != null &&
-                                          progress >= 0.05 &&
-                                          progress <= 0.95
-                                      ? progress
-                                      : null,
-                                  onTap: () {
-                                    Navigator.of(context).push(
-                                      MaterialPageRoute<void>(
-                                        settings:
-                                            const RouteSettings(name: 's29'),
-                                        builder: (_) => TitleDetailScreen(
-                                          entry: entry,
-                                          resumeProgress: settings
-                                              .progressForTitle(entry.id),
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                );
-                              },
-                            ),
-                          ),
-                  ),
                 ],
               ),
       ),
+    );
+  }
+
+  Widget _resultsPane(
+    BuildContext context,
+    AppSettingsController settings,
+    List<CatalogueEntry> visible,
+    List<CatalogueEntry> filtered,
+    Set<String> saved, {
+    required EdgeInsets? filterBarPadding,
+    required double gridHorizontalPadding,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Padding(
+          padding: filterBarPadding ?? EdgeInsets.zero,
+          child: ContentFilterBar(
+            filters: _filters,
+            count: filtered.length,
+            onChanged: _setFilters,
+            onOpen: () => _openFilters(visible),
+            showOpenButton: false,
+          ),
+        ),
+        Expanded(
+          child: filtered.isEmpty
+              ? AppEmptyView(
+                  icon: Icons.filter_alt_off_rounded,
+                  title: 'No titles match these filters',
+                  message: 'Reset the filters to see all '
+                      '${visible.length} local '
+                      '${visible.length == 1 ? 'title' : 'titles'}.',
+                  actionLabel: 'Reset filters',
+                  onAction: _resetFilters,
+                )
+              : _grid(
+                  context, settings, filtered, saved, gridHorizontalPadding),
+        ),
+      ],
+    );
+  }
+
+  Widget _grid(
+    BuildContext context,
+    AppSettingsController settings,
+    List<CatalogueEntry> entries,
+    Set<String> saved,
+    double horizontalPadding,
+  ) {
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final int columns = constraints.maxWidth < 480 ? 2 : 3;
+        return PrefetchingList(
+          urls: <String?>[
+            for (final CatalogueEntry entry in entries) entry.title.posterUrl,
+          ],
+          cacheWidth: ArtworkCache.decodeWidth(
+            context,
+            AppSizes.seeAllPosterWidth,
+          ),
+          cacheHeight: ArtworkCache.decodeWidth(
+            context,
+            AppSizes.seeAllPosterHeight,
+            max: 720,
+          ),
+          signature: 'see-all-${entries.length}-'
+              '${entries.isEmpty ? '' : entries.first.id}-'
+              '${entries.isEmpty ? '' : entries.last.id}-$columns',
+          child: GridView.builder(
+            padding: EdgeInsets.fromLTRB(
+              horizontalPadding,
+              AppSpacing.x2,
+              horizontalPadding,
+              AppSpacing.x8,
+            ),
+            itemCount: entries.length,
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: columns,
+              crossAxisSpacing: AppSizes.seeAllGap,
+              mainAxisSpacing: AppSizes.gridRowSpacing,
+              childAspectRatio: 0.47,
+            ),
+            itemBuilder: (BuildContext context, int index) {
+              final CatalogueEntry entry = entries[index];
+              final double? progress =
+                  settings.progressForTitle(entry.id)?.percent;
+              return CataloguePoster(
+                key: ValueKey<String>('see-all-${entry.id}'),
+                entry: entry,
+                saved: saved.contains(entry.id),
+                progress:
+                    progress != null && progress >= 0.05 && progress <= 0.95
+                        ? progress
+                        : null,
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      settings: const RouteSettings(name: 's29'),
+                      builder: (_) => TitleDetailScreen(
+                        entry: entry,
+                        resumeProgress: settings.progressForTitle(entry.id),
+                      ),
+                    ),
+                  );
+                },
+              );
+            },
+          ),
+        );
+      },
     );
   }
 }
@@ -282,4 +354,92 @@ SeeAllScreen seeAllForGenre(
     type: type,
     filterKey: 's11:${type.name}:genre:$genre',
   );
+}
+
+/// CR-59: the narrow left pane. Labels wrap to two lines, the selected row
+/// keeps a quiet accent indicator, and only the indicator/background animate.
+class _SeeAllOptionPane extends StatelessWidget {
+  const _SeeAllOptionPane({
+    required this.chips,
+    required this.selectedId,
+    required this.onSelected,
+  });
+
+  final List<RailChip> chips;
+  final String selectedId;
+  final ValueChanged<RailChip> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    return ListView.builder(
+      padding: const EdgeInsets.only(bottom: AppSpacing.x8),
+      itemCount: chips.length,
+      itemBuilder: (BuildContext context, int index) {
+        final RailChip chip = chips[index];
+        final bool selected = chip.id == selectedId;
+        return Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.x1),
+          child: Material(
+            color: palette.surface2.withValues(alpha: 0),
+            borderRadius: BorderRadius.circular(AppSizes.seeAllRadius),
+            child: InkWell(
+              key: ValueKey<String>('see-all-option-${chip.id}'),
+              borderRadius: BorderRadius.circular(AppSizes.seeAllRadius),
+              onTap: () => onSelected(chip),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                curve: Curves.easeOutCubic,
+                constraints: const BoxConstraints(
+                  minHeight: AppSizes.seeAllOptionRowHeight,
+                ),
+                padding: const EdgeInsets.symmetric(
+                  vertical: AppSpacing.x2,
+                  horizontal: AppSpacing.x2,
+                ),
+                decoration: BoxDecoration(
+                  color: selected
+                      ? palette.surface2
+                      : palette.surface2.withValues(alpha: 0),
+                  borderRadius: BorderRadius.circular(AppSizes.seeAllRadius),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: <Widget>[
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      curve: Curves.easeOutCubic,
+                      width: 3,
+                      height: selected ? 24 : 0,
+                      decoration: BoxDecoration(
+                        color: selected
+                            ? palette.accent
+                            : palette.accent.withValues(alpha: 0),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.x2),
+                    Expanded(
+                      child: Text(
+                        chip.label,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppText.caption.copyWith(
+                          color: selected
+                              ? palette.textPrimary
+                              : palette.textSecondary,
+                          fontWeight:
+                              selected ? FontWeight.w600 : FontWeight.w400,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
 }

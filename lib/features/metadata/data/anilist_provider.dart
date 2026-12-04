@@ -1,4 +1,5 @@
 import '../../../core/content/content_type.dart';
+import '../../../core/content/rail_catalogue.dart';
 import '../../catalogue/data/mock_catalogue.dart';
 import '../../home/models/home_models.dart';
 import 'anilist_client.dart';
@@ -49,46 +50,47 @@ class AniListProvider implements MetadataProvider {
       );
     }
     final List<MediaTitle> heroes = all.take(5).toList(growable: false);
-    return HomeFeed(
-      mode: type,
-      heroes: heroes,
-      rows: <HomeRow>[
-        _row(data, 'trending', 'Trending now', all, kidsMode, type),
-        _row(data, 'popular', 'Popular this week', all, kidsMode, type),
-        _row(data, 'top', 'Top rated', all, kidsMode, type),
-        _row(data, 'latest', 'Airing now', all, kidsMode, type),
-        _row(data, 'upcoming', 'Coming soon', all, kidsMode, type),
-        _row(data, 'favourites', 'All-time favourites', all, kidsMode, type),
-      ].where((HomeRow row) => row.items.isNotEmpty).toList(growable: false),
-    );
+    final List<HomeRow> rows = <HomeRow>[];
+    for (final RailDefinition rail in homeRailsFor(type)) {
+      final List<MediaTitle> aliasTitles =
+          _titlesForAlias(data, rail.id, type, kidsMode);
+      // A dedicated alias is already the rail; do not run the base predicate
+      // again because AniList uses its own tag names. If an alias is missing,
+      // fall back to the local base rules over everything we fetched.
+      final List<MediaTitle> selected = aliasTitles.isEmpty
+          ? railTitlesFor(type, rail.id, all)
+          : sortRailTitles(aliasTitles, rail.sort);
+      if (selected.isEmpty) continue;
+      rows.add(
+        HomeRow(
+          id: rail.id,
+          title: rail.title,
+          items: <HomeRowItem>[
+            for (final MediaTitle title in selected) HomeRowItem(title),
+          ],
+        ),
+      );
+    }
+    return HomeFeed(mode: type, heroes: heroes, rows: rows);
   }
 
-  HomeRow _row(
+  List<MediaTitle> _titlesForAlias(
     Map<String, dynamic> data,
     String alias,
-    String title,
-    List<MediaTitle> fallback,
-    bool kidsMode,
     ContentType type,
+    bool kidsMode,
   ) {
     final Object? page = data[alias];
-    final List<HomeRowItem> items = <HomeRowItem>[];
-    if (page is Map<String, dynamic>) {
-      for (final AniListMedia media in _mediaList(page['media'])) {
-        if (kidsMode && isMatureMedia(media)) continue;
-        final MediaTitle mapped =
-            mapAniListMedia(media, contentType: type, kidsMode: kidsMode);
-        if (mapped.title.isEmpty) continue;
-        items.add(HomeRowItem(mapped));
-      }
+    if (page is! Map<String, dynamic>) return const <MediaTitle>[];
+    final Map<String, MediaTitle> byId = <String, MediaTitle>{};
+    for (final AniListMedia media in _mediaList(page['media'])) {
+      if (kidsMode && isMatureMedia(media)) continue;
+      final MediaTitle mapped =
+          mapAniListMedia(media, contentType: type, kidsMode: kidsMode);
+      if (mapped.title.isEmpty) continue;
+      byId[mapped.id] = mapped;
     }
-    return HomeRow(
-      id: alias,
-      title: title,
-      items: items.isEmpty
-          ? <HomeRowItem>[for (final MediaTitle t in fallback.take(6)) HomeRowItem(t)]
-          : items,
-    );
+    return byId.values.toList(growable: false);
   }
 
   List<AniListMedia> _mediaList(Object? value) {
@@ -119,7 +121,8 @@ class AniListProvider implements MetadataProvider {
         'page': page,
         'perPage': 20,
       },
-      cacheKey: 'search:${type.name}:$trimmed:$page:${kidsMode ? 'kids' : 'all'}',
+      cacheKey:
+          'search:${type.name}:$trimmed:$page:${kidsMode ? 'kids' : 'all'}',
       ttl: listTtl,
     );
     return _mapPage(data, type, kidsMode);
@@ -225,7 +228,10 @@ class AniListProvider implements MetadataProvider {
           ...title.genres,
       }.toList();
     }
-    return <String>[for (final Object? item in raw) if (item is String) item];
+    return <String>[
+      for (final Object? item in raw)
+        if (item is String) item
+    ];
   }
 
   String _mediaType(ContentType type) =>

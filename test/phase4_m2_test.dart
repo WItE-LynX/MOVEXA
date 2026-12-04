@@ -82,16 +82,22 @@ void main() {
         },
       );
       expect(
-        settings.homeRowsOrderFor(ContentType.movieTv).take(5),
-        <String>['topRated', 'popular', 'trending', 'newReleases', 'coming'],
-      );
-      expect(
-        settings.homeRowsOrderFor(ContentType.movieTv).length,
-        9,
+        settings.homeRowsOrderFor(ContentType.movieTv),
+        <String>[
+          'topRated',
+          'nowPlaying',
+          'trendingNow',
+          'recentlyReleased',
+          'airingNow',
+          'trendingMovies',
+          'trendingSeries',
+          'upcoming',
+          'recommended',
+        ],
       );
       expect(
         settings.homeRowsHiddenFor(ContentType.movieTv),
-        contains('popular'),
+        contains('nowPlaying'),
       );
       expect(
         settings.homeRowsOrderFor(ContentType.anime),
@@ -114,7 +120,7 @@ void main() {
         find.textContaining('9 rails are available for Movies & Series'),
         findsOneWidget,
       );
-      expect(find.text('Top Movies'), findsOneWidget);
+      expect(find.text('Trending Movies'), findsOneWidget);
       expect(find.text('Latest Chapters'), findsNothing);
 
       await tester.tap(
@@ -130,7 +136,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Latest Chapters'), findsOneWidget);
-      expect(find.text('Top Movies'), findsNothing);
+      expect(find.text('Trending Movies'), findsNothing);
       expect(
         settings.contentType,
         ContentType.movieTv,
