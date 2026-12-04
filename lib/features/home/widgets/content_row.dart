@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../../../core/content/content_type.dart';
 import '../../../core/content/rail_catalogue.dart';
+import '../../../core/network/artwork_cache.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/ui/artwork.dart';
 import '../../../core/ui/poster_badges.dart';
+import '../../../core/ui/prefetching_list.dart';
 import '../../../core/ui/rail_segment_bar.dart';
 import '../models/home_models.dart';
 import 'section_header.dart';
@@ -55,6 +57,13 @@ class ContentRow extends StatelessWidget {
               (HomeRowItem item) => segment.matches(item.title),
             )
             .toList(growable: false);
+    final int imageCacheWidth =
+        ArtworkCache.decodeWidth(context, AppSizes.posterWidth);
+    final int imageCacheHeight = ArtworkCache.decodeWidth(
+      context,
+      AppSizes.posterHeight,
+      max: 720,
+    );
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.x7),
       child: Column(
@@ -96,25 +105,35 @@ class ContentRow extends StatelessWidget {
                 '${row.id}-${segment.id}-${items.length}',
               ),
               height: _railHeight,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.pageInset,
+              child: PrefetchingList(
+                urls: <String?>[
+                  for (final HomeRowItem item in items) item.title.posterUrl,
+                ],
+                cacheWidth: imageCacheWidth,
+                cacheHeight: imageCacheHeight,
+                signature: '${row.id}-${segment.id}',
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.pageInset,
+                  ),
+                  itemCount: items.length,
+                  separatorBuilder: (BuildContext context, int index) =>
+                      const SizedBox(width: AppSizes.posterGap),
+                  itemBuilder: (BuildContext context, int index) {
+                    final HomeRowItem item = items[index];
+                    return _PosterTile(
+                      key: ValueKey<String>('${row.id}-poster-$index'),
+                      title: item.title,
+                      type: type,
+                      showTitle: showTitle,
+                      showRating: showRating,
+                      imageCacheWidth: imageCacheWidth,
+                      imageCacheHeight: imageCacheHeight,
+                      onTap: () => onOpen(item.title),
+                    );
+                  },
                 ),
-                itemCount: items.length,
-                separatorBuilder: (BuildContext context, int index) =>
-                    const SizedBox(width: AppSizes.posterGap),
-                itemBuilder: (BuildContext context, int index) {
-                  final HomeRowItem item = items[index];
-                  return _PosterTile(
-                    key: ValueKey<String>('${row.id}-poster-$index'),
-                    title: item.title,
-                    type: type,
-                    showTitle: showTitle,
-                    showRating: showRating,
-                    onTap: () => onOpen(item.title),
-                  );
-                },
               ),
             ),
           ),
@@ -131,6 +150,8 @@ class _PosterTile extends StatelessWidget {
     required this.type,
     required this.showTitle,
     required this.showRating,
+    required this.imageCacheWidth,
+    required this.imageCacheHeight,
     required this.onTap,
   });
 
@@ -138,6 +159,8 @@ class _PosterTile extends StatelessWidget {
   final ContentType type;
   final bool showTitle;
   final bool showRating;
+  final int imageCacheWidth;
+  final int imageCacheHeight;
   final VoidCallback onTap;
 
   @override
@@ -170,6 +193,9 @@ class _PosterTile extends StatelessWidget {
                       glyphSize: 48,
                       glyphOpacity: 0.14,
                       glyphAlignment: Alignment.center,
+                      imageUrl: title.posterUrl,
+                      imageCacheWidth: imageCacheWidth,
+                      imageCacheHeight: imageCacheHeight,
                     ),
                     Material(
                       type: MaterialType.transparency,

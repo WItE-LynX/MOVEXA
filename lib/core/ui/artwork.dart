@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../network/network_allowlist.dart';
-import '../network/network_images.dart';
+import '../network/artwork_cache.dart';
 import '../theme/app_theme.dart';
 
 /// Deterministic local artwork with a drop-in slot for owned assets.
@@ -23,15 +22,18 @@ class Artwork extends StatelessWidget {
     this.colors,
     this.imageUrl,
     this.imageCacheWidth = 360,
+    this.imageCacheHeight,
   });
 
   final int artIndex;
   final String? asset;
 
-  /// CR-48: AniList artwork. Loaded only through [NetworkImageGate] and the
-  /// host allowlist; the gradient stays underneath as the fallback.
+  /// CR-48: AniList artwork. Loaded only through [ArtworkCache] and the host
+  /// allowlist; the gradient stays underneath as the fallback. CR-63(c) asks
+  /// for a display-size decode via [imageCacheWidth]/[imageCacheHeight].
   final String? imageUrl;
   final int imageCacheWidth;
+  final int? imageCacheHeight;
   final String seed;
   final Widget? child;
   final double glyphSize;
@@ -61,10 +63,11 @@ class Artwork extends StatelessWidget {
       glyphAlignment: glyphAlignment,
     );
 
-    final Uri? networkUri = imageUrl == null ? null : Uri.tryParse(imageUrl!);
-    final bool loadNetwork = networkUri != null &&
-        NetworkImageGate.isAllowed() &&
-        NetworkAllowlist.isAllowed(networkUri);
+    final ImageProvider<Object>? networkProvider = ArtworkCache.providerFor(
+      imageUrl,
+      width: imageCacheWidth,
+      height: imageCacheHeight,
+    );
 
     return Stack(
       fit: StackFit.expand,
@@ -77,11 +80,10 @@ class Artwork extends StatelessWidget {
               return fallback;
             },
           )
-        else if (loadNetwork)
-          Image.network(
-            imageUrl!,
+        else if (networkProvider != null)
+          Image(
+            image: networkProvider,
             fit: fit,
-            cacheWidth: imageCacheWidth,
             errorBuilder: (BuildContext context, Object error, StackTrace? _) {
               return fallback;
             },

@@ -3,7 +3,8 @@
 **Updated:** 4 December 2026
 **Task:** `D:\MOVEXA\prompts\BATCH_A4 .md\TASK_ MOVEXA BATCH A4_ apply my change l.txt`
 **Position:** STEP 0 complete. STEP 1 complete (spec commit `98aab6a` in `SPEC_V2`; plan and
-decisions written). STEP 2 M1 complete (CR-55 dock + CR-56 streaming removal). Next: M2.
+decisions written). STEP 2 M1 complete (CR-55 dock + CR-56 streaming removal). M2 complete
+(CR-63(c) first performance pass). Next: M3.
 **Batch B:** not started (per task).
 
 ## Baseline
@@ -57,21 +58,39 @@ decisions written). STEP 2 M1 complete (CR-55 dock + CR-56 streaming removal). N
   **209,397,847 B** (SHA-256 `0761E11E0D4797D2B8DF2F0A7E04EC1906530ED14A4054C7100B2EFA78209E86`);
   all-ABI debug APK 234,474,392 B
   (SHA-256 `897D4E35653BFAE64D3A53A1352DEA16A26CDC27FA4EFA7410A871DFDE8AB0A6`).
+- M2 CR-63(c): one artwork path in `lib\core\network\artwork_cache.dart` — allowlist check,
+  `ResizeImage.resizeIfNeeded(width, height, NetworkImage(url))`, in-flight dedupe and a
+  **128 MB** decoded prefetch ceiling on top of the user's Cache limit. `NetworkArtwork`,
+  `Artwork`, Home posters/continue cards/hero and `CataloguePoster` now request display-size
+  decodes (`cacheHeight` added), and `AppCache` also caps the cache at 240 entries. Home is a
+  `CustomScrollView` with lazy rail slivers; rails and the See All grid use `PrefetchingList`
+  (first 4, next 4 at 70 %). `test/batch_a4_m2_test.dart` covers allowlist/size rules,
+  the 70 % threshold, the cache bound and widget wiring.
+- M2 gates: `flutter analyze` 0; full `flutter test` **360 passed**; arm64 debug APK
+  **209,397,847 B** (SHA-256 `4E25F122491AD51E6AC7C692AD0CED5C6846257DBFAD9458B7FE49CCE6C1B34A`);
+  arm64 profile APK 151,234,652 B
+  (SHA-256 `7893E220A515F8030E9B98420B0C0359C5312CB508F01CBB9ABFCF3A1CA8320F`).
+- M2 profile (`MOVEXA_FRAMES`, 60 Hz, live AniList images): Home scroll windows janky
+  **4.3 / 11.4 / 7.6 / 18.4 / 9.8 %** (median 9.8 %) versus A3's 25.7 %; main window p90
+  14.16–20.41 ms. Rapid reversal is still a miss: **28.0 % jank, p90 29.64 ms, worst 64.49 ms**
+  (A3: 25.3 % / 21.41 ms), driven by raster/image loads (build p50 0.99 ms, raster p50 11.46 ms).
+  Warm `TOTAL PSS` **175,668 KB** versus A3 release Home 173,615 KB. Remeasure after M3–M6 and in
+  STEP 3; this is a first pass, not the final result.
 
 ## In flight
 
-- STEP 2 M2: CR-63(c) performance pass, starting from the A3 Home decode and rapid-reversal
-  measurements.
+- None. M2 is committed after the state update; next is M3.
 
 ## Next
 
-1. M2: CR-63(c) image decode/cache and scroll work; measure before/after; commit.
-2. M3–M7 in `docs\BATCH_A4_PLAN.md` order.
+1. M3: CR-57 Movies & Series rails; CR-58 Anime/Manga/Novel rails; CR-59 two-pane See All.
+2. M4–M7 in `docs\BATCH_A4_PLAN.md` order.
 3. STEP 3 device verification/performance/release APK, then STEP 4 trace/report/handoff/scans.
 
 ## Known problems
 
 - Pre-existing raw literals outside the theme (player subtitle/scrim, reader theme options, dock
   chrome) remain; A4 adds none.
-- A3 performance misses still apply to CR-63: Home poster decode **25.7 % jank / 141 ms** and
-  rapid-reversal **25.3 % / p91 21.41 ms**.
+- M2 rapid-reversal scrolling is still **28.0 % jank** (target below ~15 %); Home scroll is
+  improved but one window hit 18.4 %. The remaining cost is raster/decode during live image
+  loads, so it needs the final M7 pass and a warm-cache STEP 3 measurement.

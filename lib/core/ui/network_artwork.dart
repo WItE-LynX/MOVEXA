@@ -1,45 +1,49 @@
 import 'package:flutter/material.dart';
 
-import '../network/network_allowlist.dart';
-import '../network/network_images.dart';
+import '../network/artwork_cache.dart';
 
 /// Remote artwork with the allowlist and the user's image policy applied.
-/// Returns [child] (usually a gradient) when loading is disabled or fails.
+/// Returns [fallback] (usually a gradient) when loading is disabled or fails.
+///
+/// CR-63(c): the decode is requested at the painted size, and the provider key
+/// matches [ArtworkCache] prefetches so a warm rail paints without decoding
+/// the full-size provider image again.
 class NetworkArtwork extends StatelessWidget {
   const NetworkArtwork({
     super.key,
     required this.url,
     this.cacheWidth = 360,
+    this.cacheHeight,
     this.fit = BoxFit.cover,
     this.fallback,
   });
 
   final String? url;
   final int cacheWidth;
+  final int? cacheHeight;
   final BoxFit fit;
   final Widget? fallback;
 
   @override
   Widget build(BuildContext context) {
-    final Widget? placeholder = fallback;
-    final Uri? uri = url == null ? null : Uri.tryParse(url!);
-    if (uri == null ||
-        !NetworkImageGate.isAllowed() ||
-        !NetworkAllowlist.isAllowed(uri)) {
-      return placeholder ?? const SizedBox.shrink();
-    }
-    return Image.network(
-      url!,
+    final Widget placeholder = fallback ?? const SizedBox.shrink();
+    final ImageProvider<Object>? provider = ArtworkCache.providerFor(
+      url,
+      width: cacheWidth,
+      height: cacheHeight,
+    );
+    if (provider == null) return placeholder;
+    return Image(
+      image: provider,
       fit: fit,
-      cacheWidth: cacheWidth,
       errorBuilder: (BuildContext context, Object error, StackTrace? _) =>
-          placeholder ?? const SizedBox.shrink(),
+          placeholder,
       loadingBuilder: (
         BuildContext context,
         Widget child,
         ImageChunkEvent? progress,
       ) =>
-          progress == null ? child : (placeholder ?? const SizedBox.shrink()),
+          progress == null ? child : placeholder,
     );
   }
 }

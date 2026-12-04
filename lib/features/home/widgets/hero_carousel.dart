@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/network/artwork_cache.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/ui/artwork.dart';
 import '../../../core/ui/press_scale.dart';
@@ -150,6 +151,11 @@ class _HeroPage extends StatelessWidget {
     final AppPalette palette = AppPalette.of(context);
     final String genres = title.genres.take(2).join(' · ').toUpperCase();
     final String meta = '$genres · ${title.episodeLabel.toUpperCase()}';
+    final int imageCacheWidth = ArtworkCache.decodeWidth(
+      context,
+      MediaQuery.sizeOf(context).width,
+      max: 1080,
+    );
     // CR-19: cover fit plus 12% extra zoom at every position, including the
     // static/reduce-motion path. The parallax translation stays inside the
     // clip and moves the oversized artwork without exposing an edge.
@@ -183,6 +189,8 @@ class _HeroPage extends StatelessWidget {
           glyphSize: 220,
           glyphOpacity: 0.09,
           glyphAlignment: Alignment.topCenter,
+          imageUrl: title.bannerUrl ?? title.posterUrl,
+          imageCacheWidth: imageCacheWidth,
         ),
       ),
     );

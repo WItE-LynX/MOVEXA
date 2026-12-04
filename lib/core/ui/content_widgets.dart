@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../content/content_type.dart';
+import '../network/artwork_cache.dart';
 import '../theme/app_theme.dart';
 import 'artwork.dart';
 import 'poster_badges.dart';
@@ -187,6 +188,15 @@ class CataloguePoster extends StatelessWidget {
     final AppPalette palette = AppPalette.of(context);
     final AppShapes shapes = AppShapes.of(context);
     final String title = entry.title.title;
+    final int imageCacheWidth = ArtworkCache.decodeWidth(
+      context,
+      AppSizes.seeAllPosterWidth,
+    );
+    final int imageCacheHeight = ArtworkCache.decodeWidth(
+      context,
+      AppSizes.seeAllPosterHeight,
+      max: 720,
+    );
     return Semantics(
       button: onTap != null,
       selected: selected,
@@ -211,6 +221,9 @@ class CataloguePoster extends StatelessWidget {
                     asset: entry.title.artAsset,
                     glyphSize: AppSizes.posterGlyph,
                     glyphOpacity: 0.16,
+                    imageUrl: entry.title.posterUrl,
+                    imageCacheWidth: imageCacheWidth,
+                    imageCacheHeight: imageCacheHeight,
                   ),
                   const DecoratedBox(
                     decoration: BoxDecoration(

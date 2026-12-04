@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/content/content_type.dart';
+import '../../../core/network/artwork_cache.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/ui/artwork.dart';
 import '../../../core/ui/poster_badges.dart';
+import '../../../core/ui/prefetching_list.dart';
 import '../models/home_models.dart';
 import 'section_header.dart';
 
@@ -28,6 +30,15 @@ class ContinueRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final int imageCacheWidth = ArtworkCache.decodeWidth(
+      context,
+      AppSizes.continueCardWidth,
+    );
+    final int imageCacheHeight = ArtworkCache.decodeWidth(
+      context,
+      AppSizes.continueCardHeight,
+      max: 720,
+    );
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.x7),
       child: Column(
@@ -41,26 +52,35 @@ class ContinueRow extends StatelessWidget {
           const SizedBox(height: 12),
           SizedBox(
             height: AppSizes.continueCardHeight,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.pageInset,
+            child: PrefetchingList(
+              urls: <String?>[
+                for (final HomeRowItem item in row.items) item.title.posterUrl,
+              ],
+              cacheWidth: imageCacheWidth,
+              cacheHeight: imageCacheHeight,
+              signature: 'continue-${type.name}-${row.items.length}',
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.pageInset,
+                ),
+                itemCount: row.items.length,
+                separatorBuilder: (BuildContext context, int index) =>
+                    const SizedBox(width: AppSizes.continueCardGap),
+                itemBuilder: (BuildContext context, int index) {
+                  final HomeRowItem item = row.items[index];
+                  return _ContinueCard(
+                    key: ValueKey<String>('continue-card-$index'),
+                    item: item,
+                    type: type,
+                    imageCacheWidth: imageCacheWidth,
+                    imageCacheHeight: imageCacheHeight,
+                    onTap: () => onOpen(item.title),
+                    onLongPress:
+                        onRemove == null ? null : () => onRemove!(item),
+                  );
+                },
               ),
-              itemCount: row.items.length,
-              separatorBuilder: (BuildContext context, int index) =>
-                  const SizedBox(width: AppSizes.continueCardGap),
-              itemBuilder: (BuildContext context, int index) {
-                final HomeRowItem item = row.items[index];
-                return _ContinueCard(
-                  key: ValueKey<String>('continue-card-$index'),
-                  item: item,
-                  type: type,
-                  onTap: () => onOpen(item.title),
-                  onLongPress: onRemove == null
-                      ? null
-                      : () => onRemove!(item),
-                );
-              },
             ),
           ),
         ],
@@ -74,12 +94,16 @@ class _ContinueCard extends StatelessWidget {
     super.key,
     required this.item,
     required this.type,
+    required this.imageCacheWidth,
+    required this.imageCacheHeight,
     required this.onTap,
     this.onLongPress,
   });
 
   final HomeRowItem item;
   final ContentType type;
+  final int imageCacheWidth;
+  final int imageCacheHeight;
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
 
@@ -104,6 +128,9 @@ class _ContinueCard extends StatelessWidget {
                 glyphSize: 38,
                 glyphOpacity: 0.10,
                 glyphAlignment: Alignment.topRight,
+                imageUrl: item.title.posterUrl,
+                imageCacheWidth: imageCacheWidth,
+                imageCacheHeight: imageCacheHeight,
               ),
               DecoratedBox(
                 decoration: BoxDecoration(

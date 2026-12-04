@@ -6,6 +6,7 @@ import '../../core/content/content_type.dart';
 import '../../core/content/rail_catalogue.dart';
 import '../../core/navigation/app_navigator.dart';
 import '../../core/navigation/app_route.dart';
+import '../../core/network/artwork_cache.dart';
 import '../../core/progress/progress_models.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
@@ -193,6 +194,17 @@ class HomeScreenState extends State<HomeScreen> {
       widget.onDockCollapsedChanged?.call(false);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
+        ArtworkCache.precacheAll(
+          context,
+          feed.heroes
+              .take(3)
+              .map((MediaTitle title) => title.bannerUrl ?? title.posterUrl),
+          width: ArtworkCache.decodeWidth(
+            context,
+            MediaQuery.sizeOf(context).width,
+            max: 1080,
+          ),
+        );
         if (_heroController.hasClients) {
           _heroController.jumpToPage(0);
         }
@@ -484,55 +496,69 @@ class HomeScreenState extends State<HomeScreen> {
 
     return AppRefreshIndicator(
       onRefresh: _refresh,
-      child: ListView(
+      child: CustomScrollView(
         key: const ValueKey<String>('home-scroll'),
         controller: _homeScrollController,
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.only(bottom: AppSizes.shellBottomInset),
-        children: <Widget>[
-          HeroCarousel(
-            items: feed.heroes,
-            controller: _heroController,
-            index: _heroIndex,
-            reduceMotion: _reduceMotion,
-            onPageChanged: (int page) {
-              // The dots listen to the controller; rebuilding nine rails on a
-              // page change was a measurable build spike.
-              _heroIndex = page;
-            },
-            onOpen: (MediaTitle title) => _openDetail(
-              title,
-              heroTag: _reduceMotion ? null : 'home-hero-${title.id}',
+        slivers: <Widget>[
+          SliverToBoxAdapter(
+            child: HeroCarousel(
+              items: feed.heroes,
+              controller: _heroController,
+              index: _heroIndex,
+              reduceMotion: _reduceMotion,
+              onPageChanged: (int page) {
+                // The dots listen to the controller; rebuilding nine rails on a
+                // page change was a measurable build spike.
+                _heroIndex = page;
+              },
+              onOpen: (MediaTitle title) => _openDetail(
+                title,
+                heroTag: _reduceMotion ? null : 'home-hero-${title.id}',
+              ),
+              onInfo: _openInfo,
             ),
-            onInfo: _openInfo,
           ),
-          QuickActions(
-            items: <QuickActionItem>[
-              QuickActionItem(
-                id: 'schedule',
-                label: 'Schedule & lists',
-                icon: Icons.calendar_month_rounded,
-                onTap: () => AppNavigator.push(context, AppRoute.s13ListsHub),
-              ),
-              QuickActionItem(
-                id: 'genres',
-                label: 'Genres',
-                icon: Icons.sell_outlined,
-                artIndex: 0,
-                onTap: () => AppNavigator.push(context, AppRoute.s10Genres),
-              ),
-            ],
+          SliverToBoxAdapter(
+            child: QuickActions(
+              items: <QuickActionItem>[
+                QuickActionItem(
+                  id: 'schedule',
+                  label: 'Schedule & lists',
+                  icon: Icons.calendar_month_rounded,
+                  onTap: () => AppNavigator.push(context, AppRoute.s13ListsHub),
+                ),
+                QuickActionItem(
+                  id: 'genres',
+                  label: 'Genres',
+                  icon: Icons.sell_outlined,
+                  artIndex: 0,
+                  onTap: () => AppNavigator.push(context, AppRoute.s10Genres),
+                ),
+              ],
+            ),
           ),
           if (continueRow != null)
-            ContinueRow(
-              row: continueRow,
-              type: _activeType,
-              onOpen: _openDetail,
-              onSeeAll: () => AppNavigator.push(context, AppRoute.s08History),
-              onRemove: _removeFromContinue,
+            SliverToBoxAdapter(
+              child: ContinueRow(
+                row: continueRow,
+                type: _activeType,
+                onOpen: _openDetail,
+                onSeeAll: () => AppNavigator.push(context, AppRoute.s08History),
+                onRemove: _removeFromContinue,
+              ),
             ),
-          for (final HomeRow row in posterRows) _railRow(row, settings),
-          const SizedBox(height: 4),
+          SliverList(
+            delegate: SliverChildBuilderDelegate(
+              (BuildContext context, int index) =>
+                  _railRow(posterRows[index], settings),
+              childCount: posterRows.length,
+            ),
+          ),
+          const SliverToBoxAdapter(child: SizedBox(height: 4)),
+          const SliverToBoxAdapter(
+            child: SizedBox(height: AppSizes.shellBottomInset),
+          ),
         ],
       ),
     );

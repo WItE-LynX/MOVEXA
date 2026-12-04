@@ -20,11 +20,13 @@ class AppCache {
       '2 GB' => 2048,
       _ => 512,
     };
-    PaintingBinding.instance.imageCache.maximumSizeBytes =
-        megabytes * 1024 * 1024;
+    PaintingBinding.instance.imageCache
+      ..maximumSizeBytes = megabytes * 1024 * 1024
+      ..maximumSize = 240;
   }
 
-  static int get imageBytes => PaintingBinding.instance.imageCache.currentSizeBytes;
+  static int get imageBytes =>
+      PaintingBinding.instance.imageCache.currentSizeBytes;
 
   static Future<int> temporaryBytes() async {
     try {

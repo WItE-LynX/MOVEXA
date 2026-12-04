@@ -3,10 +3,12 @@ import 'package:flutter/material.dart';
 import '../../core/content/content_filters.dart';
 import '../../core/content/content_type.dart';
 import '../../core/content/rail_catalogue.dart';
+import '../../core/network/artwork_cache.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/content_widgets.dart';
 import '../../core/ui/page_scaffold.dart';
+import '../../core/ui/prefetching_list.dart';
 import '../../core/ui/rail_segment_bar.dart';
 import '../../core/ui/state_views.dart';
 import '../catalogue/data/mock_catalogue.dart';
@@ -192,51 +194,70 @@ class _SeeAllScreenState extends State<SeeAllScreen> {
                             actionLabel: 'Reset filters',
                             onAction: _resetFilters,
                           )
-                        : GridView.builder(
-                            padding: const EdgeInsets.fromLTRB(
-                              AppSizes.seeAllSideMargin,
-                              AppSpacing.x2,
-                              AppSizes.seeAllSideMargin,
-                              AppSpacing.x8,
+                        : PrefetchingList(
+                            urls: <String?>[
+                              for (final CatalogueEntry entry in filtered)
+                                entry.title.posterUrl,
+                            ],
+                            cacheWidth: ArtworkCache.decodeWidth(
+                              context,
+                              AppSizes.seeAllPosterWidth,
                             ),
-                            itemCount: filtered.length,
-                            gridDelegate:
-                                const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 3,
-                              crossAxisSpacing: AppSizes.seeAllGap,
-                              mainAxisSpacing: AppSizes.gridRowSpacing,
-                              childAspectRatio: 0.47,
+                            cacheHeight: ArtworkCache.decodeWidth(
+                              context,
+                              AppSizes.seeAllPosterHeight,
+                              max: 720,
                             ),
-                            itemBuilder: (BuildContext context, int index) {
-                              final CatalogueEntry entry = filtered[index];
-                              final double? progress =
-                                  settings.progressForTitle(entry.id)?.percent;
-                              return CataloguePoster(
-                                key: ValueKey<String>(
-                                  'see-all-${entry.id}',
-                                ),
-                                entry: entry,
-                                saved: saved.contains(entry.id),
-                                progress: progress != null &&
-                                        progress >= 0.05 &&
-                                        progress <= 0.95
-                                    ? progress
-                                    : null,
-                                onTap: () {
-                                  Navigator.of(context).push(
-                                    MaterialPageRoute<void>(
-                                      settings:
-                                          const RouteSettings(name: 's29'),
-                                      builder: (_) => TitleDetailScreen(
-                                        entry: entry,
-                                        resumeProgress:
-                                            settings.progressForTitle(entry.id),
+                            signature: 'see-all-${filtered.length}-'
+                                '${filtered.isEmpty ? '' : filtered.first.id}-'
+                                '${filtered.isEmpty ? '' : filtered.last.id}',
+                            child: GridView.builder(
+                              padding: const EdgeInsets.fromLTRB(
+                                AppSizes.seeAllSideMargin,
+                                AppSpacing.x2,
+                                AppSizes.seeAllSideMargin,
+                                AppSpacing.x8,
+                              ),
+                              itemCount: filtered.length,
+                              gridDelegate:
+                                  const SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: 3,
+                                crossAxisSpacing: AppSizes.seeAllGap,
+                                mainAxisSpacing: AppSizes.gridRowSpacing,
+                                childAspectRatio: 0.47,
+                              ),
+                              itemBuilder: (BuildContext context, int index) {
+                                final CatalogueEntry entry = filtered[index];
+                                final double? progress = settings
+                                    .progressForTitle(entry.id)
+                                    ?.percent;
+                                return CataloguePoster(
+                                  key: ValueKey<String>(
+                                    'see-all-${entry.id}',
+                                  ),
+                                  entry: entry,
+                                  saved: saved.contains(entry.id),
+                                  progress: progress != null &&
+                                          progress >= 0.05 &&
+                                          progress <= 0.95
+                                      ? progress
+                                      : null,
+                                  onTap: () {
+                                    Navigator.of(context).push(
+                                      MaterialPageRoute<void>(
+                                        settings:
+                                            const RouteSettings(name: 's29'),
+                                        builder: (_) => TitleDetailScreen(
+                                          entry: entry,
+                                          resumeProgress: settings
+                                              .progressForTitle(entry.id),
+                                        ),
                                       ),
-                                    ),
-                                  );
-                                },
-                              );
-                            },
+                                    );
+                                  },
+                                );
+                              },
+                            ),
                           ),
                   ),
                 ],
