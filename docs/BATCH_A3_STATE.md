@@ -14,9 +14,11 @@ pass, trace, report, handoff and scans finished. Batch B not started (per task).
 | WIP commit | `4757c6d` — `batch A3: WIP companion port` |
 | Source backup | `D:\MOVEXA_BACKUPS\app_source_batch_a3_20261203.zip` |
 | Backup SHA-256 | `5DCAC1D46381DF9DAEE463C390F3D5E98A80C2E440984565F27FEC22A90AC7B9` |
-| Device | `RZ8N824RNGF` (SM-A217F, Android 12, 720 × 1600, 60 Hz) — authorised |
-| Phone storage | `/data` 52 G, 49 G used, **2.9 G free** (95 %) |
-| Quality gates | `flutter analyze` 0 (`build_logs\a3_step0_analyze2.log`); `flutter test` 302 passed (`build_logs\a3_step0_test2.log`); debug APK not rebuilt in STEP 0 |
+| Device | `RZ8N824RNGF` (SM-A217F, Android 12, 720 × 1600, 60 Hz) — authorised; final extra profile pass on 4 Dec, release build restored as the last install |
+| Phone storage | `/data` 54 G, 50.6 G used, **3.4 G free** (94 %) |
+| Quality gates | `flutter analyze` 0 (`build_logs\a3_resume_analyze.log`); `flutter test` **364 passed** (`build_logs\a3_resume_test.log`); companion generator check 143 / 2,422 / 53,547,587 B |
+| Release APK | `build\app\outputs\flutter-apk\app-arm64-v8a-release.apk` — 94,451,990 B, SHA-256 `B0BF80AA21FEF0A6CDD7E4C3636FDB4E48946DA9257691991C83A494A76C7696` |
+| Profile APK | `build\app\outputs\flutter-apk\app-profile.apk` — 175,687,258 B, SHA-256 `EE5B823E3CD473669810776CC774E73A50E4FFF6237D8612DC47B6488378EF05` |
 | Companion assets | 143 packages, 2,422 frames, 53,547,587 bytes, byte check 0 missing/mismatched/extra |
 
 ## STEP 0 repair (WIP commit)
@@ -67,21 +69,36 @@ item 8, see `docs/BATCH_A3_DECISIONS.md` A3-D01):
 
 | Area | Status | Evidence |
 |---|---|---|
-| Companion port (CR-47) | DONE | `8725137..HEAD`; 314 tests, analyze 0, generator check 143/2,422/53,547,587 B; device captures `D:\MOVEXA\visual_ref\verify\cr47_*`; debug APK 231,879,963 B; PSS on/off within debug noise |
+| Companion port (CR-47) | DONE | `8725137..HEAD`; 364 tests, analyze 0, generator check 143/2,422/53,547,587 B; device captures `D:\MOVEXA\visual_ref\verify\cr47_*`; debug APK 231,879,963 B; PSS on/off within debug noise |
 | Batch A2 M1–M7 | DONE | `docs/BATCH_A2_STATE.md`; tests and device captures recorded there |
-| Batch A2 M8 | PARTIAL | CR-46 fixes + 24 device captures; release build and final CR-45 tables open |
-| Batch A2 STEP 3 | NOT STARTED | `BATCH_A2_DEVICE_CHECKS.md` not written |
-| Batch A2 STEP 4 | NOT STARTED | `BATCH_A2_REPORT.md`, final scans, handoff refresh open |
-| Batch A3 STEP 2 (CR-48...CR-53) | IN PROGRESS | M1 CR-48 DONE; M2 CR-49 DONE; M3 CR-50 code + tests; M4 CR-51 code + tests; M5 CR-52 code + tests; M6 open |
-| Batch A3 STEP 3 | NOT STARTED | — |
-| Batch A3 STEP 4 | NOT STARTED | — |
+| Batch A2 M8 | DONE | CR-46 fixes + 24 device captures (`16ca61d`); release build and CR-45 tables now in `BATCH_A3_REPORT.md` / `BATCH_A3_DEVICE_CHECKS.md` |
+| Batch A2 STEP 3 | DONE | `docs/BATCH_A2_DEVICE_CHECKS.md` compiled from the A2 captures plus the A3 extra profile pass |
+| Batch A2 STEP 4 | DONE | `docs/BATCH_A2_REPORT.md`; scans and handoff refreshed in A3 |
+| Batch A3 STEP 2 (CR-48...CR-53) | DONE | M1 `6e899de`; M2 `ac2681c`; M3 `5e0fd03`; M4 `dd0461d`; M5 `c2cc60c`; M6 `488d2c6`; live fixes `727bda9`, `482d27f`, `b51c09d`; 364 tests |
+| Batch A3 STEP 3 | DONE | Final CR-45 tables; release APK 94,451,990 B; `BATCH_A3_DEVICE_CHECKS.md`; settings audit refreshed |
+| Batch A3 STEP 4 | DONE | `BATCH_A3_TRACE.md` (127 DONE / 7 TESTED / 1 PARTIAL), `BATCH_A3_REPORT.md`, this state, `SESSION_HANDOFF.md`, scans |
+
+## Final verification (4 December 2026)
+
+- `flutter analyze` 0 (`build_logs\a3_resume_analyze.log`); `flutter test` 364
+  passed (`build_logs\a3_resume_test.log`).
+- Companion generator `--check`: 143 companions, 2,422 frames, 53,547,587 bytes,
+  0 missing/mismatched/extra.
+- Extra profile performance pass: provider page 3.2 % / p90 13.27, Senpai
+  overlay 4.3 % / p90 12.82, dock collapse 4.5 % / p90 15.72, Home route settle
+  11.5 % / p90 17.83; raw windows in `build_logs\a3_resume_perf_logcat2.txt`.
+- Release APK 94,451,990 B / SHA-256 `B0BF80AA…C7696`; profile APK 175,687,258 B
+  / SHA-256 `EE5B823E…8EF05`; debug APK 232,522,058 B.
+- A2 close-out documents written: `BATCH_A2_DEVICE_CHECKS.md`,
+  `BATCH_A2_REPORT.md`; A3 trace/report/handoff refreshed.
 
 ## Next
 
-1. STEP 2: finish M6 CR-53 (profile V2 + dance + share line), debug APK, device capture.
-2. STEP 3: CR-45 tables, release APK, `docs/BATCH_A3_DEVICE_CHECKS.md`, settings audit,
-   CR-47 release copy / CR-48 live metadata / CR-50 hero / CR-53 profile captures.
-3. STEP 4: trace, report, handoff, scans, final ASK list.
+No Batch A3 work remains. Batch B is not started (per task). If a future session
+needs the device, reconnect `RZ8N824RNGF`; the current final APK is the release
+arm64 build above, and the extra performance evidence is in
+`build_logs\a3_resume_perf_logcat2.txt`. Captures and `build_logs\` stay out of
+git. The final scan list is in `BATCH_A3_TRACE.md` / `BATCH_A3_REPORT.md`.
 
 ## M1 — CR-48 AniList metadata (M1)
 

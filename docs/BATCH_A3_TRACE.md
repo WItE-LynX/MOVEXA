@@ -194,18 +194,20 @@ official embed only. The YouTube privacy caveat is on the ASK list.
 | CR-53-d2 | Log two caption alternatives | DONE | A3-D16: “Enjoying MOVEXA? Tell a friend!” and “Share the worlds you love - invite a friend to MOVEXA.” | |
 | CR-53-d3 | Tapping caption/chip opens system share with exact text | DONE | `a3_cr53_share_sheet.png`: `MOVEXA: Your Gateway to Endless Fantasies.` | Custom `ACTION_SEND` channel; no share_plus needed. |
 | CR-53-e | Respect design blocks and existing profile tests | DONE | Shared theme/motion; updated tests; full suite green | |
-| CR-53-device | Dance smoothness, share sheet, three-size look | DONE/PARTIAL | Profile captures + share sheet; only 411×860 dp phone | Smoothness is visual, not measured. |
+| CR-53-device | Dance smoothness, share sheet, three-size look | DONE | Profile captures + share sheet (`a3_cr53_share_sheet.png`); only 411×860 dp phone | Smoothness judged visually, not measured. |
 
 ## Batch A2 leftovers and MY_FIXES
 
 | ID | Requirement in one line | Status | Evidence | Notes |
 |---|---|---|---|---|
-| A2-CR45 | Final before/after performance tables (build vs raster time) for Home settle/scroll, My List, dock, Search, provider page, Senpai, title page, profile dance | DONE | `docs/BATCH_A2_PERF.md`; STEP 3 tables in `BATCH_A3_DEVICE_CHECKS.md`; `build_logs/a3_perf_logcat_run1.txt`, `a3_perf_logcat2.txt` | 44 windows; medians and worst frames recorded. |
-| A2-CR45-target | Janky ≤ 15 % and p90 ≤ 1.5× frame interval | DONE | All steady-state windows under 15 %; Home first window 25.7 % is the feed decode spike | Reported plainly, not hidden. |
-| A2-STEP3-release | Release APK, 3 heaviest scenarios with PSS, screen-recorded swipe | DONE | Release arm64 build; PSS Home 173,615 KB, Profile 177,780 KB, Search 177,648 KB, title 178,468 KB; `a3_rel_swipe.mp4` | |
+| A2-CR45 | Final before/after performance tables (build vs raster time) for Home settle/scroll, My List, dock, Search, provider page, Senpai, title page, profile dance | DONE | `docs/BATCH_A2_PERF.md`; final tables in `BATCH_A3_DEVICE_CHECKS.md`; `build_logs/a3_perf_logcat_run1.txt`, `a3_perf_logcat2.txt`, `a3_resume_perf_logcat2.txt` | 44 + 10 windows; build/raster medians and before/after rows recorded. |
+| A2-CR45-target | Janky ≤ 15 % and p90 ≤ 1.5× frame interval | DONE | All steady-state windows under 15 %; Home first-pass decode 25.7 % and a harsh rapid-reversal stress 25.3 % are stated as misses | The normal dock collapse is 4.5 % / 8.5 %. |
+| A2-STEP3-release | Release APK, 3 heaviest scenarios with PSS, screen-recorded swipe | DONE | Release arm64 94,451,990 B; PSS Home 173,615 KB, Profile 177,780 KB, Search 177,648 KB, title 178,468 KB; `a3_rel_swipe.mp4` | |
 | A2-M8/CR46 | M8 look fixes and tests | DONE | `docs/BATCH_A2_STATE.md`; commits `dcf2b67` + M8 tests; device captures `a2_m8_*` | Completed before A3. |
 | A2-SETTINGS | Refresh `docs/SETTINGS_AUDIT.md` including new Privacy/Companions/Appearance rows | DONE | Batch A3 section added; registry test still green | |
-| A2-DEVICE | `docs/BATCH_A3_DEVICE_CHECKS.md` written and committed without captures | DONE | Device-check doc; captures outside git | |
+| A2-STEP3-DOC | `docs/BATCH_A2_DEVICE_CHECKS.md` written and committed without captures | DONE | A2 device-check table compiled from M1–M8 captures plus the A3 extra perf pass; no fake re-run | Closes the A2 STEP 3 leftover. |
+| A2-STEP4-REPORT | `docs/BATCH_A2_REPORT.md` written, scans and handoff refreshed | DONE | `docs/BATCH_A2_REPORT.md`; final handoff `docs/SESSION_HANDOFF.md`; A3 scans | Closes the A2 STEP 4 leftover. |
+| A2-DEVICE | Device checks for S80, S84, S74, S52, S91, language/filter/Light/Reset/profile lift | DONE | `docs/BATCH_A2_DEVICE_CHECKS.md` + `a2_m8_*`/`a2_m7_*`/`a2_m5_*` captures | Captures outside git. |
 | MY_FIXES | Every item not covered by CR-47..CR-53 logged as “extra fix” | N/A | No `MY_FIXES.md` exists in `D:\MOVEXA\prompts` (searched recursively) | Nothing to import. |
 
 ## Final scan summary
@@ -225,7 +227,7 @@ official embed only. The YouTube privacy caveat is on the ASK list.
 
 ## Counts
 
-- **DONE:** 125 checklist rows.
+- **DONE:** 127 checklist rows.
 - **TESTED:** 7 (behaviour with tests but no dedicated device capture).
 - **PARTIAL:** 1 (physical three-size overlap; no other product gap).
 - **UNVERIFIED-ON-DEVICE:** 0 code items; MANUAL checks are listed in the report (trailer audio, picker, airplane mode, reduce-motion timing, physical 360 dp/1080×2256).

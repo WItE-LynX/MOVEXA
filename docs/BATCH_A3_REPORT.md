@@ -5,8 +5,8 @@
 **Baseline:** `d1db779` (tag `batch-a3-start`), backup
 `D:\MOVEXA_BACKUPS\app_source_batch_a3_20261203.zip` (SHA-256
 `5DCAC1D46381DF9DAEE463C390F3D5E98A80C2E440984565F27FEC22A90AC7B9`).
-**Final commit:** after the report/handoff commit; code head before docs is
-`b51c09d`.
+**Final code head:** `b51c09d`; the trace/report/handoff and A2 close-out
+commits follow it.
 
 ## What shipped
 
@@ -47,6 +47,11 @@ Batch A2:
 - Device: Samsung SM-A217F `RZ8N824RNGF`, Android 12, 720 × 1600, 280 dpi.
 - Release arm64 installed over the profile build; release Home, Universal
   Search, hero trailer, comments, locked companion copy and PSS captured.
+- Extra profile pass on 4 Dec: provider page 3.2 % / p90 13.27, Senpai overlay
+  4.3 % / p90 12.82, dock collapse 4.5 % / p90 15.72, Home route settle 11.5 % /
+  p90 17.83 (`build_logs\a3_resume_perf_logcat2.txt`).
+- Batch A2 STEP 3/4 close-out written: `BATCH_A2_DEVICE_CHECKS.md` and
+  `BATCH_A2_REPORT.md`.
 - One live bug found on device and fixed: AniList character/staff names arrive
   as `name { full }`; the parser originally read only romaji/english/native, so
   live Cast fell back to the local sample. `b51c09d` parses `full` and adds a
@@ -59,22 +64,44 @@ Batch A2:
 ## Performance
 
 Profile build with the `MOVEXA_FRAMES` recorder, 60 Hz (budget 16.67 ms).
-44 parsed windows; medians across the captured 5 s windows.
+44 windows from the main run plus 10 extra windows from the 4 December profile
+pass (provider page, Senpai overlay, dock collapse, Home route settle).
 
 | Scenario | Windows | Frames | p90 median / max (ms) | Janky median / max | Worst (ms) | PSS |
 |---|---:|---:|---:|---:|---:|---:|
-| Home (`tab-home`) | 9 | 2,459 | 14.16 / 26.56 | 3.3 % / 25.7 % | 141.04 | 176,227 KB |
+| Home scroll (`tab-home`) | 9 | 2,459 | 14.16 / 26.56 | 3.3 % / 25.7 % | 141.04 | 176,227 KB |
 | My List (`tab-myList`) | 6 | 1,452 | 13.93 / 14.87 | 3.6 % / 6.3 % | 62.07 | — |
 | Search (`s05Search`) | 19 | 5,444 | 9.85 / 14.67 | 0.0 % / 6.3 % | 111.82 | 175,454 KB |
 | Title detail (`s29`) | 2 | 431 | 14.43 / 16.79 | 5.2 % / 10.5 % | 191.67 | 190,909 KB |
 | Profile + dance (`tab-profile`) | 4 | 948 | 15.09 / 15.58 | 2.8 % / 4.0 % | 46.00 | 212,527 KB |
 | Shell / route transitions | 4 | 943 | 11.62 / 13.23 | 1.3 % / 5.9 % | 72.87 | — |
+| Provider page (`s91`) | 2 | 604 | 13.27 / 14.15 | 3.2 % / 5.6 % | 65.92 | — |
+| Senpai overlay (`SenpaiScreen`) | 3 | 818 | 12.82 / 13.93 | 4.3 % / 5.0 % | 89.49 | — |
+| Dock collapse/expand (`tab-home`) | 4 | 1,214 | 15.72 / 16.32 | 4.5 % / 8.5 % | 33.25 | — |
+| Home route settle (`tab-home`) | 1 | 304 | 17.83 / 17.83 | 11.5 % / 11.5 % | 160.04 | — |
 
-The first Home window after launch carries the feed/image decode spike (25.7 %
-janky, 141 ms worst); steady-state Home windows are 2.9–7.3 %. The title-detail
-191 ms worst frame is the first AniList/artwork layout after opening the screen.
-All steady-state windows are below the 15 % janky target; the first-window spike
-is reported, not hidden.
+### Build vs raster (medians)
+
+| Scenario | build p50/p90 | raster p50/p90 | total p90 |
+|---|---|---|---|
+| Home scroll | 1.13 / 2.25 | 8.38 / 11.05 | 14.16 |
+| My List | 1.22 / 2.17 | 9.47 / 10.89 | 13.93 |
+| Search | 1.11 / 2.08 | 6.32 / 6.98 | 9.85 |
+| Title detail | 1.82 / 3.54 | 6.30 / 9.18 | 14.43 |
+| Profile + dance | 1.36 / 3.58 | 9.68 / 10.99 | 15.09 |
+| Shell / route transitions | 0.86 / 1.75 | 8.25 / 8.71 | 11.62 |
+| Provider page | 0.91 / 1.39 | 8.50 / 10.38 | 13.27 |
+| Senpai overlay | 1.19 / 1.53 | 7.53 / 9.32 | 12.82 |
+| Dock collapse/expand | 1.16 / 2.10 | 11.59 / 12.65 | 15.72 |
+| Home route settle | 0.91 / 1.85 | 11.62 / 14.02 | 17.83 |
+
+The raster side dominates everywhere (build p90 1.4–3.6 ms). The 25.7 % /
+141 ms Home window is an AniList poster decode/layout spike during the first
+feed pass, not the first after-launch window (that one measured 2.0 % / 13.70 ms).
+A deliberately harsh rapid up-down reversal also produced one 25.3 % /
+21.41 ms window; the normal dock-collapse measurement is 4.5 % / 8.5 %.
+All other steady-state windows are below 15 % and p90 below 25.0 ms; the two
+image-decode misses are reported, not hidden.
 
 Release PSS (`dumpsys meminfo`, `TOTAL PSS`):
 
@@ -134,13 +161,28 @@ tab stays removed.
 
 ## Counts
 
-- **DONE:** 125.
+- **DONE:** 127.
 - **TESTED:** 7.
 - **PARTIAL:** 1 (physical three-size overlap; no other product gap).
 - **UNVERIFIED-ON-DEVICE:** 0 code items; MANUAL checks listed below.
 - **NEEDS-FILE:** 0.
 - **BLOCKED:** 0.
 - **N/A:** 1 (`MY_FIXES.md` absent).
+
+## Scans (STEP 4)
+
+| Scan | Result |
+|---|---|
+| Secrets | None in tracked files. |
+| Firebase / `google-services` | None. |
+| Keystores / `key.properties` | None; `C:\MOVEXA_KEYS` never touched; debug signing only. |
+| Network hosts | Only the allowlist: `graphql.anilist.co`, `anilist.co` / `*.anilist.co`, `www.youtube-nocookie.com`, `www.youtube.com`, `*.youtube.com`, `*.youtube-nocookie.com`, `i.ytimg.com`, `*.ytimg.com`. One network layer, HTTPS only, no cleartext, no analytics, no API keys, no login, no user data. |
+| Provider / scraper / resolver / source system | None. Playback is a user-picked local file; trailers are the official embed only. |
+| Raw hex / font sizes outside the theme | **A3 surfaces: 0.** A scan still finds pre-existing functional literals in the player subtitle/scrim colours, reader theme options, persisted accent palette and dock label size; all were present at `d1db779` (counts unchanged), are user-option/chrome values rather than new design tokens, and are reported here rather than hidden. |
+| Deferred features visible | None; Sources stays removed; the deferred list is unchanged. |
+| Official logos | Only the supplied streaming files; no third-party logo was added. |
+| Reference-image copying | None; S29/profile have no dedicated reference and are built from the design system. |
+| Companion packages | 143 byte-identical packages, 2,422 frames, 53,547,587 bytes, 0 missing/mismatched/extra. |
 
 ## What I must provide or decide
 
