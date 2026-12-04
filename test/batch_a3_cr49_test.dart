@@ -70,7 +70,8 @@ void main() {
 
     test('tags, sources, length and duration narrow the list', () {
       final List<CatalogueEntry> entries = <CatalogueEntry>[
-        entry(id: 'a', tags: <String>['Shounen'], source: 'Manga', episodes: 12),
+        entry(
+            id: 'a', tags: <String>['Shounen'], source: 'Manga', episodes: 12),
         entry(
           id: 'b',
           tags: <String>['Shoujo'],
@@ -156,13 +157,15 @@ void main() {
       final FilterFacet genre = facets.firstWhere(
         (FilterFacet facet) => facet.id == FilterFacetId.genre,
       );
-      expect(genre.options.map((FilterFacetOption o) => o.value), <String>['Action']);
-      expect(facets.any((FilterFacet f) => f.id == FilterFacetId.format), isTrue);
+      expect(genre.options.map((FilterFacetOption o) => o.value),
+          <String>['Action']);
+      expect(
+          facets.any((FilterFacet f) => f.id == FilterFacetId.format), isTrue);
     });
   });
 
   group('CR-49 sheet', () {
-    testWidgets('tracks the live count and applies tri-state genres',
+    testWidgets('tracks the live count and toggles genres',
         (WidgetTester tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 1;
@@ -200,25 +203,35 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Apply · 2'), findsOneWidget);
 
-      await tester.tap(find.byKey(const ValueKey<String>('filter-option-genre-Action')));
+      final Finder genreSection =
+          find.byKey(const ValueKey<String>('filter-section-toggle-genres'));
+      await tester.ensureVisible(genreSection);
+      await tester.tap(genreSection);
       await tester.pumpAndSettle();
-      expect(find.text('Apply · 1'), findsOneWidget);
-
-      await tester.ensureVisible(
+      await tester.tap(
         find.byKey(const ValueKey<String>('filter-option-genre-Action')),
       );
-      await tester.tap(find.byKey(const ValueKey<String>('filter-option-genre-Action')));
       await tester.pumpAndSettle();
       expect(find.text('Apply · 1'), findsOneWidget);
-      expect(find.textContaining('Not Action'), findsOneWidget);
 
+      await tester.tap(
+        find.byKey(const ValueKey<String>('filter-option-genre-Action')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Apply · 2'), findsOneWidget);
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('filter-option-genre-Action')),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey<String>('filter-apply')));
       await tester.pumpAndSettle();
       expect(result, isNotNull);
-      expect(result!.excludedGenres, contains('Action'));
+      expect(result!.genres, <String>{'Action'});
     });
 
-    testWidgets('tag search hides non-matching tags', (WidgetTester tester) async {
+    testWidgets('removed CR-49 extras are not in the sheet',
+        (WidgetTester tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -248,15 +261,27 @@ void main() {
       );
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey<String>('filter-tag-Shounen')), findsOneWidget);
-      expect(find.byKey(const ValueKey<String>('filter-tag-Isekai')), findsOneWidget);
-      await tester.enterText(
+      expect(
         find.byKey(const ValueKey<String>('filter-tag-search')),
-        'ise',
+        findsNothing,
       );
+      expect(
+        find.byKey(const ValueKey<String>('filter-saved-presets')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('filter-quick-presets')),
+        findsNothing,
+      );
+      final Finder genreSection =
+          find.byKey(const ValueKey<String>('filter-section-toggle-genres'));
+      await tester.ensureVisible(genreSection);
+      await tester.tap(genreSection);
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey<String>('filter-tag-Shounen')), findsNothing);
-      expect(find.byKey(const ValueKey<String>('filter-tag-Isekai')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('filter-option-genre-Action')),
+        findsOneWidget,
+      );
     });
   });
 

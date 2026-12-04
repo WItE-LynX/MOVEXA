@@ -4,7 +4,8 @@
 **Task:** `D:\MOVEXA\prompts\BATCH_A4 .md\TASK_ MOVEXA BATCH A4_ apply my change l.txt`
 **Position:** STEP 0 complete. STEP 1 complete (spec commit `98aab6a` in `SPEC_V2`; plan and
 decisions written). STEP 2 M1 complete (CR-55 dock + CR-56 streaming removal). M2 complete
-(CR-63(c) first performance pass). Next: M3.
+(CR-63(c) first performance pass). M3 complete (CR-57/58/59 rails and See All). M4 complete
+(CR-60 Filters V3). Next: M5.
 **Batch B:** not started (per task).
 
 ## Baseline
@@ -97,16 +98,36 @@ decisions written). STEP 2 M1 complete (CR-55 dock + CR-56 streaming removal). M
 - M3 gates: `flutter analyze` 0; full `flutter test` **365 passed**; arm64 debug APK
   **209,397,847 B** (SHA-256 `7988F05D2B3E82D0BB14235A7531D608728A96E732671DBC765393AFBE9B6A21`);
   installed and launched on the device.
+- M4 CR-60: `lib\core\content\filter_sheet_v3.dart` replaces the old sheet body with ten
+  collapsible sections (Sort, Year, Status, Minimum score, Season, Format, Genres, Language,
+  Country, Length; unavailable sections are omitted). Rows show the muted current value, Genres
+  has search, Country keeps the India parent/region nesting, Kind implies its Country and a
+  contradictory Country clears Kind, and Apply shows the live result count. Reset restores
+  defaults. Tag search, saved/quick presets and the tri-state genre control are gone from the UI
+  (model fields remain for saved-state compatibility). The model adds `ContentSort.popular` /
+  `trending`, `ContentLength` (A4-D06: short ≤12 eps / ≤60 min / ≤30 chapters; long >26 eps /
+  >150 min / >100 chapters) and `minimumScore` at half-point precision; movie/TV status and a
+  universal Country facet are now generated. Removable chips cover score and content length.
+- M4 tests: new `test/batch_a4_m4_test.dart` (facet order/coverage, country order, length
+  thresholds, score precision, ten-section sheet, Kind↔Country contradiction, Reset/Apply) and
+  updated `batch_a2_m4_test.dart` / `batch_a3_cr49_test.dart` for the new sections and chips.
+- M4 gates: `flutter analyze` 0; full `flutter test` **372 passed**; arm64 debug APK
+  **209,397,847 B** (SHA-256 `50B091CD66F284B6A92383601CCDDFC40175DB6111A165621CF0B1B43AAB11BE`);
+  installed on the device. Captures at 411 dp: `build_logs\a4_m4_sheet.png` (collapsed ten
+  sections), `a4_m4_sheet_sort.png`, `a4_m4_sheet_country.png` (Country = Japanese, Apply · 3),
+  `a4_m4_sheet_genres2.png` (genre search "act") and `a4_m4_seeall_chip.png` (active
+  `Country · Japanese` chip, Reset, 3 titles, Filters badge 1); phone copies deleted.
 
 ## In flight
 
-- None. M3 is committed after this state update; next is M4.
+- None. M4 is committed after this state update; next is M5.
 
 ## Next
 
-1. M4: CR-60 universal Filters V3 sheet and facet tests.
-2. M5–M7 in `docs\BATCH_A4_PLAN.md` order.
-3. STEP 3 device verification/performance/release APK, then STEP 4 trace/report/handoff/scans.
+1. M5: CR-54 companions (single free companion, 143 packages byte-identical, action timings).
+2. M6: CR-61/CR-62 tokens, likes and notifications.
+3. M7: CR-63 aesthetic/performance/APK pass.
+4. STEP 3 device verification/performance/release APK, then STEP 4 trace/report/handoff/scans.
 
 ## Known problems
 

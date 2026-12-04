@@ -5,6 +5,7 @@ import '../../features/home/models/home_models.dart';
 import '../theme/app_theme.dart';
 import '../ui/app_sheet.dart';
 import 'content_type.dart';
+import 'filter_sheet_v3.dart';
 
 /// CR-39: year presets. The custom range is stored separately as two years.
 enum ReleasePreset {
@@ -22,14 +23,96 @@ enum ReleasePreset {
 }
 
 enum ContentSort {
-  relevance('Relevance'),
+  relevance('Popular'),
+  popular('Popular'),
+  trending('Trending'),
   newest('Newest'),
-  rating('Rating'),
+  rating('Top rated'),
   az('A to Z');
 
   const ContentSort(this.label);
 
   final String label;
+
+  /// CR-60 shows one Popular row; the legacy relevance value keeps old saved
+  /// filter state readable.
+  bool get isPopular => this == ContentSort.relevance || this == popular;
+}
+
+/// CR-60 length buckets. The thresholds are per type and live in
+/// [ContentLength.matches].
+enum ContentLength {
+  any('Any length'),
+  short('Short'),
+  medium('Medium'),
+  long('Long');
+
+  const ContentLength(this.label);
+
+  final String label;
+
+  bool matches({
+    required ContentType? type,
+    required int count,
+    required int minutes,
+  }) {
+    if (this == ContentLength.any) return true;
+    final bool reading = type == ContentType.manga || type == ContentType.novel;
+    final int effectiveCount = count > 0 ? count : 0;
+    final int effectiveMinutes = minutes > 0 ? minutes : 0;
+    if (reading) {
+      if (effectiveCount == 0) return false;
+      switch (this) {
+        case ContentLength.short:
+          return effectiveCount <= 30;
+        case ContentLength.medium:
+          return effectiveCount > 30 && effectiveCount <= 100;
+        case ContentLength.long:
+          return effectiveCount > 100;
+        case ContentLength.any:
+          return true;
+      }
+    }
+    // Movies and series use runtime; anime uses episodes, with runtime as the
+    // fallback when an episode count is missing.
+    final bool movie = type == ContentType.movieTv;
+    if (movie) {
+      if (effectiveMinutes == 0) return false;
+      switch (this) {
+        case ContentLength.short:
+          return effectiveMinutes <= 60;
+        case ContentLength.medium:
+          return effectiveMinutes > 60 && effectiveMinutes <= 150;
+        case ContentLength.long:
+          return effectiveMinutes > 150;
+        case ContentLength.any:
+          return true;
+      }
+    }
+    if (effectiveCount > 0) {
+      switch (this) {
+        case ContentLength.short:
+          return effectiveCount <= 12;
+        case ContentLength.medium:
+          return effectiveCount > 12 && effectiveCount <= 26;
+        case ContentLength.long:
+          return effectiveCount > 26;
+        case ContentLength.any:
+          return true;
+      }
+    }
+    if (effectiveMinutes == 0) return false;
+    switch (this) {
+      case ContentLength.short:
+        return effectiveMinutes <= 60;
+      case ContentLength.medium:
+        return effectiveMinutes > 60 && effectiveMinutes <= 150;
+      case ContentLength.long:
+        return effectiveMinutes > 150;
+      case ContentLength.any:
+        return true;
+    }
+  }
 }
 
 /// CR-39: minimum-rating presets.
@@ -153,6 +236,8 @@ class ContentFilters {
     this.sources = const <String>{},
     this.length = LengthPreset.any,
     this.duration = DurationPreset.any,
+    this.contentLength = ContentLength.any,
+    this.minimumScore = 0,
     this.release = ReleasePreset.any,
     this.fromYear,
     this.toYear,
@@ -177,6 +262,8 @@ class ContentFilters {
   final Set<String> sources;
   final LengthPreset length;
   final DurationPreset duration;
+  final ContentLength contentLength;
+  final double minimumScore;
   final ReleasePreset release;
   final int? fromYear;
   final int? toYear;
@@ -195,9 +282,14 @@ class ContentFilters {
     count += sources.length;
     if (length != LengthPreset.any) count++;
     if (duration != DurationPreset.any) count++;
+    if (contentLength != ContentLength.any) count++;
+    if (minimumScore > 0) {
+      count++;
+    } else if (rating != RatingPreset.any) {
+      count++;
+    }
     if (release != ReleasePreset.any) count++;
-    if (rating != RatingPreset.any) count++;
-    if (sort != ContentSort.relevance) count++;
+    if (!sort.isPopular) count++;
     return count;
   }
 
@@ -305,6 +397,8 @@ class ContentFilters {
     Set<String>? sources,
     LengthPreset? length,
     DurationPreset? duration,
+    ContentLength? contentLength,
+    double? minimumScore,
     ReleasePreset? release,
     int? fromYear,
     int? toYear,
@@ -327,6 +421,8 @@ class ContentFilters {
       sources: sources ?? this.sources,
       length: length ?? this.length,
       duration: duration ?? this.duration,
+      contentLength: contentLength ?? this.contentLength,
+      minimumScore: minimumScore ?? this.minimumScore,
       release: release ?? this.release,
       fromYear: clearYears ? null : (fromYear ?? this.fromYear),
       toYear: clearYears ? null : (toYear ?? this.toYear),
@@ -412,7 +508,13 @@ Set<String> filterFacetValues(CatalogueEntry entry, FilterFacetId facet) {
       return <String>{filterKindLabel(type, title.kind)};
     case FilterFacetId.format:
       if (type == ContentType.movieTv) {
-        if (title.format == 'Movie' || title.format == 'Series') {
+        if (const <String>{
+          'Movie',
+          'Series',
+          'Mini-series',
+          'Reality',
+          'Documentary',
+        }.contains(title.format)) {
           return <String>{title.format};
         }
         return const <String>{};
@@ -432,7 +534,6 @@ Set<String> filterFacetValues(CatalogueEntry entry, FilterFacetId facet) {
       }
       return const <String>{};
     case FilterFacetId.origin:
-      if (type != ContentType.movieTv) return const <String>{};
       return _originValues(title);
     case FilterFacetId.audio:
       if (!_isWatching(type)) return const <String>{};
@@ -494,6 +595,9 @@ Set<String> _originValues(MediaTitle title) {
     case 'Turkey':
       values.add('Turkish');
       break;
+    case 'Pakistan':
+      values.add('Pakistani');
+      break;
     default:
       values.add('Other');
   }
@@ -507,7 +611,12 @@ Set<String> _statusValues(ContentType type, String status) {
       if (status == 'Completed' || status == 'Released') {
         return const <String>{'Finished'};
       }
-      return const <String>{'Airing', 'Finished', 'Upcoming'}.contains(status)
+      return const <String>{
+        'Airing',
+        'Finished',
+        'Upcoming',
+        'Cancelled',
+      }.contains(status)
           ? <String>{status}
           : const <String>{};
     case ContentType.manga:
@@ -516,7 +625,21 @@ Set<String> _statusValues(ContentType type, String status) {
           ? <String>{status}
           : const <String>{};
     case ContentType.movieTv:
-      return const <String>{};
+      switch (status) {
+        case 'Airing':
+        case 'Returning':
+          return const <String>{'Airing'};
+        case 'Released':
+        case 'Completed':
+        case 'Finished':
+          return const <String>{'Finished'};
+        case 'Upcoming':
+          return const <String>{'Upcoming'};
+        case 'Cancelled':
+          return const <String>{'Cancelled'};
+        default:
+          return const <String>{};
+      }
   }
 }
 
@@ -549,6 +672,7 @@ List<FilterFacetId> multiFacetOrder(ContentType? type) {
     case ContentType.movieTv:
       return const <FilterFacetId>[
         FilterFacetId.format,
+        FilterFacetId.status,
         FilterFacetId.origin,
         FilterFacetId.audio,
         FilterFacetId.genre,
@@ -558,6 +682,7 @@ List<FilterFacetId> multiFacetOrder(ContentType? type) {
         FilterFacetId.kind,
         FilterFacetId.format,
         FilterFacetId.status,
+        FilterFacetId.origin,
         FilterFacetId.season,
         FilterFacetId.audio,
         FilterFacetId.genre,
@@ -567,6 +692,7 @@ List<FilterFacetId> multiFacetOrder(ContentType? type) {
         FilterFacetId.kind,
         FilterFacetId.colour,
         FilterFacetId.status,
+        FilterFacetId.origin,
         FilterFacetId.demographic,
         FilterFacetId.genre,
       ];
@@ -574,10 +700,11 @@ List<FilterFacetId> multiFacetOrder(ContentType? type) {
       return const <FilterFacetId>[
         FilterFacetId.kind,
         FilterFacetId.status,
+        FilterFacetId.origin,
         FilterFacetId.genre,
       ];
     case null:
-      return const <FilterFacetId>[FilterFacetId.genre];
+      return const <FilterFacetId>[FilterFacetId.genre, FilterFacetId.origin];
   }
 }
 
@@ -618,29 +745,35 @@ List<String> _canonicalValues(
       }
     case FilterFacetId.format:
       if (type == ContentType.movieTv) {
-        return const <String>['Movie', 'Series'];
+        return const <String>[
+          'Movie',
+          'Series',
+          'Mini-series',
+          'Reality',
+          'Documentary',
+        ];
       }
       if (type == ContentType.anime) {
         return const <String>['TV', 'Movie', 'OVA or ONA', 'Special'];
       }
       return const <String>[];
     case FilterFacetId.origin:
-      if (type != ContentType.movieTv) return const <String>[];
       return const <String>[
-        'Hollywood and US',
-        'UK',
         'India',
         'India · Hindi',
         'India · South Indian',
         'India · Other Indian',
-        'Korean',
         'Japanese',
+        'Korean',
         'Chinese',
+        'Hollywood and US',
+        'UK',
         'Thai',
+        'Turkish',
+        'Pakistani',
         'Spanish',
         'French',
         'German',
-        'Turkish',
         'Other',
       ];
     case FilterFacetId.audio:
@@ -661,8 +794,15 @@ List<String> _canonicalValues(
           : const <String>[];
     case FilterFacetId.status:
       switch (type) {
+        case ContentType.movieTv:
+          return const <String>[
+            'Airing',
+            'Finished',
+            'Upcoming',
+            'Cancelled',
+          ];
         case ContentType.anime:
-          return const <String>['Airing', 'Finished', 'Upcoming'];
+          return const <String>['Airing', 'Finished', 'Upcoming', 'Cancelled'];
         case ContentType.manga:
         case ContentType.novel:
           return const <String>['Ongoing', 'Completed', 'Hiatus'];
@@ -730,9 +870,9 @@ String _facetLabel(FilterFacetId id) {
     case FilterFacetId.format:
       return 'Format';
     case FilterFacetId.origin:
-      return 'Origin';
+      return 'Country';
     case FilterFacetId.audio:
-      return 'Audio language (dubs)';
+      return 'Language';
     case FilterFacetId.genre:
       return 'Genre';
     case FilterFacetId.colour:
@@ -833,11 +973,20 @@ List<CatalogueEntry> applyContentFilters(
     if (!filters.duration.matches(_durationMinutes(entry.title))) {
       return false;
     }
+    if (!filters.contentLength.matches(
+      type: entry.contentType,
+      count: entry.title.episodes,
+      minutes: entry.title.durationMinutes,
+    )) {
+      return false;
+    }
     if (!_inYearRange(entry.title.releaseYear, filters, currentYear)) {
       return false;
     }
-    if (filters.rating != RatingPreset.any &&
-        entry.title.rating < filters.rating.minimum) {
+    final double minimumScore = filters.minimumScore > 0
+        ? filters.minimumScore
+        : (filters.rating == RatingPreset.any ? 0 : filters.rating.minimum);
+    if (entry.title.rating < minimumScore) {
       return false;
     }
     return true;
@@ -845,6 +994,14 @@ List<CatalogueEntry> applyContentFilters(
 
   switch (filters.sort) {
     case ContentSort.relevance:
+    case ContentSort.popular:
+      break;
+    case ContentSort.trending:
+      result.sort((CatalogueEntry a, CatalogueEntry b) {
+        final int year = b.title.releaseYear.compareTo(a.title.releaseYear);
+        if (year != 0) return year;
+        return b.title.rating.compareTo(a.title.rating);
+      });
       break;
     case ContentSort.newest:
       result.sort((CatalogueEntry a, CatalogueEntry b) {
@@ -878,7 +1035,7 @@ String filterChipLabel(FilterFacetId facet, String value) {
     case FilterFacetId.format:
       return 'Format · $value';
     case FilterFacetId.origin:
-      return 'Origin · $value';
+      return 'Country · $value';
     case FilterFacetId.audio:
       return 'Audio · $value';
     case FilterFacetId.genre:
@@ -907,11 +1064,10 @@ Future<ContentFilters?> showContentFilterSheet(
     context,
     title: title,
     glass: true,
-    child: _FilterSheetBody(
+    child: FilterSheetV3(
       initial: initial,
       entries: entries,
       type: type,
-      presetKey: presetKey,
     ),
   );
 }
@@ -951,663 +1107,6 @@ class SavedFilterPresets {
   }
 
   static void clear() => _byKey.clear();
-}
-
-class _FilterSheetBody extends StatefulWidget {
-  const _FilterSheetBody({
-    required this.initial,
-    required this.entries,
-    required this.type,
-    required this.presetKey,
-  });
-
-  final ContentFilters initial;
-  final List<CatalogueEntry> entries;
-  final ContentType? type;
-  final String presetKey;
-
-  @override
-  State<_FilterSheetBody> createState() => _FilterSheetBodyState();
-}
-
-class _FilterSheetBodyState extends State<_FilterSheetBody> {
-  late ContentFilters _filters = widget.initial;
-  late final ContentType? _type = _effectiveType();
-  late final List<FilterFacet> _facets =
-      buildFilterFacets(_type, widget.entries);
-  late final List<YearFacetOption> _years = buildYearFacet(widget.entries);
-  late final List<RatingFacetOption> _ratings =
-      buildRatingFacet(widget.entries);
-  final TextEditingController _tagQuery = TextEditingController();
-  late List<SavedFilterPreset> _saved =
-      SavedFilterPresets.read(widget.presetKey);
-
-  late final List<String> _tagOptions = <String>{
-    for (final CatalogueEntry entry in widget.entries) ...entry.title.tags,
-  }.toList()
-    ..sort();
-
-  late final List<String> _sourceOptions = <String>{
-    for (final CatalogueEntry entry in widget.entries)
-      if (entry.title.source.isNotEmpty &&
-          entry.title.source != 'Metadata provided by AniList')
-        entry.title.source,
-  }.toList()
-    ..sort();
-
-  @override
-  void dispose() {
-    _tagQuery.dispose();
-    super.dispose();
-  }
-
-  ContentType? _effectiveType() {
-    if (widget.type != null) return widget.type;
-    final Set<ContentType> types =
-        widget.entries.map((CatalogueEntry entry) => entry.contentType).toSet();
-    return types.length == 1 ? types.single : null;
-  }
-
-  void _update(ContentFilters next) {
-    setState(() => _filters = next);
-  }
-
-  Widget _section(String label, Widget child, {String? keyName}) {
-    return Padding(
-      key: keyName == null ? null : ValueKey<String>(keyName),
-      padding: const EdgeInsets.only(bottom: AppSpacing.x5),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Text(label, style: AppText.overline),
-          const SizedBox(height: AppSpacing.x2),
-          child,
-        ],
-      ),
-    );
-  }
-
-  Widget _multiFacet(FilterFacet facet) {
-    if (facet.isOrigin) return _originFacet(facet);
-    return _section(
-      facet.label,
-      Wrap(
-        spacing: AppSpacing.x2,
-        runSpacing: AppSpacing.x2,
-        children: <Widget>[
-          for (final FilterFacetOption option in facet.options)
-            if (facet.id == FilterFacetId.genre)
-              FilterChip(
-                key: ValueKey<String>(
-                  'filter-option-genre-${option.value}',
-                ),
-                avatar: _filters.excludedGenres.contains(option.value)
-                    ? const Icon(Icons.remove_circle_outline, size: 16)
-                    : null,
-                label: Text(
-                  _filters.excludedGenres.contains(option.value)
-                      ? 'Not ${option.label} · ${option.count}'
-                      : '${option.label} · ${option.count}',
-                ),
-                selected: _filters.genres.contains(option.value),
-                onSelected: (_) => _update(_filters.cycleGenre(option.value)),
-              )
-            else
-              FilterChip(
-                key: ValueKey<String>(
-                  'filter-option-${facet.id.name}-${option.value}',
-                ),
-                label: Text('${option.label} · ${option.count}'),
-                selected: _filters.selectedValues(facet.id).contains(
-                      option.value,
-                    ),
-                onSelected: (_) => facet.id == FilterFacetId.kind
-                    ? _update(_toggleKind(option.value))
-                    : _update(
-                        _filters.toggleValue(facet.id, option.value),
-                      ),
-              ),
-        ],
-      ),
-      keyName: 'filter-facet-${facet.id.name}',
-    );
-  }
-
-  Widget _originFacet(FilterFacet facet) {
-    final List<FilterFacetOption> main = facet.options
-        .where(
-          (FilterFacetOption option) => !option.value.startsWith('India · '),
-        )
-        .toList(growable: false);
-    final List<FilterFacetOption> india = facet.options
-        .where(
-          (FilterFacetOption option) => option.value.startsWith('India · '),
-        )
-        .toList(growable: false);
-    final Set<String> selected = _filters.origins;
-    final int asianCount = main
-        .where(
-          (FilterFacetOption option) =>
-              kAsianOriginValues.contains(option.value),
-        )
-        .fold(0, (int sum, FilterFacetOption option) => sum + option.count);
-    final bool asianSelected =
-        kAsianOriginValues.every((String value) => selected.contains(value));
-
-    return _section(
-      facet.label,
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Wrap(
-            spacing: AppSpacing.x2,
-            runSpacing: AppSpacing.x2,
-            children: <Widget>[
-              FilterChip(
-                key: const ValueKey<String>('filter-origin-asian'),
-                avatar: const Icon(Icons.public_rounded, size: 16),
-                label: Text('Asian · $asianCount'),
-                selected: asianSelected,
-                onSelected: (_) {
-                  final Set<String> next = Set<String>.of(selected);
-                  if (asianSelected) {
-                    next.removeAll(kAsianOriginValues);
-                  } else {
-                    next
-                      ..addAll(kAsianOriginValues)
-                      ..removeAll(kIndiaRegionValues);
-                  }
-                  _update(_filters.copyWith(origins: next));
-                },
-              ),
-              for (final FilterFacetOption option in main)
-                FilterChip(
-                  key: ValueKey<String>(
-                    'filter-option-origin-${option.value}',
-                  ),
-                  label: Text('${option.label} · ${option.count}'),
-                  selected: selected.contains(option.value),
-                  onSelected: (_) => _update(
-                    _toggleOrigin(option.value),
-                  ),
-                ),
-            ],
-          ),
-          if (india.isNotEmpty) ...<Widget>[
-            const SizedBox(height: AppSpacing.x3),
-            Text(
-              'India region',
-              style: AppText.caption.copyWith(
-                color: AppPalette.of(context).textTertiary,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.x1),
-            Wrap(
-              spacing: AppSpacing.x2,
-              runSpacing: AppSpacing.x2,
-              children: <Widget>[
-                for (final FilterFacetOption option in india)
-                  FilterChip(
-                    key: ValueKey<String>(
-                      'filter-option-origin-${option.value}',
-                    ),
-                    label: Text('${option.label} · ${option.count}'),
-                    selected: selected.contains(option.value),
-                    onSelected: (_) => _update(
-                      _toggleOrigin(option.value),
-                    ),
-                  ),
-              ],
-            ),
-          ],
-        ],
-      ),
-      keyName: 'filter-facet-origin',
-    );
-  }
-
-  /// Kind is a single choice because it already encodes the origin (Anime
-  /// means Japan, Donghua means China, Manhwa means South Korea). Choosing a
-  /// second kind replaces the first instead of stacking an impossible AND.
-  ContentFilters _toggleKind(String value) {
-    if (_filters.kinds.contains(value)) {
-      return _filters.copyWith(kinds: const <String>{});
-    }
-    return _filters.copyWith(kinds: <String>{value});
-  }
-
-  ContentFilters _toggleOrigin(String value) {
-    final Set<String> next = Set<String>.of(_filters.origins);
-    if (next.remove(value)) {
-      return _filters.copyWith(origins: next);
-    }
-    if (value == 'India') {
-      // The parent means every India region, so drop narrower choices.
-      next.removeAll(kIndiaRegionValues);
-    } else if (value.startsWith('India · ')) {
-      // A region is narrower than its parent. Keep the chip unambiguous.
-      next.remove('India');
-    }
-    next.add(value);
-    return _filters.copyWith(origins: next);
-  }
-
-  Widget _quickPresets() {
-    final bool reading =
-        _type == ContentType.manga || _type == ContentType.novel;
-    final String airing = reading ? 'Ongoing' : 'Airing';
-    final List<Widget> chips = <Widget>[
-      FilterChip(
-        key: const ValueKey<String>('filter-preset-airing'),
-        label: Text(reading ? 'Ongoing' : 'Airing now'),
-        selected: _filters.statuses.contains(airing),
-        onSelected: (_) => _update(
-          _filters.copyWith(
-            statuses: _filters.statuses.contains(airing)
-                ? const <String>{}
-                : <String>{airing},
-          ),
-        ),
-      ),
-      FilterChip(
-        key: const ValueKey<String>('filter-preset-movies'),
-        label: const Text('Movies'),
-        selected: _filters.formats.contains('Movie'),
-        onSelected: (_) => _update(
-          _filters.copyWith(
-            formats: _filters.formats.contains('Movie')
-                ? const <String>{}
-                : const <String>{'Movie'},
-          ),
-        ),
-      ),
-      FilterChip(
-        key: const ValueKey<String>('filter-preset-top'),
-        label: const Text('Top rated 8.0+'),
-        selected: _filters.rating == RatingPreset.eight,
-        onSelected: (_) => _update(
-          _filters.copyWith(
-            rating: _filters.rating == RatingPreset.eight
-                ? RatingPreset.any
-                : RatingPreset.eight,
-          ),
-        ),
-      ),
-      FilterChip(
-        key: const ValueKey<String>('filter-preset-year'),
-        label: const Text('This year'),
-        selected: _filters.release == ReleasePreset.thisYear,
-        onSelected: (_) => _update(
-          _filters.copyWith(
-            release: _filters.release == ReleasePreset.thisYear
-                ? ReleasePreset.any
-                : ReleasePreset.thisYear,
-            clearYears: true,
-          ),
-        ),
-      ),
-    ];
-    return _section(
-      'Quick presets',
-      Wrap(
-        spacing: AppSpacing.x2,
-        runSpacing: AppSpacing.x2,
-        children: chips,
-      ),
-      keyName: 'filter-quick-presets',
-    );
-  }
-
-  Widget _tagsSection() {
-    if (_tagOptions.isEmpty) return const SizedBox.shrink();
-    final String query = _tagQuery.text.trim().toLowerCase();
-    final List<String> visible = _tagOptions
-        .where(
-            (String tag) => query.isEmpty || tag.toLowerCase().contains(query))
-        .take(40)
-        .toList(growable: false);
-    return _section(
-      'Tags',
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          TextField(
-            key: const ValueKey<String>('filter-tag-search'),
-            controller: _tagQuery,
-            decoration: const InputDecoration(
-              isDense: true,
-              prefixIcon: Icon(Icons.search_rounded, size: 18),
-              hintText: 'Search tags',
-            ),
-            onChanged: (_) => setState(() {}),
-          ),
-          if (visible.isNotEmpty) ...<Widget>[
-            const SizedBox(height: AppSpacing.x2),
-            Wrap(
-              spacing: AppSpacing.x2,
-              runSpacing: AppSpacing.x2,
-              children: <Widget>[
-                for (final String tag in visible)
-                  FilterChip(
-                    key: ValueKey<String>('filter-tag-$tag'),
-                    label: Text(tag),
-                    selected: _filters.tags.contains(tag),
-                    onSelected: (_) {
-                      final Set<String> next = Set<String>.of(_filters.tags);
-                      if (!next.remove(tag)) next.add(tag);
-                      _update(_filters.copyWith(tags: next));
-                    },
-                  ),
-              ],
-            ),
-          ],
-        ],
-      ),
-      keyName: 'filter-facet-tags',
-    );
-  }
-
-  Widget _sourcesSection() {
-    if (_sourceOptions.isEmpty) return const SizedBox.shrink();
-    return _section(
-      'Source',
-      Wrap(
-        spacing: AppSpacing.x2,
-        runSpacing: AppSpacing.x2,
-        children: <Widget>[
-          for (final String source in _sourceOptions)
-            FilterChip(
-              key: ValueKey<String>('filter-source-$source'),
-              label: Text(source),
-              selected: _filters.sources.contains(source),
-              onSelected: (_) {
-                final Set<String> next = Set<String>.of(_filters.sources);
-                if (!next.remove(source)) next.add(source);
-                _update(_filters.copyWith(sources: next));
-              },
-            ),
-        ],
-      ),
-      keyName: 'filter-facet-source',
-    );
-  }
-
-  Widget _lengthFacet() {
-    final bool reading =
-        _type == ContentType.manga || _type == ContentType.novel;
-    return _section(
-      reading ? 'Chapter count' : 'Episode count',
-      Wrap(
-        spacing: AppSpacing.x2,
-        runSpacing: AppSpacing.x2,
-        children: <Widget>[
-          for (final LengthPreset preset in LengthPreset.values)
-            ChoiceChip(
-              key: ValueKey<String>('filter-length-${preset.name}'),
-              label: Text(preset.label),
-              selected: _filters.length == preset,
-              onSelected: (_) => _update(_filters.copyWith(length: preset)),
-            ),
-        ],
-      ),
-      keyName: 'filter-facet-length',
-    );
-  }
-
-  Widget _durationFacet() {
-    final bool hasDuration = widget.entries.any(
-      (CatalogueEntry entry) => entry.title.durationMinutes > 0,
-    );
-    if (!hasDuration) return const SizedBox.shrink();
-    return _section(
-      'Duration',
-      Wrap(
-        spacing: AppSpacing.x2,
-        runSpacing: AppSpacing.x2,
-        children: <Widget>[
-          for (final DurationPreset preset in DurationPreset.values)
-            ChoiceChip(
-              key: ValueKey<String>('filter-duration-${preset.name}'),
-              label: Text(preset.label),
-              selected: _filters.duration == preset,
-              onSelected: (_) => _update(_filters.copyWith(duration: preset)),
-            ),
-        ],
-      ),
-      keyName: 'filter-facet-duration',
-    );
-  }
-
-  Future<void> _savePreset() async {
-    final TextEditingController controller = TextEditingController();
-    final String? name = await showDialog<String>(
-      context: context,
-      builder: (BuildContext context) => AlertDialog(
-        title: const Text('Save filter preset'),
-        content: TextField(
-          key: const ValueKey<String>('filter-preset-name'),
-          controller: controller,
-          autofocus: true,
-          maxLength: 32,
-          decoration: const InputDecoration(hintText: 'Preset name'),
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            key: const ValueKey<String>('filter-preset-save'),
-            onPressed: () => Navigator.of(context).pop(controller.text.trim()),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
-    controller.dispose();
-    if (name == null || name.isEmpty || !mounted) return;
-    SavedFilterPresets.add(
-      widget.presetKey,
-      SavedFilterPreset(name: name, filters: _filters),
-    );
-    setState(() {
-      _saved = SavedFilterPresets.read(widget.presetKey);
-    });
-  }
-
-  Widget _savedPresets() {
-    return _section(
-      'Saved presets',
-      Wrap(
-        spacing: AppSpacing.x2,
-        runSpacing: AppSpacing.x2,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: <Widget>[
-          for (final SavedFilterPreset preset in _saved)
-            InputChip(
-              key: ValueKey<String>('filter-saved-${preset.name}'),
-              label: Text(preset.name),
-              onPressed: () => _update(preset.filters),
-              onDeleted: () {
-                SavedFilterPresets.remove(widget.presetKey, preset.name);
-                setState(() {
-                  _saved = SavedFilterPresets.read(widget.presetKey);
-                });
-              },
-            ),
-          ActionChip(
-            key: const ValueKey<String>('filter-preset-add'),
-            avatar: const Icon(Icons.bookmark_add_outlined, size: 16),
-            label: const Text('Save current'),
-            onPressed: _savePreset,
-          ),
-        ],
-      ),
-      keyName: 'filter-saved-presets',
-    );
-  }
-
-  Widget _yearFacet() {
-    final int currentYear = DateTime.now().year;
-    return _section(
-      'Year',
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Wrap(
-            spacing: AppSpacing.x2,
-            runSpacing: AppSpacing.x2,
-            children: <Widget>[
-              ChoiceChip(
-                key: const ValueKey<String>('filter-release-any'),
-                label: const Text('Any time'),
-                selected: _filters.release == ReleasePreset.any,
-                onSelected: (_) => _update(
-                  _filters.copyWith(release: ReleasePreset.any),
-                ),
-              ),
-              for (final YearFacetOption option in _years)
-                ChoiceChip(
-                  key: ValueKey<String>(
-                    'filter-release-${option.preset.name}',
-                  ),
-                  label: Text('${option.label} · ${option.count}'),
-                  selected: _filters.release == option.preset,
-                  onSelected: (_) => _update(
-                    _filters.copyWith(release: option.preset),
-                  ),
-                ),
-              ChoiceChip(
-                key: const ValueKey<String>('filter-release-custom'),
-                label: const Text('Custom range'),
-                selected: _filters.release == ReleasePreset.custom,
-                onSelected: (_) => _update(
-                  _filters.copyWith(release: ReleasePreset.custom),
-                ),
-              ),
-            ],
-          ),
-          if (_filters.release == ReleasePreset.custom) ...<Widget>[
-            const SizedBox(height: AppSpacing.x3),
-            RangeSlider(
-              key: const ValueKey<String>('filter-year-range'),
-              min: 1990,
-              max: currentYear.toDouble(),
-              divisions: currentYear - 1990,
-              values: RangeValues(
-                (_filters.fromYear ?? 1990).toDouble(),
-                (_filters.toYear ?? currentYear).toDouble(),
-              ),
-              onChanged: (RangeValues values) => _update(
-                _filters.copyWith(
-                  fromYear: values.start.round(),
-                  toYear: values.end.round(),
-                ),
-              ),
-            ),
-            Text(
-              '${_filters.fromYear ?? 1990} – '
-              '${_filters.toYear ?? currentYear}',
-              style: AppText.caption,
-            ),
-          ],
-        ],
-      ),
-      keyName: 'filter-facet-year',
-    );
-  }
-
-  Widget _ratingFacet() {
-    return _section(
-      'Rating',
-      Wrap(
-        spacing: AppSpacing.x2,
-        runSpacing: AppSpacing.x2,
-        children: <Widget>[
-          ChoiceChip(
-            key: const ValueKey<String>('filter-rating-any'),
-            label: const Text('Any rating'),
-            selected: _filters.rating == RatingPreset.any,
-            onSelected: (_) => _update(
-              _filters.copyWith(rating: RatingPreset.any),
-            ),
-          ),
-          for (final RatingFacetOption option in _ratings)
-            ChoiceChip(
-              key: ValueKey<String>('filter-rating-${option.rating.name}'),
-              label: Text('${option.label} · ${option.count}'),
-              selected: _filters.rating == option.rating,
-              onSelected: (_) => _update(
-                _filters.copyWith(rating: option.rating),
-              ),
-            ),
-        ],
-      ),
-      keyName: 'filter-facet-rating',
-    );
-  }
-
-  Widget _sortFacet() {
-    return _section(
-      'Sort',
-      Wrap(
-        spacing: AppSpacing.x2,
-        runSpacing: AppSpacing.x2,
-        children: <Widget>[
-          for (final ContentSort sort in ContentSort.values)
-            ChoiceChip(
-              key: ValueKey<String>('filter-sort-${sort.name}'),
-              label: Text(sort.label),
-              selected: _filters.sort == sort,
-              onSelected: (_) => _update(_filters.copyWith(sort: sort)),
-            ),
-        ],
-      ),
-      keyName: 'filter-facet-sort',
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      key: const ValueKey<String>('filter-sheet'),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        _quickPresets(),
-        for (final FilterFacet facet in _facets) _multiFacet(facet),
-        _tagsSection(),
-        _sourcesSection(),
-        _lengthFacet(),
-        _durationFacet(),
-        _yearFacet(),
-        _ratingFacet(),
-        _sortFacet(),
-        _savedPresets(),
-        Row(
-          children: <Widget>[
-            Expanded(
-              child: OutlinedButton(
-                key: const ValueKey<String>('filter-reset'),
-                onPressed: () => _update(const ContentFilters()),
-                child: const Text('Reset'),
-              ),
-            ),
-            const SizedBox(width: AppSpacing.x3),
-            Expanded(
-              child: FilledButton(
-                key: const ValueKey<String>('filter-apply'),
-                onPressed: () => Navigator.of(context).pop(_filters),
-                child: Text(
-                  'Apply · ${applyContentFilters(widget.entries, _filters).length}',
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.x2),
-      ],
-    );
-  }
 }
 
 /// Row of removable active-filter chips, the active count and Reset.
@@ -1700,6 +1199,24 @@ class ContentFilterBar extends StatelessWidget {
                 filters.copyWith(length: LengthPreset.any),
               ),
             ),
+          if (filters.contentLength != ContentLength.any)
+            InputChip(
+              key: const ValueKey<String>('filter-chip-content-length'),
+              label: Text('Length · ${filters.contentLength.label}'),
+              onDeleted: () => onChanged(
+                filters.copyWith(contentLength: ContentLength.any),
+              ),
+            ),
+          if (filters.minimumScore > 0)
+            InputChip(
+              key: const ValueKey<String>('filter-chip-score'),
+              label: Text(
+                'Score · ${filters.minimumScore.toStringAsFixed(1)}+',
+              ),
+              onDeleted: () => onChanged(
+                filters.copyWith(minimumScore: 0),
+              ),
+            ),
           if (filters.duration != DurationPreset.any)
             InputChip(
               key: const ValueKey<String>('filter-chip-duration'),
@@ -1732,7 +1249,7 @@ class ContentFilterBar extends StatelessWidget {
                 filters.copyWith(rating: RatingPreset.any),
               ),
             ),
-          if (filters.sort != ContentSort.relevance)
+          if (!filters.sort.isPopular)
             InputChip(
               key: const ValueKey<String>('filter-chip-sort'),
               label: Text('Sort · ${filters.sort.label}'),

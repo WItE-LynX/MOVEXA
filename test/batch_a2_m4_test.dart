@@ -84,7 +84,7 @@ void main() {
         facets[FilterFacetId.format]!
             .options
             .map((FilterFacetOption option) => option.value),
-        <String>['Movie', 'Series'],
+        <String>['Movie', 'Series', 'Reality'],
       );
       expect(
         facets[FilterFacetId.origin]!
@@ -146,13 +146,19 @@ void main() {
       }
     });
 
-    test('Anime has Kind, grouped Format, Status and Season, never Origin', () {
+    test('Anime has Kind, grouped Format, Status, Country and Season', () {
       final Map<FilterFacetId, FilterFacet> facets = _facetsById(
         ContentType.anime,
         _entries(ContentType.anime),
       );
-      expect(facets.keys, isNot(contains(FilterFacetId.origin)));
+      expect(facets.keys, contains(FilterFacetId.origin));
       expect(facets.keys, isNot(contains(FilterFacetId.colour)));
+      expect(
+        facets[FilterFacetId.origin]!
+            .options
+            .map((FilterFacetOption option) => option.value),
+        containsAll(<String>['Japanese', 'Chinese', 'Korean']),
+      );
       expect(
         facets[FilterFacetId.kind]!
             .options
@@ -185,13 +191,13 @@ void main() {
       expect(facets[FilterFacetId.audio], isNotNull);
     });
 
-    test('Manga and Novels never expose audio or a free origin list', () {
+    test('Manga and Novels never expose audio but do expose Country', () {
       final Map<FilterFacetId, FilterFacet> manga = _facetsById(
         ContentType.manga,
         _entries(ContentType.manga),
       );
       expect(manga.keys, isNot(contains(FilterFacetId.audio)));
-      expect(manga.keys, isNot(contains(FilterFacetId.origin)));
+      expect(manga.keys, contains(FilterFacetId.origin));
       expect(
         manga[FilterFacetId.kind]!
             .options
@@ -229,7 +235,7 @@ void main() {
         _entries(ContentType.novel),
       );
       expect(novels.keys, isNot(contains(FilterFacetId.audio)));
-      expect(novels.keys, isNot(contains(FilterFacetId.origin)));
+      expect(novels.keys, contains(FilterFacetId.origin));
       expect(novels.keys, isNot(contains(FilterFacetId.colour)));
       expect(
         novels[FilterFacetId.kind]!
@@ -277,7 +283,7 @@ void main() {
       final List<FilterFacet> facets = buildFilterFacets(null, mixed);
       expect(
         facets.map((FilterFacet facet) => facet.id),
-        <FilterFacetId>[FilterFacetId.genre],
+        <FilterFacetId>[FilterFacetId.genre, FilterFacetId.origin],
       );
       expect(
         buildYearFacet(
@@ -369,7 +375,12 @@ void main() {
         ContentType.anime,
         _entries(ContentType.anime),
       );
-      expect(facets.containsKey(FilterFacetId.origin), isFalse);
+      expect(
+        facets[FilterFacetId.origin]!
+            .options
+            .map((FilterFacetOption option) => option.value),
+        contains('Chinese'),
+      );
     });
 
     test('multi-select is OR inside a facet and AND across facets', () {
@@ -742,12 +753,26 @@ void main() {
       await tester.tap(find.byKey(const ValueKey<String>('see-all-filter')));
       await tester.pumpAndSettle();
       expect(find.text('Filter Movies'), findsOneWidget);
+      await tester.ensureVisible(
+        find.byKey(const ValueKey<String>('filter-section-toggle-format')),
+      );
+      await tester.tap(
+        find.byKey(const ValueKey<String>('filter-section-toggle-format')),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const ValueKey<String>('filter-section-toggle-country')),
+      );
+      await tester.tap(
+        find.byKey(const ValueKey<String>('filter-section-toggle-country')),
+      );
+      await tester.pumpAndSettle();
       expect(
-        find.byKey(const ValueKey<String>('filter-facet-format')),
+        find.byKey(const ValueKey<String>('filter-section-format')),
         findsOneWidget,
       );
       expect(
-        find.byKey(const ValueKey<String>('filter-facet-origin')),
+        find.byKey(const ValueKey<String>('filter-section-country')),
         findsOneWidget,
       );
       expect(
@@ -819,12 +844,20 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey<String>('see-all-filter')));
       await tester.pumpAndSettle();
-      final Finder rating = find.byKey(
-        const ValueKey<String>('filter-rating-eight'),
+      await tester.ensureVisible(
+        find.byKey(const ValueKey<String>('filter-section-toggle-score')),
       );
-      await tester.ensureVisible(rating);
+      await tester.tap(
+        find.byKey(const ValueKey<String>('filter-section-toggle-score')),
+      );
       await tester.pumpAndSettle();
-      await tester.tap(rating);
+      final Finder scoreSlider =
+          find.byKey(const ValueKey<String>('filter-score-slider'));
+      await tester.ensureVisible(scoreSlider);
+      final Rect sliderRect = tester.getRect(scoreSlider);
+      await tester.tapAt(
+        Offset(sliderRect.left + sliderRect.width * 0.8, sliderRect.center.dy),
+      );
       await tester.pumpAndSettle();
       final Finder apply = find.byKey(const ValueKey<String>('filter-apply'));
       await tester.ensureVisible(apply);
@@ -834,7 +867,7 @@ void main() {
 
       expect(filterBadge(1), findsOneWidget);
       expect(
-        find.byKey(const ValueKey<String>('filter-chip-rating')),
+        find.byKey(const ValueKey<String>('filter-chip-score')),
         findsOneWidget,
       );
       posters = tester
@@ -859,7 +892,7 @@ void main() {
       );
       expect(filterBadge(1), findsOneWidget);
       expect(
-        find.byKey(const ValueKey<String>('filter-chip-rating')),
+        find.byKey(const ValueKey<String>('filter-chip-score')),
         findsOneWidget,
       );
       // Reset from the bar clears the position and the session entry.
@@ -869,13 +902,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(filterBadge(1), findsNothing);
       expect(
-        find.byKey(const ValueKey<String>('filter-chip-rating')),
+        find.byKey(const ValueKey<String>('filter-chip-score')),
         findsNothing,
       );
       await pumpPage();
       expect(filterBadge(1), findsNothing);
       expect(
-        find.byKey(const ValueKey<String>('filter-chip-rating')),
+        find.byKey(const ValueKey<String>('filter-chip-score')),
         findsNothing,
       );
       // The rail chip is per rail, not per page key, so it stays Movies.
@@ -887,7 +920,7 @@ void main() {
       await pumpPage(key: 'm4-see-all-other');
       expect(filterBadge(1), findsNothing);
       expect(
-        find.byKey(const ValueKey<String>('filter-chip-rating')),
+        find.byKey(const ValueKey<String>('filter-chip-score')),
         findsNothing,
       );
     });
