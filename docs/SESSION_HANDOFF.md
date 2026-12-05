@@ -1,162 +1,146 @@
 # MOVEXA — session handoff
 
-**Updated:** 5 December 2026
-**Task:** `D:\MOVEXA\prompts\BATCH_A4 .md\TASK_ MOVEXA BATCH A4_ apply my change l.txt`
+**Updated:** 6 December 2026
+**Task:** Batch A5 brief (conversation) plus the owner's live decisions.
 **Project:** `D:\MOVEXA\app` (Flutter, Android, package `com.lynxd.movexa`)
-**Batch:** A4 — CR-54 through CR-63, STEP 0–4.
-**Stop reason:** Batch A4 code, docs and builds are complete through STEP 4. The
-phone connected on 5 December; the profile build was exercised and the arm64
-release build installed at 21:30. The final-build device pass is partial, not
-BLOCKED. Batch B is **not started** (per task).
+**Batch:** A5 — CR-71 (fully free) and CR-72 (Sources shell + streaming restore), STEP 0–4.
+**Stop reason:** A5 code, specs, builds and docs are complete and tagged. The device pass is
+**11 PASS / 4 PARTIAL / 1 BLOCKED** — the phone disconnected before the release install and three
+toggles. Batch B is **not started** (per task).
 
 ## Position
 
 | Step | Status |
 |---|---|
-| STEP 0 baseline, backup, tag | DONE — `a464c53`, tag `batch-a4-start`; backup SHA-256 `43749E6B5CA1CA124F690132E92E41C5547461170408A425E93BF184648BAD25` |
-| STEP 1 specs, plan, decisions | DONE — `98aab6a`, `6170a75`, `42b0301` |
-| M1 CR-55 dock + CR-56 archive/removal | DONE — `8037926` |
-| M2 CR-63(c) first performance pass | DONE — `39baa4c` |
-| M3 CR-57/58/59 rails and See All | DONE — `ba98628` |
-| M4 CR-60 filters | DONE — `be1dc40` |
-| M5 CR-54 companions | DONE — `daa5d68` |
-| M6 CR-61/62 tokens, likes, notifications | DONE — `54aca78`; spec `23bfb6e` |
-| M7 CR-63 final aesthetic/performance | DONE — `2f742d1` |
-| STEP 3 device pass | **PARTIAL** — profile exercised at 411 dp (Home, reading tabs, My List, See All, filters); release installed; remaining items listed in the device checks |
-| STEP 4 trace/report/handoff | DONE — this commit |
+| STEP 0 baseline, backup, tags, archives | DONE — `2d198d8`, tag `batch-a5-start`; backup SHA-256 `1FEC2F130771802A0FE555E971A412CFAFF8F94A924E239139C5DC47AA3BAC44` |
+| M1 CR-71 fully free | DONE — `a62fb79` |
+| M2 CR-72 Sources + streaming restore | DONE — `a62fb79` |
+| Specs, archives, register | DONE — `e74b35e`, `06501c5`, `9fbac17`, plus S91 SAMPLE note |
+| STEP 3 builds + device pass | DONE/PARTIAL — APKs hashed; profile APK exercised; release install blocked by USB disconnect |
+| STEP 4 trace/report/handoff | DONE — close-out commit, tag `batch-a5-complete` |
 | Batch B | NOT STARTED |
 
-Code head is `2f742d1`; the STEP 3/4 docs close-out commit sits on top.
+## What changed
 
-## Owner override that changes the product
-
-Live AniList is **off** (A4-D28). `lib/main.dart` leaves `MetadataService`
-unconfigured, so Home, Search, Genres and details use the local placeholder
-catalogue. Home renders the exact CR-57/CR-58 nine rails for Movies & Series,
-Anime, Manga and Novels — order, labels and chips — with local gradient artwork.
-The AniList code/queries/network allowlist remain in the tree for a later opt-in
-but are never wired at runtime.
-
-Settings copy still says metadata comes from AniList and the Online metadata
-toggle has no visible network effect; that relabel/removal is a Batch B decision.
+- **Fully free (CR-71).** No tokens, balance, ledger, Premium tier, subscription, paid gate,
+  rewarded ad, invite, daily reward, redeem surface, token price or lock remains in the app,
+  settings, strings, tests or assets. `TokenService` and the S74 screen are deleted; the dock no
+  longer has a Tokens tab or badge; Profile no longer has “Premium subscription” or
+  “Tokens & Premium”. All **143 companions are included**, Osage-chan stays default, and the
+  companion packages are byte-identical. `_dropRetiredTokenKeys()` drops old local keys once;
+  backup/restore ignores absent/unknown keys and never revives a balance.
+- **Sources shell (CR-72).** Dock is **Home, My List, Sources, Profile** plus the separate round
+  section switcher. S16 shows the glass “Sources” header, filter/sort and search actions,
+  Streaming/Manga/Novel tabs, “Search sources”, a PINNED header and the empty state “No sources
+  yet / More ways to add your own sources are coming.” There is **no** repository, provider,
+  extension, installer, scraper, resolver, catalogue, auto-update, remote-code or local media
+  feature in Sources.
+- **Streaming restored.** Movies & Series only, browsing-only. The Home row sits above Continue and
+  outside the nine content rails; See All says “Browsing only. Titles still play through your own
+  source”; provider pages, Customise Home, settings, routes, strings, tests and specs are restored
+  from `archive-streaming-services-2026-12-04`. Logos are the 94 user-provided PNGs plus
+  `manifest.json`; five providers without a file use a neutral initial tile. Catalogues are local
+  samples with a `SAMPLE` pill only in debug builds (`kDebugMode`); profile/release omit it.
+- **Archive/provenance.** Token/Premium archive tag/branch `archive-tokens-premium-2026-12-06`;
+  streaming archive tag/branch `archive-streaming-services-2026-12-04`. Restore steps are in
+  `docs/ARCHIVED_FEATURES.md`; logo provenance is in `docs/ASSET_INDEX.md`. No official logo was
+  drawn or recoloured. “Paramount+ Premium” is an official provider name, not an entitlement.
+- **Specs.** CR-71/72, D-TOK-68–72, economy spec archived, S74 archived, S16/S52/S91 restored,
+  S43/04 A5 addenda, and active screen specs purged of current paid gates. Counts remain
+  91 spec files / 82 active / 9 archived.
 
 ## Quality gates
 
 | Gate | Result |
 |---|---|
-| `flutter analyze` | **0 issues** |
-| `flutter test` | **407 passed** (`build_logs\a4_m7_full_tests3.txt`) |
+| `flutter analyze` | **0 issues** (`build_logs\a5_final_analyze.txt`) |
+| `flutter test` | **405 passed** (`build_logs\a5_final_tests.txt`) |
 | Companion generator | **143 companions, 2,422 frames, 53,547,587 B, 0 missing/mismatched/extra** |
-| Settings audit | **54 WIRED, 0 WIRED-LATER, 29 REMOVED**; static test passes |
-| Secrets / Firebase / keystores | None; `C:\MOVEXA_KEYS` untouched; debug signing only |
-| Network | Allowlist unchanged: AniList hosts + official YouTube embed hosts; AniList currently unused by product Home |
-| Provider/scraper/resolver/source system | None; playback is a user-picked local file; trailer is the official embed |
-| Streaming services | Removed from product; archive tag/branch/zip exist and open |
-| Deferred features | Not built or exposed; Sources tab stays removed |
+| Token/Premium scan | 0 paid-surface hits in code/tests; only official provider names “ITVX Premium”, “Paramount+ Premium” and “YouTube Premium” |
+| Ad/payment SDK | none in `pubspec.yaml` |
+| Secrets / keystores | none in tree; `C:\MOVEXA_KEYS` untouched; debug signing only |
+| Network | allowlist unchanged (AniList + YouTube hosts); AniList still disabled |
+| Sources install/remote code | none |
+| Device | **11 PASS / 4 PARTIAL / 1 BLOCKED**; no crash/ANR in `logcat` |
 
 ## APKs
 
 | APK | Bytes | SHA-256 |
 |---|---:|---|
-| `build\app\outputs\flutter-apk\app-profile.apk` | **151,234,652** | `630FC10B369D0E8E4994C1248FC78ED3B75DF392680B2BFE76B102F45A7F9666` |
-| `build\app\outputs\flutter-apk\app-arm64-v8a-release.apk` | **92,673,629** | `1B57C91961429FE79D35B9E7723250156322C8CE4679FFB0F9E2E9450E16B17B` |
-| Release armeabi-v7a | 90,250,097 | built |
-| Release x86_64 | 94,196,985 | built |
+| `build\app\outputs\flutter-apk\app-profile.apk` | **176,278,677** | `C0562219CD4F2257F4A28A07EEB036B147C150000BAEE080AA04814D0D8A3F97` |
+| `build\app\outputs\flutter-apk\app-arm64-v8a-release.apk` | **93,921,241** | `0B6010225D7CF9F4865875A3E2FF0F6645ED43EEF00105B542DD35E1F5B90222` |
+| `build\app\outputs\flutter-apk\app-armeabi-v7a-release.apk` | 91,514,097 | `AC4D00963763016FF6B6CA5485E27B19C36DEF0262801F62B283BDC14A0B051B` |
+| `build\app\outputs\flutter-apk\app-x86_64-release.apk` | 95,444,597 | `D504F2DB25D438291898964F0F46580C452DB1CF724E15460402ACB1864DAF22` |
 
-Release delta vs A3: −1,778,361 B (−1.9 %). Profile delta: −24,452,606 B
-(−13.9 %). Companion payload is 57.8 % of the release APK.
+Built with `flutter build apk --profile` and `flutter build apk --release --split-per-abi`.
+No keystore or `key.properties` was created.
 
 ## Device run
 
-**Device:** Samsung SM-A217F `RZ8N824RNGF`, Android 12 / SDK 31, 720 × 1600 px,
-280 dpi, 60 Hz. Attached on 5 Dec at 20:39.
+**Device:** Samsung SM-A217F `RZ8N824RNGF`, Android 12 / SDK 31, 720 × 1600 px, 280 dpi,
+gesture navigation. The profile APK was installed with `adb install -r -d` because the phone held a
+higher test `versionCode`; no uninstall, `pm clear` or data wipe was done.
 
-Final-build evidence: `build_logs\a4_install_check.png` (profile picker),
-`a4_final_home4.png` (Home rails/chips, collapsed dock), `a4_final_anime2.png`,
-`a4_final_manga.png`, `a4_final_novels.png`, `a4_check_mylist.png`,
-`a4_seeall_pane.png` (411 dp two-pane See All), `a4_seeall_final.png` (no-chip
-grid), `a4_filters_final.png` and `a4_filter_applied2.png` (live count 103→24).
-The arm64 release APK was installed at 21:30; its read-only Tokens/likes/
-notifications/Kids states were not reopened.
+Observed: Who's watching; Home with the streaming row and user-provided logos; four-icon dock plus
+round switcher; Sources header/actions/tabs/search/PINNED/empty state; Manga and Novel switching;
+no-match search; filter sheet; See All copy and neutral tiles; provider page; Profile with no token,
+Premium or subscription surface; all 143 companions included. `logcat` had no MOVEXA FATAL or ANR.
 
-Still MANUAL: file picker/playback, trailer audio, airplane mode, system
-reduce-motion timing, physical 360 dp and 1080 × 2256 layouts.
+Open gaps (documented in `docs\BATCH_A5_DEVICE_CHECKS.md`):
 
-## Performance (profile, 60 Hz, budget 16.67 ms)
+1. Install `app-arm64-v8a-release.apk` and confirm a provider page has no SAMPLE pill.
+2. Photograph a debug build's provider page to see the SAMPLE pill (unit test covers it).
+3. Capture Settings: no Tokens & Premium row; Services & trackers still opens Streaming services.
+4. Toggle reduce motion and Performance mode; confirm Sources selection and the streaming row stay
+   static/cheap, then clear `/sdcard/MOVEXA_TEST/`.
 
-AniList-off local profile build:
-
-| Scenario | Janky | p90 | Frames |
-|---|---:|---:|---:|
-| Home steady scroll | 2.0 % | 14.84 ms | 306 |
-| Home first pass | 17.4 % | 19.95 ms | 304 |
-| Home rapid reversal | 5.3 % | 15.42 ms | 300 |
-| My List | 3.3–5.6 % | 15.67–16.18 ms | 301–302 |
-
-A3 baseline Home median was 3.3 % / p90 14.16 ms; its worst window was 25.7 %.
-The cold A4 first pass is still above 15 %. See All, title and forward route
-settle were not re-measured.
-
-Final-build device sample (profile): best Home **3.6 % / p90 15.12 ms** (304
-frames); first pass 29.0 % / 29.93 ms; second window 24.6 % / 23.94 ms; five
-slow swipes 49.8 % / 36.56 ms; My List 11-frame transition 100 % / 73.73 ms.
-PSS **161,967 KB**. Only the best Home window met the target on the device; the
-phone was at 15–18 % battery and ADB input injection adds load.
-
-## Status summary
-
-- Trace: **18 DONE, 3 PARTIAL, 0 UNVERIFIED-ON-DEVICE, 0 NEEDS-FILE, 0
-  BLOCKED**.
-- PARTIAL: CR-54e (no final-build frame sequence), CR-63c performance coverage
-  and the A3 Home performance leftover.
-- Screens without a verified visual reference: **S74, S85, S87, S88**; S91 is
-  archived. Built from spec/kit and flagged.
-- The dock is Home · My List · Tokens · Profile, plus the round switcher.
+The USB device disconnected after the profile-menu check (24 % battery, 2.3 GB free) and did not
+reconnect. Captures are in `D:\MOVEXA\visual_ref\verify\` and are not committed.
 
 ## What the user must provide or decide
 
-1. **Batch B accounts/backend** for identity, sync, notification delivery, real
-   like/comment counts and the server-authoritative token ledger.
-2. **Ad provider and consent** for the rewarded-ad card; Kids Mode stays clean.
-3. **Real Now Playing data**; current ordering is a labelled sample.
-4. **Movies & Series metadata provider**, and whether AniList should ever be
-   re-enabled.
-5. **AniList terms** and **YouTube embed privacy notice** before distribution.
-6. **Companion art rights** and the package choice for Osage/Hitori.
-7. Confirm the daily/invite/token values, Length thresholds, “Official links”
-   treatment, and whether to delete the dormant AniList code/copy/assets.
+1. **Batch B source system:** repositories, installation, remote code, threat model and moderation
+   — deliberately absent from A5. Requires a new CR and explicit approval.
+2. **Local media playback:** the picker/player half of the original CR-72 scope is deferred.
+3. **Real provider metadata and catalogues**; current provider pages are local samples.
+4. **Provider logo rights** for the user-provided set, and any replacement art.
+5. **Accounts/sync, comments backend, notification delivery** and any real like/comment counts.
+6. **Manga/Novel sources** (tabs are empty shells in A5).
+7. Whether the dormant AniList code/copy/assets should be removed; live AniList stays off.
+8. **YouTube embed privacy notice** before distribution, and companion art rights.
 
 ## Next session — exact steps
 
 1. **Do not start Batch B** unless explicitly asked.
-2. Confirm `RZ8N824RNGF` is authorised with `adb devices -l`; the arm64 release
-   build is installed.
-3. Check the release “coming with accounts” states, the like heart without a
-   demo count, the empty notifications inbox, and Kids Mode.
-4. Re-run See All at 360 dp and 1080×2256; check the Filters badge and active
-   chips after Apply.
-5. Re-run the companion hold menu/effects and the dock collapse on My List,
-   Search, title and Settings.
-6. Measure See All, title and forward route settle with `MOVEXA_FRAMES`.
-7. Pull and delete `/sdcard/MOVEXA_TEST/*`; keep captures out of git.
-8. Update the device-check statuses and this handoff; commit and stop.
+2. Confirm `RZ8N824RNGF` with `adb devices -l`.
+3. Install `app-arm64-v8a-release.apk` with `adb install -r -d`; verify no SAMPLE pill on a provider
+   page and no paid surface anywhere.
+4. Capture Settings; confirm no Tokens & Premium row and that the streaming entry opens S52.
+5. Toggle reduce motion and Performance mode; re-check Sources and the Home streaming row.
+6. Clear `/sdcard/MOVEXA_TEST/`; keep captures out of git.
+7. Update the four partial rows in `docs\BATCH_A5_DEVICE_CHECKS.md` and this handoff; commit.
 
 ## Key files
 
-- `docs/BATCH_A4_STATE.md` — milestone hashes, builds, exact resume position.
-- `docs/BATCH_A4_TRACE.md` — requirement-by-requirement status.
-- `docs/BATCH_A4_REPORT.md` — summary, performance, APKs, deviations, ASK.
-- `docs/BATCH_A4_DEVICE_CHECKS.md` — device checklist and partial final-build evidence.
-- `docs/BATCH_A4_DECISIONS.md` — A4-D01–A4-D28.
-- `docs/BATCH_A4_PLAN.md` — milestone plan.
-- `docs/SETTINGS_AUDIT.md` — refreshed settings audit.
-- `docs/ARCHIVED_FEATURES.md` — streaming archive restore steps.
+- `docs/BATCH_A5_STATE.md` — live state, commits, gates and device gaps.
+- `docs/BATCH_A5_TRACE.md` — requirement-by-requirement record and commit trail.
+- `docs/BATCH_A5_REPORT.md` — outcome, verification, overrides, APKs.
+- `docs/BATCH_A5_DEVICE_CHECKS.md` — device checklist and exact evidence.
+- `docs/BATCH_A5_DECISIONS.md` — A5-D01–A5-D14.
+- `docs/BATCH_A5_PLAN.md` — milestones and verification plan.
+- `docs/BATCH_B_NOTES.md` — deferred Batch B scope and guardrails.
+- `docs/ARCHIVED_FEATURES.md` — token/streaming archive restore steps.
+- `docs/ASSET_INDEX.md` — asset provenance, including the streaming logos.
+- `lib/features/sources/sources_screen.dart` — Sources shell.
+- `lib/features/settings/streaming_provider_screen.dart` — provider page with debug SAMPLE pill.
+- `lib/core/settings/app_settings.dart` — `_dropRetiredTokenKeys()` migration.
 
 ## Rules that still apply
 
-AniList is metadata only when re-enabled; no provider, scraper, resolver, source
-system or stream extraction. HTTPS allowlist only; no secrets, Firebase,
-keystores or `key.properties`; `C:\MOVEXA_KEYS` is never touched. The kit and
-`user_assets` are read-only. The 143 companion packages must stay byte-identical.
-Reduce motion and Performance mode must be respected. Never mark DONE without
-evidence. Captures and `build_logs\` stay out of git. Batch B is not started.
+MOVEXA is fully free; no token, Premium, ad, billing or payment surface may be reintroduced.
+Streaming is browsing-only and limited to Movies & Series; no provider, scraper, resolver, stream
+extraction or remote-code installation. HTTPS allowlist only; no secrets, Firebase, keystores or
+`key.properties`; `C:\MOVEXA_KEYS` is never touched. The kit and `user_assets` are read-only. The
+143 companion packages must stay byte-identical. Reduce motion and Performance mode must be
+respected. Never mark DONE without evidence. Captures and `build_logs\` stay out of git. Batch B is
+not started.
