@@ -8,12 +8,12 @@ are untouched.
 - Companions: **143**
 - Bundled frames: **2422**
 - Bundled bytes: **53,547,587**
-- Free companion: **Hitori Gotou** (`hitori`)
+- Free companion: **Osage-chan** (`16xux7jd`)
 - Locked price: **90 tokens**
 
 | # | Provider | Companion | Source | State | Frames | Preview | Bytes |
 |---|---|---|---|---|---|---|---|
-| 1 | `hitori` | Hitori Gotou | Bocchi the Rock! | Free | 34 | frame07.png | 488,206 |
+| 1 | `hitori` | Hitori Gotou | Bocchi the Rock! | Locked · 90 | 34 | frame07.png | 488,206 |
 | 2 | `dazai` | Osamu Dazai | Bungou Stray Dogs | Locked · 90 | 30 | frame10.png | 426,588 |
 | 3 | `gojo` | Satoru Gojo | Jujutsu Kaisen | Locked · 90 | 30 | frame01.png | 395,452 |
 | 4 | `bhkc3n31` | 2B | NieR: Automata | Locked · 90 | 16 | frame01.png | 373,269 |
@@ -109,7 +109,7 @@ are untouched.
 | 94 | `b39es6m8` | Neuvillette | Genshin Impact | Locked · 90 | 16 | frame01.png | 550,331 |
 | 95 | `dj2trrho` | Nezuko Kamado | Demon Slayer | Locked · 90 | 24 | frame01.png | 512,114 |
 | 96 | `3h1mmi13` | Nino Nakano | The Quintessential Quintuplets | Locked · 90 | 23 | frame01.png | 795,222 |
-| 97 | `16xux7jd` | Osage-chan | Original / Inabakumori | Locked · 90 | 16 | frame01.png | 186,442 |
+| 97 | `16xux7jd` | Osage-chan | Original / Inabakumori | Free | 16 | frame01.png | 186,442 |
 | 98 | `cildshae` | Oxygen | Original | Locked · 90 | 13 | frame01.png | 226,491 |
 | 99 | `1kg5zkae` | Paul McCartney | The Beatles | Locked · 90 | 16 | frame01.png | 235,110 |
 | 100 | `0ynfqcj7` | PC Import Assistant | Sample pack | Locked · 90 | 24 | frame01.png | 497,850 |

@@ -5,7 +5,7 @@
 **Position:** STEP 0 complete. STEP 1 complete (spec commit `98aab6a` in `SPEC_V2`; plan and
 decisions written). STEP 2 M1 complete (CR-55 dock + CR-56 streaming removal). M2 complete
 (CR-63(c) first performance pass). M3 complete (CR-57/58/59 rails and See All). M4 complete
-(CR-60 Filters V3). Next: M5.
+(CR-60 Filters V3). M5 complete (CR-54 Companions V2). Next: M6.
 **Batch B:** not started (per task).
 
 ## Baseline
@@ -117,17 +117,45 @@ decisions written). STEP 2 M1 complete (CR-55 dock + CR-56 streaming removal). M
   sections), `a4_m4_sheet_sort.png`, `a4_m4_sheet_country.png` (Country = Japanese, Apply · 3),
   `a4_m4_sheet_genres2.png` (genre search "act") and `a4_m4_seeall_chip.png` (active
   `Country · Japanese` chip, Reset, 3 titles, Filters badge 1); phone copies deleted.
+- M5 CR-54a: Osage-chan (`16xux7jd`) is the one free companion; Hitori Gotou is locked at
+  **90 tokens** (A4-D17). `CompanionLibrary.freeCompanion` drives the default, reset and
+  locked-art fallback; the gallery opens with Osage first. Generator `FREE_COMPANION_ID` changed,
+  seed/map regenerated, and the byte check still reports **143 companions / 2,422 frames /
+  53,547,587 B, 0 mismatched**.
+- M5 CR-54b/c: `CompanionBehavior` now has the A4-D09 clocks (Sit 20 s, Sleep 40 s, Walk 15 s,
+  Joy/Dance 12 s, Smile/Greet 4 s), weighted idle flavours, settle-vs-wander cycles and
+  interruption rules. `CompanionOverlay` bridges states with transforms only (0.22 s fade/pop,
+  anticipation squash, landing recovery, breath, eased facing). Per the user's A4-D21 override,
+  the pre-M5 touch map is back: a 550 ms hold opens the action menu, a tap pets, a double tap
+  cheers, and drag/throw moves the companion. The menu still closes with a 150 ms fade on one
+  option tap, closes on outside tap, and a tap on a held pose reacts in place.
+- M5 CR-54d: `CompanionEffectSystem` now pools eight original vector effect kinds (hearts,
+  sparkles, stars, sweat, notes, zzz, blush, confetti) with a 64-particle cap and one painter;
+  Settings > Companion and artwork has a persisted **Special effects** switch (default On,
+  A4-D20), and Performance/reduced motion suppress the layer.
+- M5 tests: new `test/batch_a4_m5_test.dart` (swap/lock, timings, interruption, idle variety,
+  hold-open menu/close/outside tap, held-pose reaction, pooled effects, static full opacity);
+  updated `batch_a2_m6_test.dart` and `batch_a3_cr47_test.dart` for Osage and the restored hold
+  gesture. `flutter analyze` 0; full `flutter test` **386 passed**; arm64 debug APK
+  **209,397,847 B** (SHA-256 `CCD3AE1331C6A03AC8E98767DAEC5859F30230C498FFE131D73A0294AB74AAA3`).
+- M5 device evidence on `RZ8N824RNGF`: `build_logs\a4_m5_gallery.png` (Osage first and “Free”,
+  Hitori unlocked on this test profile, 143 companions and 3 unlocked), `a4_m5_menu.png` (the
+  action menu opened by a 550 ms hold; all 13 actions and the Companions shortcut),
+  `a4_m5_sit.png` (menu closed and seated), `a4_m5_after_sit.png` (automatic behaviour after the
+  hold), `a4_m5_effects.png` (hearts above the head after petting) and
+  `a4_m5_settings.png` (Special effects switch On). Phone captures were deleted from
+  `/sdcard/MOVEXA_TEST`; local captures stay out of git. Hitori's 90-token price and the release
+  lock are covered by `test/batch_a4_m5_test.dart`.
 
 ## In flight
 
-- None. M4 is committed after this state update; next is M5.
+- None. M5 is committed after this state update; next is M6.
 
 ## Next
 
-1. M5: CR-54 companions (single free companion, 143 packages byte-identical, action timings).
-2. M6: CR-61/CR-62 tokens, likes and notifications.
-3. M7: CR-63 aesthetic/performance/APK pass.
-4. STEP 3 device verification/performance/release APK, then STEP 4 trace/report/handoff/scans.
+1. M6: CR-61/CR-62 tokens, likes and notifications.
+2. M7: CR-63 aesthetic/performance/APK pass.
+3. STEP 3 device verification/performance/release APK, then STEP 4 trace/report/handoff/scans.
 
 ## Known problems
 

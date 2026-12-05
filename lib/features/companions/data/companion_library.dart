@@ -76,9 +76,10 @@ enum CompanionUnlockResult {
 
 /// Companion preferences, the unlocked shelf and the token boundary.
 ///
-/// Hitori Gotou is the one free companion. Everything else stays locked at its
-/// token price and unlocks only through the existing ledger (mock in debug and
-/// profile builds, read-only "coming with accounts" in release).
+/// Osage-chan is the one free companion. Hitori Gotou and everything else stay
+/// locked at the flat token price and unlock only through the existing ledger
+/// (mock in debug and profile builds, read-only "coming with accounts" in
+/// release).
 class CompanionLibrary {
   CompanionLibrary({
     required this.settings,
@@ -93,14 +94,26 @@ class CompanionLibrary {
   static const String scopeKey = 'companion.scope';
   static const String idleKey = 'companion.idle';
   static const String fpsKey = 'companion.fps';
+  static const String effectsKey = 'companion.effects';
   static const String unlockedKey = 'companion.unlocked';
 
   final AppSettingsController settings;
   final TokenService tokens;
 
-  List<CompanionSeed> get companions => kCompanions;
+  /// Free first so the gallery opens on the one companion that needs no
+  /// unlock; the rest keep the supplied order.
+  List<CompanionSeed> get companions => <CompanionSeed>[
+        freeCompanion,
+        for (final CompanionSeed seed in kCompanions)
+          if (!seed.free) seed,
+      ];
 
-  CompanionSeed get firstCompanion => kCompanions.first;
+  CompanionSeed get freeCompanion =>
+      kCompanions.firstWhere((CompanionSeed seed) => seed.free);
+
+  /// Kept for callers that only need a safe default; it is the free companion,
+  /// not necessarily the first seed in the supplied catalogue.
+  CompanionSeed get firstCompanion => freeCompanion;
 
   int get count => kCompanions.length;
 
@@ -192,6 +205,12 @@ class CompanionLibrary {
 
   void setReactions(bool value) => settings.setPrefBool(reactionsKey, value);
 
+  /// CR-54d: cute vector effects are on by default; Performance mode and
+  /// reduced motion still suppress them in the overlay.
+  bool get effects => settings.getPref<bool>(effectsKey, true);
+
+  void setEffects(bool value) => settings.setPrefBool(effectsKey, value);
+
   CompanionShowScope get scope =>
       CompanionShowScope.fromStorage(settings.getPref<String?>(scopeKey, null));
 
@@ -227,6 +246,7 @@ class CompanionLibrary {
       scopeKey,
       idleKey,
       fpsKey,
+      effectsKey,
     ]);
     settings.setCompanionEnabled(true);
   }

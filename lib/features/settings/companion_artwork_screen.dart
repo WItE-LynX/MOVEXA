@@ -32,14 +32,16 @@ class CompanionArtworkScreen extends StatelessWidget {
             settings.resetCompanionArtwork();
           },
           resetMessage:
-              'Companion returns on with Hitori, medium size, normal speed, '
-              'Home and browsing, wander and 30 fps. Decorative artwork '
-              'returns off. Unlocked companions and tokens are kept.',
+              'Companion returns on with Osage-chan, medium size, normal '
+              'speed, Home and browsing, wander and 30 fps. Special effects '
+              'return on and decorative artwork returns off. Unlocked '
+              'companions and tokens are kept.',
           children: <Widget>[
             const InfoBanner(
-              message: 'Hitori Gotou is free. Every other companion unlocks '
-                  'with tokens in debug and profile builds; release builds '
-                  'wait for accounts. All art stays on the device.',
+              message: 'Osage-chan is free. Hitori Gotou and every other '
+                  'companion unlock with tokens in debug and profile builds; '
+                  'release builds wait for accounts. All art stays on the '
+                  'device.',
             ),
             const SettingsSectionLabel('Companion', icon: Icons.auto_awesome),
             SettingsCard(
@@ -125,6 +127,15 @@ class CompanionArtworkScreen extends StatelessWidget {
                       'Tap, double-tap and drag responses; hold for poses',
                   value: library.reactions,
                   onChanged: library.setReactions,
+                ),
+                SettingsSwitchTile(
+                  key: const ValueKey<String>('companion-effects'),
+                  icon: Icons.auto_awesome_outlined,
+                  title: 'Special effects',
+                  subtitle: 'Hearts, sparkles, notes and sleep Zs; off in '
+                      'Performance mode and reduced motion',
+                  value: library.effects,
+                  onChanged: library.setEffects,
                 ),
               ],
             ),

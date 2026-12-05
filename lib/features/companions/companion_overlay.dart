@@ -248,17 +248,30 @@ class _CompanionStageState extends State<CompanionStage>
   double _targetY = 0;
   double _velocityX = 0;
   double _velocityY = 0;
+  double _pendingVelocityX = 0;
+  double _pendingVelocityY = 0;
   bool _airborne = false;
+  bool _pendingThrow = false;
   bool _dragging = false;
   bool _initialised = false;
   bool _verticalWalk = false;
   bool _panelOpen = false;
+  bool _panelFading = false;
   bool _holdFired = false;
   Timer? _holdTimer;
+  Timer? _panelFadeTimer;
   String _lastPrecacheKey = '';
   String _pose = 'idle';
   int _frameIndex = 0;
   double _clipSeconds = 0;
+  double _facing = 1;
+  double _transition = 1;
+  double _landing = 0;
+  double _bounce = 0;
+  double _breath = 0;
+  double _anticipation = 0;
+  double _reactionPulse = 0;
+  double _ambientEffectTimer = 0;
 
   CompanionSeed get _seed => widget.library.activeCompanion;
 
@@ -266,6 +279,8 @@ class _CompanionStageState extends State<CompanionStage>
       !widget.motionEnabled ||
       widget.settings.performanceModeOn ||
       widget.settings.motionDisabled;
+
+  bool get _effectsEnabled => widget.library.effects && !_staticMode;
 
   int get _fpsCap =>
       widget.settings.performanceModeOn ? 12 : widget.library.frameRateCap;
@@ -329,7 +344,8 @@ class _CompanionStageState extends State<CompanionStage>
     if (!oldWidget.active && widget.active) {
       _precacheActive();
     }
-    if (!widget.active) _panelOpen = false;
+    if (!widget.active) _closePosePanel(animate: false);
+    if (!widget.library.effects) _effects.clear();
     if (!_staticMode) _precacheActive();
     _syncTicker();
   }
@@ -337,6 +353,7 @@ class _CompanionStageState extends State<CompanionStage>
   @override
   void dispose() {
     _holdTimer?.cancel();
+    _panelFadeTimer?.cancel();
     _ticker.dispose();
     super.dispose();
   }
@@ -385,10 +402,21 @@ class _CompanionStageState extends State<CompanionStage>
     _pose = 'idle';
     _verticalWalk = false;
     _airborne = false;
+    _pendingThrow = false;
     _dragging = false;
     _panelOpen = false;
+    _panelFading = false;
     _holdFired = false;
     _holdTimer?.cancel();
+    _panelFadeTimer?.cancel();
+    _facing = 1;
+    _transition = 1;
+    _landing = 0;
+    _bounce = 0;
+    _breath = 0;
+    _anticipation = 0;
+    _reactionPulse = 0;
+    _ambientEffectTimer = 0;
   }
 
   void _precacheActive() {
@@ -453,8 +481,32 @@ class _CompanionStageState extends State<CompanionStage>
   void _update(double dt) {
     final Rect bounds = _currentBounds;
 
+    // Visual timers run even while dragging or throwing.
+    _transition = math.min(1, _transition + dt / 0.22);
+    _landing = math.min(1, _landing + dt / 0.4);
+    _bounce = math.max(0, _bounce - dt / 0.28);
+    _reactionPulse = math.max(0, _reactionPulse - dt / 0.26);
+    if (!_staticMode && _pose == 'idle' && !_dragging) {
+      _breath += dt;
+    }
+    _updateAmbientEffects(dt);
+
     if (_dragging) {
       _advanceClip(dt);
+      setState(() {});
+      return;
+    }
+
+    if (_pendingThrow) {
+      _anticipation = math.max(0, _anticipation - dt);
+      _advanceClip(dt);
+      if (_anticipation <= 0) {
+        _pendingThrow = false;
+        _airborne = true;
+        _velocityX = _pendingVelocityX;
+        _velocityY = _pendingVelocityY;
+        _clipSeconds = 0;
+      }
       setState(() {});
       return;
     }
@@ -470,9 +522,16 @@ class _CompanionStageState extends State<CompanionStage>
       _y = step.position.dy;
       _velocityX = step.velocity.dx;
       _velocityY = step.velocity.dy;
+      if (step.bounced) _bounce = 1;
       if (step.settled) {
         _airborne = false;
+        _landing = 0;
         _behavior.land();
+        if (_effectsEnabled) {
+          final Offset head = _headPosition();
+          _effects.sparkles(head, count: 4, color: _sparkleColor);
+          _effects.stars(head, count: 2, color: _sparkleColor);
+        }
       }
       _advanceClip(dt);
       setState(() {});
@@ -481,7 +540,7 @@ class _CompanionStageState extends State<CompanionStage>
 
     _behavior.update(dt, canWander: !_panelOpen);
     if (_behavior.consumeWalkRequest()) {
-      _pickTarget(bounds);
+      _pickTarget(bounds, near: _behavior.consumeShuffleRequest());
     }
     if (_behavior.moving) {
       final double dx = _targetX - _x;
@@ -502,24 +561,87 @@ class _CompanionStageState extends State<CompanionStage>
       _x = _x.clamp(bounds.left, bounds.right);
       _y = _y.clamp(bounds.top, bounds.bottom);
     }
+    final double targetFacing = _behavior.facingRight ? 1 : -1;
+    _facing += (targetFacing - _facing) * math.min(1, dt * 14);
+    if ((_facing - targetFacing).abs() < 0.02) _facing = targetFacing;
     _advanceClip(dt);
     setState(() {});
   }
 
-  void _pickTarget(Rect bounds) {
-    _targetX = bounds.left + _random.nextDouble() * bounds.width;
-    if (widget.library.roamAnywhere) {
-      _targetY = bounds.top + _random.nextDouble() * bounds.height;
+  void _updateAmbientEffects(double dt) {
+    if (!_effectsEnabled) {
+      _ambientEffectTimer = 0;
+      return;
+    }
+    if (_pose != 'sleep' && _pose != 'joy' && _pose != 'smile') {
+      _ambientEffectTimer = 0;
+      return;
+    }
+    _ambientEffectTimer -= dt;
+    if (_ambientEffectTimer > 0) return;
+    final Offset head = _headPosition();
+    if (_pose == 'sleep') {
+      _effects.sleepZ(head, color: _sparkleColor);
+      _ambientEffectTimer = 2.0;
+    } else if (_pose == 'joy') {
+      _effects.notes(head, count: 1, color: _sparkleColor);
+      _ambientEffectTimer = 2.4;
     } else {
-      _targetY = bounds.bottom;
+      _effects.notes(head, count: 1, color: _seed.accentColor);
+      _ambientEffectTimer = 3.0;
+    }
+  }
+
+  void _spawnForPose(String pose) {
+    if (!_effectsEnabled) return;
+    final Offset head = _headPosition();
+    switch (pose) {
+      case 'joy':
+        _effects.sparkles(head, count: 5, color: _sparkleColor);
+        _effects.stars(head, count: 3, color: _sparkleColor);
+        _effects.confetti(head, count: 4, color: _seed.accentColor);
+        _ambientEffectTimer = 1.4;
+        break;
+      case 'smile':
+        _effects.notes(head, color: _sparkleColor);
+        _ambientEffectTimer = 2.4;
+        break;
+      case 'sleep':
+        _effects.sleepZ(head, count: 2, color: _sparkleColor);
+        _ambientEffectTimer = 2.0;
+        break;
+      case 'sit':
+        _effects.hearts(head, count: 1, color: _seed.accentColor);
+        break;
+    }
+  }
+
+  void _pickTarget(Rect bounds, {bool near = false}) {
+    if (near) {
+      _targetX = (_x + _random.nextDouble() * 120 - 60)
+          .clamp(bounds.left, bounds.right);
+      _targetY = (_y + _random.nextDouble() * 40 - 20)
+          .clamp(bounds.top, bounds.bottom);
+    } else {
+      _targetX = bounds.left + _random.nextDouble() * bounds.width;
+      if (widget.library.roamAnywhere) {
+        _targetY = bounds.top + _random.nextDouble() * bounds.height;
+      } else {
+        _targetY = bounds.bottom;
+      }
     }
     if ((_targetX - _x).abs() > 1) _behavior.facingRight = _targetX > _x;
   }
 
   void _advanceClip(double dt) {
-    _pose = _verticalWalk && _behavior.moving
+    final String nextPose = _verticalWalk && _behavior.moving
         ? (_targetY > _y ? 'walk_front' : 'walk_back')
         : _behavior.pose;
+    if (nextPose != _pose) {
+      _pose = nextPose;
+      _transition = 0;
+      _spawnForPose(nextPose);
+    }
     final CompanionClip clip = _seed.clip(_pose);
     final double speed = widget.library.speed.scale;
     _clipSeconds += dt * speed;
@@ -553,8 +675,45 @@ class _CompanionStageState extends State<CompanionStage>
     _pose = _behavior.pose;
     _frameIndex = 0;
     _clipSeconds = 0;
+    _transition = 0;
   }
 
+  void _openPosePanel() {
+    if (!mounted || !widget.active || _panelOpen) return;
+    _holdTimer = null;
+    _holdFired = true;
+    _panelFadeTimer?.cancel();
+    _haptic(HapticFeedback.mediumImpact);
+    setState(() {
+      _panelOpen = true;
+      _panelFading = false;
+    });
+  }
+
+  void _closePosePanel({bool animate = true}) {
+    if (!_panelOpen && !_panelFading) return;
+    _panelFadeTimer?.cancel();
+    if (!animate) {
+      setState(() {
+        _panelOpen = false;
+        _panelFading = false;
+      });
+      return;
+    }
+    setState(() {
+      _panelOpen = false;
+      _panelFading = true;
+    });
+    _panelFadeTimer = Timer(const Duration(milliseconds: 150), () {
+      if (!mounted) return;
+      setState(() => _panelFading = false);
+    });
+  }
+
+  /// The pre-CR-54 touch map stays: hold opens the action menu, a tap pets,
+  /// a double tap cheers, and a drag/throw moves the companion. While a
+  /// deliberate pose is held a tap still gives a small in-place reaction so
+  /// the pose is never cancelled by curiosity.
   void _onTapDown(TapDownDetails details) {
     if (!widget.active) return;
     _holdTimer?.cancel();
@@ -567,23 +726,15 @@ class _CompanionStageState extends State<CompanionStage>
     _holdTimer = null;
   }
 
-  void _openPosePanel() {
-    if (!mounted || !widget.active || _panelOpen) return;
-    _holdTimer = null;
-    _holdFired = true;
-    _haptic(HapticFeedback.mediumImpact);
-    setState(() => _panelOpen = true);
-  }
-
-  void _closePosePanel() {
-    if (!_panelOpen) return;
-    setState(() => _panelOpen = false);
-  }
-
   void _onTap() {
     _cancelHold();
     if (_holdFired) {
       _holdFired = false;
+      return;
+    }
+    if (!widget.active) return;
+    if (_behavior.holdsPose) {
+      _reactInPlace();
       return;
     }
     if (!widget.library.reactions) return;
@@ -591,8 +742,24 @@ class _CompanionStageState extends State<CompanionStage>
     if (_staticMode) return;
     _behavior.tap();
     _clipSeconds = 0;
-    _effects.hearts(_headPosition(), color: _seed.accentColor);
+    if (_effectsEnabled) {
+      _effects.hearts(_headPosition(), color: _seed.accentColor);
+    }
     _applyPoseNow();
+    setState(() {});
+    _syncTicker();
+  }
+
+  void _reactInPlace() {
+    if (!widget.library.reactions) return;
+    _haptic(HapticFeedback.selectionClick);
+    if (_staticMode) return;
+    _reactionPulse = 1;
+    if (_effectsEnabled) {
+      final Offset head = _headPosition();
+      _effects.hearts(head, count: 2, color: _seed.accentColor);
+      _effects.blush(head, color: _seed.accentColor);
+    }
     setState(() {});
     _syncTicker();
   }
@@ -603,11 +770,16 @@ class _CompanionStageState extends State<CompanionStage>
     if (!widget.library.reactions) return;
     _haptic(HapticFeedback.lightImpact);
     if (_staticMode) return;
+    _closePosePanel();
     _behavior.doubleTap();
     _clipSeconds = 0;
-    final Offset head = _headPosition();
-    _effects.sparkles(head, color: _sparkleColor);
-    _effects.hearts(head, color: _seed.accentColor);
+    if (_effectsEnabled) {
+      final Offset head = _headPosition();
+      _effects.sparkles(head, count: 8, color: _sparkleColor);
+      _effects.hearts(head, count: 4, color: _seed.accentColor);
+      _effects.stars(head, count: 3, color: _sparkleColor);
+      _effects.confetti(head, count: 6, color: _seed.accentColor);
+    }
     _applyPoseNow();
     setState(() {});
     _syncTicker();
@@ -629,19 +801,14 @@ class _CompanionStageState extends State<CompanionStage>
     if (widget.settings.hapticsEnabled) unawaited(feedback());
   }
 
+  /// One option tap closes the menu immediately (short fade) and performs the
+  /// action. There is no second confirmation and no double firing.
   void _selectPose(String key) {
     _haptic(HapticFeedback.selectionClick);
+    _closePosePanel();
     _behavior.setManualPose(key);
     _applyPoseNow();
-    if (!_staticMode) {
-      if (key == 'joy') {
-        final Offset head = _headPosition();
-        _effects.sparkles(head, color: _sparkleColor);
-        _effects.hearts(head, color: _seed.accentColor);
-      } else if (key == 'smile') {
-        _effects.hearts(_headPosition(), color: _seed.accentColor);
-      }
-    }
+    _spawnForPose(_behavior.pose);
     setState(() {});
     _syncTicker();
   }
@@ -666,13 +833,17 @@ class _CompanionStageState extends State<CompanionStage>
   void _onPanStart(DragStartDetails details) {
     _holdTimer?.cancel();
     if (_holdFired) return;
-    _panelOpen = false;
+    _closePosePanel(animate: false);
     _dragging = true;
     _behavior.dragStart();
     _velocityX = 0;
     _velocityY = 0;
+    _pendingThrow = false;
     _airborne = false;
     _clipSeconds = 0;
+    if (_effectsEnabled) {
+      _effects.sweat(_headPosition(), color: _sparkleColor);
+    }
     _syncTicker();
     setState(() {});
   }
@@ -710,11 +881,23 @@ class _CompanionStageState extends State<CompanionStage>
       return;
     }
     final Offset velocity = CompanionThrow.velocityFromDrag(pixelsPerSecond);
-    _velocityX = velocity.dx;
-    _velocityY = velocity.dy;
-    _airborne = true;
+    _pendingVelocityX = velocity.dx;
+    _pendingVelocityY = velocity.dy;
     _behavior.dragEnd();
     _clipSeconds = 0;
+    if (velocity == Offset.zero) {
+      _pendingThrow = false;
+      _airborne = true;
+      _velocityX = 0;
+      _velocityY = 0;
+    } else {
+      // CR-54b anticipation: a short squash before the throw leaves.
+      _pendingThrow = true;
+      _anticipation = 0.12;
+      if (_effectsEnabled) {
+        _effects.sweat(_headPosition(), color: _sparkleColor);
+      }
+    }
     _syncTicker();
     setState(() {});
   }
@@ -772,15 +955,31 @@ class _CompanionStageState extends State<CompanionStage>
       ),
     );
 
-    final Widget sprite = Transform.scale(
-      scaleX: _behavior.facingRight ? 1 : -1,
-      alignment: Alignment.center,
-      child: Transform.scale(
-        scale: clip.scale,
-        alignment: Alignment.bottomCenter,
-        child: Transform.translate(
-          offset: Offset(frameShift, clipOffsetY),
-          child: spriteContent,
+    final double transition = _staticMode ? 1.0 : _transition;
+    final double landing = _staticMode ? 1.0 : _landing;
+    final double transitionEase = Curves.easeOutBack.transform(transition);
+    final double anticipate = (_anticipation / 0.12).clamp(0.0, 1.0);
+    final double squash = (1 - landing) * 0.12 + anticipate * 0.10;
+    final double breath = _staticMode ? 0 : math.sin(_breath * 2.4) * 0.008;
+    final double pop = 0.92 + 0.08 * transitionEase;
+    final double facing = _facing == 0 ? 1 : _facing;
+
+    final Widget sprite = Opacity(
+      opacity: (0.25 + 0.75 * transition).clamp(0.0, 1.0),
+      child: Transform.translate(
+        offset: Offset(0, _bounce * -4 - _reactionPulse * 2),
+        child: Transform.scale(
+          scaleX: facing * (pop + squash * 0.5 + breath),
+          scaleY: pop * (1 - squash) + breath,
+          alignment: Alignment.bottomCenter,
+          child: Transform.scale(
+            scale: clip.scale,
+            alignment: Alignment.bottomCenter,
+            child: Transform.translate(
+              offset: Offset(frameShift, clipOffsetY),
+              child: spriteContent,
+            ),
+          ),
         ),
       ),
     );
@@ -823,13 +1022,22 @@ class _CompanionStageState extends State<CompanionStage>
           ),
         ),
         if (_panelOpen)
+          Positioned.fill(
+            child: GestureDetector(
+              key: const ValueKey<String>('companion-menu-barrier'),
+              behavior: HitTestBehavior.translucent,
+              onTap: () => _closePosePanel(),
+            ),
+          ),
+        if (_panelOpen || _panelFading)
           _PosePanel(
             seed: _seed,
             currentPose: _behavior.pose,
             onPose: _selectPose,
-            onClose: _closePosePanel,
+            onClose: () => _closePosePanel(),
             onGallery: _openGallery,
             palette: palette,
+            opacity: _panelOpen ? 1 : 0,
             maxHeight: math.max(
               120,
               screen.height -
@@ -851,6 +1059,7 @@ class _PosePanel extends StatelessWidget {
     required this.onClose,
     required this.onGallery,
     required this.palette,
+    required this.opacity,
     required this.maxHeight,
   });
 
@@ -860,6 +1069,7 @@ class _PosePanel extends StatelessWidget {
   final VoidCallback onClose;
   final VoidCallback onGallery;
   final AppPalette palette;
+  final double opacity;
   final double maxHeight;
 
   @override
@@ -868,73 +1078,85 @@ class _PosePanel extends StatelessWidget {
     return Positioned(
       top: top,
       right: 10,
-      child: TapRegion(
-        onTapOutside: (_) => onClose(),
-        child: Material(
-          key: const ValueKey<String>('companion-pose-panel'),
-          color: palette.surface.withValues(alpha: 0.97),
-          elevation: 12,
-          shadowColor: palette.shadow,
-          borderRadius: BorderRadius.circular(12),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: 168,
-              maxHeight: math.max(180, maxHeight),
-            ),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(6),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  Wrap(
-                    spacing: 4,
-                    runSpacing: 3,
+      child: AnimatedOpacity(
+        opacity: opacity,
+        duration: const Duration(milliseconds: 150),
+        curve: Curves.easeOut,
+        child: IgnorePointer(
+          ignoring: opacity < 1,
+          child: TapRegion(
+            onTapOutside: (_) => onClose(),
+            child: Material(
+              key: const ValueKey<String>('companion-pose-panel'),
+              color: palette.surface.withValues(alpha: 0.97),
+              elevation: 12,
+              shadowColor: palette.shadow,
+              borderRadius: BorderRadius.circular(12),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: 168,
+                  maxHeight: math.max(180, maxHeight),
+                ),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(6),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
-                      for (final String key in CompanionBehavior.poseMenuOrder)
-                        _PoseButton(
-                          key: ValueKey<String>('companion-pose-$key'),
-                          label: key == 'close'
-                              ? 'Close'
-                              : seed.poseLabel(
-                                  key,
-                                  CompanionBehavior.defaultPoseLabels[key] ??
+                      Wrap(
+                        spacing: 4,
+                        runSpacing: 3,
+                        children: <Widget>[
+                          for (final String key
+                              in CompanionBehavior.poseMenuOrder)
+                            _PoseButton(
+                              key: ValueKey<String>('companion-pose-$key'),
+                              label: key == 'close'
+                                  ? 'Close'
+                                  : seed.poseLabel(
                                       key,
-                                ),
-                          selected: key == 'close'
-                              ? false
-                              : currentPose == key ||
-                                  (key == 'walk' &&
-                                      currentPose.startsWith('walk')),
-                          onTap: key == 'close' ? onClose : () => onPose(key),
-                          palette: palette,
+                                      CompanionBehavior
+                                              .defaultPoseLabels[key] ??
+                                          key,
+                                    ),
+                              selected: key == 'close'
+                                  ? false
+                                  : currentPose == key ||
+                                      (key == 'walk' &&
+                                          currentPose.startsWith('walk')),
+                              onTap:
+                                  key == 'close' ? onClose : () => onPose(key),
+                              palette: palette,
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 32,
+                        child: TextButton(
+                          key: const ValueKey<String>('companion-pose-gallery'),
+                          onPressed: onGallery,
+                          style: TextButton.styleFrom(
+                            backgroundColor:
+                                palette.accent.withValues(alpha: 0.14),
+                            foregroundColor: palette.accent,
+                            padding: EdgeInsets.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                          ),
+                          child: Text(
+                            'Companions',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.labelSmall,
+                          ),
                         ),
+                      ),
                     ],
                   ),
-                  const SizedBox(height: 4),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 32,
-                    child: TextButton(
-                      key: const ValueKey<String>('companion-pose-gallery'),
-                      onPressed: onGallery,
-                      style: TextButton.styleFrom(
-                        backgroundColor: palette.accent.withValues(alpha: 0.14),
-                        foregroundColor: palette.accent,
-                        padding: EdgeInsets.zero,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                      ),
-                      child: Text(
-                        'Companions',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.labelSmall,
-                      ),
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
           ),

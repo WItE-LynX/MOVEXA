@@ -80,8 +80,8 @@ class CompanionSeed {
   final int accent;
   final int order;
 
-  /// Hitori Gotou is the one free companion; every other companion is sold
-  /// through the existing token ledger.
+  /// Osage-chan is the one free companion; every other companion, including
+  /// Hitori Gotou, is sold through the existing token ledger.
   final bool free;
   final int tokenPrice;
   final int canvas;

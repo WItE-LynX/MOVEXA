@@ -20,11 +20,17 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('CR-42 seed and assets', () {
-    test('all 143 supplied companions are seeded with one free entry', () {
+    test('all 143 supplied companions are seeded with Osage as the one free',
+        () {
       expect(kCompanions.length, 143);
-      expect(kCompanions.first.id, 'hitori');
-      expect(kCompanions.first.free, isTrue);
-      expect(kCompanions.first.tokenPrice, 0);
+      final CompanionSeed osage =
+          kCompanions.firstWhere((CompanionSeed seed) => seed.id == '16xux7jd');
+      final CompanionSeed hitori =
+          kCompanions.firstWhere((CompanionSeed seed) => seed.id == 'hitori');
+      expect(osage.free, isTrue);
+      expect(osage.tokenPrice, 0);
+      expect(hitori.free, isFalse);
+      expect(hitori.tokenPrice, 90);
       expect(
         kCompanions.where((CompanionSeed seed) => seed.free).length,
         1,
@@ -62,13 +68,14 @@ void main() {
       final CompanionLibrary library = CompanionLibrary(settings: settings);
       final CompanionSeed dazai = library.byId('dazai')!;
 
-      expect(library.activeCompanion.id, 'hitori');
+      expect(library.activeCompanion.id, '16xux7jd');
+      expect(library.freeCompanion.id, '16xux7jd');
       expect(library.visible, isTrue);
       expect(library.isUnlocked(dazai), isFalse);
 
       library.select(dazai);
-      expect(library.storedActive.id, 'hitori');
-      expect(library.activeCompanion.id, 'hitori');
+      expect(library.storedActive.id, '16xux7jd');
+      expect(library.activeCompanion.id, '16xux7jd');
     });
 
     test('mock ledger spends once, persists the unlock and keeps tokens',
@@ -146,7 +153,7 @@ void main() {
 
       library.resetPreferences();
 
-      expect(library.activeCompanion.id, 'hitori');
+      expect(library.activeCompanion.id, '16xux7jd');
       expect(library.size, CompanionSize.medium);
       expect(library.speed, CompanionSpeed.normal);
       expect(library.roamAnywhere, isTrue);
@@ -177,13 +184,16 @@ void main() {
       expect(behavior.moving, isFalse);
     });
 
-    test('idle sits, then sleeps without input', () {
+    test('idle sits, then sleeps after the timed hold', () {
       final CompanionBehavior behavior = CompanionBehavior(random: Random(2));
-      behavior.update(9);
+      for (int step = 0; step < 600 && behavior.pose != 'sit'; step++) {
+        behavior.update(0.1);
+        if (behavior.moving) behavior.arrive();
+      }
       expect(behavior.pose, 'sit');
-      behavior.update(15);
+      behavior.update(19.9);
       expect(behavior.pose, 'sit');
-      behavior.update(1.1);
+      behavior.update(0.2);
       expect(behavior.pose, 'sleep');
     });
 
@@ -288,6 +298,11 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
 
+    await scrollUntilFound(
+      tester,
+      find.byKey(const ValueKey<String>('companion-action-dazai')),
+      const ValueKey<String>('senpai-screen'),
+    );
     await tester.tap(
       find.byKey(const ValueKey<String>('companion-action-dazai')),
     );
@@ -303,6 +318,11 @@ void main() {
     );
     expect(MockTokenService(settings).balance, 210);
 
+    await tester.drag(
+      find.byKey(const ValueKey<String>('senpai-screen')),
+      const Offset(0, 2000),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(
       find.byKey(const ValueKey<String>('companion-active-toggle')),
     );
@@ -314,8 +334,10 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey<String>('companion-card-hitori')),
-        findsOneWidget);
+        findsNothing);
     expect(find.byKey(const ValueKey<String>('companion-card-dazai')),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('companion-card-16xux7jd')),
         findsOneWidget);
     expect(find.byKey(const ValueKey<String>('companion-card-gojo')),
         findsNothing);
@@ -335,7 +357,7 @@ void main() {
 
     expect(find.byKey(const ValueKey<String>('companion-preview')),
         findsOneWidget);
-    expect(find.text('Hitori Gotou'), findsOneWidget);
+    expect(find.text('Osage-chan'), findsOneWidget);
 
     await _tapSegment(
       tester,
@@ -366,6 +388,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(
         settings.getPref<bool>(CompanionLibrary.reactionsKey, true), isFalse);
+
+    await tester.tap(find.byKey(const ValueKey<String>('companion-effects')));
+    await tester.pumpAndSettle();
+    expect(settings.getPref<bool>(CompanionLibrary.effectsKey, true), isFalse);
 
     await scrollUntilFound(
       tester,

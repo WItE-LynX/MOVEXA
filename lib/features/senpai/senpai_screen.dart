@@ -10,9 +10,10 @@ import '../companions/data/companion_models.dart';
 
 /// S88 — Senpai companion gallery (CR-42).
 ///
-/// The shelf follows the supplied 143-companion library. Hitori Gotou is the
-/// first companion and is always free. Every other card is locked at the same
-/// token price; the local ledger can only be granted in debug/profile builds.
+/// The shelf follows the supplied 143-companion library. Osage-chan is the one
+/// free companion and opens the shelf first; Hitori Gotou and every other card
+/// stay locked at the same token price. The local ledger can only be granted in
+/// debug/profile builds.
 class SenpaiScreen extends StatefulWidget {
   const SenpaiScreen({super.key});
 

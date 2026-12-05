@@ -18,6 +18,16 @@ import 'package:movexa/features/settings/companion_artwork_screen.dart';
 
 import 'test_harness.dart';
 
+Future<void> holdCompanion(WidgetTester tester, Finder sprite) async {
+  final TestGesture gesture =
+      await tester.startGesture(tester.getCenter(sprite));
+  await tester.pump(const Duration(milliseconds: 100));
+  await tester.pump(const Duration(milliseconds: 600));
+  await tester.pump();
+  await gesture.up();
+  await tester.pump();
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -43,15 +53,20 @@ void main() {
     });
 
     test('only Hitori and Dazai carry blink boxes; Dazai and Gojo relabel', () {
-      final CompanionSeed hitori = kCompanions.first;
+      final CompanionSeed hitori =
+          kCompanions.firstWhere((CompanionSeed s) => s.id == 'hitori');
+      final CompanionSeed osage =
+          kCompanions.firstWhere((CompanionSeed s) => s.id == '16xux7jd');
       final CompanionSeed dazai =
           kCompanions.firstWhere((CompanionSeed s) => s.id == 'dazai');
       final CompanionSeed gojo =
           kCompanions.firstWhere((CompanionSeed s) => s.id == 'gojo');
 
       expect(hitori.id, 'hitori');
-      expect(hitori.free, isTrue);
-      expect(hitori.tokenPrice, 0);
+      expect(hitori.free, isFalse);
+      expect(hitori.tokenPrice, 90);
+      expect(osage.free, isTrue);
+      expect(osage.tokenPrice, 0);
       expect(hitori.eyesFor(1), isNotEmpty);
       expect(dazai.eyesFor(1), isNotEmpty);
       expect(gojo.eyes, isEmpty);
@@ -198,7 +213,7 @@ void main() {
 
       behavior.setManualPose('sit');
       expect(behavior.pose, 'sit');
-      behavior.update(29);
+      behavior.update(19);
       expect(behavior.pose, 'sit');
       behavior.update(1.1);
       expect(behavior.pose, 'idle');
@@ -232,13 +247,8 @@ void main() {
     final Finder sprite =
         find.byKey(const ValueKey<String>('companion-sprite'));
     expect(sprite, findsOneWidget);
-    final TestGesture gesture =
-        await tester.startGesture(tester.getCenter(sprite));
-    await tester.pump(const Duration(milliseconds: 100));
-    await tester.pump(const Duration(milliseconds: 600));
-    await tester.pump();
-    await gesture.up();
-    await tester.pump();
+    await holdCompanion(tester, sprite);
+    await tester.pumpAndSettle();
 
     expect(
       find.byKey(const ValueKey<String>('companion-pose-panel')),
@@ -249,22 +259,25 @@ void main() {
     expect(find.text('Roll'), findsOneWidget);
     expect(find.text('Companions'), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey<String>('companion-pose-joy')));
-    await tester.pump();
-    final Image spriteImage = tester.widget<Image>(
-      find.descendant(of: sprite, matching: find.byType(Image)),
-    );
-    expect(spriteImage.semanticLabel, 'Hitori Gotou, joy');
-
     await tester.tap(
       find.byKey(const ValueKey<String>('companion-pose-gallery')),
     );
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pumpAndSettle();
     expect(gallery, isTrue);
     expect(
       find.byKey(const ValueKey<String>('companion-pose-panel')),
       findsNothing,
     );
+
+    await holdCompanion(tester, sprite);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey<String>('companion-pose-joy')));
+    await tester.pump();
+    final Image spriteImage = tester.widget<Image>(
+      find.descendant(of: sprite, matching: find.byType(Image)),
+    );
+    expect(spriteImage.semanticLabel, 'Osage-chan, joy');
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
@@ -296,14 +309,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final TestGesture gesture = await tester.startGesture(
-      tester.getCenter(find.byKey(const ValueKey<String>('companion-sprite'))),
+    await holdCompanion(
+      tester,
+      find.byKey(const ValueKey<String>('companion-sprite')),
     );
-    await tester.pump(const Duration(milliseconds: 100));
-    await tester.pump(const Duration(milliseconds: 600));
-    await tester.pump();
-    await gesture.up();
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(find.text('Hum'), findsOneWidget);
     expect(find.text('Clone'), findsOneWidget);
     expect(find.text('Guitar'), findsNothing);
@@ -371,13 +381,8 @@ void main() {
     await tester.pumpAndSettle();
     final Finder sprite =
         find.byKey(const ValueKey<String>('companion-sprite'));
-    final TestGesture gesture =
-        await tester.startGesture(tester.getCenter(sprite));
-    await tester.pump(const Duration(milliseconds: 100));
-    await tester.pump(const Duration(milliseconds: 600));
-    await tester.pump();
-    await gesture.up();
-    await tester.pump();
+    await holdCompanion(tester, sprite);
+    await tester.pumpAndSettle();
     await tester.tap(
       find.byKey(const ValueKey<String>('companion-pose-gallery')),
     );
