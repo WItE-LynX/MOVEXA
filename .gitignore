@@ -25,3 +25,8 @@ android/key.properties
 .DS_Store
 Thumbs.db
 *.swp
+
+# --- Local secrets ----------------------------------------------------------
+# TMDB token for --dart-define-from-file; never commit the real file.
+env/dev.json
+env/dev . json.txt
