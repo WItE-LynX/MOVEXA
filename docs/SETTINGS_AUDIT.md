@@ -1,15 +1,16 @@
 # Settings audit — Batch A2 CR-43, refreshed for Batch A3
 
-**Updated:** 4 December 2026
+**Updated:** 5 December 2026
 **Method:** `lib/core/settings/settings_registry.dart` is the machine-readable
 registry. `test/settings_registry_test.dart` enforces three rules: every key
 written by the Settings UI is registered, a removed key never appears in the
 Settings UI, and every WIRED key has a reader outside `lib/features/settings`.
-The counts below are generated from the registry: **52 WIRED, 0 WIRED-LATER,
-28 REMOVED**. Batch A3 adds three preference groups outside the
-`player`/`reader`/`app` registry namespaces (metadata, trailer autoplay and the
-profile dance); they are recorded in the Batch A3 section below and read by
-non-Settings code.
+The counts below are generated from the registry: **54 WIRED, 0 WIRED-LATER,
+29 REMOVED**. Batch A4 adds `app.dockCollapse` (Appearance, default On) and the
+image-cache limit reader; it removes the streaming-provider row. The token, like
+and notification preferences added in A4 live outside the
+`player`/`reader`/`app` registry namespaces and are listed in the A4 section
+below; each is read by a non-Settings surface.
 
 Status meanings:
 
@@ -27,8 +28,8 @@ Status meanings:
 | Video player | 21 | 0 | 11 |
 | Manga reader | 12 | 0 | 12 |
 | Novel reader | 12 | 0 | 1 |
-| App | 7 | 0 | 4 |
-| **Total registry** | **52** | **0** | **28** |
+| App | 9 | 0 | 5 |
+| **Total registry** | **54** | **0** | **29** |
 
 Base reader rows that use typed setters (direction, fit, theme, font size, line
 height) are additionally listed below; they are wired and covered by the same
@@ -119,6 +120,7 @@ Base rows: `novelFontSize` (16 sp), `novelLineHeight` (1.5), `novelTheme`
 | `app.largeTapTargets` | `false` | bool | `AppTheme.build` sets visual density and minimum sizes. Test: theme test. |
 | `app.highContrast` | `false` | bool | Palette/text overrides. Test: theme test. |
 | `app.boldText` | `false` | bool | `AppText.applyAccessibility`. Test: theme test. |
+| `app.dockCollapse` | `true` | bool | `DockVisibilityController` in the root shell; Home, My List, Tokens and the title page report scroll. Test: `batch_a4_m1_test.dart`. |
 | `app.cacheSize` | `512 MB` | String | `AppCache.applyImageLimit` sets `imageCache.maximumSizeBytes`; test in `batch_a2_m7_test.dart`. |
 
 ## Other Settings groups (already wired before M7)
@@ -140,7 +142,7 @@ the registry rule in M7.
 | Player controls | subtitle button visibility | WIRED | `settings_screen_test.dart`; `player_settings.dart` / local player reads `showSubtitlesControl`; the audio switch was removed because the engine has no track-selection API |
 | Tap zones | left/centre/right actions | WIRED | reader tests |
 | Backup / import-export | local export, restore | WIRED | Phase 4 tests |
-| Tokens | mock balance, grant, history, redeems | WIRED (debug/profile); read-only in release | `batch_a2_m7_test.dart`, `batch_a_m5_test.dart`, M7 device capture |
+| Tokens | mock balance, grant, history, redeems | WIRED (debug/profile); read-only in release | `batch_a2_m7_test.dart`, `batch_a_m5_test.dart`, M6 device capture |
 | Navigation bar | preview only, four fixed tabs | Informational, not a setting | `navigation_test.dart` |
 | Pair TV, signing info, contributors, donate | informational screens | Not settings | screen render tests |
 
@@ -161,6 +163,22 @@ player/reader/app registry, so the A2 registry counts above do not change.
 The metadata cache is measured and cleared from Privacy Centre
 (`Clear metadata cache`); the profile build showed **1.9 MB saved**, then
 **No saved metadata** after clearing.
+
+## Batch A4 additions
+
+| Key / surface | Default | Consumer evidence |
+|---|---|---|
+| `app.dockCollapse` — Appearance > Collapse dock while scrolling | `true` | `DockVisibilityController` receives scroll from every tab; `batch_a4_m1_test.dart`. |
+| `app.cacheSize` — image cache limit | `512 MB` | `AppCache.applyImageLimit`; the decoded-image entry cap is 400 so a full feed does not churn; `batch_a4_m2_test.dart`. |
+| `likes.<profileId>.<titleId>` — Like heart | unset | `LocalLikeService`; title action row reads and writes it; `batch_a4_m6_test.dart`. |
+| `notification_prefs.myActivity` — master "My likes and comments" | `false` | S87 group and S14 inbox filter; `batch_a4_m6_test.dart`. |
+| `notification_prefs.myActivityReplies` / `...Likes` / `...ReplyLikes` | `true` | Three sub-toggles; S14 filters its social rows by the effective state. |
+| Token ledger keys (`tokens.*`, cooldown, streak) | local | Debug/profile mock ledger only; release cards are read-only "coming with accounts". `batch_a4_m6_test.dart`. |
+
+With AniList disconnected, `metadata_prefs.online`, `metadata_prefs.images` and
+`metadata_prefs.trailers` still persist and gate the dormant metadata layer, but
+have no visible network effect in this build. They remain WIRED to their
+readers; relabelling/removal is a Batch B decision (ASK).
 
 ## Hidden settings and the feature each one waits for
 

@@ -201,8 +201,9 @@ Home renders the exact CR-57/CR-58 ordered rails from the local placeholder cata
   The 10:26 title-route sample (23 frames, 39.1 %) is a back-navigation flush, not a comparable
   forward route-settle window, and is not used as evidence.
 - M7 CR-63(d): profile APK **151,234,652 B**, SHA-256
-  `630FC10B369D0E8E4994C1248FC78ED3B75DF392680B2BFE76B102F45A7F9666`; `flutter analyze` 0;
-  full `flutter test` **407 passed**; all 143 companion packages rechecked. The AniList-off
+  `630FC10B369D0E8E4994C1248FC78ED3B75DF392680B2BFE76B102F45A7F9666`; arm64 release APK
+  **92,673,629 B**, SHA-256 `1B57C91961429FE79D35B9E7723250156322C8CE4679FFB0F9E2E9450E16B17B`;
+  `flutter analyze` 0; full `flutter test` **407 passed**; all 143 companion packages rechecked. The AniList-off
   pivot changed only wiring: live Home now cannot override the exact rail catalogue.
 - M7 follow-up A4-D28: `main.dart` leaves `MetadataService` unconfigured, so Home, Search,
   Genres and details use the local placeholder catalogue. The nine rails per type come from
@@ -211,8 +212,9 @@ Home renders the exact CR-57/CR-58 ordered rails from the local placeholder cata
 
 ## In flight
 
-- STEP 3 device verification is blocked: no Android device is attached (`adb devices` empty;
-  Windows/Chrome/Edge only). Profile APK above is built; release build and docs continue.
+- STEP 3 docs: `docs\BATCH_A4_DEVICE_CHECKS.md` written; release APK built. Device verification is
+  blocked because no Android device is attached (`adb devices` empty; Windows/Chrome/Edge only).
+- M7 commit hash: `2f742d1` (`batch A4: M7 aesthetic and performance`).
 
 ## Next
 

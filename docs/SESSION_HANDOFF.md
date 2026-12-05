@@ -1,154 +1,150 @@
 # MOVEXA — session handoff
 
-**Updated:** 4 December 2026
-**Task:** `D:\MOVEXA\prompts\batch a3 .md\TASK_ MOVEXA BATCH A3 (RESUME + NEW WORK.txt`
+**Updated:** 5 December 2026
+**Task:** `D:\MOVEXA\prompts\BATCH_A4 .md\TASK_ MOVEXA BATCH A4_ apply my change l.txt`
 **Project:** `D:\MOVEXA\app` (Flutter, Android, package `com.lynxd.movexa`)
-**Batch:** A3 — STEP 0 resume, CR-47 companions, CR-48–CR-53, Batch A2 leftovers,
-device proof, trace, report and scans.
-**Stop reason:** Batch A3 complete through STEP 4. Batch B is **not started** (per task).
+**Batch:** A4 — CR-54 through CR-63, STEP 0–4.
+**Stop reason:** Batch A4 code, docs and builds are complete through STEP 4, but
+the STEP 3 device pass is BLOCKED because no Android device is attached. Batch B
+is **not started** (per task).
 
 ## Position
 
 | Step | Status |
 |---|---|
-| STEP 0 baseline, WIP repair, backup and tag | DONE — `d1db779`, tag `batch-a3-start`; backup SHA-256 `5DCAC1D46381DF9DAEE463C390F3D5E98A80C2E440984565F27FEC22A90AC7B9` |
-| STEP 1 CR-47 companions | DONE — `4757c6d`, `ef44c1c`, `8725137` |
-| STEP 2 CR-48–CR-53 | DONE — `6e899de`, `ac2681c`, `5e0fd03`, `dd0461d`, `c2cc60c`, `488d2c6`; live fixes `727bda9`, `482d27f`, `b51c09d` |
-| STEP 3 CR-45, release build, device checks, settings audit | DONE — `docs/BATCH_A3_DEVICE_CHECKS.md`, release APK, extra profile pass, audit refresh |
-| STEP 4 trace, report, handoff, scans | DONE — `docs/BATCH_A3_TRACE.md`, `docs/BATCH_A3_REPORT.md`, this file |
-| Batch A2 M1–M8 | DONE — see `docs/BATCH_A2_STATE.md` |
-| Batch A2 STEP 3 / STEP 4 | DONE — `docs/BATCH_A2_DEVICE_CHECKS.md`, `docs/BATCH_A2_REPORT.md` |
+| STEP 0 baseline, backup, tag | DONE — `a464c53`, tag `batch-a4-start`; backup SHA-256 `43749E6B5CA1CA124F690132E92E41C5547461170408A425E93BF184648BAD25` |
+| STEP 1 specs, plan, decisions | DONE — `98aab6a`, `6170a75`, `42b0301` |
+| M1 CR-55 dock + CR-56 archive/removal | DONE — `8037926` |
+| M2 CR-63(c) first performance pass | DONE — `39baa4c` |
+| M3 CR-57/58/59 rails and See All | DONE — `ba98628` |
+| M4 CR-60 filters | DONE — `be1dc40` |
+| M5 CR-54 companions | DONE — `daa5d68` |
+| M6 CR-61/62 tokens, likes, notifications | DONE — `54aca78`; spec `23bfb6e` |
+| M7 CR-63 final aesthetic/performance | DONE — `2f742d1` |
+| STEP 3 device pass | **BLOCKED** — `adb devices` empty; release build and non-device checks done |
+| STEP 4 trace/report/handoff | DONE — this commit |
 | Batch B | NOT STARTED |
 
-Code head is `b51c09d` (`batch A3: parse AniList full names for live cast`);
-the final docs close-out commit sits on top of `f5099ca` (WIP STEP 3–4 evidence).
+Code head is `2f742d1`; the STEP 3/4 docs close-out commit sits on top.
+
+## Owner override that changes the product
+
+Live AniList is **off** (A4-D28). `lib/main.dart` leaves `MetadataService`
+unconfigured, so Home, Search, Genres and details use the local placeholder
+catalogue. Home renders the exact CR-57/CR-58 nine rails for Movies & Series,
+Anime, Manga and Novels — order, labels and chips — with local gradient artwork.
+The AniList code/queries/network allowlist remain in the tree for a later opt-in
+but are never wired at runtime.
+
+Settings copy still says metadata comes from AniList and the Online metadata
+toggle has no visible network effect; that relabel/removal is a Batch B decision.
 
 ## Quality gates
 
 | Gate | Result |
 |---|---|
-| `flutter analyze` | **0 issues** — `build_logs\a3_resume_analyze.log` |
-| `flutter test` | **364 passed** — `build_logs\a3_resume_test.log` (final run) |
+| `flutter analyze` | **0 issues** |
+| `flutter test` | **407 passed** (`build_logs\a4_m7_full_tests3.txt`) |
 | Companion generator | **143 companions, 2,422 frames, 53,547,587 B, 0 missing/mismatched/extra** |
-| Settings audit | 52 WIRED, 0 WIRED-LATER, 28 REMOVED registry rows; A3 adds metadata, trailer and dance readers |
+| Settings audit | **54 WIRED, 0 WIRED-LATER, 29 REMOVED**; static test passes |
 | Secrets / Firebase / keystores | None; `C:\MOVEXA_KEYS` untouched; debug signing only |
-| Network | Only `graphql.anilist.co`, `anilist.co` / `*.anilist.co`, `www.youtube-nocookie.com`, `www.youtube.com`, `*.youtube.com`, `*.youtube-nocookie.com`, `i.ytimg.com`, `*.ytimg.com` |
-| Provider/scraper/resolver/source system | None; playback is a user-picked local file; trailers are the official embed only |
+| Network | Allowlist unchanged: AniList hosts + official YouTube embed hosts; AniList currently unused by product Home |
+| Provider/scraper/resolver/source system | None; playback is a user-picked local file; trailer is the official embed |
+| Streaming services | Removed from product; archive tag/branch/zip exist and open |
 | Deferred features | Not built or exposed; Sources tab stays removed |
 
 ## APKs
 
 | APK | Bytes | SHA-256 |
 |---|---:|---|
-| `build\app\outputs\flutter-apk\app-arm64-v8a-release.apk` | **94,451,990** | `B0BF80AA21FEF0A6CDD7E4C3636FDB4E48946DA9257691991C83A494A76C7696` |
-| `build\app\outputs\flutter-apk\app-profile.apk` | **175,687,258** | `EE5B823E3CD473669810776CC774E73A50E4FFF6237D8612DC47B6488378EF05` |
-| `build\app\outputs\flutter-apk\app-debug.apk` | **232,522,058** | `B14A7ADB92875629D0CF5B619E6424350FD5D41EA6579BC1AACF6FD5CCC30880` |
+| `build\app\outputs\flutter-apk\app-profile.apk` | **151,234,652** | `630FC10B369D0E8E4994C1248FC78ED3B75DF392680B2BFE76B102F45A7F9666` |
+| `build\app\outputs\flutter-apk\app-arm64-v8a-release.apk` | **92,673,629** | `1B57C91961429FE79D35B9E7723250156322C8CE4679FFB0F9E2E9450E16B17B` |
+| Release armeabi-v7a | 90,250,097 | built |
+| Release x86_64 | 94,196,985 | built |
 
-Release split siblings: armeabi-v7a 92,110,378 B, x86_64 95,975,346 B (same
-Gradle run). The release APK grew by 63,737,248 B versus the last Batch A2
-release; companion frames are 53,547,587 B and the dance is 4,367,620 B.
+Release delta vs A3: −1,778,361 B (−1.9 %). Profile delta: −24,452,606 B
+(−13.9 %). Companion payload is 57.8 % of the release APK.
 
 ## Device run
 
 **Device:** Samsung SM-A217F `RZ8N824RNGF`, Android 12 / SDK 31, 720 × 1600 px,
-280 dpi (≈411 × 860 dp), 60 Hz. Authorised and used.
-**Builds:** profile APK for the recorder and captures; arm64 release APK
-installed over it for the release pass. Debug signing, no keystore.
-**Captures:** `D:\MOVEXA\visual_ref\verify\` and `build_logs\a3_*` (not committed).
-**Cleanup:** `/sdcard/MOVEXA_TEST/` contains only temporary dumps/screenshots and
-is removed at close.
+280 dpi, 60 Hz. **Not attached** during this STEP 3 (`adb devices` empty).
 
-Verified on device: 143-companion gallery (Hitori free, others 90 tokens, release
-“Unlock with tokens, coming with accounts”), live Anime/Manga/Novel Home rails,
-scoped/universal search, Genres, filter sheet counts and tri-state chips, title
-hero poster→muted official trailer, Episodes/Cast/Relations/Details, live cast
-after `b51c09d`, release “Comments open soon”, profile pencil/lift/dance/share
-sheet, Privacy Centre cache clear, and the extra provider/Senpai/dock profiles.
+Earlier A4 device evidence exists from M6 and the first M7 profile run
+(`build_logs\a4_m6_*.png`, `a4_m7_live1.png`, `a4_m7_live2.png`,
+`a4_m7_warm.png`, `a4_m7_top3.png`, `a4_m7_detail1.png`). The final build was
+not installed, so no final-build capture, recording or PSS is claimed.
 
-MANUAL under the ADB whitelist: trailer audio output, file picker/playback,
-airplane-mode fallback, system reduce-motion timing, physical 360 dp and
-1080 × 2256 profile layouts, full Kids Mode Home pass.
+MANUAL when the phone returns: file picker/playback, trailer audio, airplane
+mode, system reduce-motion timing, physical 360 dp and 1080 × 2256 layouts.
 
 ## Performance (profile, 60 Hz, budget 16.67 ms)
 
-| Scenario | Windows | p90 median (ms) | Janky median / max | Worst (ms) |
-|---|---:|---:|---:|---:|
-| Home scroll | 9 | 14.16 | 3.3 % / 25.7 % | 141.04 |
-| My List | 6 | 13.93 | 3.6 % / 6.3 % | 62.07 |
-| Search | 19 | 9.85 | 0.0 % / 6.3 % | 111.82 |
-| Title detail | 2 | 14.43 | 5.2 % / 10.5 % | 191.67 |
-| Profile + dance | 4 | 15.09 | 2.8 % / 4.0 % | 46.00 |
-| Provider page | 2 | 13.27 | 3.2 % / 5.6 % | 65.92 |
-| Senpai overlay | 3 | 12.82 | 4.3 % / 5.0 % | 89.49 |
-| Dock collapse/expand | 4 | 15.72 | 4.5 % / 8.5 % | 33.25 |
-| Home route settle | 1 | 17.83 | 11.5 % / 11.5 % | 160.04 |
+AniList-off local profile build:
 
-Build p90 is 1.4–3.6 ms; raster dominates. Two single windows miss the 15 %
-target: a 25.7 % AniList poster-decode spike on Home and a 25.3 % harsh
-rapid-reversal stress window. The normal dock collapse is 4.5 % / 8.5 %.
-Reported, not hidden. Release PSS: Home 173,615 KB, Profile 177,780 KB, Search
-177,648 KB, title 178,468 KB. Release swipe: `build_logs\a3_rel_swipe.mp4`.
+| Scenario | Janky | p90 | Frames |
+|---|---:|---:|---:|
+| Home steady scroll | 2.0 % | 14.84 ms | 306 |
+| Home first pass | 17.4 % | 19.95 ms | 304 |
+| Home rapid reversal | 5.3 % | 15.42 ms | 300 |
+| My List | 3.3–5.6 % | 15.67–16.18 ms | 301–302 |
+
+A3 baseline Home median was 3.3 % / p90 14.16 ms; its worst window was 25.7 %.
+The cold A4 first pass is still above 15 %. See All, title and forward route
+settle were not re-measured on the final build. PSS not captured (no device).
 
 ## Status summary
 
-- CR-47–CR-53: **DONE** with tests and device evidence.
-- Batch A2 CR-35–CR-46: **DONE**; A2 STEP 3/4 documents now written.
-- Trace counts: **127 DONE, 7 TESTED, 1 PARTIAL, 0 UNVERIFIED, 0 NEEDS-FILE,
-  0 BLOCKED, 1 N/A**.
-- PARTIAL: physical three-size profile overlap (widget checks at 390 × 844 and
-  360 × 640 pass; the phone is 411 × 860 dp). No product gap claimed fixed.
-- The final dock is Home · My List · Tokens · Profile, plus the round profile
-  switcher. Sources stays removed.
+- Trace: **18 DONE, 2 PARTIAL, 0 UNVERIFIED-ON-DEVICE, 0 NEEDS-FILE, 1
+  BLOCKED** (device-only CR-54e; the whole STEP 3 device pass is BLOCKED).
+- PARTIAL: CR-63c performance coverage and the A3 Home performance leftover.
+- Screens without a verified visual reference: **S74, S85, S87, S88**; S91 is
+  archived. Built from spec/kit and flagged.
+- The dock is Home · My List · Tokens · Profile, plus the round switcher.
 
 ## What the user must provide or decide
 
-1. **Batch B accounts/backend** for real comments, token balances and
-   moderation. The app ships the release “Comments open soon” state and
-   read-only token copy.
-2. **Movies & Series metadata provider** — AniList has none. The local sample
-   catalogue stays until you choose a provider (it will need its own key and
-   terms).
-3. **AniList terms** — verify the current API terms before distributing or
-   monetising. The client is conservative (30 req/min, no login, no bulk
-   catalogue download).
-4. **YouTube embed privacy** — the embed uses `youtube-nocookie.com`, but
-   YouTube can still receive device/network data. A privacy notice/consent
-   decision is needed before release.
-5. **Companion payload** — confirm 53.5 MB is acceptable, or approve the
-   un-applied reduction proposal in `BATCH_A3_REPORT.md`.
-6. **Dance source** — the supplied MP4 keyed cleanly. A cleaner animated
-   WebP/APNG/WebM with alpha at ≥ 360 × 386 can replace it without code changes.
-7. **Physical sizes** — a true 360 dp phone and a 1080 × 2256 device/capture, or
-   accept the widget assertions.
-8. **Hitori package** — only one Hitori package exists; no duplicate to choose.
+1. **Batch B accounts/backend** for identity, sync, notification delivery, real
+   like/comment counts and the server-authoritative token ledger.
+2. **Ad provider and consent** for the rewarded-ad card; Kids Mode stays clean.
+3. **Real Now Playing data**; current ordering is a labelled sample.
+4. **Movies & Series metadata provider**, and whether AniList should ever be
+   re-enabled.
+5. **AniList terms** and **YouTube embed privacy notice** before distribution.
+6. **Companion art rights** and the package choice for Osage/Hitori.
+7. Confirm the daily/invite/token values, Length thresholds, “Official links”
+   treatment, and whether to delete the dormant AniList code/copy/assets.
 
 ## Next session — exact steps
 
-1. **Do not start Batch B** unless the user explicitly asks for it.
-2. If asked to continue A3 polish: read `docs/BATCH_A3_STATE.md`,
-   `BATCH_A3_REPORT.md` and `BATCH_A3_TRACE.md` first; code head `b51c09d`.
-3. If a device pass is requested: `adb devices -l` must show `RZ8N824RNGF`;
-   install the release APK with `-r -d`; captures go only to
-   `/sdcard/MOVEXA_TEST/`, then to `D:\MOVEXA\visual_ref\verify\`.
-4. If APKs are rebuilt, update `BATCH_A3_REPORT.md` and this file with exact
-   bytes and SHA-256.
-5. Keep `build_logs\` and captures out of git; keep `C:\MOVEXA_KEYS` untouched.
+1. **Do not start Batch B** unless explicitly asked.
+2. Reconnect `RZ8N824RNGF`; run `adb devices -l` and confirm authorisation.
+3. Install the profile APK; run the checks in
+   `docs\BATCH_A4_DEVICE_CHECKS.md` (nine rails for four types, chips, See All
+   widths, filters, companion, Tokens/likes/notifications, Kids Mode, dock).
+4. Measure Home, My List, route settle, See All, title, Senpai and Tokens with
+   `MOVEXA_FRAMES`; capture PSS.
+5. Install the arm64 release APK; repeat the three heaviest scenarios and check
+   release “coming with accounts” states.
+6. Pull and delete `/sdcard/MOVEXA_TEST/*`; keep captures out of git.
+7. Update the device-check statuses and this handoff; commit and stop.
 
 ## Key files
 
-- `docs/BATCH_A3_TRACE.md` — 127-row requirement trace.
-- `docs/BATCH_A3_REPORT.md` — final report, performance, APKs, deviations, ASK.
-- `docs/BATCH_A3_DEVICE_CHECKS.md` — device checks and measured windows.
-- `docs/BATCH_A3_STATE.md` — final state.
-- `docs/BATCH_A3_DECISIONS.md` — A3-D01–A3-D21.
-- `docs/BATCH_A2_REPORT.md` / `docs/BATCH_A2_DEVICE_CHECKS.md` — A2 close-out.
-- `docs/SETTINGS_AUDIT.md`, `docs/DEPENDENCIES.md`, `docs/DESIGN_AUDIT.md`.
+- `docs/BATCH_A4_STATE.md` — milestone hashes, builds, exact resume position.
+- `docs/BATCH_A4_TRACE.md` — requirement-by-requirement status.
+- `docs/BATCH_A4_REPORT.md` — summary, performance, APKs, deviations, ASK.
+- `docs/BATCH_A4_DEVICE_CHECKS.md` — device checklist and blocked evidence.
+- `docs/BATCH_A4_DECISIONS.md` — A4-D01–A4-D28.
+- `docs/BATCH_A4_PLAN.md` — milestone plan.
+- `docs/SETTINGS_AUDIT.md` — refreshed settings audit.
+- `docs/ARCHIVED_FEATURES.md` — streaming archive restore steps.
 
 ## Rules that still apply
 
-AniList is metadata only; no provider, scraper, resolver, source system or
-stream extraction. HTTPS allowlist only; no secrets, Firebase, keystores or
-`key.properties`; `C:\MOVEXA_KEYS` is never touched. The kit and `user_assets`
-are read-only. The 143 companion packages must stay byte-identical. Reduce
-motion and Performance mode must be respected. Never mark DONE without
+AniList is metadata only when re-enabled; no provider, scraper, resolver, source
+system or stream extraction. HTTPS allowlist only; no secrets, Firebase,
+keystores or `key.properties`; `C:\MOVEXA_KEYS` is never touched. The kit and
+`user_assets` are read-only. The 143 companion packages must stay byte-identical.
+Reduce motion and Performance mode must be respected. Never mark DONE without
 evidence. Captures and `build_logs\` stay out of git. Batch B is not started.
