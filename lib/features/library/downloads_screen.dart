@@ -13,8 +13,9 @@ import '../catalogue/data/mock_library.dart';
 
 /// S07 - Downloads.
 ///
-/// Local shell only: no network download starts and no file is written. Token
-/// Premium is a Phase 6 surface, so the gate is explained rather than faked.
+/// Local shell only: no network download starts and no file is written. The
+/// offline video pipeline is a later phase, so the gate is explained rather
+/// than faked.
 class DownloadsScreen extends StatefulWidget {
   const DownloadsScreen({super.key, this.initialType});
 

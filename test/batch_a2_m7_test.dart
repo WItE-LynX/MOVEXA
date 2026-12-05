@@ -4,13 +4,11 @@ import 'package:movexa/core/content/content_type.dart';
 import 'package:movexa/core/services/app_cache.dart';
 import 'package:movexa/core/navigation/root_shell.dart';
 import 'package:movexa/core/settings/app_settings.dart';
-import 'package:movexa/core/tokens/token_service.dart';
 import 'package:movexa/features/player/local_video_player_screen.dart';
 import 'package:movexa/features/player/player_settings.dart';
 import 'package:movexa/features/player/subtitle_parser.dart';
 import 'package:movexa/features/profiles/profile_picker_screen.dart';
 import 'package:movexa/features/settings/player_settings_screen.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'test_harness.dart';
 
@@ -222,119 +220,6 @@ void main() {
     });
   });
 
-  group('CR-44 shared mock token ledger', () {
-    test('legacy companion balance migrates once into tokens.balance',
-        () async {
-      final AppSettingsController settings = await testSettings(
-        <String, Object>{'settings_prefs.companion.mockTokens': 30},
-      );
-      final MockTokenService service = MockTokenService(settings);
-      expect(service.balance, 30);
-      final SharedPreferences prefs = await SharedPreferences.getInstance();
-      expect(prefs.getInt('settings_prefs.tokens.balance'), 30);
-      expect(prefs.containsKey('settings_prefs.companion.mockTokens'), isFalse);
-    });
-
-    test('grant, spend and refusal keep one append-only history', () async {
-      final AppSettingsController settings = await testSettings();
-      final MockTokenService service = MockTokenService(settings);
-      service.resetMock();
-      expect(service.grant(20), 20);
-      expect(service.spend(15, title: 'Companion unlock', detail: 'Dazai'),
-          isTrue);
-      expect(service.spend(6), isFalse);
-      expect(service.balance, 5);
-      expect(service.history.length, 2);
-      expect(service.history.first.kind, TokenEntryKind.spent);
-      expect(service.history.first.delta, -15);
-      expect(service.history.first.title, 'Companion unlock');
-      expect(service.history.last.kind, TokenEntryKind.granted);
-      expect(service.history.last.delta, 20);
-      expect(service.spend(0), isFalse);
-      expect(service.grant(0), 5);
-    });
-
-    test('daily reward and demo ads respect their limits', () async {
-      final AppSettingsController settings = await testSettings();
-      final MockTokenService service = MockTokenService(settings);
-      service.resetMock();
-      expect(service.claimDailyReward().amount, 3);
-      expect(service.claimDailyReward().ok, isFalse);
-      expect(service.balance, 3);
-
-      for (int index = 0; index < 5; index++) {
-        expect(service.claimAdReward().ok, isTrue);
-        service.devClearAdCooldown();
-      }
-      expect(service.balance, 8);
-      expect(service.claimAdReward().ok, isFalse);
-      expect(service.adReward.capped, isTrue);
-    });
-
-    test('Premium redeems 169/549 and stacks onto an active expiry', () async {
-      final AppSettingsController settings = await testSettings();
-      final MockTokenService service = MockTokenService(settings);
-      service.resetMock();
-      expect(service.redeemPremium(tokens: 169, days: 7), isFalse);
-      expect(service.balance, 0);
-
-      service.grant(1000);
-      expect(service.redeemPremium(tokens: 169, days: 7), isTrue);
-      expect(service.premiumActive, isTrue);
-      final DateTime first = service.premiumUntil!;
-      expect(first.difference(DateTime.now()).inDays, greaterThanOrEqualTo(6));
-
-      expect(service.redeemPremium(tokens: 549, days: 30), isTrue);
-      expect(service.premiumUntil!.isAfter(first), isTrue);
-      expect(service.balance, 282);
-      expect(
-        service.history
-            .where((TokenLedgerEntry row) => row.kind == TokenEntryKind.spent)
-            .length,
-        2,
-      );
-
-      settings.setPrefString(
-        'tokens.premiumUntil',
-        DateTime.now().subtract(const Duration(days: 2)).toIso8601String(),
-      );
-      expect(service.premiumActive, isFalse);
-    });
-
-    test('a new day resets the daily reward and ad counters', () async {
-      final AppSettingsController settings = await testSettings();
-      final MockTokenService service = MockTokenService(settings);
-      service.resetMock();
-      expect(service.claimDailyReward().amount, 3);
-      expect(service.claimAdReward().ok, isTrue);
-      service.grant(37);
-      expect(service.balance, 41);
-
-      service.devAdvanceClock(const Duration(days: 1));
-      expect(service.adReward.adsToday, 0);
-      expect(service.dailyReward.claimedToday, isFalse);
-      expect(service.claimDailyReward().amount, 3);
-      expect(service.balance, 44);
-    });
-
-    test('release service is read-only and always empty', () {
-      const ReadOnlyTokenService service = ReadOnlyTokenService();
-      expect(service.balance, 0);
-      expect(service.isMock, isFalse);
-      expect(service.premiumActive, isFalse);
-      expect(service.premiumUntil, isNull);
-      expect(service.history, isEmpty);
-      expect(service.dailyReward.available, isFalse);
-      expect(service.adReward.available, isFalse);
-      expect(service.inviteReward.available, isFalse);
-      expect(service.spend(1), isFalse);
-      expect(service.claimDailyReward().ok, isFalse);
-      expect(service.claimAdReward().ok, isFalse);
-      expect(service.claimInviteReward().ok, isFalse);
-      expect(service.redeemPremium(tokens: 169, days: 7), isFalse);
-    });
-  });
-
   group('CR-43 wired surfaces', () {
     testWidgets('subtitle preview reflects size, colour, outline and position',
         (WidgetTester tester) async {
@@ -434,14 +319,14 @@ void main() {
         (WidgetTester tester) async {
       usePhoneSize(tester);
       final AppSettingsController settings = await testSettings();
-      settings.setPrefString('app.startTab', 'Tokens');
+      settings.setPrefString('app.startTab', 'Sources');
 
       await tester.pumpWidget(testApp(const RootShell(), settings));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 1200));
 
       expect(
-        find.byKey(const ValueKey<String>('tokens-premium-screen')),
+        find.byKey(const ValueKey<String>('sources-screen')),
         findsOneWidget,
       );
       expect(

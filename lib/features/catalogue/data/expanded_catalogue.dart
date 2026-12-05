@@ -1,5 +1,6 @@
 import '../../../core/content/content_type.dart';
 import '../../home/models/home_models.dart';
+import 'provider_seed.dart';
 
 /// Batch A2 CR-38: deterministic, original expansion of the local catalogue.
 ///
@@ -22,6 +23,18 @@ List<MediaTitle> expandedTitlesFor(ContentType type) {
     case ContentType.novel:
       return _novels();
   }
+}
+
+/// CR-41: three real provider ids for a generated title. The pools contain
+/// every supplied provider that carries the type, so the rotation gives every
+/// provider page a non-empty local catalogue without inventing a provider.
+List<String> _providersFor(List<String> pool, int index) {
+  if (pool.isEmpty) return const <String>[];
+  const int take = 3;
+  return <String>[
+    for (int offset = 0; offset < take; offset++)
+      pool[(index * take + offset) % pool.length],
+  ];
 }
 
 const List<String> _animeAdjectives = <String>[
@@ -217,6 +230,7 @@ List<MediaTitle> _anime() {
         releaseDate: '${2008 + (i * 3) % 19}-0${1 + i % 9}-1${i % 9}',
         dubLanguages: dub,
         subtitleLanguages: subtitles,
+        providerIds: _providersFor(kAnimeProviderIds, i),
         title: '$baseTitle ${i + 1}',
         tagline: 'A local ${kind.toLowerCase()} story about a map that moves.',
         synopsis:
@@ -296,6 +310,7 @@ List<MediaTitle> _movies() {
           'Hindi',
           'French',
         ],
+        providerIds: _providersFor(kMovieProviderIds, i),
         title: '$baseTitle ${i + 1}',
         tagline: 'Every city keeps one secret it cannot file away.',
         synopsis:

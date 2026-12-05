@@ -23,7 +23,6 @@ class ShellDock extends StatelessWidget {
     this.reduceMotion = false,
     this.glassIntensity = 1,
     this.performanceMode = false,
-    this.tokenBalance = 0,
   });
 
   final String selectedId;
@@ -37,9 +36,6 @@ class ShellDock extends StatelessWidget {
 
   /// CR-22: Performance mode On halves the backdrop blur on both surfaces.
   final bool performanceMode;
-
-  /// Batch A2 CR-36: small balance badge on the Tokens tab. Zero hides it.
-  final int tokenBalance;
 
   @override
   Widget build(BuildContext context) {
@@ -77,7 +73,6 @@ class ShellDock extends StatelessWidget {
                                     selected: tab.id == selectedId,
                                     showLabel: showLabels,
                                     interactive: interactive,
-                                    tokenBalance: tokenBalance,
                                     onTap: () => onSelect(tab),
                                   ),
                                 ),
@@ -175,7 +170,6 @@ class _DockItem extends StatelessWidget {
     required this.showLabel,
     required this.interactive,
     required this.onTap,
-    this.tokenBalance = 0,
   });
 
   final DockTabInfo tab;
@@ -183,7 +177,6 @@ class _DockItem extends StatelessWidget {
   final bool showLabel;
   final bool interactive;
   final VoidCallback onTap;
-  final int tokenBalance;
 
   @override
   Widget build(BuildContext context) {
@@ -203,43 +196,7 @@ class _DockItem extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: <Widget>[
-              Stack(
-                clipBehavior: Clip.none,
-                children: <Widget>[
-                  _DockGlyph(tab: tab, selected: selected, color: iconColor),
-                  if (tab.id == 'tokens' && tokenBalance > 0)
-                    Positioned(
-                      top: -5,
-                      right: -12,
-                      child: Container(
-                        key: const ValueKey<String>('dock-tokens-badge'),
-                        constraints: const BoxConstraints(minWidth: 16),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 4,
-                          vertical: 1,
-                        ),
-                        decoration: BoxDecoration(
-                          color: palette.accent,
-                          borderRadius: BorderRadius.circular(AppRadius.pill),
-                          border: Border.all(
-                            color: AppColors.dockGlassHighlightTop,
-                            width: 1,
-                          ),
-                        ),
-                        child: Text(
-                          tokenBalance > 99 ? '99+' : '$tokenBalance',
-                          textAlign: TextAlign.center,
-                          style: AppText.badge.copyWith(
-                            color: Colors.black,
-                            fontSize: 9,
-                            height: 1.1,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
+              _DockGlyph(tab: tab, selected: selected, color: iconColor),
               if (showLabel) ...<Widget>[
                 const SizedBox(height: 3),
                 Text(

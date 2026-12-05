@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show kDebugMode, kReleaseMode;
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -387,16 +387,7 @@ class AppSettingsController extends ChangeNotifier {
   TrailerAutoplayPolicy _autoplayTrailers = TrailerAutoplayPolicy.always;
 
   void _read() {
-    // CR-44: the companion mock balance from M6 becomes the shared mock ledger.
-    // Copy once, then drop the old key so later spends cannot be undone by the
-    // legacy value.
-    if (!_prefs.containsKey('settings_prefs.tokens.balance') &&
-        _prefs.containsKey('settings_prefs.companion.mockTokens')) {
-      final int legacy =
-          _prefs.getInt('settings_prefs.companion.mockTokens') ?? 0;
-      _prefs.setInt('settings_prefs.tokens.balance', legacy);
-      _prefs.remove('settings_prefs.companion.mockTokens');
-    }
+    _dropRetiredTokenKeys();
     final String? storedMode = _prefs.getString('theme_prefs.mode');
     if (storedMode != null) {
       _themeMode = AppThemeMode.values.firstWhere(
@@ -1065,9 +1056,18 @@ class AppSettingsController extends ChangeNotifier {
   // CR-34 generic preference store
   // ---------------------------------------------------------------------------
 
-  /// Batch A2 CR-44: the dock badge and the tokens tab read the same local
-  /// mock ledger. Release builds have no ledger, so the badge is zero.
-  int get tokenBalance => kReleaseMode ? 0 : getPref<int>('tokens.balance', 0);
+  /// CR-71: MOVEXA is free. Tokens, the mock ledger and companion locks are
+  /// retired; their local keys are removed once on upgrade so no stale
+  /// balance or paid unlock can reappear. Backups never carried these keys.
+  void _dropRetiredTokenKeys() {
+    for (final String key in _prefs.getKeys().toList()) {
+      if (key.startsWith('settings_prefs.tokens.') ||
+          key == 'settings_prefs.companion.mockTokens' ||
+          key == 'settings_prefs.companion.unlocked') {
+        _prefs.remove(key);
+      }
+    }
+  }
 
   /// Settings that do not need a bespoke controller field (reader, player and
   /// app preferences) are persisted under `settings_prefs.<key>`. Values stay
@@ -2030,8 +2030,8 @@ class AppSettingsController extends ChangeNotifier {
 
   bool get hasLocalBackup => lastBackupEnvelope != null;
 
-  /// Serializes local lists, history and safe settings. Authentication tokens
-  /// do not exist in this build and are never included.
+  /// Serializes local lists, history and safe settings. Credentials and
+  /// retired purchase state do not exist in this build and are never included.
   String createLocalBackup() {
     final DateTime now = DateTime.now();
     final String envelope = jsonEncode(<String, Object?>{

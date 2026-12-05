@@ -3,6 +3,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../config/app_config.dart';
 import '../../core/build_info.dart';
+import '../../core/content/content_type.dart';
 import '../../core/navigation/app_navigator.dart';
 import '../../core/navigation/app_route.dart';
 import '../../core/services/service_gate.dart';
@@ -31,6 +32,7 @@ import 'player_settings_screen.dart';
 import 'poster_cards_screen.dart';
 import 'reader_settings_screen.dart';
 import 'signing_info_screen.dart';
+import 'streaming_services_screen.dart';
 import 'tap_zones_screen.dart';
 import 'torrent_settings_screen.dart';
 import 'tracker_settings_screen.dart';
@@ -301,14 +303,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
         onTap: () => _openRoute(context, AppRoute.s80PrivacyCentre),
       ),
       _SettingsEntry(
-        section: 'Account & profile',
-        title: 'Tokens & Premium',
-        subtitle: 'DEV-only simulated balance and Premium states',
-        icon: Icons.workspace_premium_outlined,
-        trailing: const StatusPill(label: 'DEV', configured: false),
-        onTap: () => _openRoute(context, AppRoute.s74Tokens),
-      ),
-      _SettingsEntry(
         section: 'Appearance & navigation',
         title: 'Appearance',
         subtitle: 'Theme, accent colour, font and motion · '
@@ -467,6 +461,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
         trailing: const ServiceStatusPill(service: ServiceKind.anilist),
         onTap: () => _open(context, const TrackerSettingsScreen()),
       ),
+      // CR-72: provider browsing only exists in Movies & Series mode.
+      if (settings.contentType == ContentType.movieTv)
+        _SettingsEntry(
+          section: 'Services & trackers',
+          title: 'Streaming services',
+          subtitle: 'Browse local provider catalogues A� Movies & Series',
+          icon: Icons.live_tv_outlined,
+          trailing: const StatusPill(label: 'Local', configured: true),
+          onTap: () => _open(context, const StreamingServicesScreen()),
+        ),
       _SettingsEntry(
         section: 'Services & trackers',
         title: 'Discord',
@@ -636,7 +640,7 @@ class _AboutScreen extends StatelessWidget {
               SettingsTile(
                 icon: Icons.hourglass_empty_rounded,
                 title: 'Later phases',
-                subtitle: 'Players, sources, accounts, tokens and TV pairing',
+                subtitle: 'Players, sources, accounts and TV pairing',
               ),
             ],
           ),

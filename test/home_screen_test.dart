@@ -78,7 +78,11 @@ void main() {
     expect(find.byKey(const ValueKey<String>('top-search')), findsOneWidget);
     expect(find.byKey(const ValueKey<String>('home-watch-list')), findsNothing);
     expect(find.text('Watch List'), findsNothing);
-    expect(find.text('Streaming services'), findsNothing);
+    expect(find.text('Streaming services'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('see-all-streaming')),
+      findsOneWidget,
+    );
 
     expect(find.text('The Last Cartographer'), findsWidgets);
     expect(find.text('View Details'), findsWidgets);

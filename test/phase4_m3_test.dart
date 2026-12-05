@@ -109,11 +109,12 @@ void main() {
       find.byKey(const ValueKey<String>('companion-card-hitori')),
       findsOneWidget,
     );
-    expect(find.text('Free'), findsOneWidget);
-    expect(find.text('90 tokens'), findsWidgets);
+    expect(find.text('Default'), findsOneWidget);
+    expect(find.text('Included'), findsWidgets);
+    expect(find.textContaining('tokens'), findsNothing);
     expect(
       find.byKey(const ValueKey<String>('companion-filter-locked')),
-      findsOneWidget,
+      findsNothing,
     );
 
     await tester.pageBack();

@@ -1,3 +1,5 @@
+﻿import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:movexa/core/content/content_filters.dart';
@@ -7,6 +9,7 @@ import 'package:movexa/core/content/title_language.dart';
 import 'package:movexa/core/progress/progress_models.dart';
 import 'package:movexa/core/settings/app_settings.dart';
 import 'package:movexa/features/catalogue/data/mock_catalogue.dart';
+import 'package:movexa/features/catalogue/data/mock_providers.dart';
 import 'package:movexa/features/detail/title_detail_screen.dart';
 import 'package:movexa/features/discovery/genres_screen.dart';
 import 'package:movexa/features/discovery/search_screen.dart';
@@ -14,7 +17,10 @@ import 'package:movexa/features/discovery/see_all_screen.dart';
 import 'package:movexa/features/home/data/mock_home_repository.dart';
 import 'package:movexa/features/home/home_screen.dart';
 import 'package:movexa/features/settings/content_language_sheet.dart';
+import 'package:movexa/features/settings/customise_home_screen.dart';
 import 'package:movexa/features/settings/settings_screen.dart';
+import 'package:movexa/features/settings/streaming_provider_screen.dart';
+import 'package:movexa/features/settings/streaming_services_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'test_harness.dart';
@@ -42,6 +48,188 @@ Future<AppSettingsController> _pumpHome(
 }
 
 void main() {
+  group('CR-27 streaming providers', () {
+    test('Movies & Series sees every provider and other types see none', () {
+      final List<String> movieIds = providersForType(ContentType.movieTv)
+          .map((StreamingProvider provider) => provider.id)
+          .toList();
+      expect(movieIds.length, kStreamingProviders.length - 1);
+      expect(movieIds, isNot(contains('crunchyroll')));
+
+      final List<String> animeIds = providersForType(ContentType.anime)
+          .map((StreamingProvider provider) => provider.id)
+          .toList();
+      expect(animeIds, contains('crunchyroll'));
+      expect(animeIds, isNot(contains('hbo')));
+      expect(providersForType(ContentType.manga), isEmpty);
+      expect(providersForType(ContentType.novel), isEmpty);
+    });
+
+    test('provider catalogues never show a type the provider lacks', () {
+      final List<CatalogueEntry> crunchyroll = titlesForProvider(
+        providerById('crunchyroll')!,
+      );
+      expect(crunchyroll, isNotEmpty);
+      expect(
+        crunchyroll.every(
+          (CatalogueEntry entry) => entry.contentType == ContentType.anime,
+        ),
+        isTrue,
+      );
+
+      final List<CatalogueEntry> hbo = titlesForProvider(providerById('hbo')!);
+      expect(hbo, isNotEmpty);
+      expect(
+        hbo.any(
+          (CatalogueEntry entry) => entry.contentType == ContentType.anime,
+        ),
+        isFalse,
+      );
+    });
+
+    test('provider logos come only from the supplied files', () {
+      int withLogo = 0;
+      for (final StreamingProvider provider in kStreamingProviders) {
+        expect(provider.initial, provider.name.substring(0, 1));
+        if (provider.hasLogo) {
+          withLogo++;
+          expect(
+            File(provider.logoAsset!).existsSync(),
+            isTrue,
+            reason: provider.id,
+          );
+          if (provider.logoLightAsset != null) {
+            expect(
+              File(provider.logoLightAsset!).existsSync(),
+              isTrue,
+              reason: provider.id,
+            );
+          }
+        } else {
+          expect(
+            <String>{
+              'hulu',
+              'jiohotstar',
+              'peacock',
+              'sonyliv',
+              'zee5',
+            },
+            contains(provider.id),
+          );
+        }
+      }
+      expect(withLogo, 73);
+    });
+
+    testWidgets('Streaming services is a real grid only in Movies & Series',
+        (WidgetTester tester) async {
+      usePhoneSize(tester);
+      final AppSettingsController settings = await testSettings();
+      await tester.pumpWidget(
+        testApp(const StreamingServicesScreen(), settings),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey<String>('streaming-provider-crunchyroll')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('streaming-provider-zee5')),
+        findsOneWidget,
+      );
+
+      settings.setContentType(ContentType.anime);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Streaming services live in Movies & Series'),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('streaming-provider-crunchyroll')),
+        findsNothing,
+      );
+    });
+
+    testWidgets('provider page splits new releases and more, anime only',
+        (WidgetTester tester) async {
+      usePhoneSize(tester);
+      final AppSettingsController settings = await testSettings();
+      await tester.pumpWidget(
+        testApp(
+          StreamingProviderScreen(
+            provider: providerById('crunchyroll')!,
+            loadingDelay: Duration.zero,
+          ),
+          settings,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('New releases'), findsOneWidget);
+      expect(find.text('More from Crunchyroll'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('provider-title-astra-vale')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(
+          const ValueKey<String>('provider-title-last-cartographer'),
+        ),
+        findsNothing,
+      );
+    });
+
+    testWidgets('Home and Customise Home gate the row to Movies & Series',
+        (WidgetTester tester) async {
+      final AppSettingsController settings = await _pumpHome(tester);
+      final HomeScreenState state =
+          tester.state<HomeScreenState>(find.byType(HomeScreen));
+
+      expect(find.text('Streaming services'), findsOneWidget);
+
+      state.openSwitcher();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey<String>('section-manga')));
+      await tester.pumpAndSettle();
+      expect(find.text('Streaming services'), findsNothing);
+
+      await tester.pumpWidget(
+        testApp(const CustomiseHomeScreen(), settings),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Streaming services'), findsNothing);
+
+      settings.setContentType(ContentType.movieTv);
+      await tester.pumpAndSettle();
+      expect(find.text('Streaming services'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+    testWidgets('Settings hides Streaming services outside Movies & Series',
+        (WidgetTester tester) async {
+      usePhoneSize(tester);
+      final AppSettingsController settings = await testSettings(
+        <String, Object>{'content_prefs.type': 'manga'},
+      );
+      await tester.pumpWidget(testApp(const SettingsScreen(), settings));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('settings-search')),
+        'streaming',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Streaming services'), findsNothing);
+
+      settings.setContentType(ContentType.movieTv);
+      await tester.pumpAndSettle();
+      expect(find.text('Streaming services'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+  });
   group('CR-28 local progress', () {
     test('only 5-95 % entries of the current type continue', () async {
       final AppSettingsController settings = await testSettings();
@@ -107,7 +295,7 @@ void main() {
       first.recordProgress(
         titleId: 'ink-and-iron',
         contentType: ContentType.manga,
-        unit: 'Chapter 4 · page 7',
+        unit: 'Chapter 4 Â· page 7',
         percent: 0.30,
         chapter: 4,
         page: 7,
@@ -118,7 +306,7 @@ void main() {
       expect(restored, isNotNull);
       expect(restored!.chapter, 4);
       expect(restored.page, 7);
-      expect(restored.unit, 'Chapter 4 · page 7');
+      expect(restored.unit, 'Chapter 4 Â· page 7');
       expect(restored.percent, closeTo(0.30, 0.0001));
       expect(restored.contentType, ContentType.manga);
     });
@@ -392,7 +580,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('Filters · 2'), findsNothing);
+      expect(find.text('Filters Â· 2'), findsNothing);
       expect(
         find.byKey(const ValueKey<String>('filter-chip-audio-Hindi')),
         findsOneWidget,
@@ -430,7 +618,7 @@ void main() {
       await tester.pump();
     });
 
-    testWidgets('Genres and Search open the same sheet',
+    testWidgets('Genres, Search and provider pages open the same sheet',
         (WidgetTester tester) async {
       usePhoneSize(tester);
       final AppSettingsController settings = await testSettings();
@@ -456,6 +644,20 @@ void main() {
       expect(find.text('Filter results'), findsOneWidget);
       await tester.tap(find.byTooltip('Close'));
       await tester.pumpAndSettle();
+
+      await tester.pumpWidget(
+        testApp(
+          StreamingProviderScreen(
+            provider: providerById('netflix')!,
+            loadingDelay: Duration.zero,
+          ),
+          settings,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey<String>('provider-filter')));
+      await tester.pumpAndSettle();
+      expect(find.text('Filter Netflix'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();

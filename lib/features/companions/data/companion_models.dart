@@ -58,8 +58,7 @@ class CompanionSeed {
     required this.tagline,
     required this.accent,
     required this.order,
-    required this.free,
-    required this.tokenPrice,
+    this.isDefault = false,
     required this.canvas,
     required this.previewFrame,
     required this.frameCount,
@@ -80,10 +79,9 @@ class CompanionSeed {
   final int accent;
   final int order;
 
-  /// Osage-chan is the one free companion; every other companion, including
-  /// Hitori Gotou, is sold through the existing token ledger.
-  final bool free;
-  final int tokenPrice;
+  /// CR-71: every companion is included. Osage-chan is the default and opens
+  /// the gallery first; the flag only selects that default.
+  final bool isDefault;
   final int canvas;
   final int previewFrame;
   final int frameCount;

@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:movexa/core/settings/app_settings.dart';
 import 'package:movexa/core/theme/app_theme.dart';
-import 'package:movexa/core/tokens/token_service.dart';
 import 'package:movexa/features/companions/companion_behavior.dart';
 import 'package:movexa/features/companions/companion_blink.dart';
 import 'package:movexa/features/companions/companion_effects.dart';
@@ -63,10 +62,8 @@ void main() {
           kCompanions.firstWhere((CompanionSeed s) => s.id == 'gojo');
 
       expect(hitori.id, 'hitori');
-      expect(hitori.free, isFalse);
-      expect(hitori.tokenPrice, 90);
-      expect(osage.free, isTrue);
-      expect(osage.tokenPrice, 0);
+      expect(hitori.isDefault, isFalse);
+      expect(osage.isDefault, isTrue);
       expect(hitori.eyesFor(1), isNotEmpty);
       expect(dazai.eyesFor(1), isNotEmpty);
       expect(gojo.eyes, isEmpty);
@@ -76,14 +73,8 @@ void main() {
       expect(gojo.poseLabel('box', 'Box'), 'Clone');
       expect(hitori.poseLabel('guitar', 'Guitar'), 'Guitar');
       expect(
-        kCompanions.where((CompanionSeed seed) => seed.free).length,
+        kCompanions.where((CompanionSeed seed) => seed.isDefault).length,
         1,
-      );
-      expect(
-        kCompanions
-            .where((CompanionSeed seed) => !seed.free)
-            .every((CompanionSeed seed) => seed.tokenPrice == 90),
-        isTrue,
       );
       expect(hitori.skinColor.a, 1.0);
       expect(hitori.lashColor.a, 1.0);
@@ -287,14 +278,8 @@ void main() {
       (WidgetTester tester) async {
     usePhoneSize(tester);
     final AppSettingsController settings = await testSettings();
-    final MockTokenService tokens = MockTokenService(settings);
-    tokens.grant(90);
-    final CompanionLibrary library = CompanionLibrary(
-      settings: settings,
-      tokens: tokens,
-    );
+    final CompanionLibrary library = CompanionLibrary(settings: settings);
     final CompanionSeed dazai = library.byId('dazai')!;
-    expect(library.unlock(dazai), CompanionUnlockResult.unlocked);
     library.select(dazai);
 
     await tester.pumpWidget(

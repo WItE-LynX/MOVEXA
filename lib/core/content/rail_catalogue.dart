@@ -765,7 +765,7 @@ const Map<ContentType, List<RailDefinition>> _catalogue =
       id: 'classicAnime',
       title: 'Classic Anime',
       subtitle: 'Favourites from earlier decades',
-      icon: Icons.workspace_premium_outlined,
+      icon: Icons.movie_filter_outlined,
       base: RailChip(
         id: 'classic',
         label: 'Classic',

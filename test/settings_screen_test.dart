@@ -22,11 +22,11 @@ import 'package:movexa/features/settings/poster_cards_screen.dart';
 import 'package:movexa/features/settings/privacy_centre_screen.dart';
 import 'package:movexa/features/settings/reader_settings_screen.dart';
 import 'package:movexa/features/settings/settings_screen.dart';
+import 'package:movexa/features/settings/streaming_services_screen.dart';
 import 'package:movexa/features/settings/tap_zones_screen.dart';
 import 'package:movexa/features/settings/torrent_settings_screen.dart';
 import 'package:movexa/features/settings/tracker_settings_screen.dart';
 import 'package:movexa/features/notifications/notifications_screen.dart';
-import 'package:movexa/features/premium/tokens_premium_screen.dart';
 
 import 'test_harness.dart';
 
@@ -231,7 +231,7 @@ void main() {
       (const NotificationsScreen(), 'Notifications'),
       (const PrivacyCentreScreen(), 'Privacy Centre'),
       (const ImportExportScreen(), 'Import / export'),
-      (const TokensPremiumScreen(), 'Tokens & Premium'),
+      (const StreamingServicesScreen(), 'Streaming services'),
     ];
 
     for (final (Widget screen, String title) in screens) {
@@ -298,7 +298,7 @@ void main() {
     for (final String id in <String>[
       'home',
       'myList',
-      'tokens',
+      'sources',
       'profile',
     ]) {
       expect(

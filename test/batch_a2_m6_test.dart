@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:movexa/core/settings/app_settings.dart';
 import 'package:movexa/core/theme/app_theme.dart';
-import 'package:movexa/core/tokens/token_service.dart';
 import 'package:movexa/features/companions/companion_behavior.dart';
 import 'package:movexa/features/companions/companion_overlay.dart';
 import 'package:movexa/features/companions/data/companion_library.dart';
@@ -20,26 +19,18 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('CR-42 seed and assets', () {
-    test('all 143 supplied companions are seeded with Osage as the one free',
+    test('all 143 supplied companions are seeded with Osage as the default',
         () {
       expect(kCompanions.length, 143);
       final CompanionSeed osage =
           kCompanions.firstWhere((CompanionSeed seed) => seed.id == '16xux7jd');
       final CompanionSeed hitori =
           kCompanions.firstWhere((CompanionSeed seed) => seed.id == 'hitori');
-      expect(osage.free, isTrue);
-      expect(osage.tokenPrice, 0);
-      expect(hitori.free, isFalse);
-      expect(hitori.tokenPrice, 90);
+      expect(osage.isDefault, isTrue);
+      expect(hitori.isDefault, isFalse);
       expect(
-        kCompanions.where((CompanionSeed seed) => seed.free).length,
+        kCompanions.where((CompanionSeed seed) => seed.isDefault).length,
         1,
-      );
-      expect(
-        kCompanions
-            .where((CompanionSeed seed) => !seed.free)
-            .every((CompanionSeed seed) => seed.tokenPrice == 90),
-        isTrue,
       );
       final Set<String> ids = <String>{};
       for (final CompanionSeed seed in kCompanions) {
@@ -61,87 +52,32 @@ void main() {
     });
   });
 
-  group('CR-42 library and tokens', () {
-    test('free companion is active by default and locked art is refused',
+  group('CR-42 library', () {
+    test('default companion is active and every companion can be selected',
         () async {
       final AppSettingsController settings = await testSettings();
       final CompanionLibrary library = CompanionLibrary(settings: settings);
       final CompanionSeed dazai = library.byId('dazai')!;
 
       expect(library.activeCompanion.id, '16xux7jd');
-      expect(library.freeCompanion.id, '16xux7jd');
+      expect(library.defaultCompanion.id, '16xux7jd');
       expect(library.visible, isTrue);
-      expect(library.isUnlocked(dazai), isFalse);
-
-      library.select(dazai);
-      expect(library.storedActive.id, '16xux7jd');
-      expect(library.activeCompanion.id, '16xux7jd');
-    });
-
-    test('mock ledger spends once, persists the unlock and keeps tokens',
-        () async {
-      final AppSettingsController settings = await testSettings();
-      final MockTokenService tokens = MockTokenService(settings);
-      tokens.grant(120);
-      final CompanionLibrary library = CompanionLibrary(
-        settings: settings,
-        tokens: tokens,
-      );
-      final CompanionSeed dazai = library.byId('dazai')!;
-
-      expect(library.unlock(dazai), CompanionUnlockResult.unlocked);
-      expect(tokens.balance, 30);
       expect(library.isUnlocked(dazai), isTrue);
-      expect(
-        settings.getPref<String>(CompanionLibrary.unlockedKey, ''),
-        'dazai',
-      );
+      expect(library.unlockedCount, 143);
 
       library.select(dazai);
+      expect(library.storedActive.id, 'dazai');
       expect(library.activeCompanion.id, 'dazai');
 
-      final CompanionLibrary restored = CompanionLibrary(
-        settings: settings,
-        tokens: MockTokenService(settings),
-      );
-      expect(restored.isUnlocked(dazai), isTrue);
-      expect(restored.unlockedCount, 2);
+      final CompanionLibrary restored = CompanionLibrary(settings: settings);
       expect(restored.activeCompanion.id, 'dazai');
-      expect(restored.unlock(dazai), CompanionUnlockResult.alreadyUnlocked);
-      expect(MockTokenService(settings).balance, 30);
     });
 
-    test('short balance and release ledger never grant an unlock', () async {
+    test('reset restores presentation but keeps the selected companion',
+        () async {
       final AppSettingsController settings = await testSettings();
-      final CompanionLibrary short = CompanionLibrary(
-        settings: settings,
-        tokens: MockTokenService(settings),
-      );
-      final CompanionSeed dazai = short.byId('dazai')!;
-      expect(
-        short.unlock(dazai),
-        CompanionUnlockResult.notEnoughTokens,
-      );
-
-      final CompanionLibrary release = CompanionLibrary(
-        settings: settings,
-        tokens: const ReadOnlyTokenService(),
-      );
-      expect(release.unlock(dazai), CompanionUnlockResult.readOnly);
-      expect(release.isUnlocked(dazai), isFalse);
-      expect(release.tokens.balance, 0);
-    });
-
-    test('reset restores presentation but keeps unlocks and tokens', () async {
-      final AppSettingsController settings = await testSettings();
-      final MockTokenService tokens = MockTokenService(settings);
-      tokens.grant(300);
-      final CompanionLibrary library = CompanionLibrary(
-        settings: settings,
-        tokens: tokens,
-      );
+      final CompanionLibrary library = CompanionLibrary(settings: settings);
       final CompanionSeed gojo = library.byId('gojo')!;
-      library.unlock(gojo);
       library.select(gojo);
       library.setSize(CompanionSize.large);
       library.setSpeed(CompanionSpeed.fast);
@@ -161,8 +97,6 @@ void main() {
       expect(library.scope, CompanionShowScope.mainTabs);
       expect(library.idleBehaviour, CompanionIdleBehaviour.wander);
       expect(library.frameRateCap, 30);
-      expect(library.isUnlocked(gojo), isTrue);
-      expect(tokens.balance, 210);
     });
   });
 
@@ -274,7 +208,7 @@ void main() {
     }
   });
 
-  testWidgets('CR-42 gallery unlocks a locked companion in debug',
+  testWidgets('CR-42 gallery summons any included companion',
       (WidgetTester tester) async {
     usePhoneSize(tester);
     final AppSettingsController settings = await testSettings();
@@ -284,19 +218,11 @@ void main() {
     expect(find.text('143 companions'), findsOneWidget);
     expect(find.byKey(const ValueKey<String>('companion-card-hitori')),
         findsOneWidget);
-    expect(find.text('Free'), findsOneWidget);
-    expect(find.byKey(const ValueKey<String>('companion-dev-menu')),
-        findsOneWidget);
-
-    await tester.tap(find.byKey(const ValueKey<String>('companion-dev-menu')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Grant 300 tokens (DEV)'));
-    await tester.pumpAndSettle();
-    expect(find.text('300'), findsOneWidget);
-    // Let the grant snackbar leave before tapping a card button at the bottom
-    // of the grid, otherwise the snackbar intercepts the tap.
-    await tester.pump(const Duration(seconds: 5));
-    await tester.pumpAndSettle();
+    expect(find.text('Default'), findsOneWidget);
+    expect(
+        find.byKey(const ValueKey<String>('companion-dev-menu')), findsNothing);
+    expect(
+        find.byKey(const ValueKey<String>('companion-balance')), findsNothing);
 
     await scrollUntilFound(
       tester,
@@ -312,11 +238,6 @@ void main() {
       settings.getPref<String>(CompanionLibrary.activeKey, ''),
       'dazai',
     );
-    expect(
-      settings.getPref<String>(CompanionLibrary.unlockedKey, ''),
-      'dazai',
-    );
-    expect(MockTokenService(settings).balance, 210);
 
     await tester.drag(
       find.byKey(const ValueKey<String>('senpai-screen')),
@@ -328,19 +249,6 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(settings.companionEnabled, isFalse);
-
-    await tester.tap(
-      find.byKey(const ValueKey<String>('companion-filter-unlocked')),
-    );
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey<String>('companion-card-hitori')),
-        findsNothing);
-    expect(find.byKey(const ValueKey<String>('companion-card-dazai')),
-        findsOneWidget);
-    expect(find.byKey(const ValueKey<String>('companion-card-16xux7jd')),
-        findsOneWidget);
-    expect(find.byKey(const ValueKey<String>('companion-card-gojo')),
-        findsNothing);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();

@@ -106,29 +106,72 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('CR-55 Tokens tab scrolls the dock and a tab switch restores it',
+  testWidgets('CR-72 Sources tab opens and a tab switch keeps the dock',
       (WidgetTester tester) async {
     usePhoneSize(tester);
     final AppSettingsController settings = await testSettings();
     await tester.pumpWidget(testApp(const RootShell(), settings));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const ValueKey<String>('dock-tokens')));
+    await tester.tap(find.byKey(const ValueKey<String>('dock-sources')));
     await tester.pumpAndSettle();
-    final Finder scroll = find.byKey(const ValueKey<String>('tokens-scroll'));
-    expect(scroll, findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('sources-scroll')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('sources-empty-message')),
+      findsOneWidget,
+    );
+    expect(
+      find.text('More ways to add your own sources are coming.'),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('sources-tabs')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('sources-tab-streaming')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('sources-tab-manga')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('sources-tab-novel')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('sources-search')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('sources-pinned-header')),
+      findsOneWidget,
+    );
+    expect(find.text('PINNED'), findsOneWidget);
 
-    await tester.drag(scroll, const Offset(0, -560));
+    await tester.tap(find.byKey(const ValueKey<String>('sources-tab-manga')));
     await tester.pumpAndSettle();
-    expect(tester.widget<ShellDock>(find.byType(ShellDock)).collapsed, isTrue);
+    expect(
+      find.byKey(const ValueKey<String>('sources-empty-message')),
+      findsOneWidget,
+    );
 
-    await tester.drag(scroll, const Offset(0, 260));
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('sources-search')),
+      'local',
+    );
     await tester.pumpAndSettle();
-    expect(tester.widget<ShellDock>(find.byType(ShellDock)).collapsed, isFalse);
+    expect(find.text('No matching sources'), findsOneWidget);
 
-    await tester.drag(scroll, const Offset(0, -560));
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('sources-search')),
+      '',
+    );
     await tester.pumpAndSettle();
-    expect(tester.widget<ShellDock>(find.byType(ShellDock)).collapsed, isTrue);
 
     // Tapping the round section-switcher button is always possible and
     // restores the pill before the switcher opens.

@@ -8,151 +8,150 @@ are untouched.
 - Companions: **143**
 - Bundled frames: **2422**
 - Bundled bytes: **53,547,587**
-- Free companion: **Osage-chan** (`16xux7jd`)
-- Locked price: **90 tokens**
+- Default companion: **Osage-chan** (`16xux7jd`)
 
 | # | Provider | Companion | Source | State | Frames | Preview | Bytes |
 |---|---|---|---|---|---|---|---|
-| 1 | `hitori` | Hitori Gotou | Bocchi the Rock! | Locked · 90 | 34 | frame07.png | 488,206 |
-| 2 | `dazai` | Osamu Dazai | Bungou Stray Dogs | Locked · 90 | 30 | frame10.png | 426,588 |
-| 3 | `gojo` | Satoru Gojo | Jujutsu Kaisen | Locked · 90 | 30 | frame01.png | 395,452 |
-| 4 | `bhkc3n31` | 2B | NieR: Automata | Locked · 90 | 16 | frame01.png | 373,269 |
-| 5 | `27wctn1s` | Abbie | Original | Locked · 90 | 16 | frame01.png | 245,878 |
-| 6 | `8uuqa7w8` | Adachi | Original | Locked · 90 | 16 | frame01.png | 391,571 |
-| 7 | `7g66bo5s` | Aether | Genshin Impact | Locked · 90 | 16 | frame01.png | 404,198 |
-| 8 | `6beonp6b` | Agnes Tachyon | Uma Musume | Locked · 90 | 16 | frame01.png | 442,110 |
-| 9 | `cpaqo9gc` | Airi Momoi | Project Sekai | Locked · 90 | 10 | frame01.png | 243,621 |
-| 10 | `b73ea1xo` | Akame | Akame ga Kill! | Locked · 90 | 11 | frame01.png | 189,113 |
-| 11 | `c2ow9rxl` | Alhaitham | Genshin Impact | Locked · 90 | 16 | frame01.png | 453,975 |
-| 12 | `75nq6jws` | Amarah | Original | Locked · 90 | 12 | frame01.png | 257,512 |
-| 13 | `c3gk6hvg` | Aoi Mukou | Original | Locked · 90 | 16 | frame01.png | 488,084 |
-| 14 | `dm0y9sjp` | Argalia | Library of Ruina | Locked · 90 | 16 | frame01.png | 357,399 |
-| 15 | `34rn0m2g` | Arlecchino | Genshin Impact | Locked · 90 | 12 | frame01.png | 284,101 |
-| 16 | `0z153ysp` | Asmodeus | Obey Me! | Locked · 90 | 16 | frame01.png | 404,622 |
-| 17 | `9spw9zc9` | Aspen | Original | Locked · 90 | 16 | frame01.png | 473,923 |
-| 18 | `03w9te69` | Aventurine | Honkai: Star Rail | Locked · 90 | 16 | frame01.png | 435,840 |
-| 19 | `9mbb6943` | Ayaka | Genshin Impact | Locked · 90 | 16 | frame01.png | 458,604 |
-| 20 | `90x827ex` | Aziraphale | Good Omens | Locked · 90 | 24 | frame01.png | 610,144 |
-| 21 | `axor1fe7` | Black Forest Cookie | Cookie Run | Locked · 90 | 12 | frame01.png | 324,766 |
-| 22 | `9k9dv1w1` | Boothill | Honkai: Star Rail | Locked · 90 | 15 | frame01.png | 436,042 |
-| 23 | `961z25pz` | Cat Xiao | Genshin Impact | Locked · 90 | 16 | frame01.png | 474,355 |
-| 24 | `at19se6n` | Chocola | Nekopara | Locked · 90 | 24 | frame01.png | 905,000 |
-| 25 | `0fiejjug` | Chongyun | Genshin Impact | Locked · 90 | 16 | frame01.png | 442,063 |
-| 26 | `0wswuwkm` | Chuuya Nakahara | Bungou Stray Dogs | Locked · 90 | 14 | frame01.png | 350,037 |
-| 27 | `3mex3osx` | Ciel Phantomhive | Black Butler | Locked · 90 | 16 | frame01.png | 304,235 |
-| 28 | `447lup61` | Columbina | Genshin Impact | Locked · 90 | 16 | frame01.png | 281,983 |
-| 29 | `2eexte8s` | CreationAran | Original | Locked · 90 | 24 | frame01.png | 734,542 |
-| 30 | `al435f92` | Crimson | Original (AI-assisted) | Locked · 90 | 16 | frame01.png | 414,064 |
-| 31 | `clr5lhxq` | Crona | Soul Eater | Locked · 90 | 16 | frame01.png | 319,254 |
-| 32 | `729zd7mv` | Cyn | Murder Drones | Locked · 90 | 24 | frame01.png | 504,671 |
-| 33 | `aph8xjjb` | Dante | Devil May Cry | Locked · 90 | 18 | frame01.png | 458,387 |
-| 34 | `8edqr59f` | Demiam | Original | Locked · 90 | 24 | frame01.png | 532,031 |
-| 35 | `75o46cml` | Don Quixote | Limbus Company | Locked · 90 | 16 | frame01.png | 338,986 |
-| 36 | `3d12pbo9` | Emu Otori | Project Sekai | Locked · 90 | 10 | frame01.png | 204,511 |
-| 37 | `2vjxh556` | Faust | Limbus Company | Locked · 90 | 21 | frame01.png | 385,282 |
-| 38 | `9es8e060` | Finland | Hetalia | Locked · 90 | 16 | frame01.png | 360,315 |
-| 39 | `37erb6ip` | Fran | MYTHOS Last Summer | Locked · 90 | 16 | frame01.png | 318,483 |
-| 40 | `2lnevuwg` | FrostCircuit | Original | Locked · 90 | 16 | frame01.png | 485,751 |
-| 41 | `c49wq4ve` | Fukase | Vocaloid | Locked · 90 | 14 | frame01.png | 294,684 |
-| 42 | `at5kdkgn` | Genos | One Punch Man | Locked · 90 | 16 | frame01.png | 380,590 |
-| 43 | `d4zlnw3h` | Gerard Way | My Chemical Romance | Locked · 90 | 16 | frame01.png | 229,939 |
-| 44 | `88t2xxzi` | Goro Akechi | Persona 5 | Locked · 90 | 16 | frame01.png | 340,589 |
-| 45 | `clmowc75` | Hajime Hinata | Danganronpa | Locked · 90 | 13 | frame01.png | 218,053 |
-| 46 | `32yhgg97` | Hatsune Miku (Alt) | Vocaloid | Locked · 90 | 11 | frame01.png | 294,509 |
-| 47 | `b3h7wsjf` | Hokma | Lobotomy Corporation | Locked · 90 | 16 | frame01.png | 333,342 |
-| 48 | `bb9cdc0z` | Homura Akemi | Madoka Magica | Locked · 90 | 16 | frame01.png | 378,748 |
-| 49 | `0uqzjxvq` | Hu Tao | Genshin Impact | Locked · 90 | 16 | frame01.png | 508,877 |
-| 50 | `dud288m2` | Iceland | Hetalia | Locked · 90 | 16 | frame01.png | 358,866 |
-| 51 | `0oy95i4v` | Ichigo Kurosaki | Bleach | Locked · 90 | 12 | frame01.png | 213,895 |
-| 52 | `1tv5d8p6` | Idk's OC | Original | Locked · 90 | 16 | frame01.png | 283,206 |
-| 53 | `9qge9at9` | Imported Mascot | Sample pack | Locked · 90 | 12 | frame01.png | 202,191 |
-| 54 | `0i2hbquv` | Itachi Uchiha | Naruto | Locked · 90 | 11 | frame01.png | 207,433 |
-| 55 | `52qw7y4b` | Ivan | Alien Stage | Locked · 90 | 16 | frame01.png | 246,865 |
-| 56 | `2ba2nofq` | Izaya Orihara | Durarara!! | Locked · 90 | 14 | frame01.png | 271,358 |
-| 57 | `3w1o82x1` | Jeff the Killer | Creepypasta | Locked · 90 | 16 | frame01.png | 163,812 |
-| 58 | `565eszsz` | Jestyn | Original | Locked · 90 | 16 | frame01.png | 359,255 |
-| 59 | `bqgortjf` | Joker | Persona 5 | Locked · 90 | 16 | frame01.png | 315,243 |
-| 60 | `a7yc97dw` | Jon | Original | Locked · 90 | 16 | frame01.png | 441,464 |
-| 61 | `8lvikxfv` | Kai | Original | Locked · 90 | 11 | frame01.png | 212,253 |
-| 62 | `92yn75lf` | Kanade Yoisaki | Project Sekai | Locked · 90 | 13 | frame01.png | 286,672 |
-| 63 | `0napesyi` | Kaworu Nagisa | Neon Genesis Evangelion | Locked · 90 | 11 | frame01.png | 246,123 |
-| 64 | `9p58o5j0` | Kazuha | Genshin Impact | Locked · 90 | 16 | frame01.png | 427,027 |
-| 65 | `6o6ollh8` | Khol | Original | Locked · 90 | 12 | frame01.png | 287,402 |
-| 66 | `a09la317` | Killua Zoldyck | Hunter x Hunter | Locked · 90 | 13 | frame01.png | 276,468 |
-| 67 | `1olf8c66` | Kim Soleum | Original | Locked · 90 | 11 | frame01.png | 164,011 |
-| 68 | `2a83kzr9` | Klee | Genshin Impact | Locked · 90 | 16 | frame01.png | 518,297 |
-| 69 | `e0fdkodu` | Koujaku | DRAMAtical Murder | Locked · 90 | 16 | frame01.png | 287,517 |
-| 70 | `2bh4yae5` | Kunikida Doppo | Bungou Stray Dogs | Locked · 90 | 17 | frame01.png | 366,976 |
-| 71 | `53zfh3bb` | L | Death Note | Locked · 90 | 16 | frame01.png | 330,415 |
-| 72 | `9i877qqm` | Lacrimosa | Original | Locked · 90 | 24 | frame01.png | 779,615 |
-| 73 | `49gtfc3e` | Laughing Jack | Creepypasta | Locked · 90 | 11 | frame01.png | 171,159 |
-| 74 | `7x5t12oc` | Levi Ackerman | Attack on Titan | Locked · 90 | 17 | frame01.png | 259,476 |
-| 75 | `d3pg1rbk` | Little Witch | Original | Locked · 90 | 7 | frame01.png | 123,277 |
-| 76 | `a5tyt3h3` | Lucifer | Obey Me! | Locked · 90 | 16 | frame01.png | 409,527 |
-| 77 | `6kmqcph4` | Lumi Natus | Original | Locked · 90 | 24 | frame01.png | 591,671 |
-| 78 | `9i3quibw` | Mafuyu Asahina | Project Sekai | Locked · 90 | 13 | frame01.png | 242,902 |
-| 79 | `7cc4prms` | Mammon | Obey Me! | Locked · 90 | 24 | frame01.png | 452,104 |
-| 80 | `15upnurj` | Mangle | Five Nights at Freddy's | Locked · 90 | 16 | frame01.png | 432,577 |
-| 81 | `cjdb1a3p` | Manhattan Cafe | Uma Musume | Locked · 90 | 16 | frame01.png | 389,993 |
-| 82 | `0q74wp17` | Manju Cookie | Cookie Run | Locked · 90 | 16 | frame01.png | 551,486 |
-| 83 | `38slvsko` | Masaomi Kida | Durarara!! | Locked · 90 | 16 | frame01.png | 340,351 |
-| 84 | `6knskmgb` | Megumi Fushiguro | Jujutsu Kaisen | Locked · 90 | 16 | frame01.png | 299,695 |
-| 85 | `7emzv91f` | Michameji | Original | Locked · 90 | 17 | frame01.png | 504,611 |
-| 86 | `au60y5i7` | Mika | Original | Locked · 90 | 16 | frame01.png | 386,031 |
-| 87 | `dwsa04bz` | Mini Artful | Original | Locked · 90 | 13 | frame01.png | 299,539 |
-| 88 | `drb55kko` | Mizuki Akiyama | Project Sekai | Locked · 90 | 12 | frame01.png | 294,957 |
-| 89 | `cd6px9ph` | Mochi | Original | Locked · 90 | 24 | frame01.png | 447,821 |
-| 90 | `355nhvyc` | Monika | Doki Doki Literature Club | Locked · 90 | 21 | frame01.png | 469,466 |
-| 91 | `cws7b8pi` | Mystic Flour Cookie | Cookie Run | Locked · 90 | 24 | frame01.png | 932,509 |
-| 92 | `dkx9rfub` | Naruhoshi | Kaiju No. 8 | Locked · 90 | 16 | frame01.png | 468,993 |
-| 93 | `a00tfxiq` | Nene Kusanagi | Project Sekai | Locked · 90 | 24 | frame01.png | 584,940 |
-| 94 | `b39es6m8` | Neuvillette | Genshin Impact | Locked · 90 | 16 | frame01.png | 550,331 |
-| 95 | `dj2trrho` | Nezuko Kamado | Demon Slayer | Locked · 90 | 24 | frame01.png | 512,114 |
-| 96 | `3h1mmi13` | Nino Nakano | The Quintessential Quintuplets | Locked · 90 | 23 | frame01.png | 795,222 |
-| 97 | `16xux7jd` | Osage-chan | Original / Inabakumori | Free | 16 | frame01.png | 186,442 |
-| 98 | `cildshae` | Oxygen | Original | Locked · 90 | 13 | frame01.png | 226,491 |
-| 99 | `1kg5zkae` | Paul McCartney | The Beatles | Locked · 90 | 16 | frame01.png | 235,110 |
-| 100 | `0ynfqcj7` | PC Import Assistant | Sample pack | Locked · 90 | 24 | frame01.png | 497,850 |
-| 101 | `8s02dlu7` | Phil | Original | Locked · 90 | 16 | frame01.png | 278,650 |
-| 102 | `4r50grql` | Razor | Genshin Impact | Locked · 90 | 24 | frame01.png | 587,641 |
-| 103 | `c6bmxx28` | Rem | Re:Zero | Locked · 90 | 16 | frame01.png | 330,116 |
-| 104 | `3euoe1tc` | Ren | Original | Locked · 90 | 12 | frame01.png | 256,126 |
-| 105 | `0qpryifl` | Rin | Gacha Life OC | Locked · 90 | 12 | frame01.png | 278,374 |
-| 106 | `6ifs7sul` | Roger | Original | Locked · 90 | 19 | frame01.png | 280,208 |
-| 107 | `0fixcib6` | Rov's OC | Original (AI-assisted) | Locked · 90 | 16 | frame01.png | 467,708 |
-| 108 | `clhgc1gc` | Roxy Lalonde | Homestuck | Locked · 90 | 14 | frame01.png | 254,077 |
-| 109 | `4v5z14fy` | Ryoshu | Limbus Company | Locked · 90 | 16 | frame01.png | 400,314 |
-| 110 | `9okpjq94` | Saiki Kusuo | The Disastrous Life of Saiki K. | Locked · 90 | 24 | frame01.png | 566,665 |
-| 111 | `aunvuivw` | Saitama | One Punch Man | Locked · 90 | 16 | frame01.png | 282,211 |
-| 112 | `1ni4pje5` | Sasuke Uchiha | Naruto | Locked · 90 | 14 | frame01.png | 276,920 |
-| 113 | `96yrlulz` | Saturday | Original | Locked · 90 | 17 | frame01.png | 270,712 |
-| 114 | `d00k6rs4` | Saya | Original | Locked · 90 | 24 | frame01.png | 581,507 |
-| 115 | `dq8tilm1` | Sebastian Michaelis | Black Butler | Locked · 90 | 11 | frame01.png | 166,443 |
-| 116 | `bsleh5lo` | Serenity | Original | Locked · 90 | 21 | frame01.png | 515,930 |
-| 117 | `5tj1k1gc` | Shigeo Kageyama | Mob Psycho 100 | Locked · 90 | 24 | frame01.png | 374,232 |
-| 118 | `2bfcnxkd` | Shinobu Kocho | Demon Slayer | Locked · 90 | 24 | frame01.png | 354,137 |
-| 119 | `55ih8syy` | Shizune | Original | Locked · 90 | 16 | frame01.png | 282,880 |
-| 120 | `3pkmexk7` | Shizuo Heiwajima | Durarara!! | Locked · 90 | 11 | frame01.png | 271,696 |
-| 121 | `2ngjok8m` | Shota Aizawa | My Hero Academia | Locked · 90 | 24 | frame01.png | 472,072 |
-| 122 | `czal87k5` | Sinclair | Limbus Company | Locked · 90 | 17 | frame01.png | 347,161 |
-| 123 | `83c13ijr` | Sivel | Original | Locked · 90 | 24 | frame01.png | 362,619 |
-| 124 | `4n4e7h9v` | Solivan Brugmansia | Original | Locked · 90 | 12 | frame01.png | 269,867 |
-| 125 | `d9pa2g1w` | Sonic | One Punch Man | Locked · 90 | 12 | frame01.png | 205,865 |
-| 126 | `5phrydg0` | Subaru Natsuki | Re:Zero | Locked · 90 | 24 | frame01.png | 396,634 |
-| 127 | `b3t1rusj` | Tohru Adachi | Persona 4 | Locked · 90 | 11 | frame01.png | 172,177 |
-| 128 | `aqrhlmri` | Tomoko Kuroki | WataMote | Locked · 90 | 16 | frame01.png | 277,746 |
-| 129 | `bqtw85sx` | Trafalgar Law | One Piece | Locked · 90 | 11 | frame01.png | 226,592 |
-| 130 | `c0q66qcu` | Tsukasa Yugi | Toilet-Bound Hanako-kun | Locked · 90 | 16 | frame01.png | 400,494 |
-| 131 | `8x7cbm5r` | Ulquiorra Cifer | Bleach | Locked · 90 | 11 | frame01.png | 270,615 |
-| 132 | `6mp53ya4` | Usagi | Original | Locked · 90 | 16 | frame01.png | 295,224 |
-| 133 | `anowvk76` | Verg | Original | Locked · 90 | 16 | frame01.png | 247,928 |
-| 134 | `1xczwqd8` | Vergil | Devil May Cry | Locked · 90 | 16 | frame01.png | 316,858 |
-| 135 | `8rnkvkmp` | Wanex | Original | Locked · 90 | 21 | frame01.png | 482,712 |
-| 136 | `a9n8vt81` | Webttore | Genshin Impact | Locked · 90 | 16 | frame01.png | 364,114 |
-| 137 | `0cp7799x` | Xie Lian | Heaven Official's Blessing | Locked · 90 | 16 | frame01.png | 436,963 |
-| 138 | `9ng4jt38` | Yamitsuki! | Original | Locked · 90 | 24 | frame01.png | 355,827 |
-| 139 | `4ruif1q4` | Yeon Sieun | Weak Hero | Locked · 90 | 24 | frame01.png | 464,700 |
-| 140 | `8zfagv4u` | YukiYuki | Original | Locked · 90 | 24 | frame01.png | 385,287 |
-| 141 | `182lniqd` | Yuri | Doki Doki Literature Club | Locked · 90 | 21 | frame01.png | 433,492 |
-| 142 | `e007l1bj` | Zero Two | Darling in the Franxx | Locked · 90 | 24 | frame01.png | 656,610 |
-| 143 | `4er9pvi9` | Zhongli | Genshin Impact | Locked · 90 | 16 | frame01.png | 348,175 |
+| 1 | `hitori` | Hitori Gotou | Bocchi the Rock! | Included | 34 | frame07.png | 488,206 |
+| 2 | `dazai` | Osamu Dazai | Bungou Stray Dogs | Included | 30 | frame10.png | 426,588 |
+| 3 | `gojo` | Satoru Gojo | Jujutsu Kaisen | Included | 30 | frame01.png | 395,452 |
+| 4 | `bhkc3n31` | 2B | NieR: Automata | Included | 16 | frame01.png | 373,269 |
+| 5 | `27wctn1s` | Abbie | Original | Included | 16 | frame01.png | 245,878 |
+| 6 | `8uuqa7w8` | Adachi | Original | Included | 16 | frame01.png | 391,571 |
+| 7 | `7g66bo5s` | Aether | Genshin Impact | Included | 16 | frame01.png | 404,198 |
+| 8 | `6beonp6b` | Agnes Tachyon | Uma Musume | Included | 16 | frame01.png | 442,110 |
+| 9 | `cpaqo9gc` | Airi Momoi | Project Sekai | Included | 10 | frame01.png | 243,621 |
+| 10 | `b73ea1xo` | Akame | Akame ga Kill! | Included | 11 | frame01.png | 189,113 |
+| 11 | `c2ow9rxl` | Alhaitham | Genshin Impact | Included | 16 | frame01.png | 453,975 |
+| 12 | `75nq6jws` | Amarah | Original | Included | 12 | frame01.png | 257,512 |
+| 13 | `c3gk6hvg` | Aoi Mukou | Original | Included | 16 | frame01.png | 488,084 |
+| 14 | `dm0y9sjp` | Argalia | Library of Ruina | Included | 16 | frame01.png | 357,399 |
+| 15 | `34rn0m2g` | Arlecchino | Genshin Impact | Included | 12 | frame01.png | 284,101 |
+| 16 | `0z153ysp` | Asmodeus | Obey Me! | Included | 16 | frame01.png | 404,622 |
+| 17 | `9spw9zc9` | Aspen | Original | Included | 16 | frame01.png | 473,923 |
+| 18 | `03w9te69` | Aventurine | Honkai: Star Rail | Included | 16 | frame01.png | 435,840 |
+| 19 | `9mbb6943` | Ayaka | Genshin Impact | Included | 16 | frame01.png | 458,604 |
+| 20 | `90x827ex` | Aziraphale | Good Omens | Included | 24 | frame01.png | 610,144 |
+| 21 | `axor1fe7` | Black Forest Cookie | Cookie Run | Included | 12 | frame01.png | 324,766 |
+| 22 | `9k9dv1w1` | Boothill | Honkai: Star Rail | Included | 15 | frame01.png | 436,042 |
+| 23 | `961z25pz` | Cat Xiao | Genshin Impact | Included | 16 | frame01.png | 474,355 |
+| 24 | `at19se6n` | Chocola | Nekopara | Included | 24 | frame01.png | 905,000 |
+| 25 | `0fiejjug` | Chongyun | Genshin Impact | Included | 16 | frame01.png | 442,063 |
+| 26 | `0wswuwkm` | Chuuya Nakahara | Bungou Stray Dogs | Included | 14 | frame01.png | 350,037 |
+| 27 | `3mex3osx` | Ciel Phantomhive | Black Butler | Included | 16 | frame01.png | 304,235 |
+| 28 | `447lup61` | Columbina | Genshin Impact | Included | 16 | frame01.png | 281,983 |
+| 29 | `2eexte8s` | CreationAran | Original | Included | 24 | frame01.png | 734,542 |
+| 30 | `al435f92` | Crimson | Original (AI-assisted) | Included | 16 | frame01.png | 414,064 |
+| 31 | `clr5lhxq` | Crona | Soul Eater | Included | 16 | frame01.png | 319,254 |
+| 32 | `729zd7mv` | Cyn | Murder Drones | Included | 24 | frame01.png | 504,671 |
+| 33 | `aph8xjjb` | Dante | Devil May Cry | Included | 18 | frame01.png | 458,387 |
+| 34 | `8edqr59f` | Demiam | Original | Included | 24 | frame01.png | 532,031 |
+| 35 | `75o46cml` | Don Quixote | Limbus Company | Included | 16 | frame01.png | 338,986 |
+| 36 | `3d12pbo9` | Emu Otori | Project Sekai | Included | 10 | frame01.png | 204,511 |
+| 37 | `2vjxh556` | Faust | Limbus Company | Included | 21 | frame01.png | 385,282 |
+| 38 | `9es8e060` | Finland | Hetalia | Included | 16 | frame01.png | 360,315 |
+| 39 | `37erb6ip` | Fran | MYTHOS Last Summer | Included | 16 | frame01.png | 318,483 |
+| 40 | `2lnevuwg` | FrostCircuit | Original | Included | 16 | frame01.png | 485,751 |
+| 41 | `c49wq4ve` | Fukase | Vocaloid | Included | 14 | frame01.png | 294,684 |
+| 42 | `at5kdkgn` | Genos | One Punch Man | Included | 16 | frame01.png | 380,590 |
+| 43 | `d4zlnw3h` | Gerard Way | My Chemical Romance | Included | 16 | frame01.png | 229,939 |
+| 44 | `88t2xxzi` | Goro Akechi | Persona 5 | Included | 16 | frame01.png | 340,589 |
+| 45 | `clmowc75` | Hajime Hinata | Danganronpa | Included | 13 | frame01.png | 218,053 |
+| 46 | `32yhgg97` | Hatsune Miku (Alt) | Vocaloid | Included | 11 | frame01.png | 294,509 |
+| 47 | `b3h7wsjf` | Hokma | Lobotomy Corporation | Included | 16 | frame01.png | 333,342 |
+| 48 | `bb9cdc0z` | Homura Akemi | Madoka Magica | Included | 16 | frame01.png | 378,748 |
+| 49 | `0uqzjxvq` | Hu Tao | Genshin Impact | Included | 16 | frame01.png | 508,877 |
+| 50 | `dud288m2` | Iceland | Hetalia | Included | 16 | frame01.png | 358,866 |
+| 51 | `0oy95i4v` | Ichigo Kurosaki | Bleach | Included | 12 | frame01.png | 213,895 |
+| 52 | `1tv5d8p6` | Idk's OC | Original | Included | 16 | frame01.png | 283,206 |
+| 53 | `9qge9at9` | Imported Mascot | Sample pack | Included | 12 | frame01.png | 202,191 |
+| 54 | `0i2hbquv` | Itachi Uchiha | Naruto | Included | 11 | frame01.png | 207,433 |
+| 55 | `52qw7y4b` | Ivan | Alien Stage | Included | 16 | frame01.png | 246,865 |
+| 56 | `2ba2nofq` | Izaya Orihara | Durarara!! | Included | 14 | frame01.png | 271,358 |
+| 57 | `3w1o82x1` | Jeff the Killer | Creepypasta | Included | 16 | frame01.png | 163,812 |
+| 58 | `565eszsz` | Jestyn | Original | Included | 16 | frame01.png | 359,255 |
+| 59 | `bqgortjf` | Joker | Persona 5 | Included | 16 | frame01.png | 315,243 |
+| 60 | `a7yc97dw` | Jon | Original | Included | 16 | frame01.png | 441,464 |
+| 61 | `8lvikxfv` | Kai | Original | Included | 11 | frame01.png | 212,253 |
+| 62 | `92yn75lf` | Kanade Yoisaki | Project Sekai | Included | 13 | frame01.png | 286,672 |
+| 63 | `0napesyi` | Kaworu Nagisa | Neon Genesis Evangelion | Included | 11 | frame01.png | 246,123 |
+| 64 | `9p58o5j0` | Kazuha | Genshin Impact | Included | 16 | frame01.png | 427,027 |
+| 65 | `6o6ollh8` | Khol | Original | Included | 12 | frame01.png | 287,402 |
+| 66 | `a09la317` | Killua Zoldyck | Hunter x Hunter | Included | 13 | frame01.png | 276,468 |
+| 67 | `1olf8c66` | Kim Soleum | Original | Included | 11 | frame01.png | 164,011 |
+| 68 | `2a83kzr9` | Klee | Genshin Impact | Included | 16 | frame01.png | 518,297 |
+| 69 | `e0fdkodu` | Koujaku | DRAMAtical Murder | Included | 16 | frame01.png | 287,517 |
+| 70 | `2bh4yae5` | Kunikida Doppo | Bungou Stray Dogs | Included | 17 | frame01.png | 366,976 |
+| 71 | `53zfh3bb` | L | Death Note | Included | 16 | frame01.png | 330,415 |
+| 72 | `9i877qqm` | Lacrimosa | Original | Included | 24 | frame01.png | 779,615 |
+| 73 | `49gtfc3e` | Laughing Jack | Creepypasta | Included | 11 | frame01.png | 171,159 |
+| 74 | `7x5t12oc` | Levi Ackerman | Attack on Titan | Included | 17 | frame01.png | 259,476 |
+| 75 | `d3pg1rbk` | Little Witch | Original | Included | 7 | frame01.png | 123,277 |
+| 76 | `a5tyt3h3` | Lucifer | Obey Me! | Included | 16 | frame01.png | 409,527 |
+| 77 | `6kmqcph4` | Lumi Natus | Original | Included | 24 | frame01.png | 591,671 |
+| 78 | `9i3quibw` | Mafuyu Asahina | Project Sekai | Included | 13 | frame01.png | 242,902 |
+| 79 | `7cc4prms` | Mammon | Obey Me! | Included | 24 | frame01.png | 452,104 |
+| 80 | `15upnurj` | Mangle | Five Nights at Freddy's | Included | 16 | frame01.png | 432,577 |
+| 81 | `cjdb1a3p` | Manhattan Cafe | Uma Musume | Included | 16 | frame01.png | 389,993 |
+| 82 | `0q74wp17` | Manju Cookie | Cookie Run | Included | 16 | frame01.png | 551,486 |
+| 83 | `38slvsko` | Masaomi Kida | Durarara!! | Included | 16 | frame01.png | 340,351 |
+| 84 | `6knskmgb` | Megumi Fushiguro | Jujutsu Kaisen | Included | 16 | frame01.png | 299,695 |
+| 85 | `7emzv91f` | Michameji | Original | Included | 17 | frame01.png | 504,611 |
+| 86 | `au60y5i7` | Mika | Original | Included | 16 | frame01.png | 386,031 |
+| 87 | `dwsa04bz` | Mini Artful | Original | Included | 13 | frame01.png | 299,539 |
+| 88 | `drb55kko` | Mizuki Akiyama | Project Sekai | Included | 12 | frame01.png | 294,957 |
+| 89 | `cd6px9ph` | Mochi | Original | Included | 24 | frame01.png | 447,821 |
+| 90 | `355nhvyc` | Monika | Doki Doki Literature Club | Included | 21 | frame01.png | 469,466 |
+| 91 | `cws7b8pi` | Mystic Flour Cookie | Cookie Run | Included | 24 | frame01.png | 932,509 |
+| 92 | `dkx9rfub` | Naruhoshi | Kaiju No. 8 | Included | 16 | frame01.png | 468,993 |
+| 93 | `a00tfxiq` | Nene Kusanagi | Project Sekai | Included | 24 | frame01.png | 584,940 |
+| 94 | `b39es6m8` | Neuvillette | Genshin Impact | Included | 16 | frame01.png | 550,331 |
+| 95 | `dj2trrho` | Nezuko Kamado | Demon Slayer | Included | 24 | frame01.png | 512,114 |
+| 96 | `3h1mmi13` | Nino Nakano | The Quintessential Quintuplets | Included | 23 | frame01.png | 795,222 |
+| 97 | `16xux7jd` | Osage-chan | Original / Inabakumori | Default | 16 | frame01.png | 186,442 |
+| 98 | `cildshae` | Oxygen | Original | Included | 13 | frame01.png | 226,491 |
+| 99 | `1kg5zkae` | Paul McCartney | The Beatles | Included | 16 | frame01.png | 235,110 |
+| 100 | `0ynfqcj7` | PC Import Assistant | Sample pack | Included | 24 | frame01.png | 497,850 |
+| 101 | `8s02dlu7` | Phil | Original | Included | 16 | frame01.png | 278,650 |
+| 102 | `4r50grql` | Razor | Genshin Impact | Included | 24 | frame01.png | 587,641 |
+| 103 | `c6bmxx28` | Rem | Re:Zero | Included | 16 | frame01.png | 330,116 |
+| 104 | `3euoe1tc` | Ren | Original | Included | 12 | frame01.png | 256,126 |
+| 105 | `0qpryifl` | Rin | Gacha Life OC | Included | 12 | frame01.png | 278,374 |
+| 106 | `6ifs7sul` | Roger | Original | Included | 19 | frame01.png | 280,208 |
+| 107 | `0fixcib6` | Rov's OC | Original (AI-assisted) | Included | 16 | frame01.png | 467,708 |
+| 108 | `clhgc1gc` | Roxy Lalonde | Homestuck | Included | 14 | frame01.png | 254,077 |
+| 109 | `4v5z14fy` | Ryoshu | Limbus Company | Included | 16 | frame01.png | 400,314 |
+| 110 | `9okpjq94` | Saiki Kusuo | The Disastrous Life of Saiki K. | Included | 24 | frame01.png | 566,665 |
+| 111 | `aunvuivw` | Saitama | One Punch Man | Included | 16 | frame01.png | 282,211 |
+| 112 | `1ni4pje5` | Sasuke Uchiha | Naruto | Included | 14 | frame01.png | 276,920 |
+| 113 | `96yrlulz` | Saturday | Original | Included | 17 | frame01.png | 270,712 |
+| 114 | `d00k6rs4` | Saya | Original | Included | 24 | frame01.png | 581,507 |
+| 115 | `dq8tilm1` | Sebastian Michaelis | Black Butler | Included | 11 | frame01.png | 166,443 |
+| 116 | `bsleh5lo` | Serenity | Original | Included | 21 | frame01.png | 515,930 |
+| 117 | `5tj1k1gc` | Shigeo Kageyama | Mob Psycho 100 | Included | 24 | frame01.png | 374,232 |
+| 118 | `2bfcnxkd` | Shinobu Kocho | Demon Slayer | Included | 24 | frame01.png | 354,137 |
+| 119 | `55ih8syy` | Shizune | Original | Included | 16 | frame01.png | 282,880 |
+| 120 | `3pkmexk7` | Shizuo Heiwajima | Durarara!! | Included | 11 | frame01.png | 271,696 |
+| 121 | `2ngjok8m` | Shota Aizawa | My Hero Academia | Included | 24 | frame01.png | 472,072 |
+| 122 | `czal87k5` | Sinclair | Limbus Company | Included | 17 | frame01.png | 347,161 |
+| 123 | `83c13ijr` | Sivel | Original | Included | 24 | frame01.png | 362,619 |
+| 124 | `4n4e7h9v` | Solivan Brugmansia | Original | Included | 12 | frame01.png | 269,867 |
+| 125 | `d9pa2g1w` | Sonic | One Punch Man | Included | 12 | frame01.png | 205,865 |
+| 126 | `5phrydg0` | Subaru Natsuki | Re:Zero | Included | 24 | frame01.png | 396,634 |
+| 127 | `b3t1rusj` | Tohru Adachi | Persona 4 | Included | 11 | frame01.png | 172,177 |
+| 128 | `aqrhlmri` | Tomoko Kuroki | WataMote | Included | 16 | frame01.png | 277,746 |
+| 129 | `bqtw85sx` | Trafalgar Law | One Piece | Included | 11 | frame01.png | 226,592 |
+| 130 | `c0q66qcu` | Tsukasa Yugi | Toilet-Bound Hanako-kun | Included | 16 | frame01.png | 400,494 |
+| 131 | `8x7cbm5r` | Ulquiorra Cifer | Bleach | Included | 11 | frame01.png | 270,615 |
+| 132 | `6mp53ya4` | Usagi | Original | Included | 16 | frame01.png | 295,224 |
+| 133 | `anowvk76` | Verg | Original | Included | 16 | frame01.png | 247,928 |
+| 134 | `1xczwqd8` | Vergil | Devil May Cry | Included | 16 | frame01.png | 316,858 |
+| 135 | `8rnkvkmp` | Wanex | Original | Included | 21 | frame01.png | 482,712 |
+| 136 | `a9n8vt81` | Webttore | Genshin Impact | Included | 16 | frame01.png | 364,114 |
+| 137 | `0cp7799x` | Xie Lian | Heaven Official's Blessing | Included | 16 | frame01.png | 436,963 |
+| 138 | `9ng4jt38` | Yamitsuki! | Original | Included | 24 | frame01.png | 355,827 |
+| 139 | `4ruif1q4` | Yeon Sieun | Weak Hero | Included | 24 | frame01.png | 464,700 |
+| 140 | `8zfagv4u` | YukiYuki | Original | Included | 24 | frame01.png | 385,287 |
+| 141 | `182lniqd` | Yuri | Doki Doki Literature Club | Included | 21 | frame01.png | 433,492 |
+| 142 | `e007l1bj` | Zero Two | Darling in the Franxx | Included | 24 | frame01.png | 656,610 |
+| 143 | `4er9pvi9` | Zhongli | Genshin Impact | Included | 16 | frame01.png | 348,175 |

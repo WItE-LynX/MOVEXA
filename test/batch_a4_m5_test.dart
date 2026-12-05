@@ -3,7 +3,6 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:movexa/core/settings/app_settings.dart';
-import 'package:movexa/core/tokens/token_service.dart';
 import 'package:movexa/features/companions/companion_behavior.dart';
 import 'package:movexa/features/companions/companion_effects.dart';
 import 'package:movexa/features/companions/companion_overlay.dart';
@@ -26,45 +25,36 @@ Future<void> holdCompanion(WidgetTester tester, Finder sprite) async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  group('CR-54a swapped free companion', () {
-    test('Osage is free and Hitori is locked at the old Osage price', () {
+  group('CR-71 all companions included', () {
+    test('Osage is the default and Hitori carries no price', () {
       final CompanionSeed osage =
           kCompanions.firstWhere((CompanionSeed seed) => seed.id == '16xux7jd');
       final CompanionSeed hitori =
           kCompanions.firstWhere((CompanionSeed seed) => seed.id == 'hitori');
 
       expect(osage.name, 'Osage-chan');
-      expect(osage.free, isTrue);
-      expect(osage.tokenPrice, 0);
+      expect(osage.isDefault, isTrue);
       expect(hitori.name, 'Hitori Gotou');
-      expect(hitori.free, isFalse);
-      expect(hitori.tokenPrice, 90);
-      expect(kCompanions.where((CompanionSeed seed) => seed.free).length, 1);
+      expect(hitori.isDefault, isFalse);
+      expect(
+          kCompanions.where((CompanionSeed seed) => seed.isDefault).length, 1);
+      expect(kCompanions.length, 143);
     });
 
-    test('library opens on Osage and refuses locked art until paid', () async {
+    test('library opens on Osage and every companion is selectable', () async {
       final AppSettingsController settings = await testSettings();
-      final MockTokenService tokens = MockTokenService(settings)..grant(90);
-      final CompanionLibrary library = CompanionLibrary(
-        settings: settings,
-        tokens: tokens,
-      );
+      final CompanionLibrary library = CompanionLibrary(settings: settings);
       final CompanionSeed hitori = library.byId('hitori')!;
 
-      expect(library.freeCompanion.id, '16xux7jd');
+      expect(library.defaultCompanion.id, '16xux7jd');
       expect(library.firstCompanion.id, '16xux7jd');
       expect(library.companions.first.id, '16xux7jd');
       expect(library.activeCompanion.id, '16xux7jd');
-      expect(library.isUnlocked(hitori), isFalse);
+      expect(library.isUnlocked(hitori), isTrue);
 
-      library.select(hitori);
-      expect(library.storedActive.id, '16xux7jd');
-
-      expect(library.unlock(hitori), CompanionUnlockResult.unlocked);
-      expect(library.tokens.balance, 0);
       library.select(hitori);
       expect(library.activeCompanion.id, 'hitori');
-      expect(library.unlockedCount, 2);
+      expect(library.unlockedCount, 143);
     });
   });
 

@@ -1,5 +1,4 @@
 import '../../../core/settings/app_settings.dart';
-import '../../../core/tokens/token_service.dart';
 import 'companion_models.dart';
 import 'companion_seed.dart';
 
@@ -67,24 +66,12 @@ enum CompanionIdleBehaviour {
       );
 }
 
-enum CompanionUnlockResult {
-  unlocked,
-  alreadyUnlocked,
-  notEnoughTokens,
-  readOnly,
-}
-
-/// Companion preferences, the unlocked shelf and the token boundary.
+/// Companion preferences and the supplied shelf.
 ///
-/// Osage-chan is the one free companion. Hitori Gotou and everything else stay
-/// locked at the flat token price and unlock only through the existing ledger
-/// (mock in debug and profile builds, read-only "coming with accounts" in
-/// release).
+/// CR-71: every supplied companion is included. Osage-chan is the default and
+/// opens the gallery first; no lock, price or ledger exists.
 class CompanionLibrary {
-  CompanionLibrary({
-    required this.settings,
-    TokenService? tokens,
-  }) : tokens = tokens ?? createTokenService(settings);
+  CompanionLibrary({required this.settings});
 
   static const String activeKey = 'companion.activeId';
   static const String sizeKey = 'companion.size';
@@ -95,25 +82,23 @@ class CompanionLibrary {
   static const String idleKey = 'companion.idle';
   static const String fpsKey = 'companion.fps';
   static const String effectsKey = 'companion.effects';
-  static const String unlockedKey = 'companion.unlocked';
 
   final AppSettingsController settings;
-  final TokenService tokens;
 
-  /// Free first so the gallery opens on the one companion that needs no
-  /// unlock; the rest keep the supplied order.
+  /// Default first so the gallery opens on Osage-chan; the rest keep the
+  /// supplied order.
   List<CompanionSeed> get companions => <CompanionSeed>[
-        freeCompanion,
+        defaultCompanion,
         for (final CompanionSeed seed in kCompanions)
-          if (!seed.free) seed,
+          if (!seed.isDefault) seed,
       ];
 
-  CompanionSeed get freeCompanion =>
-      kCompanions.firstWhere((CompanionSeed seed) => seed.free);
+  CompanionSeed get defaultCompanion =>
+      kCompanions.firstWhere((CompanionSeed seed) => seed.isDefault);
 
-  /// Kept for callers that only need a safe default; it is the free companion,
-  /// not necessarily the first seed in the supplied catalogue.
-  CompanionSeed get firstCompanion => freeCompanion;
+  /// Kept for callers that only need a safe default; it is Osage-chan, not
+  /// necessarily the first seed in the supplied catalogue.
+  CompanionSeed get firstCompanion => defaultCompanion;
 
   int get count => kCompanions.length;
 
@@ -125,31 +110,19 @@ class CompanionLibrary {
     return null;
   }
 
-  Set<String> get unlockedIds {
-    final String raw = settings.getPref<String>(unlockedKey, '');
-    return raw
-        .split(',')
-        .map((String id) => id.trim())
-        .where((String id) => id.isNotEmpty)
-        .toSet();
-  }
+  /// CR-71: every companion is included; the getter stays so the overlay and
+  /// older call sites keep one clear visibility check.
+  bool isUnlocked(CompanionSeed seed) => true;
 
-  bool isUnlocked(CompanionSeed seed) =>
-      seed.free || unlockedIds.contains(seed.id);
-
-  int get unlockedCount =>
-      kCompanions.where((CompanionSeed seed) => isUnlocked(seed)).length;
+  int get unlockedCount => kCompanions.length;
 
   CompanionSeed get storedActive =>
       byId(settings.getPref<String>(activeKey, firstCompanion.id)) ??
       firstCompanion;
 
-  /// A locked companion can never become the visible one; this protects a
-  /// release build from a debug-era preference pointing at paid art.
-  CompanionSeed get activeCompanion =>
-      isUnlocked(storedActive) ? storedActive : firstCompanion;
+  CompanionSeed get activeCompanion => storedActive;
 
-  bool get activeIsUnlocked => isUnlocked(activeCompanion);
+  bool get activeIsUnlocked => true;
 
   bool get visible =>
       settings.companionEnabled && activeIsUnlocked && !forceHidden;
@@ -159,28 +132,12 @@ class CompanionLibrary {
   bool forceHidden = false;
 
   void select(CompanionSeed seed) {
-    if (!isUnlocked(seed)) return;
     settings.setPrefString(activeKey, seed.id);
     settings.setCompanionEnabled(true);
   }
 
   void dismiss() {
     settings.setCompanionEnabled(false);
-  }
-
-  CompanionUnlockResult unlock(CompanionSeed seed) {
-    if (isUnlocked(seed)) return CompanionUnlockResult.alreadyUnlocked;
-    if (!tokens.isMock) return CompanionUnlockResult.readOnly;
-    if (!tokens.spend(
-      seed.tokenPrice,
-      title: 'Companion unlocked',
-      detail: seed.name,
-    )) {
-      return CompanionUnlockResult.notEnoughTokens;
-    }
-    final Set<String> next = unlockedIds..add(seed.id);
-    settings.setPrefString(unlockedKey, next.join(','));
-    return CompanionUnlockResult.unlocked;
   }
 
   CompanionSize get size =>
@@ -234,8 +191,7 @@ class CompanionLibrary {
   void setFrameRateCap(int value) =>
       settings.setPrefInt(fpsKey, value == 12 ? 12 : 30);
 
-  /// Presentation preferences only. Unlocks and the mock token balance are
-  /// purchases/dev state and are deliberately kept.
+  /// Presentation preferences only. The selected companion is kept.
   void resetPreferences() {
     settings.resetPrefs(<String>[
       activeKey,
@@ -290,8 +246,8 @@ class CompanionVisibilityPolicy {
     's09Schedule',
     's10Genres',
     's13ListsHub',
+    's16Sources',
     's38ProfileHome',
-    's74Tokens',
   };
 
   /// Route names stored as enum names, for example `s40Settings`.

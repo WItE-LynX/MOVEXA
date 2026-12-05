@@ -20,6 +20,8 @@ import '../../features/settings/player_controls_screen.dart';
 import '../../features/settings/poster_cards_screen.dart';
 import '../../features/settings/reader_settings_screen.dart';
 import '../../features/settings/settings_screen.dart';
+import '../../features/settings/streaming_services_screen.dart';
+import '../../features/settings/streaming_provider_screen.dart';
 import '../../features/settings/tap_zones_screen.dart';
 import '../../features/settings/torrent_settings_screen.dart';
 import '../../features/settings/tracker_settings_screen.dart';
@@ -32,8 +34,9 @@ import '../../features/library/downloads_screen.dart';
 import '../../features/library/history_screen.dart';
 import '../../features/library/my_list_screen.dart';
 import '../../features/notifications/notifications_screen.dart';
-import '../../features/premium/tokens_premium_screen.dart';
+import '../../features/catalogue/data/mock_providers.dart';
 import '../../features/settings/import_export_screen.dart';
+import '../../features/sources/sources_screen.dart';
 import '../../features/settings/privacy_centre_screen.dart';
 import '../../features/startup/boot_error_screen.dart';
 import '../../features/startup/onboarding_screen.dart';
@@ -98,6 +101,8 @@ class AppNavigator {
         return const GenresScreen();
       case AppRoute.s13ListsHub:
         return const ListsHubScreen();
+      case AppRoute.s16Sources:
+        return const SourcesScreen();
       case AppRoute.s37ProfilePicker:
         return const ProfilePickerScreen();
       case AppRoute.s38ProfileHome:
@@ -128,6 +133,10 @@ class AppNavigator {
         return const TorrentSettingsScreen();
       case AppRoute.s51TrackerSettings:
         return const TrackerSettingsScreen();
+      case AppRoute.s52StreamingServices:
+        return const StreamingServicesScreen();
+      case AppRoute.s91StreamingProvider:
+        return StreamingProviderScreen(provider: kStreamingProviders.first);
       case AppRoute.s53Discord:
         return const DiscordSettingsScreen();
       case AppRoute.s54Backup:
@@ -150,8 +159,6 @@ class AppNavigator {
         return const PrivacyCentreScreen();
       case AppRoute.s84ImportExport:
         return const ImportExportScreen();
-      case AppRoute.s74Tokens:
-        return const TokensPremiumScreen();
       default:
         return RouteStubScreen(route: route);
     }

@@ -92,11 +92,107 @@ The set is 8,545,886 B (8.15 MB), under the 40 MB warning threshold. The full ma
 | `assets/backgrounds/profile/profile_59.webp` | `fd38ec75534515e4c2dd3127607906e2.jpg` | 735 × 1058 | 1080 × 1555 | 177,288 |
 | `assets/backgrounds/profile/profile_60.webp` | `ffebccb0bdd6b170ddb584c8f9afe8e3.jpg` | 736 × 1308 | 1080 × 1919 | 153,738 |
 
-## Streaming logos (archived 4 December 2026, CR-56)
+## Streaming logos (restored 6 December 2026, CR-72)
 
-The 78 bundled streaming-service logos and their manifest were removed with the streaming feature.
-They are archived at `D:\MOVEXA_BACKUPS\archive_streaming_services\streaming_services_2026-12-04.zip`;
-the user originals remain untouched in `user_assets/streaming_logos`.
+The 94 bundled provider files plus `manifest.json` were restored from the CR-56 archive and verified byte-identical to `D:\MOVEXA_BACKUPS\archive_streaming_services\streaming_services_2026-12-04.zip` (SHA-256 `1BC5E1E1C7B99ED06631C226B7DC2DD42E5ED73E6D6401D2E935258A0868EA9A`). The archive tag/branch is `archive-streaming-services-2026-12-04` at `6170a75`. The user originals remain untouched in `D:\MOVEXA\user_assets\streaming_logos`; every bundled file is marked user-provided. Five providers (`jiohotstar`, `hulu`, `peacock`, `sonyliv`, `zee5`) have no supplied file and keep the neutral initial tile.
+
+| Asset | Provider | Owner | Treatment | Size |
+|---|---|---|---|---|
+| `assets/streaming_logos/crunchyroll.png` | Crunchyroll | user-provided | 256 x 256 PNG, transparent, optimised | 27,096 B |
+| `assets/streaming_logos/netflix.png` | Netflix | user-provided | 256 x 256 PNG, transparent, optimised | 10,810 B |
+| `assets/streaming_logos/prime.png` | Prime Video | user-provided | 256 x 256 PNG, transparent, optimised | 17,690 B |
+| `assets/streaming_logos/disney.png` | Disney+ | user-provided | 256 x 256 PNG, transparent, optimised | 22,392 B |
+| `assets/streaming_logos/hbo.png` | HBO Max | user-provided | 256 x 256 PNG, transparent, optimised | 20,574 B |
+| `assets/streaming_logos/apple.png` | Apple TV+ | user-provided | 256 x 256 PNG, transparent, optimised | 10,499 B |
+| `assets/streaming_logos/paramount.png` | Paramount+ | user-provided | 256 x 256 PNG, transparent, optimised | 32,255 B |
+| `assets/streaming_logos/acorn-tv.png` | Acorn TV | user-provided | 256 x 256 PNG, transparent, optimised | 12,393 B |
+| `assets/streaming_logos/amazon-mx-player.png` | Amazon MX Player | user-provided | 256 x 256 PNG, transparent, optimised | 9,110 B |
+| `assets/streaming_logos/arrow.png` | Arrow | user-provided | 256 x 256 PNG, transparent, optimised | 9,829 B |
+| `assets/streaming_logos/arte.png` | ARTE | user-provided | 256 x 256 PNG, transparent, optimised | 8,691 B |
+| `assets/streaming_logos/artiflix.png` | Artiflix | user-provided | 256 x 256 PNG, transparent, optimised | 12,593 B |
+| `assets/streaming_logos/artiflix_light.png` | Artiflix | user-provided | Light-tile variant, 256 x 256 PNG | 16,247 B |
+| `assets/streaming_logos/artify.png` | Artify | user-provided | 256 x 256 PNG, transparent, optimised | 12,710 B |
+| `assets/streaming_logos/bbc-iplayer.png` | BBC iPlayer | user-provided | 256 x 256 PNG, transparent, optimised | 10,459 B |
+| `assets/streaming_logos/bfi-player.png` | BFI Player | user-provided | 256 x 256 PNG, transparent, optimised | 5,894 B |
+| `assets/streaming_logos/bfi-player_light.png` | BFI Player | user-provided | Light-tile variant, 256 x 256 PNG | 7,562 B |
+| `assets/streaming_logos/bloodstream.png` | Bloodstream | user-provided | 256 x 256 PNG, transparent, optimised | 57,146 B |
+| `assets/streaming_logos/brew.png` | Brew | user-provided | 256 x 256 PNG, transparent, optimised | 15,546 B |
+| `assets/streaming_logos/brew_light.png` | Brew | user-provided | Light-tile variant, 256 x 256 PNG | 9,913 B |
+| `assets/streaming_logos/broadwayhd.png` | Broadwayhd | user-provided | 256 x 256 PNG, transparent, optimised | 20,505 B |
+| `assets/streaming_logos/caixaforum-plus.png` | CaixaForum+ | user-provided | 256 x 256 PNG, transparent, optimised | 6,517 B |
+| `assets/streaming_logos/caixaforum-plus_light.png` | CaixaForum+ | user-provided | Light-tile variant, 256 x 256 PNG | 9,380 B |
+| `assets/streaming_logos/channel-4.png` | Channel 4 | user-provided | 256 x 256 PNG, transparent, optimised | 6,280 B |
+| `assets/streaming_logos/channel-4-plus.png` | Channel 4+ | user-provided | 256 x 256 PNG, transparent, optimised | 7,158 B |
+| `assets/streaming_logos/channel-5.png` | Channel 5 | user-provided | 256 x 256 PNG, transparent, optimised | 8,816 B |
+| `assets/streaming_logos/cultpix.png` | Cultpix | user-provided | 256 x 256 PNG, transparent, optimised | 7,451 B |
+| `assets/streaming_logos/curiosity-stream.png` | Curiosity Stream | user-provided | 256 x 256 PNG, transparent, optimised | 15,639 B |
+| `assets/streaming_logos/curzon-home-cinema.png` | Curzon Home Cinema | user-provided | 256 x 256 PNG, transparent, optimised | 7,961 B |
+| `assets/streaming_logos/dekkoo.png` | Dekkoo | user-provided | 256 x 256 PNG, transparent, optimised | 17,689 B |
+| `assets/streaming_logos/discovery-plus.png` | Discovery+ | user-provided | 256 x 256 PNG, transparent, optimised | 15,041 B |
+| `assets/streaming_logos/docalliance-films-dafilms.png` | Doc Alliance Films | user-provided | 256 x 256 PNG, transparent, optimised | 13,396 B |
+| `assets/streaming_logos/docsville.png` | Docsville | user-provided | 256 x 256 PNG, transparent, optimised | 16,034 B |
+| `assets/streaming_logos/docsville_light.png` | Docsville | user-provided | Light-tile variant, 256 x 256 PNG | 17,098 B |
+| `assets/streaming_logos/eventive.png` | Eventive | user-provided | 256 x 256 PNG, transparent, optimised | 6,710 B |
+| `assets/streaming_logos/filmtap.png` | FilmTap | user-provided | 256 x 256 PNG, transparent, optimised | 5,615 B |
+| `assets/streaming_logos/filmtap_light.png` | FilmTap | user-provided | Light-tile variant, 256 x 256 PNG | 7,070 B |
+| `assets/streaming_logos/filmzie.png` | Filmzie | user-provided | 256 x 256 PNG, transparent, optimised | 5,220 B |
+| `assets/streaming_logos/filmzie_light.png` | Filmzie | user-provided | Light-tile variant, 256 x 256 PNG | 5,225 B |
+| `assets/streaming_logos/flix-premiere.png` | Flix Premiere | user-provided | 256 x 256 PNG, transparent, optimised | 20,125 B |
+| `assets/streaming_logos/flix-premiere_light.png` | Flix Premiere | user-provided | Light-tile variant, 256 x 256 PNG | 30,148 B |
+| `assets/streaming_logos/found-tv.png` | Found TV | user-provided | 256 x 256 PNG, transparent, optimised | 14,876 B |
+| `assets/streaming_logos/found-tv_light.png` | Found TV | user-provided | Light-tile variant, 256 x 256 PNG | 19,126 B |
+| `assets/streaming_logos/guidedoc.png` | GuideDoc | user-provided | 256 x 256 PNG, transparent, optimised | 12,938 B |
+| `assets/streaming_logos/hayu.png` | Hayu | user-provided | 256 x 256 PNG, transparent, optimised | 9,503 B |
+| `assets/streaming_logos/hoichoi.png` | Hoichoi | user-provided | 256 x 256 PNG, transparent, optimised | 12,705 B |
+| `assets/streaming_logos/itvx.png` | ITVX | user-provided | 256 x 256 PNG, transparent, optimised | 14,683 B |
+| `assets/streaming_logos/itvx-premium.png` | ITVX Premium | user-provided | 256 x 256 PNG, transparent, optimised | 16,975 B |
+| `assets/streaming_logos/jolt-film.png` | Jolt Film | user-provided | 256 x 256 PNG, transparent, optimised | 3,263 B |
+| `assets/streaming_logos/jolt-film_light.png` | Jolt Film | user-provided | Light-tile variant, 256 x 256 PNG | 3,922 B |
+| `assets/streaming_logos/justwatch-tv-plus.png` | JustWatch TV+ | user-provided | 256 x 256 PNG, transparent, optimised | 12,884 B |
+| `assets/streaming_logos/justwatch-tv-plus_light.png` | JustWatch TV+ | user-provided | Light-tile variant, 256 x 256 PNG | 11,623 B |
+| `assets/streaming_logos/kableone.png` | KableOne | user-provided | 256 x 256 PNG, transparent, optimised | 9,863 B |
+| `assets/streaming_logos/kableone_light.png` | KableOne | user-provided | Light-tile variant, 256 x 256 PNG | 11,134 B |
+| `assets/streaming_logos/klassiki.png` | Klassiki | user-provided | 256 x 256 PNG, transparent, optimised | 16,404 B |
+| `assets/streaming_logos/kocowa.png` | Kocowa | user-provided | 256 x 256 PNG, transparent, optimised | 9,282 B |
+| `assets/streaming_logos/magellan-tv.png` | Magellan TV | user-provided | 256 x 256 PNG, transparent, optimised | 13,024 B |
+| `assets/streaming_logos/movieme.png` | MovieMe | user-provided | 256 x 256 PNG, transparent, optimised | 12,741 B |
+| `assets/streaming_logos/moviesaints.png` | MovieSaints | user-provided | 256 x 256 PNG, transparent, optimised | 11,520 B |
+| `assets/streaming_logos/moviesaints_light.png` | MovieSaints | user-provided | Light-tile variant, 256 x 256 PNG | 13,548 B |
+| `assets/streaming_logos/mubi.png` | MUBI | user-provided | 256 x 256 PNG, transparent, optimised | 12,417 B |
+| `assets/streaming_logos/now-tv.png` | NOW | user-provided | 256 x 256 PNG, transparent, optimised | 13,232 B |
+| `assets/streaming_logos/now-tv-cinema.png` | NOW Cinema | user-provided | 256 x 256 PNG, transparent, optimised | 16,276 B |
+| `assets/streaming_logos/paramount-plus-premium.png` | Paramount+ Premium | user-provided | 256 x 256 PNG, transparent, optimised | 34,700 B |
+| `assets/streaming_logos/pijama-films.png` | Pijama Films | user-provided | 256 x 256 PNG, transparent, optimised | 9,971 B |
+| `assets/streaming_logos/pijama-films_light.png` | Pijama Films | user-provided | Light-tile variant, 256 x 256 PNG | 11,400 B |
+| `assets/streaming_logos/plex.png` | Plex | user-provided | 256 x 256 PNG, transparent, optimised | 10,994 B |
+| `assets/streaming_logos/pluto-tv.png` | Pluto TV | user-provided | 256 x 256 PNG, transparent, optimised | 15,104 B |
+| `assets/streaming_logos/rakuten-tv.png` | Rakuten TV | user-provided | 256 x 256 PNG, transparent, optimised | 15,861 B |
+| `assets/streaming_logos/revry.png` | Revry | user-provided | 256 x 256 PNG, transparent, optimised | 10,506 B |
+| `assets/streaming_logos/revry_light.png` | Revry | user-provided | Light-tile variant, 256 x 256 PNG | 9,954 B |
+| `assets/streaming_logos/runtime.png` | Runtime | user-provided | 256 x 256 PNG, transparent, optimised | 10,196 B |
+| `assets/streaming_logos/runtime_light.png` | Runtime | user-provided | Light-tile variant, 256 x 256 PNG | 10,860 B |
+| `assets/streaming_logos/s4c-clic.png` | S4C Clic | user-provided | 256 x 256 PNG, transparent, optimised | 10,680 B |
+| `assets/streaming_logos/s4c-clic_light.png` | S4C Clic | user-provided | Light-tile variant, 256 x 256 PNG | 11,389 B |
+| `assets/streaming_logos/shahid-vip.png` | Shahid VIP | user-provided | 256 x 256 PNG, transparent, optimised | 11,295 B |
+| `assets/streaming_logos/shudder.png` | Shudder | user-provided | 256 x 256 PNG, transparent, optimised | 15,059 B |
+| `assets/streaming_logos/sky-go.png` | Sky Go | user-provided | 256 x 256 PNG, transparent, optimised | 14,034 B |
+| `assets/streaming_logos/stupid-co.png` | Stupid Co. | user-provided | 256 x 256 PNG, transparent, optimised | 18,906 B |
+| `assets/streaming_logos/stv-player.png` | STV Player | user-provided | 256 x 256 PNG, transparent, optimised | 13,578 B |
+| `assets/streaming_logos/sun-nxt.png` | Sun NXT | user-provided | 256 x 256 PNG, transparent, optimised | 9,843 B |
+| `assets/streaming_logos/sun-nxt_light.png` | Sun NXT | user-provided | Light-tile variant, 256 x 256 PNG | 9,862 B |
+| `assets/streaming_logos/takflix.png` | Takflix | user-provided | 256 x 256 PNG, transparent, optimised | 14,584 B |
+| `assets/streaming_logos/true-story.png` | True Story | user-provided | 256 x 256 PNG, transparent, optimised | 6,837 B |
+| `assets/streaming_logos/true-story_light.png` | True Story | user-provided | Light-tile variant, 256 x 256 PNG | 6,944 B |
+| `assets/streaming_logos/tubi-tv.png` | Tubi TV | user-provided | 256 x 256 PNG, transparent, optimised | 6,545 B |
+| `assets/streaming_logos/uktv-play.png` | UKTV Play | user-provided | 256 x 256 PNG, transparent, optimised | 6,581 B |
+| `assets/streaming_logos/univer-video.png` | Univer Video | user-provided | 256 x 256 PNG, transparent, optimised | 9,551 B |
+| `assets/streaming_logos/univer-video_light.png` | Univer Video | user-provided | Light-tile variant, 256 x 256 PNG | 10,831 B |
+| `assets/streaming_logos/w4free.png` | W4Free | user-provided | 256 x 256 PNG, transparent, optimised | 5,705 B |
+| `assets/streaming_logos/w4free_light.png` | W4Free | user-provided | Light-tile variant, 256 x 256 PNG | 6,411 B |
+| `assets/streaming_logos/wow-presents-plus.png` | WOW Presents Plus | user-provided | 256 x 256 PNG, transparent, optimised | 19,549 B |
+| `assets/streaming_logos/youtube-free.png` | YouTube Free | user-provided | 256 x 256 PNG, transparent, optimised | 14,641 B |
+| `assets/streaming_logos/youtube-premium.png` | YouTube Premium | user-provided | 256 x 256 PNG, transparent, optimised | 9,829 B |
+| `assets/streaming_logos/manifest.json` | - | user-provided (derived) | Generated mapping, tones and provenance | 54,886 B |
 
 ## Companion sprites (CR-42)
 

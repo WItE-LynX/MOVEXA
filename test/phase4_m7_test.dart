@@ -59,12 +59,15 @@ void main() {
     expect((image.image as AssetImage).assetName, BrandMark.asset);
   });
 
-  test('CR-36 removes the Sources route and archives S16', () {
+  test('CR-72 restores the Sources route and the S16 catalogue entry', () {
     expect(
       AppRoute.values.any((AppRoute route) => route.name == 's16Sources'),
-      isFalse,
+      isTrue,
     );
-    expect(appRouteCatalog.values.any((AppRouteInfo info) => info.id == 'S16'),
-        isFalse);
+    expect(
+      appRouteCatalog.values.any((AppRouteInfo info) => info.id == 'S16'),
+      isTrue,
+    );
+    expect(rootTabRoutes, contains(AppRoute.s16Sources));
   });
 }

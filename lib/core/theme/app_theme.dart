@@ -142,6 +142,14 @@ class AppColors {
   static const Color readerSepiaText = Color(0xFF3A2E1F);
   static const Color readerLightText = Color(0xFF1B1B1F);
 
+  /// CR-41: neutral backings for user-supplied streaming logos. A tile is
+  /// dark for white marks, light for black marks, and follows the theme for
+  /// coloured marks; see [ProviderLogoTone] and `ProviderTile`.
+  static const Color providerTileDark = Color(0xFF15151B);
+  static const Color providerTileLight = Color(0xFFF3F3F7);
+  static const Color providerTileBorderDark = Color(0x29FFFFFF);
+  static const Color providerTileBorderLight = Color(0x1F17131F);
+
   /// Token-based poster artwork. No network image is used in Phase 1.
   static const List<List<Color>> posterGradients = <List<Color>>[
     <Color>[Color(0xFF3B2467), Color(0xFF1B1435), Color(0xFF08060F)],
@@ -838,6 +846,16 @@ class AppText {
 
   /// Rating label inside a poster badge, 11 sp / 600.
   static TextStyle get ratingLabel => _adapt(_ratingLabel);
+
+  /// Streaming provider tile label, 10 sp / 500.
+  static TextStyle get tileCaption => _adapt(_tileCaption);
+
+  static const TextStyle _tileCaption = TextStyle(
+    color: AppColors.textSecondary,
+    fontSize: 10,
+    fontWeight: FontWeight.w500,
+    height: 1.2,
+  );
 
   static const TextStyle _ratingLabel = TextStyle(
     color: AppColors.textPrimary,

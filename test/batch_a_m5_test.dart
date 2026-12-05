@@ -8,13 +8,10 @@ import 'package:movexa/core/library/library_models.dart';
 import 'package:movexa/core/navigation/app_navigator.dart';
 import 'package:movexa/core/navigation/app_route.dart';
 import 'package:movexa/core/settings/app_settings.dart';
-import 'package:movexa/core/tokens/token_service.dart';
 import 'package:movexa/features/notifications/data/mock_notifications.dart';
 import 'package:movexa/features/notifications/notifications_screen.dart';
-import 'package:movexa/features/premium/tokens_premium_screen.dart';
 import 'package:movexa/features/settings/import_export_screen.dart';
 import 'package:movexa/features/settings/privacy_centre_screen.dart';
-import 'package:movexa/features/settings/settings_screen.dart';
 
 import 'test_harness.dart';
 
@@ -555,117 +552,7 @@ void main() {
     });
   });
 
-  group('S74 Tokens and Premium', () {
-    testWidgets('mock ledger claims the daily reward, grants and redeems',
-        (WidgetTester tester) async {
-      usePhoneSize(tester);
-      final AppSettingsController settings = await testSettings();
-      final MockTokenService service = MockTokenService(settings);
-      service.resetMock();
-      await tester.pumpWidget(
-        testApp(const TokensPremiumScreen(), settings),
-      );
-      await _settleLocal(tester);
-
-      expect(
-        find.byKey(const ValueKey<String>('tokens-premium-screen')),
-        findsOneWidget,
-      );
-      expect(find.textContaining('LOCAL MOCK'), findsOneWidget);
-      expect(service.balance, 0);
-
-      await _scrollTo(
-        tester,
-        find.byKey(const ValueKey<String>('tokens-daily-claim')),
-      );
-      await tester.tap(
-        find.byKey(const ValueKey<String>('tokens-daily-claim')),
-      );
-      await tester.pumpAndSettle();
-      expect(service.balance, 3);
-      expect(service.dailyReward.claimedToday, isTrue);
-      expect(
-        find.byKey(const ValueKey<String>('tokens-daily-claimed')),
-        findsOneWidget,
-      );
-
-      await _scrollTo(
-        tester,
-        find.byKey(const ValueKey<String>('tokens-dev-grant')),
-      );
-      await tester.tap(
-        find.byKey(const ValueKey<String>('tokens-dev-grant')),
-      );
-      await tester.pumpAndSettle();
-      expect(service.balance, 303);
-
-      await _scrollUpTo(
-        tester,
-        find.byKey(const ValueKey<String>('tokens-redeem')),
-      );
-      await tester.tap(
-        find.byKey(const ValueKey<String>('tokens-redeem')),
-      );
-      await tester.pumpAndSettle();
-      expect(service.balance, 134);
-      expect(service.premiumActive, isTrue);
-      expect(
-        find.byKey(const ValueKey<String>('tokens-premium-badge')),
-        findsOneWidget,
-      );
-
-      await _scrollUpTo(tester, find.text('History'));
-      await tester.tap(find.text('History'));
-      await tester.pumpAndSettle();
-      await tester.drag(
-        find.byKey(const ValueKey<String>('tokens-scroll')),
-        const Offset(0, 1200),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('HISTORY · 3 ROWS'), findsOneWidget);
-      expect(find.textContaining('Premium redeemed'), findsOneWidget);
-      expect(find.textContaining('Daily reward'), findsWidgets);
-      expect(find.textContaining('Dev grant'), findsWidgets);
-      expect(find.textContaining('Watch reward'), findsNothing);
-
-      await tester.pumpWidget(const SizedBox.shrink());
-    });
-
-    test('daily streak, day-7 bonus and missed-day reset', () async {
-      final AppSettingsController settings = await testSettings();
-      final MockTokenService service = MockTokenService(settings);
-      service.resetMock();
-
-      for (int day = 1; day <= 7; day++) {
-        final DailyRewardStatus status = service.dailyReward;
-        expect(status.day, day);
-        final RewardClaim claim = service.claimDailyReward();
-        expect(claim.ok, isTrue);
-        expect(claim.amount, day == 7 ? 10 : 3);
-        service.devAdvanceClock(const Duration(days: 1));
-      }
-      expect(service.balance, 6 * 3 + 10);
-
-      // A missed day resets the streak to day 1.
-      service.devAdvanceClock(const Duration(days: 2));
-      expect(service.dailyReward.day, 1);
-      expect(service.claimDailyReward().amount, 3);
-    });
-
-    test('release ledger is read-only and invents nothing', () {
-      const ReadOnlyTokenService service = ReadOnlyTokenService();
-      expect(service.balance, 0);
-      expect(service.isMock, isFalse);
-      expect(service.history, isEmpty);
-      expect(service.spend(10), isFalse);
-      expect(service.redeemPremium(tokens: 169, days: 7), isFalse);
-      expect(service.claimDailyReward().ok, isFalse);
-      expect(service.claimAdReward().ok, isFalse);
-      expect(service.claimInviteReward().ok, isFalse);
-    });
-  });
-
-  test('the four M5 routes resolve to their local screens', () {
+  test('the three M5 routes resolve to their local screens', () {
     expect(
       AppNavigator.screenFor(AppRoute.s14Subscriptions),
       isA<NotificationsScreen>(),
@@ -678,36 +565,5 @@ void main() {
       AppNavigator.screenFor(AppRoute.s84ImportExport),
       isA<ImportExportScreen>(),
     );
-    expect(
-      AppNavigator.screenFor(AppRoute.s74Tokens),
-      isA<TokensPremiumScreen>(),
-    );
-  });
-
-  testWidgets('Settings search opens the DEV token surface',
-      (WidgetTester tester) async {
-    usePhoneSize(tester);
-    final AppSettingsController settings = await testSettings();
-    await tester.pumpWidget(testApp(const SettingsScreen(), settings));
-    await tester.pumpAndSettle();
-
-    await tester.enterText(
-      find.byKey(const ValueKey<String>('settings-search')),
-      'tokens',
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Tokens & Premium'), findsOneWidget);
-
-    await tester.tap(
-      find.byKey(const ValueKey<String>('setting-Tokens & Premium')),
-    );
-    await tester.pumpAndSettle();
-    await _settleLocal(tester);
-    expect(
-      find.byKey(const ValueKey<String>('tokens-premium-screen')),
-      findsOneWidget,
-    );
-
-    await tester.pumpWidget(const SizedBox.shrink());
   });
 }

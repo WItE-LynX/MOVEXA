@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 
 import '../../features/home/home_screen.dart';
 import '../../features/library/my_list_screen.dart';
-import '../../features/premium/tokens_premium_screen.dart';
 import '../../features/profiles/profile_home_screen.dart';
+import '../../features/sources/sources_screen.dart';
 import '../diagnostics/frame_timing_recorder.dart';
 import '../settings/app_settings.dart';
 import '../theme/app_theme.dart';
@@ -63,7 +63,7 @@ class RootShellState extends State<RootShell> {
     final AppRoute? route = switch (label) {
       'Home' => AppRoute.s04Home,
       'My List' => AppRoute.s06MyList,
-      'Tokens' => AppRoute.s74Tokens,
+      'Sources' => AppRoute.s16Sources,
       'Profile' => AppRoute.s38ProfileHome,
       _ => null,
     };
@@ -200,7 +200,6 @@ class RootShellState extends State<RootShell> {
                 reduceMotion: settings.motionDisabled,
                 glassIntensity: settings.glassIntensity,
                 performanceMode: settings.performanceModeOn,
-                tokenBalance: settings.tokenBalance,
               );
             },
           ),
@@ -221,8 +220,8 @@ class RootShellState extends State<RootShell> {
         );
       case 'myList':
         return const MyListScreen(isTab: true);
-      case 'tokens':
-        return const TokensPremiumScreen(isTab: true);
+      case 'sources':
+        return const SourcesScreen(isTab: true);
       case 'profile':
         return const ProfileHomeScreen();
       default:

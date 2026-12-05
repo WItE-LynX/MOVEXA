@@ -4,7 +4,7 @@ import 'package:movexa/core/navigation/app_route.dart';
 void main() {
   test('catalogue covers every enum value exactly once', () {
     expect(appRouteCatalog.length, AppRoute.values.length);
-    expect(appRouteCatalog.length, 73);
+    expect(appRouteCatalog.length, 75);
     for (final AppRoute route in AppRoute.values) {
       expect(appRouteCatalog.containsKey(route), isTrue, reason: route.name);
     }
@@ -39,13 +39,13 @@ void main() {
     expect(rootTabRoutes, <AppRoute>[
       AppRoute.s04Home,
       AppRoute.s06MyList,
-      AppRoute.s74Tokens,
+      AppRoute.s16Sources,
       AppRoute.s38ProfileHome,
     ]);
     expect(dockTabInfos.length, 4);
     expect(
       dockTabInfos.map((DockTabInfo tab) => tab.id),
-      <String>['home', 'myList', 'tokens', 'profile'],
+      <String>['home', 'myList', 'sources', 'profile'],
     );
     for (final DockTabInfo tab in dockTabInfos) {
       expect(rootTabRoutes, contains(tab.route));
@@ -75,6 +75,7 @@ void main() {
       AppRoute.s11SeeAll,
       AppRoute.s12Person,
       AppRoute.s13ListsHub,
+      AppRoute.s16Sources,
       AppRoute.s29Detail,
       AppRoute.s30Trailer,
       AppRoute.s34MangaReader,
@@ -95,6 +96,7 @@ void main() {
       AppRoute.s49DownloadLocation,
       AppRoute.s50TorrentSettings,
       AppRoute.s51TrackerSettings,
+      AppRoute.s52StreamingServices,
       AppRoute.s53Discord,
       AppRoute.s54Backup,
       AppRoute.s55Contributors,
@@ -106,7 +108,7 @@ void main() {
       AppRoute.s14Subscriptions,
       AppRoute.s80PrivacyCentre,
       AppRoute.s84ImportExport,
-      AppRoute.s74Tokens,
+      AppRoute.s91StreamingProvider,
     });
   });
 
@@ -123,6 +125,7 @@ void main() {
       AppRoute.s49DownloadLocation,
       AppRoute.s50TorrentSettings,
       AppRoute.s51TrackerSettings,
+      AppRoute.s52StreamingServices,
       AppRoute.s53Discord,
       AppRoute.s54Backup,
       AppRoute.s55Contributors,
@@ -133,7 +136,6 @@ void main() {
       AppRoute.s77Account,
       AppRoute.s80PrivacyCentre,
       AppRoute.s84ImportExport,
-      AppRoute.s74Tokens,
     ]) {
       expect(edges, contains(route), reason: route.name);
     }

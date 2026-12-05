@@ -158,16 +158,6 @@ class _ProfileHomeScreenState extends State<ProfileHomeScreen>
                           );
                         },
                       ),
-                      ListTile(
-                        key: const ValueKey<String>('profile-menu-premium'),
-                        leading: const Icon(Icons.workspace_premium_outlined),
-                        title: const Text('Tokens & Premium'),
-                        subtitle: const Text('DEV-only simulated states'),
-                        onTap: () {
-                          Navigator.of(sheetContext).pop();
-                          AppNavigator.push(context, AppRoute.s74Tokens);
-                        },
-                      ),
                       const SizedBox(height: AppSpacing.x4),
                     ],
                   ),
@@ -222,7 +212,8 @@ class _ProfileHomeScreenState extends State<ProfileHomeScreen>
     // keeps its height, picture and fade; the stack simply ends earlier and
     // the avatar, name, bio and stats ride up together.
     final double lift = screen.height *
-        (AppSizes.profileTabLiftFraction + AppSizes.profileTabExtraLiftFraction);
+        (AppSizes.profileTabLiftFraction +
+            AppSizes.profileTabExtraLiftFraction);
     final bool reduceMotion =
         settings.motionDisabled || settings.performanceModeOn;
 

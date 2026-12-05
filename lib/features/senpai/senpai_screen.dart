@@ -2,18 +2,15 @@ import 'package:flutter/material.dart';
 
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
-import '../../core/tokens/token_service.dart';
-import '../../core/ui/app_dialog.dart';
 import '../../core/ui/page_scaffold.dart';
 import '../companions/data/companion_library.dart';
 import '../companions/data/companion_models.dart';
 
-/// S88 — Senpai companion gallery (CR-42).
+/// S88 — Senpai companion gallery (CR-42, CR-71).
 ///
-/// The shelf follows the supplied 143-companion library. Osage-chan is the one
-/// free companion and opens the shelf first; Hitori Gotou and every other card
-/// stay locked at the same token price. The local ledger can only be granted in
-/// debug/profile builds.
+/// The shelf follows the supplied 143-companion library. Every companion is
+/// included; Osage-chan is the default and opens the shelf first. All art
+/// stays on the device.
 class SenpaiScreen extends StatefulWidget {
   const SenpaiScreen({super.key});
 
@@ -21,11 +18,7 @@ class SenpaiScreen extends StatefulWidget {
   State<SenpaiScreen> createState() => _SenpaiScreenState();
 }
 
-enum _ShelfFilter { all, unlocked, locked }
-
 class _SenpaiScreenState extends State<SenpaiScreen> {
-  _ShelfFilter _filter = _ShelfFilter.all;
-
   void _showMessage(BuildContext context, String message) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -42,48 +35,11 @@ class _SenpaiScreenState extends State<SenpaiScreen> {
     _showMessage(context, '${seed.name} dismissed.');
   }
 
-  void _unlock(CompanionLibrary library, CompanionSeed seed) {
-    final CompanionUnlockResult result = library.unlock(seed);
-    switch (result) {
-      case CompanionUnlockResult.unlocked:
-        library.select(seed);
-        _showMessage(context, '${seed.name} unlocked and summoned.');
-        return;
-      case CompanionUnlockResult.alreadyUnlocked:
-        library.select(seed);
-        return;
-      case CompanionUnlockResult.notEnoughTokens:
-        showAppDialog(
-          context,
-          title: 'Not enough tokens',
-          message:
-              '${seed.name} costs ${seed.tokenPrice} tokens. The DEV grant is '
-              'in the top-right menu; the real ledger arrives with accounts.',
-          confirmLabel: 'OK',
-          cancelLabel: 'Close',
-        );
-        return;
-      case CompanionUnlockResult.readOnly:
-        _showMessage(context, 'Unlock with tokens, coming with accounts.');
-        return;
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final AppSettingsController settings = AppSettingsScope.of(context);
     final AppPalette palette = AppPalette.of(context);
     final CompanionLibrary library = CompanionLibrary(settings: settings);
-    final MockTokenService? mock = library.tokens is MockTokenService
-        ? library.tokens as MockTokenService
-        : null;
-    final List<CompanionSeed> seeds = <CompanionSeed>[
-      for (final CompanionSeed seed in library.companions)
-        if (_filter == _ShelfFilter.all ||
-            (_filter == _ShelfFilter.unlocked && library.isUnlocked(seed)) ||
-            (_filter == _ShelfFilter.locked && !library.isUnlocked(seed)))
-          seed,
-    ];
 
     return AnimatedBuilder(
       animation: settings,
@@ -91,27 +47,6 @@ class _SenpaiScreenState extends State<SenpaiScreen> {
         return AppPageScaffold(
           key: const ValueKey<String>('senpai-screen'),
           title: 'Senpai',
-          actions: <Widget>[
-            _BalanceChip(balance: library.tokens.balance),
-            if (mock != null)
-              PopupMenuButton<String>(
-                key: const ValueKey<String>('companion-dev-menu'),
-                tooltip: 'Companion dev tools',
-                onSelected: (String value) {
-                  if (value == 'grant') {
-                    final int next = mock.grant(300);
-                    _showMessage(context, 'Granted 300 tokens. Balance $next.');
-                  }
-                },
-                itemBuilder: (BuildContext context) =>
-                    const <PopupMenuEntry<String>>[
-                  PopupMenuItem<String>(
-                    value: 'grant',
-                    child: Text('Grant 300 tokens (DEV)'),
-                  ),
-                ],
-              ),
-          ],
           body: CustomScrollView(
             slivers: <Widget>[
               SliverPadding(
@@ -142,7 +77,7 @@ class _SenpaiScreenState extends State<SenpaiScreen> {
                             ),
                           ),
                           Text(
-                            '${library.unlockedCount} unlocked',
+                            'All included',
                             style: AppText.caption.copyWith(
                               color: palette.textTertiary,
                             ),
@@ -151,28 +86,11 @@ class _SenpaiScreenState extends State<SenpaiScreen> {
                       ),
                       const SizedBox(height: AppSpacing.x1),
                       Text(
-                        'Free companion plus locked art. Token unlocks work in '
-                        'debug and profile builds; release builds wait for accounts.',
+                        'Every companion is included. Osage-chan is the '
+                        'default. All art stays on the device.',
                         style: AppText.caption.copyWith(
                           color: palette.textSecondary,
                         ),
-                      ),
-                      const SizedBox(height: AppSpacing.x3),
-                      Wrap(
-                        spacing: AppSpacing.x2,
-                        runSpacing: AppSpacing.x2,
-                        children: <Widget>[
-                          for (final _ShelfFilter filter in _ShelfFilter.values)
-                            ChoiceChip(
-                              key: ValueKey<String>(
-                                'companion-filter-${filter.name}',
-                              ),
-                              label: Text(_filterLabel(filter, library)),
-                              selected: _filter == filter,
-                              onSelected: (_) =>
-                                  setState(() => _filter = filter),
-                            ),
-                        ],
                       ),
                     ],
                   ),
@@ -194,17 +112,16 @@ class _SenpaiScreenState extends State<SenpaiScreen> {
                   ),
                   delegate: SliverChildBuilderDelegate(
                     (BuildContext context, int index) {
-                      final CompanionSeed seed = seeds[index];
+                      final CompanionSeed seed = library.companions[index];
                       return _CompanionCard(
                         key: ValueKey<String>('companion-card-${seed.id}'),
                         seed: seed,
                         library: library,
                         onSummon: () => _summon(library, seed),
                         onDismiss: () => _dismiss(library, seed),
-                        onUnlock: () => _unlock(library, seed),
                       );
                     },
-                    childCount: seeds.length,
+                    childCount: library.companions.length,
                   ),
                 ),
               ),
@@ -212,50 +129,6 @@ class _SenpaiScreenState extends State<SenpaiScreen> {
           ),
         );
       },
-    );
-  }
-
-  String _filterLabel(_ShelfFilter filter, CompanionLibrary library) {
-    switch (filter) {
-      case _ShelfFilter.all:
-        return 'All';
-      case _ShelfFilter.unlocked:
-        return 'Unlocked';
-      case _ShelfFilter.locked:
-        return 'Locked';
-    }
-  }
-}
-
-class _BalanceChip extends StatelessWidget {
-  const _BalanceChip({required this.balance});
-
-  final int balance;
-
-  @override
-  Widget build(BuildContext context) {
-    final AppPalette palette = AppPalette.of(context);
-    return Container(
-      key: const ValueKey<String>('companion-balance'),
-      margin: const EdgeInsets.symmetric(vertical: AppSpacing.x2),
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.x3,
-        vertical: AppSpacing.x1,
-      ),
-      decoration: BoxDecoration(
-        color: palette.surface2,
-        borderRadius: BorderRadius.circular(AppRadius.pill),
-        border: Border.all(color: palette.divider),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          Icon(Icons.workspace_premium_outlined,
-              size: 16, color: palette.accent),
-          const SizedBox(width: AppSpacing.x1),
-          Text('$balance', style: AppText.rowLabel),
-        ],
-      ),
     );
   }
 }
@@ -335,19 +208,16 @@ class _CompanionCard extends StatelessWidget {
     required this.library,
     required this.onSummon,
     required this.onDismiss,
-    required this.onUnlock,
   });
 
   final CompanionSeed seed;
   final CompanionLibrary library;
   final VoidCallback onSummon;
   final VoidCallback onDismiss;
-  final VoidCallback onUnlock;
 
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
-    final bool unlocked = library.isUnlocked(seed);
     final bool active =
         library.activeCompanion.id == seed.id && library.visible;
     return Container(
@@ -377,31 +247,17 @@ class _CompanionCard extends StatelessWidget {
                   child: _Preview(
                     seed: seed,
                     size: 96,
-                    dimmed: !unlocked,
+                    dimmed: false,
                   ),
                 ),
                 Positioned(
                   top: AppSpacing.x2,
                   left: AppSpacing.x2,
                   child: _StatePill(
-                    label: seed.free
-                        ? 'Free'
-                        : unlocked
-                            ? 'Unlocked'
-                            : '${seed.tokenPrice} tokens',
-                    accent: seed.free || unlocked,
+                    label: seed.isDefault ? 'Default' : 'Included',
+                    accent: seed.isDefault,
                   ),
                 ),
-                if (!unlocked)
-                  Positioned(
-                    top: AppSpacing.x2,
-                    right: AppSpacing.x2,
-                    child: Icon(
-                      Icons.lock_outline_rounded,
-                      size: 18,
-                      color: palette.textSecondary,
-                    ),
-                  ),
               ],
             ),
           ),
@@ -430,40 +286,17 @@ class _CompanionCard extends StatelessWidget {
                 const SizedBox(height: AppSpacing.x2),
                 SizedBox(
                   width: double.infinity,
-                  child: _action(context, palette, unlocked, active),
+                  child: FilledButton.tonal(
+                    key: ValueKey<String>('companion-action-${seed.id}'),
+                    onPressed: active ? onDismiss : onSummon,
+                    child: Text(active ? 'Dismiss' : 'Summon'),
+                  ),
                 ),
               ],
             ),
           ),
         ],
       ),
-    );
-  }
-
-  Widget _action(
-    BuildContext context,
-    AppPalette palette,
-    bool unlocked,
-    bool active,
-  ) {
-    if (!unlocked) {
-      if (!library.tokens.isMock) {
-        return Text(
-          'Unlock with tokens, coming with accounts',
-          key: ValueKey<String>('companion-action-${seed.id}'),
-          style: AppText.caption.copyWith(color: palette.textTertiary),
-        );
-      }
-      return OutlinedButton(
-        key: ValueKey<String>('companion-action-${seed.id}'),
-        onPressed: onUnlock,
-        child: Text('Unlock · ${seed.tokenPrice}'),
-      );
-    }
-    return FilledButton.tonal(
-      key: ValueKey<String>('companion-action-${seed.id}'),
-      onPressed: active ? onDismiss : onSummon,
-      child: Text(active ? 'Dismiss' : 'Summon'),
     );
   }
 }

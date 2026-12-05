@@ -24,8 +24,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   static const List<_Page> _pages = <_Page>[
     _Page(
       title: 'Every story, one place',
-      body:
-          'Anime, Movies & Series, Manga and Novels share one local library. '
+      body: 'Anime, Movies & Series, Manga and Novels share one local library. '
           'Switch sections without losing your place.',
       artIndex: 0,
     ),
@@ -39,8 +38,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     _Page(
       title: 'Start as a guest',
       body:
-          'Guests can browse, read and keep a local library. Sign-in, sync and '
-          'tokens arrive in later phases; nothing is uploaded now.',
+          'Guests can browse, read and keep a local library. Sign-in and sync '
+          'arrive in later phases; nothing is uploaded now.',
       artIndex: 5,
     ),
   ];
@@ -73,7 +72,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         return AlertDialog(
           title: const Text('Google sign-in is a later phase'),
           content: const Text(
-            'MOVEXA v1 starts as a guest. Account sign-in, secure token '
+            'MOVEXA v1 starts as a guest. Account sign-in, secure credential '
             'storage and guest-data merge arrive with the account phase. No '
             'network request was made.',
           ),
@@ -210,8 +209,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       const SizedBox(height: AppSpacing.x3),
                       Text(
                         'Guest data stays on this device. Guests can watch, '
-                        'browse and download where rights allow, but do not '
-                        'earn tokens.',
+                        'browse and download where rights allow.',
                         textAlign: TextAlign.center,
                         style: AppText.caption.copyWith(
                           color: palette.textTertiary,

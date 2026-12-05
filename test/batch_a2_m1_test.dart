@@ -258,12 +258,10 @@ void main() {
     expect(tileTop, closeTo(heroBottom, 0.5));
   });
 
-  testWidgets('CR-36 dock shows Tokens and a small balance badge',
+  testWidgets('CR-72 dock shows Sources and no balance badge',
       (WidgetTester tester) async {
     usePhoneSize(tester);
-    final AppSettingsController settings = await testSettings(<String, Object>{
-      'settings_prefs.tokens.balance': 42,
-    });
+    final AppSettingsController settings = await testSettings();
     await tester.pumpWidget(
       testApp(
         Scaffold(
@@ -272,8 +270,7 @@ void main() {
               width: 320,
               height: AppSizes.dockHeight,
               child: ShellDock(
-                selectedId: 'tokens',
-                tokenBalance: settings.tokenBalance,
+                selectedId: 'sources',
                 onSelect: (DockTabInfo tab) {},
                 onMenu: () {},
               ),
@@ -285,12 +282,11 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.byKey(const ValueKey<String>('dock-tokens')), findsOneWidget);
-    expect(find.byKey(const ValueKey<String>('dock-sources')), findsNothing);
+    expect(find.byKey(const ValueKey<String>('dock-sources')), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('dock-tokens')), findsNothing);
     expect(
       find.byKey(const ValueKey<String>('dock-tokens-badge')),
-      findsOneWidget,
+      findsNothing,
     );
-    expect(find.text('42'), findsOneWidget);
   });
 }

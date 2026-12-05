@@ -159,8 +159,8 @@ class _AppPreferencesScreenState extends State<AppPreferencesScreen> {
                     title: 'My List',
                   ),
                   SettingsChoiceOption<String>(
-                    value: 'Tokens',
-                    title: 'Tokens',
+                    value: 'Sources',
+                    title: 'Sources',
                   ),
                   SettingsChoiceOption<String>(
                     value: 'Profile',

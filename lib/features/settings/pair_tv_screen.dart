@@ -91,7 +91,7 @@ class PairTvScreen extends StatelessWidget {
                       const SizedBox(height: AppSpacing.x2),
                       Text(
                         '3. The TV receives the profile and optional tracker '
-                        'tokens over the pairing relay.',
+                        'choices over the pairing relay.',
                         style: AppText.body.copyWith(
                           color: palette.textPrimary,
                         ),

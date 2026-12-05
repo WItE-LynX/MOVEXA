@@ -21,6 +21,7 @@ enum AppRoute {
   s13ListsHub,
   s14Subscriptions,
   s15ProvidersHub,
+  s16Sources,
   s17BuiltInSources,
   s18CloudStreamSources,
   s19AniyomiSources,
@@ -45,6 +46,7 @@ enum AppRoute {
   s38ProfileHome,
   s39ProfileEditor,
   s90EditProfile,
+  s91StreamingProvider,
   s40Settings,
   s41Appearance,
   s42AppFace,
@@ -57,6 +59,7 @@ enum AppRoute {
   s49DownloadLocation,
   s50TorrentSettings,
   s51TrackerSettings,
+  s52StreamingServices,
   s53Discord,
   s54Backup,
   s55Contributors,
@@ -74,7 +77,6 @@ enum AppRoute {
   s77Account,
   s80PrivacyCentre,
   s84ImportExport,
-  s74Tokens,
   s85CompanionArtwork,
   s86Accessibility,
   s87Notifications,
@@ -139,6 +141,7 @@ const Map<AppRoute, AppRouteInfo> appRouteCatalog = <AppRoute, AppRouteInfo>{
       AppRoute.s11SeeAll,
       AppRoute.s10Genres,
       AppRoute.s13ListsHub,
+      AppRoute.s52StreamingServices,
       AppRoute.s08History,
       AppRoute.s72ChatList,
     ],
@@ -251,6 +254,17 @@ const Map<AppRoute, AppRouteInfo> appRouteCatalog = <AppRoute, AppRouteInfo>{
       AppRoute.s21MangayomiSources,
       AppRoute.s22LnReaderSources,
       AppRoute.s28SourceHealth,
+    ],
+  ),
+  AppRoute.s16Sources: AppRouteInfo(
+    route: AppRoute.s16Sources,
+    id: 'S16',
+    title: 'Sources',
+    implemented: true,
+    edges: <AppRoute>[
+      AppRoute.s15ProvidersHub,
+      AppRoute.s25SourceSettings,
+      AppRoute.s27SourcePriority,
     ],
   ),
   AppRoute.s17BuiltInSources: AppRouteInfo(
@@ -472,6 +486,16 @@ const Map<AppRoute, AppRouteInfo> appRouteCatalog = <AppRoute, AppRouteInfo>{
     edges: <AppRoute>[AppRoute.s38ProfileHome],
     dialogs: <String>['D11'],
   ),
+  AppRoute.s91StreamingProvider: AppRouteInfo(
+    route: AppRoute.s91StreamingProvider,
+    id: 'S91',
+    title: 'Streaming provider',
+    implemented: true,
+    edges: <AppRoute>[
+      AppRoute.s52StreamingServices,
+      AppRoute.s04Home,
+    ],
+  ),
   AppRoute.s40Settings: AppRouteInfo(
     route: AppRoute.s40Settings,
     id: 'S40',
@@ -488,6 +512,7 @@ const Map<AppRoute, AppRouteInfo> appRouteCatalog = <AppRoute, AppRouteInfo>{
       AppRoute.s49DownloadLocation,
       AppRoute.s50TorrentSettings,
       AppRoute.s51TrackerSettings,
+      AppRoute.s52StreamingServices,
       AppRoute.s53Discord,
       AppRoute.s54Backup,
       AppRoute.s55Contributors,
@@ -503,7 +528,7 @@ const Map<AppRoute, AppRouteInfo> appRouteCatalog = <AppRoute, AppRouteInfo>{
       AppRoute.s77Account,
       AppRoute.s80PrivacyCentre,
       AppRoute.s84ImportExport,
-      AppRoute.s74Tokens,
+      AppRoute.s52StreamingServices,
     ],
   ),
   AppRoute.s41Appearance: AppRouteInfo(
@@ -584,6 +609,13 @@ const Map<AppRoute, AppRouteInfo> appRouteCatalog = <AppRoute, AppRouteInfo>{
     implemented: true,
     edges: <AppRoute>[AppRoute.s40Settings],
     dialogs: <String>['D14'],
+  ),
+  AppRoute.s52StreamingServices: AppRouteInfo(
+    route: AppRoute.s52StreamingServices,
+    id: 'S52',
+    title: 'Streaming services',
+    implemented: true,
+    edges: <AppRoute>[AppRoute.s40Settings, AppRoute.s91StreamingProvider],
   ),
   AppRoute.s53Discord: AppRouteInfo(
     route: AppRoute.s53Discord,
@@ -695,13 +727,6 @@ const Map<AppRoute, AppRouteInfo> appRouteCatalog = <AppRoute, AppRouteInfo>{
     implemented: false,
     edges: <AppRoute>[AppRoute.s37ProfilePicker, AppRoute.s40Settings],
   ),
-  AppRoute.s74Tokens: AppRouteInfo(
-    route: AppRoute.s74Tokens,
-    id: 'S74',
-    title: 'Tokens and Premium (DEV)',
-    implemented: true,
-    edges: <AppRoute>[AppRoute.s40Settings, AppRoute.s77Account],
-  ),
   AppRoute.s80PrivacyCentre: AppRouteInfo(
     route: AppRoute.s80PrivacyCentre,
     id: 'S80',
@@ -767,14 +792,13 @@ extension AppRouteInfoX on AppRoute {
 const List<AppRoute> rootTabRoutes = <AppRoute>[
   AppRoute.s04Home,
   AppRoute.s06MyList,
-  AppRoute.s74Tokens,
+  AppRoute.s16Sources,
   AppRoute.s38ProfileHome,
 ];
 
-/// Metadata for the four fixed Phase 2.2 dock tabs.
+/// Metadata for the four fixed dock tabs.
 ///
-/// Batch A2 CR-36 replaces the old Sources tab with the Tokens tab (S74), so
-/// the dock is Home, My List, Tokens, Profile plus the separate round
+/// The dock is Home, My List, Sources, Profile plus the separate round
 /// section-switcher. Tabs cannot be hidden or reordered.
 class DockTabInfo {
   const DockTabInfo({
@@ -808,10 +832,10 @@ const List<DockTabInfo> dockTabInfos = <DockTabInfo>[
     route: AppRoute.s06MyList,
   ),
   DockTabInfo(
-    id: 'tokens',
-    label: 'Tokens',
-    icon: Icons.workspace_premium_rounded,
-    route: AppRoute.s74Tokens,
+    id: 'sources',
+    label: 'Sources',
+    icon: Icons.extension_outlined,
+    route: AppRoute.s16Sources,
   ),
   DockTabInfo(
     id: 'profile',

@@ -22,6 +22,7 @@ class MockCatalogue {
         dubLanguages: <String>['English', 'Hindi'],
         subtitleLanguages: <String>['English', 'Hindi', 'Spanish'],
         translationLanguages: <String>[],
+        providerIds: <String>['crunchyroll', 'netflix'],
         title: 'Astra Vale',
         tagline: 'Every dawn, the map redraws itself.',
         synopsis:
@@ -41,6 +42,7 @@ class MockCatalogue {
         dubLanguages: <String>['English', 'Japanese'],
         subtitleLanguages: <String>['English', 'Spanish', 'Portuguese'],
         translationLanguages: <String>[],
+        providerIds: <String>['crunchyroll', 'prime'],
         title: 'Neon Koi',
         tagline: 'A stolen song is still a clue.',
         synopsis:
@@ -60,6 +62,7 @@ class MockCatalogue {
         dubLanguages: <String>['English'],
         subtitleLanguages: <String>['English', 'Hindi', 'French'],
         translationLanguages: <String>[],
+        providerIds: <String>['crunchyroll', 'disney'],
         title: 'Glass Horizon',
         tagline: 'The last observatory is still listening.',
         synopsis:
@@ -79,6 +82,7 @@ class MockCatalogue {
         dubLanguages: <String>[],
         subtitleLanguages: <String>['English', 'Japanese'],
         translationLanguages: <String>[],
+        providerIds: <String>['crunchyroll', 'hulu'],
         title: 'Static Bloom',
         tagline: 'The call is coming from a town that vanished.',
         synopsis:
@@ -99,6 +103,7 @@ class MockCatalogue {
         dubLanguages: <String>['English', 'Hindi', 'Tamil'],
         subtitleLanguages: <String>['English', 'Hindi', 'Tamil', 'Telugu'],
         translationLanguages: <String>[],
+        providerIds: <String>['crunchyroll', 'jiohotstar'],
         title: 'Vermilion Sky',
         tagline: 'The blade remembers what the hand forgets.',
         synopsis: 'A swordsmith’s apprentice inherits a blade that carries the '
@@ -117,6 +122,7 @@ class MockCatalogue {
         dubLanguages: <String>['English'],
         subtitleLanguages: <String>['English', 'Japanese'],
         translationLanguages: <String>[],
+        providerIds: <String>['crunchyroll', 'netflix'],
         title: 'Moonlit Diner',
         tagline: 'Open late. Stories later.',
         synopsis: 'Regulars at a twenty-four-hour diner trade tall tales over '
@@ -136,6 +142,7 @@ class MockCatalogue {
         dubLanguages: <String>['English', 'Hindi', 'French'],
         subtitleLanguages: <String>['English', 'Hindi'],
         translationLanguages: <String>[],
+        providerIds: <String>['netflix', 'prime', 'paramount', 'sonyliv'],
         title: 'The Last Cartographer',
         tagline: 'Some borders are drawn in memory.',
         synopsis:
@@ -157,6 +164,7 @@ class MockCatalogue {
         dubLanguages: <String>['English'],
         subtitleLanguages: <String>['English', 'Spanish'],
         translationLanguages: <String>[],
+        providerIds: <String>['netflix', 'hbo', 'peacock'],
         title: 'Midnight Transit',
         tagline: 'The last train knows where you live.',
         synopsis:
@@ -178,6 +186,13 @@ class MockCatalogue {
         dubLanguages: <String>['English', 'Hindi'],
         subtitleLanguages: <String>['English', 'Hindi', 'German'],
         translationLanguages: <String>[],
+        providerIds: <String>[
+          'prime',
+          'apple',
+          'disney',
+          'sonyliv',
+          'jiohotstar'
+        ],
         title: 'Orbit of Us',
         tagline: 'Two people, one long way home.',
         synopsis:
@@ -199,6 +214,7 @@ class MockCatalogue {
         dubLanguages: <String>['English'],
         subtitleLanguages: <String>['English'],
         translationLanguages: <String>[],
+        providerIds: <String>['hulu', 'peacock', 'zee5'],
         title: 'Salt & Starlight',
         tagline: 'A coastal town keeps its own time.',
         synopsis:
@@ -219,6 +235,7 @@ class MockCatalogue {
         dubLanguages: <String>['English', 'Hindi', 'Japanese'],
         subtitleLanguages: <String>['English', 'Hindi'],
         translationLanguages: <String>[],
+        providerIds: <String>['netflix', 'paramount', 'apple', 'zee5'],
         title: 'The Quiet Engine',
         tagline: 'The machine only works when no one watches.',
         synopsis:
@@ -240,6 +257,7 @@ class MockCatalogue {
         dubLanguages: <String>[],
         subtitleLanguages: <String>['English', 'Spanish'],
         translationLanguages: <String>[],
+        providerIds: <String>['hbo', 'hulu'],
         title: 'Hollow Season',
         tagline: 'The town is empty. The festival is not.',
         synopsis:
@@ -265,6 +283,7 @@ class MockCatalogue {
         dubLanguages: <String>[],
         subtitleLanguages: <String>[],
         translationLanguages: <String>['English', 'Hindi'],
+        providerIds: <String>[],
         title: 'Ink & Iron',
         tagline: 'Every tattoo tells the truth.',
         synopsis:
@@ -289,6 +308,7 @@ class MockCatalogue {
         dubLanguages: <String>[],
         subtitleLanguages: <String>[],
         translationLanguages: <String>['English', 'Spanish'],
+        providerIds: <String>[],
         title: 'The Lantern Keep',
         tagline: 'Some ships sail between worlds.',
         synopsis: 'A lighthouse keeper guides vessels that never appear on the '
@@ -312,6 +332,7 @@ class MockCatalogue {
         dubLanguages: <String>[],
         subtitleLanguages: <String>[],
         translationLanguages: <String>['English'],
+        providerIds: <String>[],
         title: 'Paper Dragons',
         tagline: 'Fold a wish. Wake a beast.',
         synopsis:
@@ -336,6 +357,7 @@ class MockCatalogue {
         dubLanguages: <String>[],
         subtitleLanguages: <String>[],
         translationLanguages: <String>['English', 'Hindi', 'French'],
+        providerIds: <String>[],
         title: 'Afterglow Alley',
         tagline: 'A bowl of noodles, a spoonful of memory.',
         synopsis:
@@ -360,6 +382,7 @@ class MockCatalogue {
         dubLanguages: <String>[],
         subtitleLanguages: <String>[],
         translationLanguages: <String>['English', 'French'],
+        providerIds: <String>[],
         title: 'Thornfield',
         tagline: 'The school grows a new corridor every term.',
         synopsis:
@@ -385,6 +408,7 @@ class MockCatalogue {
         dubLanguages: <String>[],
         subtitleLanguages: <String>[],
         translationLanguages: <String>['English', 'Hindi'],
+        providerIds: <String>[],
         title: 'Blue Hour',
         tagline: 'Capture the city before sunrise.',
         synopsis:
@@ -409,6 +433,7 @@ class MockCatalogue {
         dubLanguages: <String>[],
         subtitleLanguages: <String>[],
         translationLanguages: <String>['English', 'Hindi', 'German'],
+        providerIds: <String>[],
         title: 'Ashes of Aether',
         tagline: 'The last bottle is never for sale.',
         synopsis:
@@ -431,6 +456,7 @@ class MockCatalogue {
         dubLanguages: <String>[],
         subtitleLanguages: <String>[],
         translationLanguages: <String>['English'],
+        providerIds: <String>[],
         title: 'The Ninth Door',
         tagline: 'Eight doors. One guest too many.',
         synopsis:
@@ -454,6 +480,7 @@ class MockCatalogue {
         dubLanguages: <String>[],
         subtitleLanguages: <String>[],
         translationLanguages: <String>['English', 'French'],
+        providerIds: <String>[],
         title: 'Winter’s Ledger',
         tagline: 'Some debts outlive the ledger.',
         synopsis:
@@ -476,6 +503,7 @@ class MockCatalogue {
         dubLanguages: <String>[],
         subtitleLanguages: <String>[],
         translationLanguages: <String>['English', 'Hindi'],
+        providerIds: <String>[],
         title: 'The Silent Fleet',
         tagline: 'The ships came back without their crews.',
         synopsis:
@@ -498,6 +526,7 @@ class MockCatalogue {
         dubLanguages: <String>[],
         subtitleLanguages: <String>[],
         translationLanguages: <String>['English', 'German'],
+        providerIds: <String>[],
         title: 'A Field of Copper',
         tagline: 'The orchard grows metal instead of fruit.',
         synopsis:
@@ -520,6 +549,7 @@ class MockCatalogue {
         dubLanguages: <String>[],
         subtitleLanguages: <String>[],
         translationLanguages: <String>['English', 'Spanish', 'Hindi'],
+        providerIds: <String>[],
         title: 'The Long Orbit',
         tagline: 'A generation ship votes on turning back.',
         synopsis: 'The ship has been travelling for two hundred years. A new '

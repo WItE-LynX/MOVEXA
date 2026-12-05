@@ -34,13 +34,11 @@ class CompanionArtworkScreen extends StatelessWidget {
           resetMessage:
               'Companion returns on with Osage-chan, medium size, normal '
               'speed, Home and browsing, wander and 30 fps. Special effects '
-              'return on and decorative artwork returns off. Unlocked '
-              'companions and tokens are kept.',
+              'return on and decorative artwork returns off.',
           children: <Widget>[
             const InfoBanner(
-              message: 'Osage-chan is free. Hitori Gotou and every other '
-                  'companion unlock with tokens in debug and profile builds; '
-                  'release builds wait for accounts. All art stays on the '
+              message: 'Every companion is included. Osage-chan is the '
+                  'default and opens the gallery first. All art stays on the '
                   'device.',
             ),
             const SettingsSectionLabel('Companion', icon: Icons.auto_awesome),
@@ -59,8 +57,7 @@ class CompanionArtworkScreen extends StatelessWidget {
                   icon: Icons.grid_view_rounded,
                   title: 'Companion gallery',
                   subtitle:
-                      '${library.unlockedCount} of ${library.companions.length} '
-                      'unlocked \u00b7 ${library.tokens.balance} tokens',
+                      '${library.companions.length} companions \u00b7 all included',
                   onTap: () => AppNavigator.pushScreen(
                     context,
                     const SenpaiScreen(),
@@ -157,7 +154,7 @@ class CompanionArtworkScreen extends StatelessWidget {
                     SettingsChoiceOption<CompanionShowScope>(
                       value: CompanionShowScope.mainTabs,
                       title: 'Home and browsing',
-                      subtitle: 'Home, My List, Tokens and Profile',
+                      subtitle: 'Home, My List, Sources and Profile',
                       icon: Icons.tab_outlined,
                     ),
                     SettingsChoiceOption<CompanionShowScope>(
@@ -329,7 +326,7 @@ class _CompanionPreview extends StatelessWidget {
                             borderRadius: BorderRadius.circular(AppRadius.pill),
                           ),
                           child: Text(
-                            seed.free ? 'Free' : '${seed.tokenPrice} tokens',
+                            seed.isDefault ? 'Default' : 'Included',
                             style: AppText.caption.copyWith(
                               color: palette.accent,
                             ),

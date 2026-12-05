@@ -20,7 +20,7 @@ class NavigationBarScreen extends StatelessWidget {
       title: 'Navigation bar',
       children: <Widget>[
         const InfoBanner(
-          message: 'The dock has four protected tabs: Home, My List, Tokens '
+          message: 'The dock has four protected tabs: Home, My List, Sources '
               'and Profile. A separate round button opens the section '
               'switcher plus Senpai. Tabs cannot be hidden or reordered in v1, '
               'so this screen is a preview rather than an editor.',

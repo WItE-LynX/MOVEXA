@@ -1,6 +1,51 @@
 # Archived features
 
-## Streaming services (archived 4 December 2026, CR-56)
+## Tokens and Premium (archived 6 December 2026, CR-71)
+
+**App archive tag:** `archive-tokens-premium-2026-12-06`; branch
+`archive-tokens-premium-2026-12-06` points at the same commit.
+**Related-file zip:** `D:\MOVEXA_BACKUPS\archive_tokens_premium\tokens_premium_2026-12-06.zip`
+**SHA-256:** `163FE4FE8E5C0491A528DD694F16E32AD773E479B0D0744FF15A2106F39FD4D6`
+**Entries:** 172 (150 files plus directory records), including the whole `SPEC_V2` tree.
+
+The zip holds `lib/core/tokens/token_service.dart`,
+`lib/features/premium/tokens_premium_screen.dart`, the token/Premium branches of the
+dock, Profile, Settings, onboarding, companion library and Senpai screens, the token
+tests, and the related docs/specs (`SPEC_V2/10_TOKEN_PREMIUM_SPEC.md`,
+`SPEC_V2/02_SCREEN_SPECS/S74_Tokens_and_Premium.md`, `SPEC_V2/00_DECISIONS_LOCKED.md`,
+`SPEC_V2/12_CHANGE_REQUESTS.md`). Shared files continue to exist without their
+token/Premium branches and are fully preserved by the tag/branch.
+
+### Restore
+
+1. Inspect without changing the working tree:
+   `git show archive-tokens-premium-2026-12-06 --stat`
+   or switch a scratch branch:
+   `git switch -c restore-tokens archive-tokens-premium-2026-12-06`.
+2. Restore the removed source and the shared files whose token branches are needed:
+   `git checkout archive-tokens-premium-2026-12-06 -- lib/core/tokens/token_service.dart lib/features/premium/tokens_premium_screen.dart lib/core/ui/shell_dock.dart lib/core/navigation/root_shell.dart lib/core/navigation/app_route.dart lib/core/navigation/app_navigator.dart lib/core/settings/app_settings.dart lib/features/profiles/profile_home_screen.dart lib/features/settings/settings_screen.dart lib/features/startup/onboarding_screen.dart lib/features/companions/data/companion_library.dart lib/features/companions/data/companion_seed.dart lib/features/senpai/senpai_screen.dart test/`
+3. Restore the related tests and any remaining shared branches from the same tag.
+   Do not hand-merge the companion seed: restore it whole or regenerate it from the
+   archived generator so the 143 companion packages stay byte-identical.
+4. If the tag is unavailable, unzip the related-file zip over `D:\MOVEXA`; it preserves
+   the `app/...` and `SPEC_V2/...` paths.
+5. The token keys dropped by the A5 migration are local-only and are not restored by the
+   archive. Backups made before A5 still restore because the settings loader ignores
+   unknown keys; a restored build starts with a zero balance.
+6. Run `flutter analyze` and `flutter test` before shipping.
+
+### Why it was archived
+
+CR-71 makes MOVEXA fully free. Tokens, Premium, subscriptions, paid gates, rewarded ads,
+invites, daily rewards, redemption and token-priced unlocks are removed from the product,
+strings, tests and assets. The code and specs are archived rather than deleted. The archive
+supersedes D-TOK-57's Tokens dock tab; the dock is now Home, My List, Sources, Profile.
+
+## Streaming services (archived 4 December 2026, CR-56; restored 6 December 2026, CR-72)
+
+> **Restored:** CR-72 (user override of CR-56) restores this feature from this archive,
+> byte-identical to the 4 December tree. See `docs/BATCH_A5_REPORT.md`. The archive stays
+> in place for rollback.
 
 **App archive commit:** `batch-a4-start`-era tree tagged
 `archive-streaming-services-2026-12-04`; branch

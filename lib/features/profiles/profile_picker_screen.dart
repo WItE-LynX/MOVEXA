@@ -208,10 +208,9 @@ class ProfilePickerScreen extends StatelessWidget {
                               onTap: () => _showGate(
                                 context,
                                 title: 'Profile limit reached',
-                                message:
-                                    'Free accounts have one profile. A second '
-                                    'profile is part of the later Premium '
-                                    'entitlement.',
+                                message: 'Local profiles have one slot in this '
+                                    'build. Additional profiles arrive with '
+                                    'accounts.',
                               ),
                             ),
                           ],
