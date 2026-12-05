@@ -2,8 +2,10 @@
 
 **Updated:** 6 December 2026
 **Task:** Batch A6 — connect Movies & Series to the TMDB API (metadata and images only).
-**Position:** STEP 0 — safety and position. STEP 1 (specs/plan) next; no feature code yet.
+**Position:** STEP 1 complete — CR-73–CR-76 recorded, decisions/security notes/plan written.
+M1 (CR-73 TMDB data layer) is next; no feature code yet.
 **Starting commit:** `c41f541` (Batch A5 close-out), tag `batch-a6-start`.
+**Spec commit:** `fb076fe` in the `D:\MOVEXA\SPEC_V2` repo.
 **Stop rule:** if context runs low, finish the current milestone, commit, record the exact position
 here and stop. Batch B is not started.
 
@@ -39,14 +41,25 @@ available to this run, so:
 
 `D:\MOVEXA\user_assets\tmdb_logo\` contains one user-provided SVG
 (`blue_square_2-d537fb228cf3ded904ef09b136fe3fec72548ebc1fea3fbbd1ad9e36364db38b.svg`,
-2,577 B). It will be bundled unmodified only if the Flutter SVG path can render it; otherwise the
-text notice ships and the logo is a NEEDS-FILE. No logo is drawn or recoloured.
+2,577 B). Decision A6-D09: it is bundled unmodified only if the existing Flutter stack can render
+it; otherwise the exact text notice ships and the logo is a NEEDS-FILE. No logo is drawn,
+recoloured or recreated.
+
+## STEP 1 record
+
+- `SPEC_V2\12_CHANGE_REQUESTS.md` now records CR-73–CR-76 and their acceptance notes.
+- `SPEC_V2\00_DECISIONS_LOCKED.md` has the Batch A6 addendum (D-TOK-73–D-TOK-82).
+- `SPEC_V2\14_NETWORK_AND_METADATA.md` has the two TMDB hosts, rate/cache/Kids Mode rules and
+  updated counts.
+- `SPEC_V2\00_README.md` notes Batch A6 and the CR-01–CR-76 register.
+- App docs: `BATCH_A6_PLAN.md` (M1–M4 + visual references), `BATCH_A6_DECISIONS.md` and
+  `SECURITY_NOTES.md`.
+- Counts unchanged: 91 spec files / 82 active screens / 9 archived / 19 new; question register 115;
+  metadata providers 2 (TMDB active when configured, AniList retained but disabled).
 
 ## Next
 
-1. STEP 1: record CR-73–CR-76 in `SPEC_V2\12_CHANGE_REQUESTS.md`, update affected specs and
-   decisions, write `docs\BATCH_A6_PLAN.md` with visual references, commit the spec.
-2. M1 CR-73 data layer, then M2 CR-74 wiring, M3 CR-75 details, M4 CR-76 attribution/settings.
-3. Each milestone: `flutter analyze` 0, full tests green, debug APK green, commit and update this
+1. M1 CR-73 data layer, then M2 CR-74 wiring, M3 CR-75 details, M4 CR-76 attribution/settings.
+2. Each milestone: `flutter analyze` 0, full tests green, debug APK green, commit and update this
    file.
-4. STEP 3: device pass (SAMPLE fallback unless the token file is fixed), report and handoff.
+3. STEP 3: device pass (SAMPLE fallback unless the token file is fixed), report and handoff.
