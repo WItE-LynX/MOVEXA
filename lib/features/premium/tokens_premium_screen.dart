@@ -178,121 +178,156 @@ class _TokensPremiumScreenState extends State<TokensPremiumScreen> {
             onChanged: (_TokenTab value) => setState(() => _tab = value),
           ),
           const SizedBox(height: AppSpacing.x4),
-          if (_tab == _TokenTab.history)
-            ..._history(service, palette)
-          else ...<Widget>[
-            _BalanceCard(service: service),
-            const SizedBox(height: AppSpacing.x3),
-            _DailyRewardCard(
-              service: service,
-              onClaim: service.isMock ? () => _claimDaily(service) : null,
-            ),
-            if (!kidsMode) ...<Widget>[
-              const SizedBox(height: AppSpacing.x3),
-              _AdRewardCard(
-                service: service,
-                onClaim: service.isMock ? () => _claimAd(service) : null,
-              ),
-              const SizedBox(height: AppSpacing.x3),
-              _InviteCard(
-                service: service,
-                onCopy: service.isMock ? () => _copyInvite(settings) : null,
-                onSimulate: mock == null ? null : () => _claimInvite(service),
-              ),
-            ],
-            const SizedBox(height: AppSpacing.x3),
-            _PremiumCard(
-              service: service,
-              onRedeem: service.isMock
-                  ? () => _redeem(settings, service, 169, 7)
-                  : null,
-              onRedeemLong: service.isMock
-                  ? () => _redeem(settings, service, 549, 30)
-                  : null,
-            ),
-            const SizedBox(height: AppSpacing.x3),
-            SettingsCard(
-              children: <Widget>[
-                SettingsTile(
-                  key: const ValueKey<String>('tokens-companions'),
-                  icon: Icons.auto_awesome_outlined,
-                  title: 'Companions',
-                  subtitle: '${_unlockedCompanions(settings)} unlocked · '
-                      'open the Senpai gallery',
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: _openCompanions,
+          AnimatedSwitcher(
+            duration:
+                settings.motionDisabled ? Duration.zero : AppDurations.normal,
+            switchInCurve: AppCurves.standard,
+            switchOutCurve: AppCurves.standard,
+            transitionBuilder: (Widget child, Animation<double> animation) {
+              return FadeTransition(
+                opacity: animation,
+                child: SlideTransition(
+                  position: Tween<Offset>(
+                    begin: const Offset(0, 0.02),
+                    end: Offset.zero,
+                  ).animate(animation),
+                  child: child,
                 ),
-                SettingsTile(
-                  key: const ValueKey<String>('tokens-how'),
-                  icon: Icons.info_outline_rounded,
-                  title: 'How earning works',
-                  subtitle: 'Daily reward, demo ads and verified invites',
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => _showHowEarning(context),
-                ),
-              ],
+              );
+            },
+            child: Column(
+              key: ValueKey<_TokenTab>(_tab),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: _tab == _TokenTab.history
+                  ? _history(service, palette)
+                  : <Widget>[
+                      _BalanceCard(service: service),
+                      const SizedBox(height: AppSpacing.x3),
+                      _DailyRewardCard(
+                        service: service,
+                        onClaim:
+                            service.isMock ? () => _claimDaily(service) : null,
+                      ),
+                      if (!kidsMode) ...<Widget>[
+                        const SizedBox(height: AppSpacing.x3),
+                        _AdRewardCard(
+                          service: service,
+                          onClaim:
+                              service.isMock ? () => _claimAd(service) : null,
+                        ),
+                        const SizedBox(height: AppSpacing.x3),
+                        _InviteCard(
+                          service: service,
+                          onCopy: service.isMock
+                              ? () => _copyInvite(settings)
+                              : null,
+                          onSimulate:
+                              mock == null ? null : () => _claimInvite(service),
+                        ),
+                      ],
+                      const SizedBox(height: AppSpacing.x3),
+                      _PremiumCard(
+                        service: service,
+                        onRedeem: service.isMock
+                            ? () => _redeem(settings, service, 169, 7)
+                            : null,
+                        onRedeemLong: service.isMock
+                            ? () => _redeem(settings, service, 549, 30)
+                            : null,
+                      ),
+                      const SizedBox(height: AppSpacing.x3),
+                      SettingsCard(
+                        children: <Widget>[
+                          SettingsTile(
+                            key: const ValueKey<String>('tokens-companions'),
+                            icon: Icons.auto_awesome_outlined,
+                            title: 'Companions',
+                            subtitle:
+                                '${_unlockedCompanions(settings)} unlocked · '
+                                'open the Senpai gallery',
+                            trailing: const Icon(Icons.chevron_right_rounded),
+                            onTap: _openCompanions,
+                          ),
+                          SettingsTile(
+                            key: const ValueKey<String>('tokens-how'),
+                            icon: Icons.info_outline_rounded,
+                            title: 'How earning works',
+                            subtitle:
+                                'Daily reward, demo ads and verified invites',
+                            trailing: const Icon(Icons.chevron_right_rounded),
+                            onTap: () => _showHowEarning(context),
+                          ),
+                        ],
+                      ),
+                      if (mock != null) ...<Widget>[
+                        const SizedBox(height: AppSpacing.x4),
+                        const SettingsSectionLabel(
+                          'Dev tools',
+                          icon: Icons.science_outlined,
+                        ),
+                        SettingsCard(
+                          children: <Widget>[
+                            SettingsTile(
+                              key: const ValueKey<String>('tokens-dev-grant'),
+                              icon: Icons.add_circle_outline_rounded,
+                              title: 'Grant 300 tokens',
+                              subtitle:
+                                  'Mock ledger only · local debug/profile',
+                              trailing: const Icon(Icons.chevron_right_rounded),
+                              onTap: () {
+                                final int next = mock.grant(300);
+                                _showMessage(
+                                    'Granted 300 tokens · balance $next.');
+                                setState(() {});
+                              },
+                            ),
+                            SettingsTile(
+                              key:
+                                  const ValueKey<String>('tokens-dev-next-day'),
+                              icon: Icons.calendar_month_outlined,
+                              title: 'Advance mock clock one day',
+                              subtitle:
+                                  'Tests the daily streak, missed day and ad reset',
+                              trailing: const Icon(Icons.chevron_right_rounded),
+                              onTap: () {
+                                mock.devAdvanceClock(const Duration(days: 1));
+                                _showMessage('Mock clock advanced one day.');
+                                setState(() {});
+                              },
+                            ),
+                            SettingsTile(
+                              key: const ValueKey<String>(
+                                  'tokens-dev-clear-cooldown'),
+                              icon: Icons.timer_off_outlined,
+                              title: 'Clear ad cooldown',
+                              subtitle:
+                                  'Makes the next demo ad claimable immediately',
+                              trailing: const Icon(Icons.chevron_right_rounded),
+                              onTap: () {
+                                mock.devClearAdCooldown();
+                                _showMessage('Ad cooldown cleared.');
+                                setState(() {});
+                              },
+                            ),
+                            SettingsTile(
+                              key: const ValueKey<String>('tokens-dev-reset'),
+                              icon: Icons.restart_alt_rounded,
+                              title: 'Reset mock ledger',
+                              subtitle:
+                                  'Clears balance, streak, ads, invites and history',
+                              trailing: const Icon(Icons.chevron_right_rounded),
+                              onTap: () {
+                                mock.resetMock();
+                                _showMessage('Mock ledger reset.');
+                                setState(() {});
+                              },
+                            ),
+                          ],
+                        ),
+                      ],
+                    ],
             ),
-            if (mock != null) ...<Widget>[
-              const SizedBox(height: AppSpacing.x4),
-              const SettingsSectionLabel(
-                'Dev tools',
-                icon: Icons.science_outlined,
-              ),
-              SettingsCard(
-                children: <Widget>[
-                  SettingsTile(
-                    key: const ValueKey<String>('tokens-dev-grant'),
-                    icon: Icons.add_circle_outline_rounded,
-                    title: 'Grant 300 tokens',
-                    subtitle: 'Mock ledger only · local debug/profile',
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () {
-                      final int next = mock.grant(300);
-                      _showMessage('Granted 300 tokens · balance $next.');
-                      setState(() {});
-                    },
-                  ),
-                  SettingsTile(
-                    key: const ValueKey<String>('tokens-dev-next-day'),
-                    icon: Icons.calendar_month_outlined,
-                    title: 'Advance mock clock one day',
-                    subtitle: 'Tests the daily streak, missed day and ad reset',
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () {
-                      mock.devAdvanceClock(const Duration(days: 1));
-                      _showMessage('Mock clock advanced one day.');
-                      setState(() {});
-                    },
-                  ),
-                  SettingsTile(
-                    key: const ValueKey<String>('tokens-dev-clear-cooldown'),
-                    icon: Icons.timer_off_outlined,
-                    title: 'Clear ad cooldown',
-                    subtitle: 'Makes the next demo ad claimable immediately',
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () {
-                      mock.devClearAdCooldown();
-                      _showMessage('Ad cooldown cleared.');
-                      setState(() {});
-                    },
-                  ),
-                  SettingsTile(
-                    key: const ValueKey<String>('tokens-dev-reset'),
-                    icon: Icons.restart_alt_rounded,
-                    title: 'Reset mock ledger',
-                    subtitle:
-                        'Clears balance, streak, ads, invites and history',
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () {
-                      mock.resetMock();
-                      _showMessage('Mock ledger reset.');
-                      setState(() {});
-                    },
-                  ),
-                ],
-              ),
-            ],
-          ],
+          ),
           const SizedBox(height: AppSpacing.x4),
           Text(
             service.isMock

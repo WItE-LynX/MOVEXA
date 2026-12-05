@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import 'core/navigation/app_page_transitions.dart';
 import 'core/services/app_cache.dart';
 
 import 'core/diagnostics/frame_timing_recorder.dart';
@@ -104,6 +105,17 @@ class _MovexaAppState extends State<MovexaApp> with WidgetsBindingObserver {
               boldText: settings.getPref<bool>('app.boldText', false),
               largeTapTargets:
                   settings.getPref<bool>('app.largeTapTargets', false),
+            ).copyWith(
+              pageTransitionsTheme: const PageTransitionsTheme(
+                builders: <TargetPlatform, PageTransitionsBuilder>{
+                  TargetPlatform.android: AppPageTransitionsBuilder(),
+                  TargetPlatform.iOS: AppPageTransitionsBuilder(),
+                  TargetPlatform.fuchsia: AppPageTransitionsBuilder(),
+                  TargetPlatform.linux: AppPageTransitionsBuilder(),
+                  TargetPlatform.macOS: AppPageTransitionsBuilder(),
+                  TargetPlatform.windows: AppPageTransitionsBuilder(),
+                },
+              ),
             ),
             builder: (BuildContext context, Widget? child) {
               return MediaQuery(

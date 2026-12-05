@@ -96,7 +96,9 @@ void main() {
         PaintingBinding.instance.imageCache.maximumSizeBytes,
         256 * 1024 * 1024,
       );
-      expect(PaintingBinding.instance.imageCache.maximumSize, 240);
+      // 400 covers one full nine-rail live feed (216 posters plus heroes and
+      // Continue Watching); the byte limit remains the memory bound.
+      expect(PaintingBinding.instance.imageCache.maximumSize, 400);
       AppCache.applyImageLimit('512 MB');
     });
   });

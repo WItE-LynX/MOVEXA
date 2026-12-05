@@ -8,11 +8,6 @@ import 'core/diagnostics/device_profile.dart';
 import 'core/diagnostics/frame_timing_recorder.dart';
 import 'core/settings/app_settings.dart';
 import 'core/ui/fullscreen_landscape.dart';
-import 'features/metadata/data/anilist_client.dart';
-import 'features/metadata/data/anilist_provider.dart';
-import 'features/metadata/data/metadata_cache.dart';
-import 'features/metadata/data/metadata_service.dart';
-import 'features/metadata/data/metadata_transport.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -28,16 +23,11 @@ Future<void> main() async {
   );
   final SharedPreferences prefs = await SharedPreferences.getInstance();
   final AppSettingsController settings = AppSettingsController(prefs);
-  // CR-48: the only network path in the app. Metadata only; playback stays a
-  // user-picked local file and Movies & Series stay on the local catalogue.
-  final FileMetadataCache metadataCache = FileMetadataCache();
-  MetadataService.instance.configure(
-    provider: AniListProvider(
-      AniListClient(transport: IoMetadataTransport(), cache: metadataCache),
-    ),
-    cache: metadataCache,
-    settings: settings,
-  );
+  // Batch A4 follow-up (5 December 2026): live AniList is switched off at the
+  // owner's request. `MetadataService` stays unconfigured, so Home, Search,
+  // Genres and details use the local placeholder catalogue and the exact
+  // CR-57/CR-58 rail order. Restore live metadata by re-adding the AniList
+  // provider wiring that was removed here; no other layer changed.
   if (kProfileMode) {
     FrameTimingRecorder.instance.onSample = (FrameTimingSummary summary) {
       settings.noteFrameSummary(

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../features/home/models/home_models.dart';
 import '../content/content_type.dart';
+import '../network/artwork_cache.dart';
 import '../settings/app_settings.dart';
 import '../theme/app_theme.dart';
 import 'network_artwork.dart';
@@ -73,6 +74,12 @@ class PosterCard extends StatelessWidget {
     final List<Color> gradient =
         AppColors.posterGradients[artIndex % AppColors.posterGradients.length];
     final String initial = title.isEmpty ? '?' : title.substring(0, 1);
+    final int imageCacheWidth = ArtworkCache.decodeWidth(context, width);
+    final int imageCacheHeight = ArtworkCache.decodeWidth(
+      context,
+      imageHeight,
+      max: 720,
+    );
 
     return SizedBox(
       width: width,
@@ -114,7 +121,8 @@ class PosterCard extends StatelessWidget {
                     if (mediaTitle?.posterUrl != null)
                       NetworkArtwork(
                         url: mediaTitle!.posterUrl,
-                        cacheWidth: (width * 2.5).round(),
+                        cacheWidth: imageCacheWidth,
+                        cacheHeight: imageCacheHeight,
                       ),
                     const DecoratedBox(
                       decoration: BoxDecoration(

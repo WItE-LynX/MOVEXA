@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../../core/content/content_type.dart';
 import '../../core/content/rail_catalogue.dart';
@@ -61,8 +62,13 @@ class HomeScreenState extends State<HomeScreen> {
   final ValueNotifier<bool> _topBarVisible = ValueNotifier<bool>(true);
   bool _dockCollapsed = false;
   bool _languageSheetShown = false;
+  bool _heroInView = true;
   int _heroIndex = 0;
   Timer? _heroTimer;
+
+  /// Test hook: the carousel clock stops while the hero is off screen.
+  @visibleForTesting
+  bool get heroTimerActive => _heroTimer != null;
 
   @override
   void initState() {
@@ -172,8 +178,10 @@ class HomeScreenState extends State<HomeScreen> {
       });
     }
     try {
-      // CR-48: Anime, Manga and Novels prefer live AniList metadata. The local
-      // sample catalogue supplies Movies & Series and every offline fallback.
+      // A4 follow-up: live AniList is currently unconfigured, so this returns
+      // null and the local placeholder catalogue below supplies the exact
+      // CR-57/CR-58 rail order. When a metadata provider is wired again this
+      // line prefers it automatically; Movies & Series always stay local.
       HomeFeed? networkFeed = await MetadataService.instance.home(
         _activeType,
         kidsMode: _kidsMode,
@@ -190,6 +198,7 @@ class HomeScreenState extends State<HomeScreen> {
         _error = null;
         _loading = false;
         _heroIndex = 0;
+        _heroInView = true;
         _dockCollapsed = false;
       });
       widget.onDockCollapsedChanged?.call(false);
@@ -230,7 +239,12 @@ class HomeScreenState extends State<HomeScreen> {
     _heroTimer?.cancel();
     _heroTimer = null;
     final HomeFeed? feed = _feed;
-    if (_reduceMotion || feed == null || feed.heroes.length < 2) return;
+    if (!_heroInView ||
+        _reduceMotion ||
+        feed == null ||
+        feed.heroes.length < 2) {
+      return;
+    }
     _heroTimer = Timer.periodic(AppDurations.heroRotation, (Timer timer) {
       if (!mounted || !_heroController.hasClients) return;
       final HomeFeed? current = _feed;
@@ -266,6 +280,14 @@ class HomeScreenState extends State<HomeScreen> {
     // scroll (or returning to the top) brings the pill back.
     final double heroLimit =
         MediaQuery.sizeOf(context).height * AppSizes.heroHeightFraction;
+    // CR-63(c): the hero used to rotate forever, even while the user was
+    // reading rails far below it, which caused periodic raster spikes. The
+    // clock pauses once the hero leaves the viewport and restarts on return.
+    final bool heroInView = notification.metrics.pixels < heroLimit;
+    if (heroInView != _heroInView) {
+      _heroInView = heroInView;
+      _syncTimer();
+    }
     bool collapsed = _dockCollapsed;
     if (notification.metrics.pixels <= 0) {
       collapsed = false;
@@ -518,6 +540,9 @@ class HomeScreenState extends State<HomeScreen> {
         key: const ValueKey<String>('home-scroll'),
         controller: _homeScrollController,
         physics: const AlwaysScrollableScrollPhysics(),
+        // Build the next rail slightly before it enters the viewport so its
+        // first four images can decode while the rail is still off screen.
+        scrollCacheExtent: ScrollCacheExtent.pixels(700),
         slivers: <Widget>[
           SliverToBoxAdapter(
             child: HeroCarousel(

@@ -22,7 +22,12 @@ class AppCache {
     };
     PaintingBinding.instance.imageCache
       ..maximumSizeBytes = megabytes * 1024 * 1024
-      ..maximumSize = 240;
+      // CR-63: a full live Home feed is nine rails of 24 posters plus the
+      // hero and Continue Watching. A 240-entry cap evicted the first rails
+      // while the last ones were on screen, so scrolling back re-downloaded
+      // and re-decoded them. 400 keeps one full content type resident while
+      // the byte limit and the 128 MB prefetch budget stay the real bounds.
+      ..maximumSize = 400;
   }
 
   static int get imageBytes =>

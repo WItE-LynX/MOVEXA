@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../../core/content/content_filters.dart';
 import '../../core/content/content_type.dart';
@@ -294,6 +295,7 @@ class _SeeAllScreenState extends State<SeeAllScreen> {
               '${entries.isEmpty ? '' : entries.first.id}-'
               '${entries.isEmpty ? '' : entries.last.id}-$columns',
           child: GridView.builder(
+            scrollCacheExtent: ScrollCacheExtent.pixels(600),
             padding: EdgeInsets.fromLTRB(
               horizontalPadding,
               AppSpacing.x2,

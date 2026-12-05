@@ -76,6 +76,7 @@ class Artwork extends StatelessWidget {
           Image.asset(
             asset!,
             fit: fit,
+            filterQuality: FilterQuality.low,
             errorBuilder: (BuildContext context, Object error, StackTrace? _) {
               return fallback;
             },
@@ -84,6 +85,8 @@ class Artwork extends StatelessWidget {
           Image(
             image: networkProvider,
             fit: fit,
+            filterQuality: FilterQuality.low,
+            gaplessPlayback: true,
             errorBuilder: (BuildContext context, Object error, StackTrace? _) {
               return fallback;
             },

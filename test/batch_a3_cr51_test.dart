@@ -130,12 +130,12 @@ CatalogueEntry entryFor(AniListMedia primary) {
   );
 }
 
-
-
 void main() {
-  test('live media queries ask for rankings, not the removed rank field', () {
+  test('detail queries ask for rankings; the lean Home query does not', () {
     final String home = AniListQueries.home(ContentType.anime);
-    expect(home, contains('rankings { rank type allTime season year }'));
+    // CR-63: nine aliases with the full detail fields exceeded AniList's
+    // 500-point complexity limit (702), so the live Home request was rejected.
+    expect(home, isNot(contains('rankings {')));
     expect(home, isNot(contains(' favourites rank ')));
     final String details = AniListQueries.details;
     expect(details, contains('rankings {'));
@@ -175,8 +175,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Episode 1 · The Arrival'), findsOneWidget);
       expect(find.textContaining('Crunchyroll'), findsWidgets);
-      expect(find.byKey(const ValueKey<String>('detail-language')), findsNothing);
-      expect(find.byKey(const ValueKey<String>('detail-season-22')), findsOneWidget);
+      expect(
+          find.byKey(const ValueKey<String>('detail-language')), findsNothing);
+      expect(find.byKey(const ValueKey<String>('detail-season-22')),
+          findsOneWidget);
 
       await tester.tap(
         find.byKey(const ValueKey<String>('detail-season-22')),
@@ -202,7 +204,8 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Cast · 2'), findsOneWidget);
-      expect(find.byKey(const ValueKey<String>('detail-cast-101')), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('detail-cast-101')),
+          findsOneWidget);
       expect(find.text('Aster'), findsOneWidget);
       expect(find.textContaining('VA · Mina Vo'), findsOneWidget);
       expect(find.text('Staff'), findsOneWidget);
@@ -431,7 +434,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey<String>('detail-language')), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('detail-language')),
+          findsOneWidget);
       expect(find.text('Chapter 1'), findsOneWidget);
       expect(find.text('4 Chapters · all loaded'), findsOneWidget);
     });
@@ -462,8 +466,10 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.textContaining('Live metadata is unavailable'), findsOneWidget);
-      expect(find.byKey(const ValueKey<String>('detail-metadata-retry')), findsOneWidget);
+      expect(
+          find.textContaining('Live metadata is unavailable'), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('detail-metadata-retry')),
+          findsOneWidget);
     });
   });
 }

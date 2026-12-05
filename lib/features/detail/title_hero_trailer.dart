@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../core/network/artwork_cache.dart';
 import '../../core/network/network_allowlist.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
@@ -206,13 +207,19 @@ class _TitleHeroTrailerState extends State<TitleHeroTrailer>
     final bool showPlayButton = hasTrailer && !_started;
     final bool loading = _started && !_ready;
     final String? trailerId = widget.entry.title.trailerId;
+    // CR-63(c): the hero is full-bleed, so its decode target is the screen
+    // width at the device pixel ratio, not a fixed 1080 px bitmap.
+    final int heroCacheWidth = ArtworkCache.decodeWidth(
+      context,
+      MediaQuery.sizeOf(context).width,
+    );
 
     Widget artwork = Artwork(
       artIndex: widget.entry.title.artIndex,
       seed: widget.entry.title.title,
       asset: widget.entry.title.artAsset,
       imageUrl: widget.entry.title.bannerUrl ?? widget.entry.title.posterUrl,
-      imageCacheWidth: 1080,
+      imageCacheWidth: heroCacheWidth,
       glyphSize: AppSizes.heroGlyph,
       glyphOpacity: 0.10,
       glyphAlignment: Alignment.topRight,
@@ -252,7 +259,8 @@ class _TitleHeroTrailerState extends State<TitleHeroTrailer>
                       onError: _fail,
                     ),
             ),
-          ),        const DecoratedBox(
+          ),
+        const DecoratedBox(
           decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topCenter,

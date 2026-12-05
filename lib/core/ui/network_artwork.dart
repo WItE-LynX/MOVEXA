@@ -36,6 +36,8 @@ class NetworkArtwork extends StatelessWidget {
     return Image(
       image: provider,
       fit: fit,
+      filterQuality: FilterQuality.low,
+      gaplessPlayback: true,
       errorBuilder: (BuildContext context, Object error, StackTrace? _) =>
           placeholder,
       loadingBuilder: (

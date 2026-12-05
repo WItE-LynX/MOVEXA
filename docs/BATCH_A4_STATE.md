@@ -3,10 +3,11 @@
 **Updated:** 5 December 2026
 **Task:** `D:\MOVEXA\prompts\BATCH_A4 .md\TASK_ MOVEXA BATCH A4_ apply my change l.txt`
 **Position:** STEP 0 complete. STEP 1 complete (spec commit `98aab6a` in `SPEC_V2`; plan and
-decisions written). STEP 2 M1 complete (CR-55 dock + CR-56 streaming removal). M2 complete
-(CR-63(c) first performance pass). M3 complete (CR-57/58/59 rails and See All). M4 complete
-(CR-60 Filters V3). M5 complete (CR-54 Companions V2). M6 complete (CR-61 tokens, CR-62 likes
-and notifications; spec corrections commit `23bfb6e`). Next: M7.
+decisions written). STEP 2 M1–M7 complete. STEP 3 in progress: the phone is not attached to this
+machine as of 5 December 2026 18:00 (fix: reconnect and authorise `RZ8N824RNGF`, then run
+`adb devices`), so device-only checks are **BLOCKED**; release build and non-device checks
+continue. STEP 4 pending. **AniList is switched off in the product** per the owner's follow-up;
+Home renders the exact CR-57/CR-58 ordered rails from the local placeholder catalogue (A4-D28).
 **Batch B:** not started (per task).
 
 ## Baseline
@@ -183,19 +184,54 @@ and notifications; spec corrections commit `23bfb6e`). Next: M7.
   on, three sub-toggles on), `a4_m6_inbox_off.png` and `a4_m6_inbox_social2.png` (S14 rows appear
   when the master is on). Phone captures were deleted from `/sdcard/MOVEXA_TEST`.
 
+- M7 CR-63(a): one shared `AppPageTransitionsBuilder` (200 ms fade-through with a 2 % slide,
+  instant under reduce motion) is installed in the app theme for every platform route; the
+  Tokens premium/history switch uses an animated cross-fade/slide instead of a hard swap. No
+  new raw colour or font size was added; new surfaces read the theme.
+- M7 CR-63(b): `ArtworkCache` decodes posters at their display size (106.7 × 163.8 dp), heroes at
+  viewport width, with `FilterQuality.low` and `gaplessPlayback`; the decoded-image cap moved
+  from 240 to 400 so one full 216-poster feed plus heroes does not evict and re-decode itself
+  (byte ceiling and the 128 MB prefetch budget are unchanged). Home and See All build 700/600 px
+  ahead, rails prefetch 24 images, and the hero clock pauses while the hero is off screen.
+- M7 CR-63(c) measurements on the local placeholder profile build (no AniList), 60 Hz,
+  `MOVEXA_FRAMES`: Home steady scroll **2.0 % janky / p90 14.84 ms** (first pass 17.4 % /
+  19.95 ms), rapid reversal **5.3 % / 15.42 ms**, My List **3.3–5.6 % / 15.67–16.18 ms**. A3
+  baseline Home median was 3.3 % / 14.16 ms. A later live-feed build measured 3.3 % / p90
+  14.88–15.03 ms steady but 41.6 % / 27.59 ms on the cold first scroll; that path is now off.
+  The 10:26 title-route sample (23 frames, 39.1 %) is a back-navigation flush, not a comparable
+  forward route-settle window, and is not used as evidence.
+- M7 CR-63(d): profile APK **151,234,652 B**, SHA-256
+  `630FC10B369D0E8E4994C1248FC78ED3B75DF392680B2BFE76B102F45A7F9666`; `flutter analyze` 0;
+  full `flutter test` **407 passed**; all 143 companion packages rechecked. The AniList-off
+  pivot changed only wiring: live Home now cannot override the exact rail catalogue.
+- M7 follow-up A4-D28: `main.dart` leaves `MetadataService` unconfigured, so Home, Search,
+  Genres and details use the local placeholder catalogue. The nine rails per type come from
+  `homeRailsFor(type)` and keep their exact labels, order and chips; `test/batch_a4_m7_test.dart`
+  asserts the ids and labels for all four types.
+
 ## In flight
 
-- None. M6 is committed after this state update; next is M7.
+- STEP 3 device verification is blocked: no Android device is attached (`adb devices` empty;
+  Windows/Chrome/Edge only). Profile APK above is built; release build and docs continue.
 
 ## Next
 
-1. M7: CR-63 aesthetic/performance/APK pass.
-2. STEP 3 device verification/performance/release APK, then STEP 4 trace/report/handoff/scans.
+1. STEP 3 (non-device): build the arm64 release APK, record its bytes/SHA-256, run the static
+   scans and refresh `docs\SETTINGS_AUDIT.md`.
+2. STEP 3 (device, BLOCKED): reconnect `RZ8N824RNGF`, install profile/release, capture rail order,
+   dock, companion, Tokens/likes, Kids Mode and the profile/release performance/PSS windows.
+3. STEP 4: `docs\BATCH_A4_TRACE.md`, `docs\BATCH_A4_REPORT.md`, `docs\SESSION_HANDOFF.md`,
+   final scans and the ASK summary; commit and STOP.
 
 ## Known problems
 
+- No Android device is attached at the time of this update; every STEP 3 item that needs a
+  screen, a recording or `dumpsys meminfo` is **BLOCKED**, not DONE.
 - Pre-existing raw literals outside the theme (player subtitle/scrim, reader theme options, dock
   chrome) remain; A4 adds none.
-- M2 rapid-reversal scrolling is still **28.0 % jank** (target below ~15 %); Home scroll is
-  improved but one window hit 18.4 %. The remaining cost is raster/decode during live image
-  loads, so it needs the final M7 pass and a warm-cache STEP 3 measurement.
+- Home/My List/route-settle numbers above are from the local placeholder profile build. The
+  final build 6 has the same UI code plus the cache-cap 400 change, but its device pass could
+  not be repeated; the numbers are the closest measured build, not a final-build capture.
+- AniList code, queries, copy and the network allowlist remain in the tree for a later opt-in but
+  are not wired at runtime. Settings copy still names AniList as the metadata source; relabel or
+  remove it with the Batch B metadata decision.

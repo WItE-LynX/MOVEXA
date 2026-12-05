@@ -55,6 +55,33 @@ class AniListQueries {
       'isAdult '
       'siteUrl';
 
+  /// CR-57/58: the Home query asks nine aliases at once, and AniList rejects a
+  /// document over 500 complexity points. The full detail field set is 702;
+  /// this lean set keeps everything a Home card, hero, chip filter and Kids
+  /// Mode check needs and stays under the limit.
+  static const String _homeFields = 'id '
+      'title { romaji english native } '
+      'description '
+      'coverImage { extraLarge large medium color } '
+      'bannerImage '
+      'type '
+      'format '
+      'status '
+      'season '
+      'seasonYear '
+      'startDate { year month day } '
+      'episodes '
+      'chapters '
+      'duration '
+      'countryOfOrigin '
+      'averageScore '
+      'genres '
+      'nextAiringEpisode { episode airingAt timeUntilAiring } '
+      'trailer { id site thumbnail } '
+      'tags { name rank isMediaSpoiler isGeneralSpoiler category } '
+      'isAdult '
+      'siteUrl';
+
   static const String _relationFragment =
       'relations { edges { relationType(version: 2) node { $_cardFields } } } '
       'recommendations(perPage: 10, sort: RATING_DESC) '
@@ -79,7 +106,7 @@ class AniListQueries {
         '$name: Page(page: 1, perPage: 24) { '
         'pageInfo { total currentPage hasNextPage } '
         'media(type: $mediaType, $args, isAdult: false$format) '
-        '{ $_mediaFields } } ';
+        '{ $_homeFields } } ';
     if (type == ContentType.novel) {
       return 'query { '
           '${rail('latestChapters', 'status: RELEASING, sort: UPDATED_AT_DESC')}'
