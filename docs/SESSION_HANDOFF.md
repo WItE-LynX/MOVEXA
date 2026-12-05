@@ -4,9 +4,10 @@
 **Task:** `D:\MOVEXA\prompts\BATCH_A4 .md\TASK_ MOVEXA BATCH A4_ apply my change l.txt`
 **Project:** `D:\MOVEXA\app` (Flutter, Android, package `com.lynxd.movexa`)
 **Batch:** A4 — CR-54 through CR-63, STEP 0–4.
-**Stop reason:** Batch A4 code, docs and builds are complete through STEP 4, but
-the STEP 3 device pass is BLOCKED because no Android device is attached. Batch B
-is **not started** (per task).
+**Stop reason:** Batch A4 code, docs and builds are complete through STEP 4. The
+phone connected on 5 December; the profile build was exercised and the arm64
+release build installed at 21:30. The final-build device pass is partial, not
+BLOCKED. Batch B is **not started** (per task).
 
 ## Position
 
@@ -21,7 +22,7 @@ is **not started** (per task).
 | M5 CR-54 companions | DONE — `daa5d68` |
 | M6 CR-61/62 tokens, likes, notifications | DONE — `54aca78`; spec `23bfb6e` |
 | M7 CR-63 final aesthetic/performance | DONE — `2f742d1` |
-| STEP 3 device pass | **BLOCKED** — `adb devices` empty; release build and non-device checks done |
+| STEP 3 device pass | **PARTIAL** — profile exercised at 411 dp (Home, reading tabs, My List, See All, filters); release installed; remaining items listed in the device checks |
 | STEP 4 trace/report/handoff | DONE — this commit |
 | Batch B | NOT STARTED |
 
@@ -68,15 +69,18 @@ Release delta vs A3: −1,778,361 B (−1.9 %). Profile delta: −24,452,606 B
 ## Device run
 
 **Device:** Samsung SM-A217F `RZ8N824RNGF`, Android 12 / SDK 31, 720 × 1600 px,
-280 dpi, 60 Hz. **Not attached** during this STEP 3 (`adb devices` empty).
+280 dpi, 60 Hz. Attached on 5 Dec at 20:39.
 
-Earlier A4 device evidence exists from M6 and the first M7 profile run
-(`build_logs\a4_m6_*.png`, `a4_m7_live1.png`, `a4_m7_live2.png`,
-`a4_m7_warm.png`, `a4_m7_top3.png`, `a4_m7_detail1.png`). The final build was
-not installed, so no final-build capture, recording or PSS is claimed.
+Final-build evidence: `build_logs\a4_install_check.png` (profile picker),
+`a4_final_home4.png` (Home rails/chips, collapsed dock), `a4_final_anime2.png`,
+`a4_final_manga.png`, `a4_final_novels.png`, `a4_check_mylist.png`,
+`a4_seeall_pane.png` (411 dp two-pane See All), `a4_seeall_final.png` (no-chip
+grid), `a4_filters_final.png` and `a4_filter_applied2.png` (live count 103→24).
+The arm64 release APK was installed at 21:30; its read-only Tokens/likes/
+notifications/Kids states were not reopened.
 
-MANUAL when the phone returns: file picker/playback, trailer audio, airplane
-mode, system reduce-motion timing, physical 360 dp and 1080 × 2256 layouts.
+Still MANUAL: file picker/playback, trailer audio, airplane mode, system
+reduce-motion timing, physical 360 dp and 1080 × 2256 layouts.
 
 ## Performance (profile, 60 Hz, budget 16.67 ms)
 
@@ -91,13 +95,20 @@ AniList-off local profile build:
 
 A3 baseline Home median was 3.3 % / p90 14.16 ms; its worst window was 25.7 %.
 The cold A4 first pass is still above 15 %. See All, title and forward route
-settle were not re-measured on the final build. PSS not captured (no device).
+settle were not re-measured.
+
+Final-build device sample (profile): best Home **3.6 % / p90 15.12 ms** (304
+frames); first pass 29.0 % / 29.93 ms; second window 24.6 % / 23.94 ms; five
+slow swipes 49.8 % / 36.56 ms; My List 11-frame transition 100 % / 73.73 ms.
+PSS **161,967 KB**. Only the best Home window met the target on the device; the
+phone was at 15–18 % battery and ADB input injection adds load.
 
 ## Status summary
 
-- Trace: **18 DONE, 2 PARTIAL, 0 UNVERIFIED-ON-DEVICE, 0 NEEDS-FILE, 1
-  BLOCKED** (device-only CR-54e; the whole STEP 3 device pass is BLOCKED).
-- PARTIAL: CR-63c performance coverage and the A3 Home performance leftover.
+- Trace: **18 DONE, 3 PARTIAL, 0 UNVERIFIED-ON-DEVICE, 0 NEEDS-FILE, 0
+  BLOCKED**.
+- PARTIAL: CR-54e (no final-build frame sequence), CR-63c performance coverage
+  and the A3 Home performance leftover.
 - Screens without a verified visual reference: **S74, S85, S87, S88**; S91 is
   archived. Built from spec/kit and flagged.
 - The dock is Home · My List · Tokens · Profile, plus the round switcher.
@@ -118,23 +129,24 @@ settle were not re-measured on the final build. PSS not captured (no device).
 ## Next session — exact steps
 
 1. **Do not start Batch B** unless explicitly asked.
-2. Reconnect `RZ8N824RNGF`; run `adb devices -l` and confirm authorisation.
-3. Install the profile APK; run the checks in
-   `docs\BATCH_A4_DEVICE_CHECKS.md` (nine rails for four types, chips, See All
-   widths, filters, companion, Tokens/likes/notifications, Kids Mode, dock).
-4. Measure Home, My List, route settle, See All, title, Senpai and Tokens with
-   `MOVEXA_FRAMES`; capture PSS.
-5. Install the arm64 release APK; repeat the three heaviest scenarios and check
-   release “coming with accounts” states.
-6. Pull and delete `/sdcard/MOVEXA_TEST/*`; keep captures out of git.
-7. Update the device-check statuses and this handoff; commit and stop.
+2. Confirm `RZ8N824RNGF` is authorised with `adb devices -l`; the arm64 release
+   build is installed.
+3. Check the release “coming with accounts” states, the like heart without a
+   demo count, the empty notifications inbox, and Kids Mode.
+4. Re-run See All at 360 dp and 1080×2256; check the Filters badge and active
+   chips after Apply.
+5. Re-run the companion hold menu/effects and the dock collapse on My List,
+   Search, title and Settings.
+6. Measure See All, title and forward route settle with `MOVEXA_FRAMES`.
+7. Pull and delete `/sdcard/MOVEXA_TEST/*`; keep captures out of git.
+8. Update the device-check statuses and this handoff; commit and stop.
 
 ## Key files
 
 - `docs/BATCH_A4_STATE.md` — milestone hashes, builds, exact resume position.
 - `docs/BATCH_A4_TRACE.md` — requirement-by-requirement status.
 - `docs/BATCH_A4_REPORT.md` — summary, performance, APKs, deviations, ASK.
-- `docs/BATCH_A4_DEVICE_CHECKS.md` — device checklist and blocked evidence.
+- `docs/BATCH_A4_DEVICE_CHECKS.md` — device checklist and partial final-build evidence.
 - `docs/BATCH_A4_DECISIONS.md` — A4-D01–A4-D28.
 - `docs/BATCH_A4_PLAN.md` — milestone plan.
 - `docs/SETTINGS_AUDIT.md` — refreshed settings audit.

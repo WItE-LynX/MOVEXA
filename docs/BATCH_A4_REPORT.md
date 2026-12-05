@@ -5,8 +5,9 @@
 **Baseline:** `a464c53` (tag `batch-a4-start`)
 **Final code head:** `2f742d1` (`batch A4: M7 aesthetic and performance`);
 trace/report/handoff and this close-out commit follow it.
-**Device:** Samsung SM-A217F `RZ8N824RNGF` — **not attached during STEP 3**, so
-device-only checks are BLOCKED; see `docs\BATCH_A4_DEVICE_CHECKS.md`.
+**Device:** Samsung SM-A217F `RZ8N824RNGF` — absent during STEP 3, then attached
+on 5 December at 20:39. The profile build was exercised and the arm64 release
+build was installed at 21:30; see `docs\BATCH_A4_DEVICE_CHECKS.md`.
 
 ## Summary
 
@@ -39,6 +40,10 @@ Batch A4 applied CR-54 through CR-63 on top of A3:
 - **CR-63:** shared fade-through route transition, display-size image decodes,
   400-entry image cache, 700/600 px build-ahead, 24-image rail prefetch,
   hero-clock pause off screen, animated Tokens tab, new APK/payload numbers.
+- **Device pass:** the profile build was installed on 5 Dec at 20:39 and the
+  release arm64 APK at 21:30. Home, the Anime/Manga/Novel tabs, My List, the
+  411 dp two-pane See All and the filter sheet were observed; frame windows and
+  PSS were captured. Remaining device-only items are listed below.
 
 **Owner override (A4-D28):** AniList is switched off at runtime. `main.dart`
 leaves `MetadataService` unconfigured, so Home/Search/Genres/details use the
@@ -51,14 +56,15 @@ types. AniList code/queries/allowlist stay in the tree for a later opt-in.
 | Status | Count |
 |---|---:|
 | DONE | 18 |
-| PARTIAL | 2 |
+| PARTIAL | 3 |
 | UNVERIFIED-ON-DEVICE | 0 |
 | NEEDS-FILE | 0 |
-| BLOCKED (device-only row) | 1 |
+| BLOCKED | 0 |
 
-The two PARTIAL rows are CR-63c (See All/title/forward route settle not
-re-measured on the final build; cold Home first pass 17.4 %) and the A3
-performance leftover. The STEP 3 device pass as a whole is BLOCKED.
+The three PARTIAL rows are CR-54e (touch map observed, but no final-build frame
+sequence), CR-63c (See All/title/forward route settle not measured; cold Home
+first pass 17.4 % locally and 29–32 % on the device) and the A3 performance
+leftover. The final-build device pass is partial, not BLOCKED.
 
 ## Performance — before and after
 
@@ -75,10 +81,20 @@ closest measured build to the final UI (the final build adds the cache cap 400).
 | Home route settle | 11.5 % / p90 17.83 ms | not re-measured | No claim |
 | See All / title page | A3 title 5.2 % / p90 14.43 ms | not re-measured | No claim |
 
-The earlier live-AniList M7 build measured 3.3 % / p90 14.88–15.03 ms steady but
-41.6 % / 27.59 ms on the cold first scroll; remote decoding was the cost. That
-path is now disconnected. PSS was not captured on the final build because the
-device is absent; A3 release PSS was 173,615 KB Home / 177,780 KB profile.
+**Final-build device sample (profile, 5 Dec):** the phone was at 15–18 % battery,
+USB-powered, AP 36.2 °C; ADB input injection and the profile recorder add load.
+Best Home window **3.6 % / p90 15.12 ms** (304 frames); first pass 29.0 % /
+29.93 ms; second window 24.6 % / 23.94 ms; five slow swipes 49.8 % / 36.56 ms;
+five quick swipes after return 18.2 % / 23.81 ms; My List 11-frame transition
+100 % / 73.73 ms; shell navigation sample 39.5 % / 32.05 ms. Only the best
+window met the ≤15 % / ≤25 ms target on the device. See All, title and forward
+route settle were not measured.
+
+PSS on the final profile build: **161,967 KB** (RSS 161,498 KB, swap 51,932 KB).
+A3 release PSS was 173,615 KB Home / 177,780 KB profile; this is not a
+like-for-like release comparison. The earlier live-AniList M7 build measured
+3.3 % / p90 14.88–15.03 ms steady but 41.6 % / 27.59 ms on the cold first
+scroll; remote decoding was the cost and that path is now disconnected.
 
 ## Builds
 
@@ -114,15 +130,21 @@ frames; this needs an art-quality decision.
 - Scans: no keystore/`key.properties`, no Firebase, no ad SDK, no secrets, no
   URL host outside the allowlist, no streaming code/assets in `lib`, no new raw
   colour or font size on A4 surfaces, no deferred feature made visible.
-- **BLOCKED:** installing either APK, every device capture, PSS, release
-  scenario replay and phone-capture cleanup. `adb devices` is empty.
+- **Device pass (partial):** profile APK installed and launched on
+  `RZ8N824RNGF` at 20:39; Home rails/chips, Anime/Manga/Novel, My List, 411 dp
+  See All and the filter sheet observed; `MOVEXA_FRAMES` and PSS captured.
+  Release arm64 APK installed at 21:30. Phone captures pulled and deleted.
+  Remaining: release token/like/notification/Kids states, 360/1080 See All,
+  companion/dock re-run and See All/title frame timing.
 
 ## Deviations and open edges
 
 1. Live AniList is off; Home, Search, Genres and detail metadata use the local
    placeholder catalogue. Settings copy still names AniList as the metadata
    source and the Online metadata toggle has no visible network effect.
-2. No Android device was attached at STEP 3. No device result is claimed.
+2. The phone was absent during STEP 3 but connected at 20:39. A partial
+   final-build pass was completed; the unverified device items are listed in
+   `docs\BATCH_A4_DEVICE_CHECKS.md`.
 3. CR-63c remains PARTIAL: the cold Home first scroll is 17.4 %, and See All,
    title and forward route settle were not re-measured on the final build.
 4. Five screens have no verified visual reference: **S74 (Tokens), S85
@@ -161,16 +183,20 @@ frames; this needs an art-quality decision.
 6. Provide visual references for S74, S85, S87 and S88 if the current look is
    not acceptable.
 
-## Device follow-up (when the phone is reconnected)
+## Device follow-up (after the 5 Dec pass)
 
-1. `adb devices` → authorise `RZ8N824RNGF`.
-2. Install the profile APK; confirm Home nine-rail order/labels for all four
-   types, chip changes, See All at three widths, filter sheet, companion menu,
-   Tokens/likes/notifications, Kids Mode, dock on every tab.
-3. Record Home, My List, route settle, See All, title, Senpai and Tokens with
-   `MOVEXA_FRAMES`; capture PSS.
-4. Install the arm64 release APK; repeat the three heaviest scenarios and check
-   the release “coming with accounts” states.
-5. Pull and delete `/sdcard/MOVEXA_TEST/*`; do not commit captures.
+Done: profile APK installed and launched; Home rails/chips, Anime/Manga/Novel,
+My List, 411 dp See All and the filter sheet observed; performance/PSS captured;
+release arm64 installed at 21:30; phone captures pulled and deleted.
+
+Still to do:
+
+1. Open the release build: Tokens “coming with accounts”, the like heart without
+   a demo count, the empty notifications inbox, and Kids Mode.
+2. See All at 360 dp and 1080×2256; Filters badge and active chips after Apply.
+3. Companion hold menu/effects and dock collapse on My List, Search, title and
+   Settings.
+4. See All, title and forward route settle with `MOVEXA_FRAMES`.
+5. Player, Manga/Novel readers and the trailer notice stay MANUAL.
 
 **STOP — Batch B not started.**

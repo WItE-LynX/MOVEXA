@@ -4,8 +4,10 @@
 **Task:** `D:\MOVEXA\prompts\BATCH_A4 .md\TASK_ MOVEXA BATCH A4_ apply my change l.txt`
 **Position:** STEP 0 complete. STEP 1 complete (spec commit `98aab6a` in `SPEC_V2`; plan and
 decisions written). STEP 2 M1–M7 complete. STEP 3 non-device work complete (release APK, scans,
-settings audit); device-only checks are **BLOCKED** because the phone is not attached (fix:
-reconnect and authorise `RZ8N824RNGF`, then run `adb devices`). STEP 4 complete (`ff2a7b7`
+settings audit). The phone connected on 5 Dec at 20:39; the profile build was exercised and the
+arm64 release build was installed at 21:30. The final-build device pass is partial (Home,
+Anime/Manga/Novel, My List, 411 dp See All, filter sheet, performance/PSS); remaining
+device-only items are in `docs\BATCH_A4_DEVICE_CHECKS.md`. STEP 4 complete (`ff2a7b7`
 trace/report/handoff). **AniList is switched off in the product** per the owner's follow-up;
 Home renders the exact CR-57/CR-58 ordered rails from the local placeholder catalogue (A4-D28).
 Batch A4 is closed; Batch B is not started.
@@ -210,23 +212,29 @@ Batch A4 is closed; Batch B is not started.
   Genres and details use the local placeholder catalogue. The nine rails per type come from
   `homeRailsFor(type)` and keep their exact labels, order and chips; `test/batch_a4_m7_test.dart`
   asserts the ids and labels for all four types.
+- Device pass (5 Dec): profile APK installed at 20:39 and release arm64 at 21:30 on
+  `RZ8N824RNGF`. Home rails/chips, Anime/Manga/Novel, My List, 411 dp See All and the filter
+  sheet were observed; `MOVEXA_FRAMES` windows and PSS 161,967 KB captured. Captures in
+  `build_logs\a4_final_*`, `a4_seeall_pane.png`, `a4_filters_final.png`; phone copies deleted.
 
 ## In flight
 
-- None. STEP 3 non-device work and STEP 4 docs are committed (`ff2a7b7`); STEP 3 device checks
-  remain **BLOCKED** until the phone is reconnected.
+- None. STEP 3 non-device work and STEP 4 docs are committed (`ff2a7b7`). The final-build
+  device pass is partial; the remaining items are in `docs\BATCH_A4_DEVICE_CHECKS.md`.
 
 ## Next
 
-1. STEP 3 (device, BLOCKED): reconnect `RZ8N824RNGF`, install profile/release, capture rail order,
-   dock, companion, Tokens/likes, Kids Mode and the profile/release performance/PSS windows.
-2. Update `docs\BATCH_A4_DEVICE_CHECKS.md` and the handoff when that pass is done.
+1. Finish the device follow-ups: release Tokens/likes/notifications/Kids Mode, See All at
+   360/1080, companion/dock re-run, See All/title frame timing.
+2. Update `docs\BATCH_A4_DEVICE_CHECKS.md` and the handoff when each item is done.
 3. Do not start Batch B.
 
 ## Known problems
 
-- No Android device is attached at the time of this update; every STEP 3 item that needs a
-  screen, a recording or `dumpsys meminfo` is **BLOCKED**, not DONE.
+- The final-build device pass is partial: the release Tokens/likes/notifications/Kids states,
+  360/1080 See All, the companion re-run and See All/title frame timing were not observed.
+- Device profile performance misses the target in most windows (best Home 3.6 %/15.12 ms;
+  first pass 29.0 %/29.93 ms); the controlled local steady-state numbers still pass.
 - Pre-existing raw literals outside the theme (player subtitle/scrim, reader theme options, dock
   chrome) remain; A4 adds none.
 - Home/My List/route-settle numbers above are from the local placeholder profile build. The
