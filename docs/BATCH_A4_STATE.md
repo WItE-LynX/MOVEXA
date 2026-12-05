@@ -3,11 +3,12 @@
 **Updated:** 5 December 2026
 **Task:** `D:\MOVEXA\prompts\BATCH_A4 .md\TASK_ MOVEXA BATCH A4_ apply my change l.txt`
 **Position:** STEP 0 complete. STEP 1 complete (spec commit `98aab6a` in `SPEC_V2`; plan and
-decisions written). STEP 2 M1–M7 complete. STEP 3 in progress: the phone is not attached to this
-machine as of 5 December 2026 18:00 (fix: reconnect and authorise `RZ8N824RNGF`, then run
-`adb devices`), so device-only checks are **BLOCKED**; release build and non-device checks
-continue. STEP 4 pending. **AniList is switched off in the product** per the owner's follow-up;
+decisions written). STEP 2 M1–M7 complete. STEP 3 non-device work complete (release APK, scans,
+settings audit); device-only checks are **BLOCKED** because the phone is not attached (fix:
+reconnect and authorise `RZ8N824RNGF`, then run `adb devices`). STEP 4 complete (`ff2a7b7`
+trace/report/handoff). **AniList is switched off in the product** per the owner's follow-up;
 Home renders the exact CR-57/CR-58 ordered rails from the local placeholder catalogue (A4-D28).
+Batch A4 is closed; Batch B is not started.
 **Batch B:** not started (per task).
 
 ## Baseline
@@ -212,18 +213,15 @@ Home renders the exact CR-57/CR-58 ordered rails from the local placeholder cata
 
 ## In flight
 
-- STEP 3 docs: `docs\BATCH_A4_DEVICE_CHECKS.md` written; release APK built. Device verification is
-  blocked because no Android device is attached (`adb devices` empty; Windows/Chrome/Edge only).
-- M7 commit hash: `2f742d1` (`batch A4: M7 aesthetic and performance`).
+- None. STEP 3 non-device work and STEP 4 docs are committed (`ff2a7b7`); STEP 3 device checks
+  remain **BLOCKED** until the phone is reconnected.
 
 ## Next
 
-1. STEP 3 (non-device): build the arm64 release APK, record its bytes/SHA-256, run the static
-   scans and refresh `docs\SETTINGS_AUDIT.md`.
-2. STEP 3 (device, BLOCKED): reconnect `RZ8N824RNGF`, install profile/release, capture rail order,
+1. STEP 3 (device, BLOCKED): reconnect `RZ8N824RNGF`, install profile/release, capture rail order,
    dock, companion, Tokens/likes, Kids Mode and the profile/release performance/PSS windows.
-3. STEP 4: `docs\BATCH_A4_TRACE.md`, `docs\BATCH_A4_REPORT.md`, `docs\SESSION_HANDOFF.md`,
-   final scans and the ASK summary; commit and STOP.
+2. Update `docs\BATCH_A4_DEVICE_CHECKS.md` and the handoff when that pass is done.
+3. Do not start Batch B.
 
 ## Known problems
 
