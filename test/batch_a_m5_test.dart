@@ -116,6 +116,7 @@ void main() {
         (WidgetTester tester) async {
       usePhoneSize(tester);
       final AppSettingsController settings = await testSettings();
+      settings.setMyActivityNotificationsEnabled(true);
       await tester.pumpWidget(testApp(const NotificationsScreen(), settings));
       await _settleLocal(tester);
 
@@ -555,7 +556,7 @@ void main() {
   });
 
   group('S74 Tokens and Premium', () {
-    testWidgets('mock ledger grants, earns, caps and redeems Premium',
+    testWidgets('mock ledger claims the daily reward, grants and redeems',
         (WidgetTester tester) async {
       usePhoneSize(tester);
       final AppSettingsController settings = await testSettings();
@@ -575,24 +576,28 @@ void main() {
 
       await _scrollTo(
         tester,
-        find.byKey(const ValueKey<String>('tokens-dev-grant')),
+        find.byKey(const ValueKey<String>('tokens-daily-claim')),
       );
       await tester.tap(
-        find.byKey(const ValueKey<String>('tokens-dev-grant')),
+        find.byKey(const ValueKey<String>('tokens-daily-claim')),
       );
       await tester.pumpAndSettle();
-      expect(service.balance, 300);
+      expect(service.balance, 3);
+      expect(service.dailyReward.claimedToday, isTrue);
+      expect(
+        find.byKey(const ValueKey<String>('tokens-daily-claimed')),
+        findsOneWidget,
+      );
 
       await _scrollTo(
         tester,
-        find.byKey(const ValueKey<String>('tokens-dev-watch-30')),
+        find.byKey(const ValueKey<String>('tokens-dev-grant')),
       );
       await tester.tap(
-        find.byKey(const ValueKey<String>('tokens-dev-watch-30')),
+        find.byKey(const ValueKey<String>('tokens-dev-grant')),
       );
       await tester.pumpAndSettle();
       expect(service.balance, 303);
-      expect(service.earnedToday, 3);
 
       await _scrollUpTo(
         tester,
@@ -619,33 +624,32 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('HISTORY · 3 ROWS'), findsOneWidget);
       expect(find.textContaining('Premium redeemed'), findsOneWidget);
-      expect(find.textContaining('Watch reward'), findsWidgets);
+      expect(find.textContaining('Daily reward'), findsWidgets);
       expect(find.textContaining('Dev grant'), findsWidgets);
+      expect(find.textContaining('Watch reward'), findsNothing);
 
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
-    test('watch formula caps daily credit and Premium extends', () async {
+    test('daily streak, day-7 bonus and missed-day reset', () async {
       final AppSettingsController settings = await testSettings();
       final MockTokenService service = MockTokenService(settings);
       service.resetMock();
-      expect(service.simulateWatch(30), 3);
-      expect(service.simulateWatch(120), 12);
-      expect(service.simulateWatch(120), 0);
-      expect(service.balance, 15);
-      expect(service.earnedToday, 15);
 
-      service.grant(1000);
-      expect(service.redeemPremium(tokens: 549, days: 30), isTrue);
-      final DateTime first = service.premiumUntil!;
-      expect(service.redeemPremium(tokens: 169, days: 7), isTrue);
-      expect(service.premiumUntil!.isAfter(first), isTrue);
-      expect(
-        service.history
-            .where((TokenLedgerEntry row) => row.kind == TokenEntryKind.spent)
-            .length,
-        2,
-      );
+      for (int day = 1; day <= 7; day++) {
+        final DailyRewardStatus status = service.dailyReward;
+        expect(status.day, day);
+        final RewardClaim claim = service.claimDailyReward();
+        expect(claim.ok, isTrue);
+        expect(claim.amount, day == 7 ? 10 : 3);
+        service.devAdvanceClock(const Duration(days: 1));
+      }
+      expect(service.balance, 6 * 3 + 10);
+
+      // A missed day resets the streak to day 1.
+      service.devAdvanceClock(const Duration(days: 2));
+      expect(service.dailyReward.day, 1);
+      expect(service.claimDailyReward().amount, 3);
     });
 
     test('release ledger is read-only and invents nothing', () {
@@ -655,6 +659,9 @@ void main() {
       expect(service.history, isEmpty);
       expect(service.spend(10), isFalse);
       expect(service.redeemPremium(tokens: 169, days: 7), isFalse);
+      expect(service.claimDailyReward().ok, isFalse);
+      expect(service.claimAdReward().ok, isFalse);
+      expect(service.claimInviteReward().ok, isFalse);
     });
   });
 

@@ -231,6 +231,28 @@ enum NotificationCategory {
   final bool locked;
 }
 
+/// CR-62: the fine-grained "My likes and comments" group. The master switch
+/// gates all three; each row keeps its own persisted value.
+enum MyActivityNotification {
+  repliesToMyComments(
+    'Replies to my comments',
+    'When someone replies to a comment you wrote',
+  ),
+  likesOnMyComments(
+    'Likes on my comments',
+    'When someone likes a comment you wrote',
+  ),
+  likesOnMyReplies(
+    'Likes on my replies',
+    'When someone likes a reply you wrote',
+  );
+
+  const MyActivityNotification(this.label, this.description);
+
+  final String label;
+  final String description;
+}
+
 /// Local, persisted Phase 1 settings.
 ///
 /// Keys use the pref-box-style prefixes from the handoff. No value leaves the
@@ -323,6 +345,15 @@ class AppSettingsController extends ChangeNotifier {
       <NotificationCategory, bool>{
     for (final NotificationCategory category in NotificationCategory.values)
       category: category.defaultValue,
+  };
+
+  /// CR-62 social group. The master is off by default like the other optional
+  /// categories; the sub-toggles keep an individual value for when it is on.
+  bool _myActivityNotifications = false;
+  final Map<MyActivityNotification, bool> _myActivity =
+      <MyActivityNotification, bool>{
+    for (final MyActivityNotification kind in MyActivityNotification.values)
+      kind: true,
   };
 
   /// S14 local fixture inbox state. Read/dismissed ids are content state, not
@@ -544,6 +575,14 @@ class AppSettingsController extends ChangeNotifier {
           category.defaultValue;
     }
     _notifications[NotificationCategory.accountSecurity] = true;
+
+    _myActivityNotifications =
+        _prefs.getBool('notification_prefs.myActivity') ??
+            _myActivityNotifications;
+    for (final MyActivityNotification kind in MyActivityNotification.values) {
+      _myActivity[kind] =
+          _prefs.getBool('notification_prefs.myActivity.${kind.name}') ?? true;
+    }
 
     _readNotifications
       ..clear()
@@ -2737,12 +2776,48 @@ class AppSettingsController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Master switch for the CR-62 "My likes and comments" group.
+  bool get myActivityNotificationsEnabled => _myActivityNotifications;
+
+  /// The stored sub-toggle value, even while the master is off.
+  bool myActivitySelection(MyActivityNotification kind) {
+    return _myActivity[kind] ?? true;
+  }
+
+  /// Effective delivery/filter state: master and the individual row.
+  bool isMyActivityNotificationEnabled(MyActivityNotification kind) {
+    return _myActivityNotifications && myActivitySelection(kind);
+  }
+
+  void setMyActivityNotificationsEnabled(bool value) {
+    if (_myActivityNotifications == value) return;
+    _myActivityNotifications = value;
+    _writeBool('notification_prefs.myActivity', value);
+    notifyListeners();
+  }
+
+  void setMyActivityNotificationEnabled(
+    MyActivityNotification kind,
+    bool value,
+  ) {
+    if (myActivitySelection(kind) == value) return;
+    _myActivity[kind] = value;
+    _writeBool('notification_prefs.myActivity.${kind.name}', value);
+    notifyListeners();
+  }
+
   void resetNotifications() {
     for (final NotificationCategory category in NotificationCategory.values) {
       _notifications[category] = category.defaultValue;
       _writeBool('notification_prefs.${category.name}', category.defaultValue);
     }
     _notifications[NotificationCategory.accountSecurity] = true;
+    _myActivityNotifications = false;
+    _writeBool('notification_prefs.myActivity', false);
+    for (final MyActivityNotification kind in MyActivityNotification.values) {
+      _myActivity[kind] = true;
+      _writeBool('notification_prefs.myActivity.${kind.name}', true);
+    }
     notifyListeners();
   }
 

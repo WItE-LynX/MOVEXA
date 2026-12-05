@@ -1,11 +1,12 @@
 # Batch A4 — state
 
-**Updated:** 4 December 2026
+**Updated:** 5 December 2026
 **Task:** `D:\MOVEXA\prompts\BATCH_A4 .md\TASK_ MOVEXA BATCH A4_ apply my change l.txt`
 **Position:** STEP 0 complete. STEP 1 complete (spec commit `98aab6a` in `SPEC_V2`; plan and
 decisions written). STEP 2 M1 complete (CR-55 dock + CR-56 streaming removal). M2 complete
 (CR-63(c) first performance pass). M3 complete (CR-57/58/59 rails and See All). M4 complete
-(CR-60 Filters V3). M5 complete (CR-54 Companions V2). Next: M6.
+(CR-60 Filters V3). M5 complete (CR-54 Companions V2). M6 complete (CR-61 tokens, CR-62 likes
+and notifications; spec corrections commit `23bfb6e`). Next: M7.
 **Batch B:** not started (per task).
 
 ## Baseline
@@ -147,15 +148,49 @@ decisions written). STEP 2 M1 complete (CR-55 dock + CR-56 streaming removal). M
   `/sdcard/MOVEXA_TEST`; local captures stay out of git. Hitori's 90-token price and the release
   lock are covered by `test/batch_a4_m5_test.dart`.
 
+- M6 CR-61: `TokenService` now implements Token Economy V2 — daily reward 3 (day-7 +7), rewarded
+  ad 1 (max 5/day, 30 s mock cooldown), verified invite 1 Premium day (max 10/month and 30 total),
+  UTC-day reset via the mock clock, 169/549 redemption and append-only history. Watch time,
+  earning sessions, heartbeats, completion rules and the 30-day lock are gone. Release is
+  read-only: no claims, no dev tools, no fake balance; S74 shows “coming with accounts” states.
+  The S74 rewrite adds balance, daily streak, ad pips/cooldown, invite counters, Premium packs,
+  history (2 rows after one daily + one ad claim) and a debug/profile dev tool (grant 300, advance
+  clock, clear cooldown, reset). `test/batch_a4_m6_test.dart` covers the economy, caps, streaks,
+  redemption, release authority and the S74 widgets.
+- M6 CR-62 likes: `LocalLikeService` persists one liked state per profile/title under
+  `likes.<profileId>.<titleId>`; the Title Detail action row has a heart with a 0.24 s pop and
+  haptic. Demo counts are deterministic FNV values 120–8919 in debug/profile only and null in
+  release/Kids Mode; the heart still works locally in every mode. No count is sent or invented
+  offline.
+- M6 CR-62 notifications: `AppSettingsController` persists the S87 master “My likes and comments”
+  (default off) and three sub-toggles (replies to my comments, likes on my comments, likes on my
+  replies; default on) plus a section reset. S14 filters its social fixtures by the effective
+  master+sub state; release shows the designed empty inbox with no restore action. The Batch B
+  contract (identity, counts, rate limits, preference sync, payload, dedupe, blocking) is recorded
+  in `SPEC_V2\14_NETWORK_AND_METADATA.md` §6.
+- M6 spec corrections commit `23bfb6e` in `SPEC_V2`: S29/S31/S62/S63/S65/S66/S67/S74, CR-44,
+  C-34/C-35, open questions Q-93–Q-96, phase plan, README counts/checks, decisions and the new
+  likes/notification backend contract.
+- M6 gates: `flutter analyze` 0; full `flutter test` **400 passed**; arm64 debug APK
+  **209,397,847 B** (SHA-256 `572C6B546DEA07C22A490C83895CB9F585C87E5187D35F9A1A0788212D123210`);
+  installed and launched on `RZ8N824RNGF`.
+- M6 device evidence on `RZ8N824RNGF`: `build_logs\a4_m6_start2.png` (debug/profile app with
+  local mock banner), `a4_m6_daily_claimed.png` (day-1 reward claimed, +3), `a4_m6_ad_claimed.png`
+  (ad 1 of 5, +1, cooldown), `a4_m6_invite_full.png` (invite counters 0/10 · 0/30, copy and DEV
+  simulate), `a4_m6_premium.png` (169/549 packs, 165/545 more), `a4_m6_history.png` (2 ledger
+  rows, +1 and +3), `a4_m6_like.png` (filled heart, 1.5k demo count), `a4_m6_notif_settings.png`
+  / `a4_m6_notif_settings2.png` / `a4_m6_notif_master_on3.png` (S87 categories, master off then
+  on, three sub-toggles on), `a4_m6_inbox_off.png` and `a4_m6_inbox_social2.png` (S14 rows appear
+  when the master is on). Phone captures were deleted from `/sdcard/MOVEXA_TEST`.
+
 ## In flight
 
-- None. M5 is committed after this state update; next is M6.
+- None. M6 is committed after this state update; next is M7.
 
 ## Next
 
-1. M6: CR-61/CR-62 tokens, likes and notifications.
-2. M7: CR-63 aesthetic/performance/APK pass.
-3. STEP 3 device verification/performance/release APK, then STEP 4 trace/report/handoff/scans.
+1. M7: CR-63 aesthetic/performance/APK pass.
+2. STEP 3 device verification/performance/release APK, then STEP 4 trace/report/handoff/scans.
 
 ## Known problems
 

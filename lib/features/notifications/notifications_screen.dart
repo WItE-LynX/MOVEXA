@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/navigation/app_navigator.dart';
@@ -19,14 +20,23 @@ import 'data/mock_notifications.dart';
 /// network request exists. Tapping a row routes to the closest real local
 /// destination and persisted read/dismissed state keeps the list honest.
 class NotificationsScreen extends StatelessWidget {
-  const NotificationsScreen({super.key});
+  const NotificationsScreen({super.key, this.demoInbox = !kReleaseMode});
+
+  /// Debug/profile fixture inbox. Release builds show the designed empty state
+  /// until accounts and server events exist.
+  final bool demoInbox;
 
   @override
   Widget build(BuildContext context) {
     final AppSettingsController settings = AppSettingsScope.of(context);
-    final List<MockNotification> all = mockNotifications();
+    final List<MockNotification> all =
+        demoInbox ? mockNotifications() : const <MockNotification>[];
     final List<MockNotification> visible = all.where((MockNotification item) {
       if (settings.isNotificationDismissed(item.id)) return false;
+      final MyActivityNotification? social = item.socialKind;
+      if (social != null && !settings.isMyActivityNotificationEnabled(social)) {
+        return false;
+      }
       if (!settings.profileKidsMode) return true;
       final String? titleId = item.titleId;
       if (titleId == null) return true;
@@ -79,10 +89,14 @@ class NotificationsScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                const InfoBanner(
-                  message: 'This inbox is local fixture data. No push '
-                      'permission is requested, nothing is delivered, and no '
-                      'notification leaves this device.',
+                InfoBanner(
+                  message: demoInbox
+                      ? 'This inbox is local fixture data. No push '
+                          'permission is requested, nothing is delivered, and '
+                          'no notification leaves this device.'
+                      : 'Notification delivery starts with accounts. This '
+                          'release build has no push channel, server events or '
+                          'fake inbox rows.',
                 ),
                 Align(
                   alignment: Alignment.centerRight,
@@ -108,13 +122,19 @@ class NotificationsScreen extends StatelessWidget {
                         AppEmptyView(
                           icon: Icons.notifications_none_rounded,
                           title: 'No notifications',
-                          message: 'The local inbox is empty. Push delivery is '
-                              'not part of this build; samples can be restored '
-                              'at any time.',
-                          actionLabel: 'Restore local samples',
-                          onAction: () => settings.restoreNotificationSamples(
-                            all.map((MockNotification item) => item.id),
-                          ),
+                          message: demoInbox
+                              ? 'The local inbox is empty. Push delivery is '
+                                  'not part of this build; samples can be '
+                                  'restored at any time.'
+                              : 'Push delivery, replies and likes arrive with '
+                                  'accounts. This build has no fake events.',
+                          actionLabel:
+                              demoInbox ? 'Restore local samples' : null,
+                          onAction: demoInbox
+                              ? () => settings.restoreNotificationSamples(
+                                    all.map((MockNotification item) => item.id),
+                                  )
+                              : null,
                         ),
                       ],
                     )
@@ -195,6 +215,7 @@ class _NotificationList extends StatelessWidget {
       );
     }
     return ListView(
+      key: const ValueKey<String>('notifications-list'),
       padding: padding,
       children: rows,
     );

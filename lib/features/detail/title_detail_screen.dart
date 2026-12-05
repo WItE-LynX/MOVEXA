@@ -12,11 +12,13 @@ import '../../core/ui/artwork.dart';
 import '../../core/ui/content_widgets.dart';
 import '../../core/ui/page_scaffold.dart';
 import '../../core/ui/poster_badges.dart';
+import '../../core/ui/press_scale.dart';
 import '../../core/ui/state_views.dart';
 import '../catalogue/data/mock_catalogue.dart';
 import '../catalogue/data/mock_library.dart';
 import '../comments/comments_section.dart';
 import '../library/save_to_list_sheet.dart';
+import '../likes/like_service.dart';
 import '../metadata/data/anilist_models.dart';
 import '../metadata/data/metadata_mapping.dart';
 import '../metadata/data/metadata_service.dart';
@@ -41,6 +43,7 @@ class TitleDetailScreen extends StatefulWidget {
     this.heroTag,
     this.resumeProgress,
     this.metadataBundle,
+    this.likeService,
     this.initialTab = 0,
   });
 
@@ -57,6 +60,9 @@ class TitleDetailScreen extends StatefulWidget {
   /// CR-51 test seam. Production leaves this null and loads through the
   /// metadata service; a supplied bundle skips the network entirely.
   final TitleMetadataBundle? metadataBundle;
+
+  /// CR-62 test seam. Production resolves the local/demo service from settings.
+  final LikeService? likeService;
 
   /// Opens a section directly (device deep checks and widget tests).
   final int initialTab;
@@ -223,6 +229,7 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
       );
     }
     final bool saved = settings.isSaved(entry.id);
+    final LikeService likes = widget.likeService ?? createLikeService(settings);
     final List<String> savedLabels = <String>[
       for (final LibraryStatus value in settings.statusesFor(entry.id))
         value.label,
@@ -344,6 +351,10 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
                     onPrimary: _openPrimary,
                     onList: _toggleList,
                     onDownload: _openDownload,
+                    likeButton: _LikeButton(
+                      titleId: entry.id,
+                      service: likes,
+                    ),
                   ),
                   if (widget.resumeProgress != null) ...<Widget>[
                     const SizedBox(height: AppSpacing.x2),
@@ -471,6 +482,7 @@ class _Actions extends StatelessWidget {
     required this.onPrimary,
     required this.onList,
     required this.onDownload,
+    required this.likeButton,
   });
 
   final String primaryLabel;
@@ -479,10 +491,10 @@ class _Actions extends StatelessWidget {
   final VoidCallback onPrimary;
   final VoidCallback onList;
   final VoidCallback onDownload;
+  final Widget likeButton;
 
   @override
   Widget build(BuildContext context) {
-    final AppPalette palette = AppPalette.of(context);
     return Row(
       children: <Widget>[
         Expanded(
@@ -505,20 +517,14 @@ class _Actions extends StatelessWidget {
           onTap: onList,
         ),
         const SizedBox(width: AppSpacing.x2),
+        likeButton,
+        const SizedBox(width: AppSpacing.x2),
         _ActionButton(
           keyName: 'detail-download',
           icon: Icons.download_rounded,
           label: 'Download',
           onTap: onDownload,
         ),
-        if (MediaQuery.sizeOf(context).width < 360) ...<Widget>[
-          const SizedBox(width: AppSpacing.x2),
-          Icon(
-            Icons.info_outline_rounded,
-            size: AppSizes.iconSmall,
-            color: palette.textTertiary,
-          ),
-        ],
       ],
     );
   }
@@ -564,6 +570,133 @@ class _ActionButton extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+class _LikeButton extends StatefulWidget {
+  const _LikeButton({required this.titleId, required this.service});
+
+  final String titleId;
+  final LikeService service;
+
+  @override
+  State<_LikeButton> createState() => _LikeButtonState();
+}
+
+class _LikeButtonState extends State<_LikeButton>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pop = AnimationController(
+    vsync: this,
+    duration: AppDurations.normal,
+  );
+  late final Animation<double> _scale = TweenSequence<double>(
+    <TweenSequenceItem<double>>[
+      TweenSequenceItem<double>(
+        tween: Tween<double>(begin: 1, end: 1.3)
+            .chain(CurveTween(curve: Curves.easeOut)),
+        weight: 35,
+      ),
+      TweenSequenceItem<double>(
+        tween: Tween<double>(begin: 1.3, end: 0.92)
+            .chain(CurveTween(curve: Curves.easeInOut)),
+        weight: 30,
+      ),
+      TweenSequenceItem<double>(
+        tween: Tween<double>(begin: 0.92, end: 1)
+            .chain(CurveTween(curve: Curves.easeOutBack)),
+        weight: 35,
+      ),
+    ],
+  ).animate(_pop);
+
+  bool _initialized = false;
+  bool _liked = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_initialized) return;
+    _liked = widget.service.isLiked(widget.titleId);
+    _initialized = true;
+  }
+
+  @override
+  void dispose() {
+    _pop.dispose();
+    super.dispose();
+  }
+
+  void _toggle() {
+    final bool next = widget.service.toggle(widget.titleId);
+    final AppSettingsController? settings = AppSettingsScope.maybeOf(context);
+    if (settings == null || !settings.motionDisabled) {
+      _pop.forward(from: 0);
+    }
+    AppHaptics.light(context);
+    setState(() => _liked = next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    final int? count = widget.service.likeCount(widget.titleId);
+    return Tooltip(
+      message: _liked ? 'Liked' : 'Like',
+      child: Material(
+        color:
+            _liked ? palette.accent.withValues(alpha: 0.16) : palette.surface2,
+        borderRadius: BorderRadius.circular(AppRadius.button),
+        child: InkWell(
+          key: const ValueKey<String>('detail-like'),
+          borderRadius: BorderRadius.circular(AppRadius.button),
+          onTap: _toggle,
+          child: SizedBox(
+            width: AppSizes.detailAction,
+            height: AppSizes.detailAction,
+            child: ScaleTransition(
+              scale: _scale,
+              child: Stack(
+                alignment: Alignment.center,
+                children: <Widget>[
+                  Align(
+                    alignment: const Alignment(0, -0.3),
+                    child: Icon(
+                      _liked
+                          ? Icons.favorite_rounded
+                          : Icons.favorite_border_rounded,
+                      size: AppSizes.iconMedium,
+                      color: _liked ? palette.accent : palette.textSecondary,
+                    ),
+                  ),
+                  if (count != null)
+                    Positioned(
+                      right: AppSpacing.x1,
+                      bottom: 0,
+                      child: Text(
+                        _compactCount(count),
+                        style: AppText.caption.copyWith(
+                          color: _liked ? palette.accent : palette.textTertiary,
+                          height: 1,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _compactCount(int value) {
+    if (value >= 1000000) {
+      return '${(value / 1000000).toStringAsFixed(1)}m';
+    }
+    if (value >= 1000) {
+      return '${(value / 1000).toStringAsFixed(1)}k';
+    }
+    return '$value';
   }
 }
 
@@ -751,26 +884,27 @@ class _EpisodesState extends State<_Episodes> {
       ...widget.entry.title.dubLanguages,
       ...widget.entry.title.subtitleLanguages,
       ...widget.entry.title.translationLanguages,
-    }.toList()..sort();
+    }.toList()
+      ..sort();
     final String? settingsLanguage =
         AppSettingsScope.maybeOf(context)?.contentLanguage;
     final String? selectedLanguage = languages.contains(_language)
         ? _language
         : (languages.contains(settingsLanguage) ? settingsLanguage : null);
-    final List<AniListRelation> seasons = (widget.bundle?.relations ??
-            const <AniListRelation>[])
-        .where(
-          (AniListRelation relation) => const <String>{
-            'SEQUEL',
-            'PREQUEL',
-            'SIDE_STORY',
-            'ALTERNATIVE',
-            'SPIN_OFF',
-            'PARENT',
-          }.contains(relation.relationType),
-        )
-        .take(4)
-        .toList(growable: false);
+    final List<AniListRelation> seasons =
+        (widget.bundle?.relations ?? const <AniListRelation>[])
+            .where(
+              (AniListRelation relation) => const <String>{
+                'SEQUEL',
+                'PREQUEL',
+                'SIDE_STORY',
+                'ALTERNATIVE',
+                'SPIN_OFF',
+                'PARENT',
+              }.contains(relation.relationType),
+            )
+            .take(4)
+            .toList(growable: false);
 
     if (count == 0) {
       return AppEmptyView(
@@ -839,8 +973,7 @@ class _EpisodesState extends State<_Episodes> {
                     languages.first,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style:
-                        AppText.caption.copyWith(color: palette.textPrimary),
+                    style: AppText.caption.copyWith(color: palette.textPrimary),
                   ),
                   underline: const SizedBox.shrink(),
                   items: <DropdownMenuItem<String>>[
@@ -892,8 +1025,7 @@ class _EpisodesState extends State<_Episodes> {
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
               key: const ValueKey<String>('detail-episodes-next'),
-              onPressed: () =>
-                  _openUnit(widget.entry, nextUnwatched, label),
+              onPressed: () => _openUnit(widget.entry, nextUnwatched, label),
               icon: const Icon(Icons.play_circle_outline_rounded, size: 18),
               label: Text('Next unwatched · $label $nextUnwatched'),
             ),
@@ -1250,9 +1382,9 @@ class _CastState extends State<_Cast> {
         for (final AniListVoiceActor actor in character.voiceActors)
           if (actor.language != null && actor.language!.isNotEmpty)
             actor.language!,
-    }.toList()..sort();
-    final String? selected =
-        languages.contains(_language) ? _language : null;
+    }.toList()
+      ..sort();
+    final String? selected = languages.contains(_language) ? _language : null;
     final List<AniListCharacter> visible = selected == null
         ? cast
         : cast
@@ -1295,7 +1427,8 @@ class _CastState extends State<_Cast> {
                     ),
                 ],
                 onChanged: (String? value) => setState(
-                  () => _language = (value == null || value.isEmpty) ? null : value,
+                  () => _language =
+                      (value == null || value.isEmpty) ? null : value,
                 ),
               ),
             if (cast.length > 8)
@@ -1446,8 +1579,7 @@ class _CastState extends State<_Cast> {
                       childAspectRatio: 0.54,
                     ),
                     itemCount: cast.length,
-                    itemBuilder: (BuildContext context, int index) =>
-                        _castCard(
+                    itemBuilder: (BuildContext context, int index) => _castCard(
                       cast[index],
                       palette,
                       null,
@@ -1771,7 +1903,10 @@ class _DetailsState extends State<_Details> {
       <String>['Canonical ID', widget.entry.id],
       <String>['Type', widget.entry.contentType.label],
       <String>['Format', media?.format ?? widget.entry.title.type],
-      <String>['Year', '${media?.seasonYear ?? media?.startDate?.year ?? widget.entry.title.year}'],
+      <String>[
+        'Year',
+        '${media?.seasonYear ?? media?.startDate?.year ?? widget.entry.title.year}'
+      ],
       <String>[
         'Status',
         media?.status?.replaceAll('_', ' ').toLowerCase() ??
@@ -1841,15 +1976,12 @@ class _DetailsState extends State<_Details> {
             : 'Local fixture · updated this session',
       ],
     ];
-    final List<AniListTag> tags =
-        media?.tags ?? const <AniListTag>[];
+    final List<AniListTag> tags = media?.tags ?? const <AniListTag>[];
     final List<AniListTag> generalTags = tags
-        .where((AniListTag tag) =>
-            !tag.isMediaSpoiler && !tag.isGeneralSpoiler)
+        .where((AniListTag tag) => !tag.isMediaSpoiler && !tag.isGeneralSpoiler)
         .toList(growable: false);
     final List<AniListTag> spoilerTags = tags
-        .where((AniListTag tag) =>
-            tag.isMediaSpoiler || tag.isGeneralSpoiler)
+        .where((AniListTag tag) => tag.isMediaSpoiler || tag.isGeneralSpoiler)
         .toList(growable: false);
     final List<AniListExternalLink> links =
         bundle?.externalLinks ?? const <AniListExternalLink>[];
@@ -1921,8 +2053,7 @@ class _DetailsState extends State<_Details> {
           if (spoilerTags.isNotEmpty)
             TextButton(
               key: const ValueKey<String>('detail-spoiler-tags'),
-              onPressed: () =>
-                  setState(() => _showSpoilers = !_showSpoilers),
+              onPressed: () => setState(() => _showSpoilers = !_showSpoilers),
               child: Text(
                 _showSpoilers
                     ? 'Hide spoiler tags'

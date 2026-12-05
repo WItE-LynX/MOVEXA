@@ -23,6 +23,7 @@ class MockNotification {
     required this.at,
     required this.destination,
     this.titleId,
+    this.socialKind,
   });
 
   final String id;
@@ -32,6 +33,10 @@ class MockNotification {
   final DateTime at;
   final NotificationDestination destination;
   final String? titleId;
+
+  /// CR-62: null for ordinary samples; set for the "My likes and comments"
+  /// group so the S14 inbox can honour the notification preference store.
+  final MyActivityNotification? socialKind;
 }
 
 /// A deterministic local inbox relative to the current clock. The samples
@@ -104,6 +109,33 @@ List<MockNotification> mockNotifications() {
           'on this device.',
       at: startOfToday.subtract(const Duration(days: 2, hours: -10)),
       destination: NotificationDestination.comments,
+    ),
+    MockNotification(
+      id: 'notif-reply-to-comment',
+      category: NotificationCategory.comments,
+      title: 'Ari replied to your comment',
+      body: '“That rooftop scene is the whole reason I rewatched it.”',
+      at: todayOffset(1),
+      destination: NotificationDestination.comments,
+      socialKind: MyActivityNotification.repliesToMyComments,
+    ),
+    MockNotification(
+      id: 'notif-like-on-comment',
+      category: NotificationCategory.comments,
+      title: '4 people liked your comment',
+      body: 'Your note on Neon Koi · Episode 4 is finding its people.',
+      at: startOfToday.subtract(const Duration(hours: 1)),
+      destination: NotificationDestination.comments,
+      socialKind: MyActivityNotification.likesOnMyComments,
+    ),
+    MockNotification(
+      id: 'notif-like-on-reply',
+      category: NotificationCategory.comments,
+      title: 'Someone liked your reply',
+      body: 'Your reply under Glass Horizon is getting a quiet nod.',
+      at: startOfToday.subtract(const Duration(days: 1, hours: 3)),
+      destination: NotificationDestination.comments,
+      socialKind: MyActivityNotification.likesOnMyReplies,
     ),
     MockNotification(
       id: 'notif-marketing',

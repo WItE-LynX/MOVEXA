@@ -20,11 +20,26 @@ class NotificationSettingsScreen extends StatelessWidget {
     bool value,
   ) {
     settings.setNotificationEnabled(category, value);
+    _saved(context);
+  }
+
+  void _saved(BuildContext context) {
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
     messenger.hideCurrentSnackBar();
     messenger.showSnackBar(
       const SnackBar(content: Text('Notification preference saved')),
     );
+  }
+
+  IconData _activityIcon(MyActivityNotification kind) {
+    switch (kind) {
+      case MyActivityNotification.repliesToMyComments:
+        return Icons.reply_rounded;
+      case MyActivityNotification.likesOnMyComments:
+        return Icons.favorite_border_rounded;
+      case MyActivityNotification.likesOnMyReplies:
+        return Icons.thumb_up_alt_outlined;
+    }
   }
 
   @override
@@ -59,8 +74,7 @@ class NotificationSettingsScreen extends StatelessWidget {
               onTap: () => showAppDialog(
                 context,
                 title: 'Notification permission is not wired',
-                message:
-                    'This build does not request Android notification '
+                message: 'This build does not request Android notification '
                     'permission and delivers no notification. When delivery '
                     'exists, the permission request opens the system settings '
                     'route after the first meaningful action.',
@@ -93,6 +107,87 @@ class NotificationSettingsScreen extends StatelessWidget {
               if (index < NotificationCategory.values.length - 1)
                 Divider(height: 1, color: palette.divider),
             ],
+          ],
+        ),
+        const SettingsSectionLabel(
+          'My likes and comments',
+          icon: Icons.favorite_border_rounded,
+        ),
+        SettingsCard(
+          children: <Widget>[
+            SwitchListTile(
+              key: const ValueKey<String>('notification-myActivity'),
+              value: settings.myActivityNotificationsEnabled,
+              onChanged: (bool value) {
+                settings.setMyActivityNotificationsEnabled(value);
+                _saved(context);
+              },
+              title: Text(
+                'My likes and comments',
+                style: AppText.rowTitle,
+              ),
+              subtitle: Text(
+                'Master switch for replies and likes on your activity',
+                style: AppText.rowSubtitle,
+              ),
+              secondary: Icon(
+                Icons.forum_outlined,
+                color: palette.textSecondary,
+              ),
+            ),
+            Divider(height: 1, color: palette.divider),
+            for (int index = 0;
+                index < MyActivityNotification.values.length;
+                index++) ...<Widget>[
+              SwitchListTile(
+                key: ValueKey<String>(
+                  'notification-myActivity-'
+                  '${MyActivityNotification.values[index].name}',
+                ),
+                value: settings.myActivitySelection(
+                  MyActivityNotification.values[index],
+                ),
+                onChanged: settings.myActivityNotificationsEnabled
+                    ? (bool value) {
+                        settings.setMyActivityNotificationEnabled(
+                          MyActivityNotification.values[index],
+                          value,
+                        );
+                        _saved(context);
+                      }
+                    : null,
+                title: Text(
+                  MyActivityNotification.values[index].label,
+                  style: AppText.rowTitle,
+                ),
+                subtitle: Text(
+                  MyActivityNotification.values[index].description,
+                  style: AppText.rowSubtitle,
+                ),
+                secondary: Icon(
+                  _activityIcon(MyActivityNotification.values[index]),
+                  color: palette.textSecondary,
+                ),
+              ),
+              if (index < MyActivityNotification.values.length - 1)
+                Divider(height: 1, color: palette.divider),
+            ],
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.x4,
+                AppSpacing.x2,
+                AppSpacing.x4,
+                AppSpacing.x3,
+              ),
+              child: Text(
+                'The master switch gates all three rows. These preferences '
+                'filter the local inbox now; push delivery and server events '
+                'arrive with accounts.',
+                style: AppText.caption.copyWith(
+                  color: palette.textTertiary,
+                ),
+              ),
+            ),
           ],
         ),
         const SettingsSectionLabel('Release alerts'),

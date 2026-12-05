@@ -42,7 +42,8 @@ void main() {
         PlayerSettings.subtitleBackground(settings),
         SubtitleBackground.translucent,
       );
-      expect(PlayerSettings.subtitlePosition(settings), SubtitlePosition.bottom);
+      expect(
+          PlayerSettings.subtitlePosition(settings), SubtitlePosition.bottom);
       expect(PlayerSettings.subtitleDelay(settings), 0);
       expect(PlayerSettings.aspect(settings), PlayerAspect.fit);
       expect(PlayerSettings.controlsHide(settings), const Duration(seconds: 5));
@@ -253,18 +254,21 @@ void main() {
       expect(service.grant(0), 5);
     });
 
-    test('watch formula matches 30/60/120 min and stops at the daily cap',
-        () async {
+    test('daily reward and demo ads respect their limits', () async {
       final AppSettingsController settings = await testSettings();
       final MockTokenService service = MockTokenService(settings);
       service.resetMock();
-      expect(service.simulateWatch(30), 3);
-      expect(service.simulateWatch(60), 7);
-      expect(service.simulateWatch(120), 5);
-      expect(service.earnedToday, 15);
-      expect(service.balance, 15);
-      expect(service.simulateWatch(120), 0);
-      expect(service.dailyCap, 15);
+      expect(service.claimDailyReward().amount, 3);
+      expect(service.claimDailyReward().ok, isFalse);
+      expect(service.balance, 3);
+
+      for (int index = 0; index < 5; index++) {
+        expect(service.claimAdReward().ok, isTrue);
+        service.devClearAdCooldown();
+      }
+      expect(service.balance, 8);
+      expect(service.claimAdReward().ok, isFalse);
+      expect(service.adReward.capped, isTrue);
     });
 
     test('Premium redeems 169/549 and stacks onto an active expiry', () async {
@@ -297,28 +301,36 @@ void main() {
       expect(service.premiumActive, isFalse);
     });
 
-    test('a new day resets the earned counter but not the balance', () async {
+    test('a new day resets the daily reward and ad counters', () async {
       final AppSettingsController settings = await testSettings();
       final MockTokenService service = MockTokenService(settings);
       service.resetMock();
-      settings.setPrefString('tokens.earnedDay', '2000-01-01');
-      settings.setPrefInt('tokens.earnedToday', 15);
-      settings.setPrefInt('tokens.balance', 40);
-      expect(service.earnedToday, 0);
-      expect(service.simulateWatch(30), 3);
-      expect(service.balance, 43);
-      expect(service.earnedToday, 3);
+      expect(service.claimDailyReward().amount, 3);
+      expect(service.claimAdReward().ok, isTrue);
+      service.grant(37);
+      expect(service.balance, 41);
+
+      service.devAdvanceClock(const Duration(days: 1));
+      expect(service.adReward.adsToday, 0);
+      expect(service.dailyReward.claimedToday, isFalse);
+      expect(service.claimDailyReward().amount, 3);
+      expect(service.balance, 44);
     });
 
     test('release service is read-only and always empty', () {
       const ReadOnlyTokenService service = ReadOnlyTokenService();
       expect(service.balance, 0);
       expect(service.isMock, isFalse);
-      expect(service.earnedToday, 0);
       expect(service.premiumActive, isFalse);
       expect(service.premiumUntil, isNull);
       expect(service.history, isEmpty);
+      expect(service.dailyReward.available, isFalse);
+      expect(service.adReward.available, isFalse);
+      expect(service.inviteReward.available, isFalse);
       expect(service.spend(1), isFalse);
+      expect(service.claimDailyReward().ok, isFalse);
+      expect(service.claimAdReward().ok, isFalse);
+      expect(service.claimInviteReward().ok, isFalse);
       expect(service.redeemPremium(tokens: 169, days: 7), isFalse);
     });
   });
