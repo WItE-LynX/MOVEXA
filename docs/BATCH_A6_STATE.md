@@ -2,7 +2,7 @@
 
 **Updated:** 6 December 2026
 **Task:** Batch A6 — connect Movies & Series to the TMDB API (metadata and images only).
-**Position:** M1 (CR-73 TMDB data layer) complete and verified. M2 (CR-74 wiring) is next.
+**Position:** M2 (CR-74 rails, search, genres, filters) complete and verified. M3 (CR-75 details and seasons) is next.
 **Starting commit:** `c41f541` (Batch A5 close-out), tag `batch-a6-start`.
 **Spec commit:** `fb076fe` in the `D:\MOVEXA\SPEC_V2` repo.
 **Stop rule:** if context runs low, finish the current milestone, commit, record the exact position
@@ -79,12 +79,37 @@ recoloured or recreated.
 - No token was available, so no live TMDB request or token-backed device check was made; the
   SAMPLE fallback is unchanged. `env/dev.json` remains absent and ignored.
 
+## M2 record — CR-74 rails, search, genres, filters
+
+- `main()` configures only `TmdbProvider` when the compile-time token is present; otherwise the SAMPLE
+  catalogue is untouched. Home shows a debug-only `SAMPLE catalogue` pill while unconfigured.
+- Home keeps the nine CR-57 rails and chip order. Every chip maps to a real TMDB query in
+  `tmdb_queries.dart`; `docs/TMDB_MAPPING.md` records rail | chip | endpoint | parameters.
+  Now Playing uses the documented `trending/all/day` proxy. Recommended For You uses the top three
+  recognised genres saved in the local library, then falls back to `trending/all/week`.
+- Rails use their natural endpoint only for `all` with no active filter; any chip/filter becomes
+  `discover`. Sheet fields override conflicting chip fields, while the rail's Movie/Series type wins.
+  Rail default sorts apply only while the sheet sort is still Popular. Upcoming TV starts tomorrow.
+- Scoped search uses `search/multi`, minimum two characters, 400 ms debounce. Universal search
+  merges TMDB with the other types by type without changing app-wide content selection. SAMPLE
+  movie/TV hits are removed whenever TMDB is configured, so live and sample rows never mix.
+- Genres uses only the TMDB movie+TV genre union when live, keeps the existing tile art, and opens
+  See All in remote `discover` mode. Remote See All keeps the CR-59 two-pane layout, merges chip and
+  sheet filters, dedupes pages and loads the next page at about 70% scroll using the existing helper.
+- Filters V3 remote mode shows Sort, Year, Status, Minimum score, Format, Genres, Original language,
+  Country and Length; Season and Audio language stay hidden. Apply/Reset/chips/persistence are
+  unchanged. Kids Mode adds certification and Horror exclusions and preserves the Horror exclusion
+  when the sheet excludes more genres.
+- New decisions A6-D15–A6-D18 record filter precedence, natural-sort/search gating, the recommended
+  fallback and the live genre union.
+- Verification: `flutter analyze` 0; 23 new M2 tests; full suite 449 passed; debug APK green.
+  APK `build\app\outputs\flutter-apk\app-debug.apk`, 248,248,936 B, SHA-256
+  `2B5F51E54D8A7D72FDDE93EDBF03F69A9C3209BE68FE6D3DB06D70BD91AD6CF9`.
+- No token: no live TMDB request or token-backed device check was made. SAMPLE fallback is unchanged;
+  `env/dev.json` remains absent and ignored.
+
 ## Next
 
-1. M2 CR-74 wiring: `main()` configures `TmdbProvider` only when the token is present, then rails,
-   chips, scoped/universal search, Genres, Filters V3, Kids Mode and prefetch; write
-   `docs/TMDB_MAPPING.md`.
-2. M3 CR-75 details/seasons/trailer; M4 CR-76 attribution/settings.
-3. Each milestone: `flutter analyze` 0, full tests green, debug APK green, commit and update this
-   file.
-4. STEP 3: device pass (SAMPLE fallback unless the token file is fixed), report and handoff.
+1. M3 CR-75 details: title backdrop/trailer, real seasons and episodes, movie local-file entry, cast,
+   collection/relations, recommendations/similar, details and the “Metadata provided by TMDB” footer.
+2. M4 CR-76 attribution/settings, then STEP 3 device/performance/release verification.

@@ -14,11 +14,16 @@ class FilterSheetV3 extends StatefulWidget {
     required this.initial,
     required this.entries,
     required this.type,
+    this.remote = false,
   });
 
   final ContentFilters initial;
   final List<CatalogueEntry> entries;
   final ContentType? type;
+
+  /// Batch A6 CR-74: live TMDB results cannot be filtered locally. The sheet
+  /// keeps every canonical option visible and applies through the query layer.
+  final bool remote;
 
   @override
   State<FilterSheetV3> createState() => _FilterSheetV3State();
@@ -28,10 +33,12 @@ class _FilterSheetV3State extends State<FilterSheetV3> {
   late ContentFilters _filters = widget.initial;
   late final ContentType? _type = _effectiveType();
   late final List<FilterFacet> _facets =
-      buildFilterFacets(_type, widget.entries);
-  late final List<YearFacetOption> _years = buildYearFacet(widget.entries);
+      buildFilterFacets(_type, widget.entries, includeEmpty: widget.remote);
+  late final List<YearFacetOption> _years =
+      buildYearFacet(widget.entries, includeEmpty: widget.remote);
   final Set<String> _expanded = <String>{};
   final TextEditingController _genreQuery = TextEditingController();
+  final TextEditingController _languageQuery = TextEditingController();
 
   static const Map<String, Set<String>> _kindOrigins = <String, Set<String>>{
     'Anime (Japan)': <String>{'Japanese'},
@@ -54,6 +61,7 @@ class _FilterSheetV3State extends State<FilterSheetV3> {
   @override
   void dispose() {
     _genreQuery.dispose();
+    _languageQuery.dispose();
     super.dispose();
   }
 
@@ -320,6 +328,7 @@ class _FilterSheetV3State extends State<FilterSheetV3> {
 
   Widget _scoreSection() {
     final bool hasScores =
+        widget.remote ||
         widget.entries.any((CatalogueEntry entry) => entry.title.rating > 0);
     final double value = _filters.minimumScore;
     return _section(
@@ -438,6 +447,56 @@ class _FilterSheetV3State extends State<FilterSheetV3> {
                 selected: selected.contains(option.value),
                 onSelected: (_) => _update(
                   _filters.toggleValue(FilterFacetId.genre, option.value),
+                ),
+              ),
+          ]),
+        ],
+      ),
+    );
+  }
+
+  Widget _originalLanguageSection() {
+    final FilterFacet? facet = _facet(FilterFacetId.originalLanguage);
+    if (facet == null) return const SizedBox.shrink();
+    final String query = _languageQuery.text.trim().toLowerCase();
+    final List<FilterFacetOption> visible = facet.options
+        .where(
+          (FilterFacetOption option) =>
+              query.isEmpty || option.label.toLowerCase().contains(query),
+        )
+        .toList(growable: false);
+    final Set<String> selected = _filters.originalLanguages;
+    return _section(
+      id: 'original-language',
+      label: 'Original language',
+      summary: selected.isEmpty ? 'Any language' : selected.join(', '),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          TextField(
+            key: const ValueKey<String>('filter-language-search'),
+            controller: _languageQuery,
+            decoration: const InputDecoration(
+              isDense: true,
+              prefixIcon: Icon(Icons.search_rounded, size: 18),
+              hintText: 'Search languages',
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: AppSpacing.x3),
+          _chips(<Widget>[
+            for (final FilterFacetOption option in visible)
+              FilterChip(
+                key: ValueKey<String>(
+                  'filter-option-language-${option.value}',
+                ),
+                label: Text(option.label),
+                selected: selected.contains(option.value),
+                onSelected: (_) => _update(
+                  _filters.toggleValue(
+                    FilterFacetId.originalLanguage,
+                    option.value,
+                  ),
                 ),
               ),
           ]),
@@ -581,10 +640,11 @@ class _FilterSheetV3State extends State<FilterSheetV3> {
   }
 
   Widget _lengthSection() {
-    final bool hasLength = widget.entries.any(
-      (CatalogueEntry entry) =>
-          entry.title.episodes > 0 || entry.title.durationMinutes > 0,
-    );
+    final bool hasLength = widget.remote ||
+        widget.entries.any(
+          (CatalogueEntry entry) =>
+              entry.title.episodes > 0 || entry.title.durationMinutes > 0,
+        );
     return _section(
       id: 'length',
       label: 'Length',
@@ -619,6 +679,7 @@ class _FilterSheetV3State extends State<FilterSheetV3> {
         _seasonSection(),
         _formatSection(),
         _genreSection(),
+        _originalLanguageSection(),
         _languageSection(),
         _countrySection(),
         _lengthSection(),
@@ -637,7 +698,9 @@ class _FilterSheetV3State extends State<FilterSheetV3> {
                 key: const ValueKey<String>('filter-apply'),
                 onPressed: () => Navigator.of(context).pop(_filters),
                 child: Text(
-                  'Apply · ${applyContentFilters(widget.entries, _filters).length}',
+                  widget.remote
+                      ? 'Apply'
+                      : 'Apply · ${applyContentFilters(widget.entries, _filters).length}',
                 ),
               ),
             ),

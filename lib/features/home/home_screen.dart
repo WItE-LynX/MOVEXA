@@ -1,8 +1,10 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
+import '../../core/content/content_filters.dart';
 import '../../core/content/content_type.dart';
 import '../../core/content/rail_catalogue.dart';
 import '../../core/library/library_models.dart';
@@ -12,6 +14,7 @@ import '../../core/network/artwork_cache.dart';
 import '../../core/progress/progress_models.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/ui/content_widgets.dart';
 import '../../core/ui/page_scaffold.dart';
 import '../../core/ui/state_views.dart';
 import '../catalogue/data/mock_catalogue.dart';
@@ -19,6 +22,7 @@ import '../catalogue/data/mock_providers.dart';
 import '../detail/title_detail_screen.dart';
 import '../library/save_to_list_sheet.dart';
 import '../metadata/data/metadata_service.dart';
+import '../metadata/data/tmdb_queries.dart';
 import '../discovery/see_all_screen.dart';
 import '../senpai/senpai_screen.dart';
 import '../settings/content_language_sheet.dart';
@@ -68,6 +72,15 @@ class HomeScreenState extends State<HomeScreen> {
   bool _heroInView = true;
   int _heroIndex = 0;
   Timer? _heroTimer;
+
+  /// CR-74: TMDB chip results, keyed `railId:chipId`. Kept only while Home is
+  /// alive; the underlying HTTP layer owns the 12-hour list cache.
+  final Map<String, List<HomeRowItem>> _remoteChipItems =
+      <String, List<HomeRowItem>>{};
+  final Set<String> _remoteChipLoading = <String>{};
+
+  bool get _remoteMovieTv =>
+      _activeType == ContentType.movieTv && MetadataService.instance.moviesOnline;
 
   /// Test hook: the carousel clock stops while the hero is off screen.
   @visibleForTesting
@@ -180,6 +193,8 @@ class HomeScreenState extends State<HomeScreen> {
         _error = null;
       });
     }
+    _remoteChipItems.clear();
+    _remoteChipLoading.clear();
     try {
       // A4 follow-up: live AniList is currently unconfigured, so this returns
       // null and the local placeholder catalogue below supplies the exact
@@ -218,6 +233,24 @@ class HomeScreenState extends State<HomeScreen> {
             max: 1080,
           ),
         );
+        // CR-74: the upcoming rail is usually just below the fold; warm its
+        // posters at the exact card width before the user scrolls to it.
+        for (final HomeRow row in feed.rows) {
+          if (row.id != 'upcoming') continue;
+          ArtworkCache.precacheAll(
+            context,
+            row.items.map((HomeRowItem item) => item.title.posterUrl),
+            width: ArtworkCache.decodeWidth(
+              context,
+              AppSizes.posterWidth,
+            ),
+            height: ArtworkCache.decodeWidth(
+              context,
+              AppSizes.posterHeight,
+              max: 720,
+            ),
+          );
+        }
         if (_heroController.hasClients) {
           _heroController.jumpToPage(0);
         }
@@ -400,9 +433,17 @@ class HomeScreenState extends State<HomeScreen> {
   }
 
   void _openSeeAll(HomeRow row) {
+    final bool remote = _remoteMovieTv;
+    final String? chipId =
+        remote ? RailFilterStore.selectedIdFor(_activeType, row.id) : null;
+    final List<HomeRowItem> shownItems =
+        remote && chipId != null && chipId != 'all'
+            ? _remoteChipItems['${row.id}:$chipId'] ?? row.items
+            : row.items;
     // Recommended For You is a personalised subset, so its See All must show
     // that subset rather than the whole catalogue for the rail's base filter.
-    final bool local = row.id != 'recommended' &&
+    final bool local = !remote &&
+        row.id != 'recommended' &&
         row.items.isNotEmpty &&
         row.items.every(
           (HomeRowItem item) => MockCatalogue.entryFor(item.title.id) != null,
@@ -419,7 +460,7 @@ class HomeScreenState extends State<HomeScreen> {
       ];
     } else {
       entries = <CatalogueEntry>[
-        for (final HomeRowItem item in row.items)
+        for (final HomeRowItem item in shownItems)
           CatalogueEntry(contentType: _activeType, title: item.title),
       ];
     }
@@ -431,6 +472,8 @@ class HomeScreenState extends State<HomeScreen> {
         type: _activeType,
         railId: row.id,
         filterKey: 's11:${_activeType.name}:${row.id}',
+        remote: remote,
+        tmdbChipId: chipId,
       ),
     );
   }
@@ -584,6 +627,26 @@ class HomeScreenState extends State<HomeScreen> {
               ],
             ),
           ),
+          if (kDebugMode && !MetadataService.instance.isConfigured)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.pageInset,
+                  0,
+                  AppSpacing.pageInset,
+                  AppSpacing.x2,
+                ),
+                child: Row(
+                  children: <Widget>[
+                    MetaPill(
+                      label: 'SAMPLE catalogue',
+                      icon: Icons.science_outlined,
+                      color: AppPalette.of(context).textTertiary,
+                    ),
+                  ],
+                ),
+              ),
+            ),
           if (_activeType == ContentType.movieTv)
             SliverToBoxAdapter(
               child: StreamingRow(
@@ -632,12 +695,18 @@ class HomeScreenState extends State<HomeScreen> {
     final List<MediaTitle> railTitles = <MediaTitle>[
       for (final HomeRowItem item in row.items) item.title,
     ];
-    final List<RailSegment> segments = railSegmentsForRail(
-      _activeType,
-      row.id,
-      railTitles,
-      now: now,
-    );
+    final bool remote = _remoteMovieTv;
+    final List<RailSegment> segments = remote
+        ? <RailSegment>[
+            for (final TmdbChipSpec spec in tmdbChipsFor(row.id))
+              RailSegment(id: spec.id, label: spec.label),
+          ]
+        : railSegmentsForRail(
+            _activeType,
+            row.id,
+            railTitles,
+            now: now,
+          );
     RailSegment selected = const RailSegment(id: 'all', label: 'All');
     if (segments.isNotEmpty) {
       final String? stored = RailFilterStore.selectedIdFor(_activeType, row.id);
@@ -646,13 +715,52 @@ class HomeScreenState extends State<HomeScreen> {
         orElse: () => segments.first,
       );
     }
-    final List<HomeRowItem> items = selected.isMix
-        ? row.items
-        : row.items
-            .where(
-              (HomeRowItem item) => selected.matches(item.title),
-            )
-            .toList(growable: false);
+    List<HomeRowItem> items;
+    if (remote) {
+      if (selected.isMix) {
+        // CR-74: Recommended For You uses the genres of the local library
+        // when they are known, and falls back to the live trending rail.
+        final List<String> localGenres = row.id == 'recommended'
+            ? _localLibraryGenres(settings)
+            : const <String>[];
+        if (localGenres.isNotEmpty) {
+          const String key = 'recommended:library';
+          final List<HomeRowItem>? cached = _remoteChipItems[key];
+          if (cached != null) {
+            items = cached;
+          } else {
+            _scheduleRemoteChip(
+              row.id,
+              'all',
+              filters: ContentFilters(genres: localGenres.toSet()),
+              cacheKey: key,
+            );
+            items = const <HomeRowItem>[];
+          }
+        } else {
+          items = row.items;
+        }
+      } else {
+        final String key = '${row.id}:${selected.id}';
+        final List<HomeRowItem>? cached = _remoteChipItems[key];
+        if (cached != null) {
+          items = cached;
+        } else {
+          // Never show the unfiltered rail under a different chip: request
+          // the real query and keep the row empty until it arrives.
+          _scheduleRemoteChip(row.id, selected.id);
+          items = const <HomeRowItem>[];
+        }
+      }
+    } else {
+      items = selected.isMix
+          ? row.items
+          : row.items
+              .where(
+                (HomeRowItem item) => selected.matches(item.title),
+              )
+              .toList(growable: false);
+    }
     return ContentRow(
       row: HomeRow(id: row.id, title: row.title, items: items),
       type: _activeType,
@@ -660,14 +768,58 @@ class HomeScreenState extends State<HomeScreen> {
       showRating: settings.showPosterRating,
       segments: segments,
       segment: selected,
-      onSegmentChanged: (RailSegment segment) => RailFilterStore.select(
-        _activeType,
-        row.id,
-        segment.id,
-      ),
+      onSegmentChanged: (RailSegment segment) {
+        RailFilterStore.select(_activeType, row.id, segment.id);
+        if (remote && !segment.isMix) {
+          _scheduleRemoteChip(row.id, segment.id);
+        }
+      },
       onOpen: _openDetail,
       onSeeAll: () => _openSeeAll(row),
     );
+  }
+
+  void _scheduleRemoteChip(
+    String railId,
+    String chipId, {
+    ContentFilters filters = const ContentFilters(),
+    String? cacheKey,
+  }) {
+    final String key = cacheKey ?? '$railId:$chipId';
+    if (_remoteChipItems.containsKey(key) ||
+        !_remoteChipLoading.add(key)) {
+      return;
+    }
+    MetadataService.instance
+        .rail(
+          railId,
+          chipId: chipId,
+          kidsMode: _kidsMode,
+          filters: filters,
+        )
+        .then((List<MediaTitle> titles) {
+      if (!mounted) return;
+      setState(() {
+        _remoteChipLoading.remove(key);
+        _remoteChipItems[key] = <HomeRowItem>[
+          for (final MediaTitle title in titles) HomeRowItem(title),
+        ];
+      });
+    }).catchError((Object _) {
+      if (!mounted) return;
+      setState(() => _remoteChipLoading.remove(key));
+    });
+  }
+
+  /// CR-74: the most common TMDB-recognised genres across saved Movies &
+  /// Series. Unknown local genres are ignored rather than sent to TMDB.
+  List<String> _localLibraryGenres(AppSettingsController settings) {
+    return rankTmdbLibraryGenres(<List<String>>[
+      for (final LibraryEntry entry in settings.libraryEntries)
+        if (entry.contentType == ContentType.movieTv)
+          MockCatalogue.entryFor(entry.titleId)?.title.genres ??
+              const <String>[],
+    ]);
   }
 
   List<HomeRow> _orderedRows(

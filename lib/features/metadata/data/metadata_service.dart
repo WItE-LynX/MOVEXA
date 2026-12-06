@@ -1,3 +1,4 @@
+import '../../../core/content/content_filters.dart';
 import '../../../core/content/content_type.dart';
 import '../../../core/network/connectivity_probe.dart';
 import '../../../core/network/network_images.dart';
@@ -24,6 +25,10 @@ class MetadataService {
   bool get isConfigured => provider != null;
 
   bool get online => provider != null && (settings?.onlineMetadata ?? true);
+
+  /// True when the configured provider can serve Movies & Series. Used by
+  /// Search, Genres and See All to choose live TMDB results over SAMPLE.
+  bool get moviesOnline => online && (provider?.supportsMoviesAndSeries ?? false);
 
   /// Images load only through the metadata layer and only when the user allows
   /// them. `Wi-Fi only` is checked against the local interface names.
@@ -113,6 +118,15 @@ class MetadataService {
     String sort = 'POPULARITY_DESC',
     int page = 1,
     bool kidsMode = false,
+    List<String> formats = const <String>[],
+    List<String> countries = const <String>[],
+    List<String> originalLanguages = const <String>[],
+    List<String> statuses = const <String>[],
+    List<String> excludedGenres = const <String>[],
+    int? yearFrom,
+    int? yearTo,
+    int? runtimeMin,
+    int? runtimeMax,
   }) async {
     final MetadataProvider? source = provider;
     if (source == null || !online) return const <MediaTitle>[];
@@ -133,6 +147,40 @@ class MetadataService {
         sort: sort,
         page: page,
         kidsMode: kidsMode,
+        formats: formats,
+        countries: countries,
+        originalLanguages: originalLanguages,
+        statuses: statuses,
+        excludedGenres: excludedGenres,
+        yearFrom: yearFrom,
+        yearTo: yearTo,
+        runtimeMin: runtimeMin,
+        runtimeMax: runtimeMax,
+      );
+    } on Object {
+      return const <MediaTitle>[];
+    }
+  }
+
+  /// CR-74: Home rail chips use their own documented TMDB query.
+  Future<List<MediaTitle>> rail(
+    String railId, {
+    String chipId = 'all',
+    int page = 1,
+    bool kidsMode = false,
+    ContentFilters filters = const ContentFilters(),
+  }) async {
+    final MetadataProvider? source = provider;
+    if (source == null || !online || !source.supportsMoviesAndSeries) {
+      return const <MediaTitle>[];
+    }
+    try {
+      return await source.rail(
+        railId,
+        chipId: chipId,
+        page: page,
+        kidsMode: kidsMode,
+        filters: filters,
       );
     } on Object {
       return const <MediaTitle>[];

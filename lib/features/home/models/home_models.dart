@@ -40,6 +40,7 @@ class MediaTitle {
     this.durationMinutes = 0,
     this.inCinemas = false,
     this.newRelease = false,
+    this.originalLanguage = '',
   });
 
   final String id;
@@ -125,6 +126,10 @@ class MediaTitle {
 
   /// CR-57: true for a title tagged as a new release by the local catalogue.
   final bool newRelease;
+
+  /// Batch A6 CR-74: TMDB `original_language` as a display name. Empty when
+  /// the provider has no original-language data (SAMPLE, AniList).
+  final String originalLanguage;
 
   bool get hasNetworkArtwork =>
       (posterUrl != null && posterUrl!.isNotEmpty) ||

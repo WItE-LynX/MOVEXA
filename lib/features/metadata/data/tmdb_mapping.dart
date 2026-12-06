@@ -26,6 +26,13 @@ MediaTitle mapTmdbTitle(
       if ((genreNames[id] ?? '').isNotEmpty) genreNames[id]!,
   ];
   final String kind = isMovie ? 'Movie' : 'Series';
+  final String origin = title.originCountries.isEmpty
+      ? ''
+      : tmdbCountryName(title.originCountries.first);
+  final DateTime? released = DateTime.tryParse(date);
+  final bool newRelease = released != null &&
+      DateTime.now().difference(released).inDays >= 0 &&
+      DateTime.now().difference(released).inDays <= 45;
   return MediaTitle(
     id: tmdbId(title.mediaType, title.id),
     title: title.title,
@@ -37,12 +44,12 @@ MediaTitle mapTmdbTitle(
     genres: genres,
     artIndex: title.id.abs() % 12,
     episodes: episodeCount,
-    status: '',
+    status: tmdbStatusLabel(title.mediaType, title.status, isMovie: isMovie),
     audio: '',
     subtitles: '',
     source: 'Metadata provided by TMDB',
     adultRated: kidsMode ? false : title.adult,
-    origin: '',
+    origin: origin,
     releaseDate: date,
     kind: kind,
     posterUrl:
@@ -52,6 +59,8 @@ MediaTitle mapTmdbTitle(
     providerAdult: title.adult,
     tags: const <String>[],
     durationMinutes: 0,
+    originalLanguage: tmdbLanguageName(title.originalLanguage),
+    newRelease: newRelease,
   );
 }
 
@@ -272,9 +281,11 @@ String tmdbCountryName(String? code) {
 /// filter is dropped instead of sending a guessed value.
 String? tmdbCountryCode(String name) {
   final String value = name.trim().toLowerCase();
+  if (value.startsWith('india · ')) return 'IN';
   switch (value) {
     case 'united states':
     case 'usa':
+    case 'hollywood and us':
       return 'US';
     case 'united kingdom':
     case 'uk':
@@ -282,17 +293,23 @@ String? tmdbCountryCode(String name) {
     case 'india':
       return 'IN';
     case 'japan':
+    case 'japanese':
       return 'JP';
     case 'south korea':
     case 'korea':
+    case 'korean':
       return 'KR';
     case 'china':
+    case 'chinese':
       return 'CN';
     case 'france':
+    case 'french':
       return 'FR';
     case 'germany':
+    case 'german':
       return 'DE';
     case 'spain':
+    case 'spanish':
       return 'ES';
     case 'italy':
       return 'IT';
@@ -301,10 +318,13 @@ String? tmdbCountryCode(String name) {
     case 'australia':
       return 'AU';
     case 'thailand':
+    case 'thai':
       return 'TH';
     case 'turkey':
+    case 'turkish':
       return 'TR';
     case 'pakistan':
+    case 'pakistani':
       return 'PK';
     case 'taiwan':
       return 'TW';
@@ -312,6 +332,121 @@ String? tmdbCountryCode(String name) {
       return 'PH';
     case 'indonesia':
       return 'ID';
+    default:
+      return null;
+  }
+}
+
+/// CR-74: original-language filter values shown by the sheet. Codes are the
+/// ISO 639-1 values TMDB accepts; unknown values are dropped.
+const List<String> kTmdbLanguageNames = <String>[
+  'English',
+  'Hindi',
+  'Japanese',
+  'Korean',
+  'Chinese',
+  'Spanish',
+  'French',
+  'German',
+  'Tamil',
+  'Telugu',
+  'Malayalam',
+  'Kannada',
+  'Bengali',
+  'Punjabi',
+  'Thai',
+  'Turkish',
+  'Urdu',
+  'Portuguese',
+  'Italian',
+];
+
+String tmdbLanguageName(String? code) {
+  if (code == null || code.trim().isEmpty) return '';
+  switch (code.trim().toLowerCase()) {
+    case 'en':
+      return 'English';
+    case 'hi':
+      return 'Hindi';
+    case 'ja':
+      return 'Japanese';
+    case 'ko':
+      return 'Korean';
+    case 'zh':
+      return 'Chinese';
+    case 'es':
+      return 'Spanish';
+    case 'fr':
+      return 'French';
+    case 'de':
+      return 'German';
+    case 'ta':
+      return 'Tamil';
+    case 'te':
+      return 'Telugu';
+    case 'ml':
+      return 'Malayalam';
+    case 'kn':
+      return 'Kannada';
+    case 'bn':
+      return 'Bengali';
+    case 'pa':
+      return 'Punjabi';
+    case 'th':
+      return 'Thai';
+    case 'tr':
+      return 'Turkish';
+    case 'ur':
+      return 'Urdu';
+    case 'pt':
+      return 'Portuguese';
+    case 'it':
+      return 'Italian';
+    default:
+      return code.trim().toLowerCase();
+  }
+}
+
+String? tmdbLanguageCode(String name) {
+  switch (name.trim().toLowerCase()) {
+    case 'english':
+      return 'en';
+    case 'hindi':
+      return 'hi';
+    case 'japanese':
+      return 'ja';
+    case 'korean':
+      return 'ko';
+    case 'chinese':
+      return 'zh';
+    case 'spanish':
+      return 'es';
+    case 'french':
+      return 'fr';
+    case 'german':
+      return 'de';
+    case 'tamil':
+      return 'ta';
+    case 'telugu':
+      return 'te';
+    case 'malayalam':
+      return 'ml';
+    case 'kannada':
+      return 'kn';
+    case 'bengali':
+      return 'bn';
+    case 'punjabi':
+      return 'pa';
+    case 'thai':
+      return 'th';
+    case 'turkish':
+      return 'tr';
+    case 'urdu':
+      return 'ur';
+    case 'portuguese':
+      return 'pt';
+    case 'italian':
+      return 'it';
     default:
       return null;
   }

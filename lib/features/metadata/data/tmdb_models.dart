@@ -497,6 +497,8 @@ class TmdbTitle {
     this.voteCount,
     this.popularity,
     this.originalLanguage,
+    this.originCountries = const <String>[],
+    this.status,
     this.adult = false,
     this.genreIds = const <int>[],
   });
@@ -513,6 +515,15 @@ class TmdbTitle {
   final int? voteCount;
   final double? popularity;
   final String? originalLanguage;
+
+  /// ISO country codes from `origin_country` when the endpoint supplies them.
+  /// List endpoints often omit movie origins; the mapper then leaves the field
+  /// empty instead of guessing from the original language.
+  final List<String> originCountries;
+
+  /// Optional list status. Most TMDB lists omit it; details always carry it.
+  final String? status;
+
   final bool adult;
   final List<int> genreIds;
 
@@ -544,6 +555,8 @@ class TmdbTitle {
       voteCount: _int(value['vote_count']),
       popularity: _double(value['popularity']),
       originalLanguage: _string(value['original_language']),
+      originCountries: _strings(value['origin_country']),
+      status: _string(value['status']),
       adult: value['adult'] == true,
       genreIds: _ints(value['genre_ids']),
     );

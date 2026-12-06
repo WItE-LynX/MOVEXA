@@ -8,6 +8,12 @@ import 'core/diagnostics/device_profile.dart';
 import 'core/diagnostics/frame_timing_recorder.dart';
 import 'core/settings/app_settings.dart';
 import 'core/ui/fullscreen_landscape.dart';
+import 'features/metadata/data/metadata_cache.dart';
+import 'features/metadata/data/metadata_service.dart';
+import 'features/metadata/data/metadata_transport.dart';
+import 'features/metadata/data/tmdb_client.dart';
+import 'features/metadata/data/tmdb_config.dart';
+import 'features/metadata/data/tmdb_provider.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -23,11 +29,35 @@ Future<void> main() async {
   );
   final SharedPreferences prefs = await SharedPreferences.getInstance();
   final AppSettingsController settings = AppSettingsController(prefs);
-  // Batch A4 follow-up (5 December 2026): live AniList is switched off at the
-  // owner's request. `MetadataService` stays unconfigured, so Home, Search,
-  // Genres and details use the local placeholder catalogue and the exact
-  // CR-57/CR-58 rail order. Restore live metadata by re-adding the AniList
-  // provider wiring that was removed here; no other layer changed.
+  // Batch A6 CR-74: TMDB is wired only when the compile-time read token is
+  // present. The token is never read from a file at runtime, never logged and
+  // never placed in a URL. Without it MetadataService stays unconfigured and
+  // every surface keeps the existing SAMPLE catalogue exactly as before.
+  final TmdbConfig tmdbConfig = TmdbConfig.fromEnvironment(
+    contentLanguage: settings.contentLanguage,
+  );
+  if (tmdbConfig.isConfigured) {
+    final FileMetadataCache cache = FileMetadataCache();
+    MetadataService.instance.configure(
+      provider: TmdbProvider(
+        TmdbClient(
+          config: tmdbConfig,
+          transport: IoMetadataTransport(),
+          cache: cache,
+        ),
+      ),
+      cache: cache,
+      settings: settings,
+    );
+    if (kDebugMode) {
+      debugPrint(
+        'MOVEXA_METADATA provider=tmdb language=${tmdbConfig.language} '
+        'region=${tmdbConfig.region} token=${tmdbConfig.redactedToken}',
+      );
+    }
+  } else if (kDebugMode) {
+    debugPrint('MOVEXA_METADATA provider=sample (no TMDB_READ_TOKEN)');
+  }
   if (kProfileMode) {
     FrameTimingRecorder.instance.onSample = (FrameTimingSummary summary) {
       settings.noteFrameSummary(

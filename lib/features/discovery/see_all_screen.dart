@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
@@ -13,6 +15,9 @@ import '../../core/ui/prefetching_list.dart';
 import '../../core/ui/state_views.dart';
 import '../catalogue/data/mock_catalogue.dart';
 import '../detail/title_detail_screen.dart';
+import '../home/models/home_models.dart';
+import '../metadata/data/metadata_service.dart';
+import '../metadata/data/tmdb_queries.dart';
 
 /// S11 - See all.
 ///
@@ -29,6 +34,9 @@ class SeeAllScreen extends StatefulWidget {
     this.type,
     this.railId,
     this.filterKey,
+    this.remote = false,
+    this.tmdbChipId,
+    this.tmdbGenre,
   });
 
   final String title;
@@ -42,6 +50,12 @@ class SeeAllScreen extends StatefulWidget {
   /// Stable in-memory key so reopening this page restores its filters.
   final String? filterKey;
 
+  /// Batch A6 CR-74: when true, See All queries TMDB through
+  /// [MetadataService.browse] and keeps the CR-59 two-pane layout.
+  final bool remote;
+  final String? tmdbChipId;
+  final String? tmdbGenre;
+
   @override
   State<SeeAllScreen> createState() => _SeeAllScreenState();
 }
@@ -49,6 +63,16 @@ class SeeAllScreen extends StatefulWidget {
 class _SeeAllScreenState extends State<SeeAllScreen> {
   late ContentFilters _filters = _initialFilters();
   late String? _segmentId = _initialSegmentId();
+
+  /// CR-74 remote state. The local path below is unchanged; this list simply
+  /// replaces the passed SAMPLE entries when the page was opened live.
+  final List<CatalogueEntry> _remoteEntries = <CatalogueEntry>[];
+  bool _remoteStarted = false;
+  bool _remoteLoading = false;
+  bool _remoteLoadingMore = false;
+  bool _remoteHasMore = true;
+  int _remotePage = 0;
+  int _remoteRequest = 0;
 
   ContentType? get _type {
     if (widget.type != null) return widget.type;
@@ -64,27 +88,44 @@ class _SeeAllScreenState extends State<SeeAllScreen> {
   }
 
   String? _initialSegmentId() {
+    if (widget.remote) {
+      if (widget.tmdbChipId != null) return widget.tmdbChipId;
+      if (widget.railId == null) return null;
+    }
     final ContentType? type = _type;
     final String? railId = widget.railId;
     if (type == null || railId == null) return null;
     return RailFilterStore.selectedIdFor(type, railId);
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (widget.remote && !_remoteStarted) {
+      _remoteStarted = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _reloadRemote();
+      });
+    }
+  }
+
   void _setFilters(ContentFilters next) {
     setState(() => _filters = next);
     final String? key = widget.filterKey;
     if (key != null) ContentFilterSession.write(key, next);
+    if (widget.remote) _reloadRemote();
   }
 
   void _resetFilters() => _setFilters(const ContentFilters());
 
-  void _selectChip(RailChip chip) {
+  void _selectOption(_SeeAllOption option) {
+    setState(() => _segmentId = option.id);
     final ContentType? type = _type;
     final String? railId = widget.railId;
-    setState(() => _segmentId = chip.id);
     if (type != null && railId != null) {
-      RailFilterStore.select(type, railId, chip.id);
+      RailFilterStore.select(type, railId, option.id);
     }
+    if (widget.remote) _reloadRemote();
   }
 
   Future<void> _openFilters(List<CatalogueEntry> entries) async {
@@ -95,9 +136,101 @@ class _SeeAllScreenState extends State<SeeAllScreen> {
       type: _type,
       title: 'Filter ${widget.title}',
       presetKey: 'seeall:${widget.title}',
+      remote: widget.remote,
     );
     if (!mounted || result == null) return;
     _setFilters(result);
+  }
+
+  /// CR-74: live browsing. Rail pages merge the selected chip with the sheet's
+  /// filters; genre pages are a discover query for that genre. Every page is a
+  /// real request, and an empty page ends paging.
+  Future<void> _reloadRemote() async {
+    if (!widget.remote) return;
+    final int request = ++_remoteRequest;
+    setState(() {
+      _remoteEntries.clear();
+      _remotePage = 0;
+      _remoteHasMore = true;
+      _remoteLoading = true;
+      _remoteLoadingMore = false;
+    });
+    await _fetchRemotePage(1, request);
+  }
+
+  Future<void> _loadMoreRemote() async {
+    if (!widget.remote ||
+        _remoteLoading ||
+        _remoteLoadingMore ||
+        !_remoteHasMore) {
+      return;
+    }
+    final int request = _remoteRequest;
+    setState(() => _remoteLoadingMore = true);
+    await _fetchRemotePage(_remotePage + 1, request);
+  }
+
+  Future<void> _fetchRemotePage(int page, int request) async {
+    final AppSettingsController settings = AppSettingsScope.of(context);
+    final bool kidsMode = settings.profileKidsMode;
+    final TmdbBrowseParams params = TmdbBrowseParams.fromFilters(_filters);
+    final String? genre = widget.tmdbGenre;
+    List<MediaTitle> titles;
+    if (genre != null) {
+      titles = await MetadataService.instance.browse(
+        type: ContentType.movieTv,
+        genres: <String>{...params.genres, genre}.toList(growable: false),
+        formats: params.formats,
+        countries: params.countries,
+        originalLanguages: params.originalLanguages,
+        statuses: params.statuses,
+        excludedGenres: params.excludedGenres,
+        yearFrom: params.yearFrom,
+        yearTo: params.yearTo,
+        runtimeMin: params.runtimeMin,
+        runtimeMax: params.runtimeMax,
+        minScore: params.minScore.round(),
+        sort: params.sort,
+        page: page,
+        kidsMode: kidsMode,
+      );
+    } else {
+      titles = await MetadataService.instance.rail(
+        widget.railId ?? '',
+        chipId: _segmentId ?? 'all',
+        page: page,
+        kidsMode: kidsMode,
+        filters: _filters,
+      );
+    }
+    if (!mounted || request != _remoteRequest) return;
+    setState(() {
+      if (page == 1) _remoteEntries.clear();
+      _remoteEntries.addAll(<CatalogueEntry>[
+        for (final MediaTitle title in titles)
+          CatalogueEntry(contentType: ContentType.movieTv, title: title),
+      ]);
+      _remotePage = page;
+      _remoteHasMore = titles.isNotEmpty && page < 20;
+      _remoteLoading = false;
+      _remoteLoadingMore = false;
+    });
+  }
+
+  bool _onRemoteScroll(ScrollNotification notification) {
+    if (notification.metrics.axis == Axis.vertical &&
+        ArtworkCache.atPrefetchPoint(notification.metrics)) {
+      _loadMoreRemote();
+    }
+    return false;
+  }
+
+  List<_SeeAllOption> _remoteOptions() {
+    final String railId = widget.railId ?? '';
+    return <_SeeAllOption>[
+      for (final TmdbChipSpec spec in tmdbChipsFor(railId))
+        _SeeAllOption(id: spec.id, label: spec.label),
+    ];
   }
 
   @override
@@ -105,17 +238,20 @@ class _SeeAllScreenState extends State<SeeAllScreen> {
     final AppSettingsController settings = AppSettingsScope.of(context);
     final Set<String> saved =
         settings.libraryEntries.map((entry) => entry.titleId).toSet();
-    // Any source (Home row, genre grid or a future list) passes through the
-    // same Kids Mode gate.
-    final List<CatalogueEntry> base = settings.profileKidsMode
-        ? widget.entries
-            .where((CatalogueEntry entry) => !entry.title.adultRated)
-            .toList(growable: false)
-        : widget.entries;
+    final bool remote = widget.remote;
+    // Any local source (Home row, genre grid) passes through the same Kids
+    // Mode gate. Remote results were already gated by the provider.
+    final List<CatalogueEntry> base = remote
+        ? _remoteEntries
+        : settings.profileKidsMode
+            ? widget.entries
+                .where((CatalogueEntry entry) => !entry.title.adultRated)
+                .toList(growable: false)
+            : widget.entries;
     final ContentType? type = _type;
     final String? railId = widget.railId;
     final DateTime now = DateTime.now();
-    final List<RailChip> chips = type == null || railId == null
+    final List<RailChip> chips = remote || type == null || railId == null
         ? const <RailChip>[]
         : availableRailChipsFor(
             type,
@@ -130,17 +266,41 @@ class _SeeAllScreenState extends State<SeeAllScreen> {
         orElse: () => chips.first,
       );
     }
-    final List<CatalogueEntry> visible =
-        selectedChip == null || selectedChip.isAll
-            ? base
-            : base
-                .where(
-                  (CatalogueEntry entry) =>
-                      selectedChip!.matches(entry.title, now: now),
-                )
-                .toList(growable: false);
-    final List<CatalogueEntry> filtered =
-        applyContentFilters(visible, _filters, now: now);
+    final List<_SeeAllOption> options = remote
+        ? _remoteOptions()
+        : <_SeeAllOption>[
+            for (final RailChip chip in chips)
+              _SeeAllOption(id: chip.id, label: chip.label),
+          ];
+    _SeeAllOption? selectedOption;
+    if (options.isNotEmpty) {
+      selectedOption = options.firstWhere(
+        (_SeeAllOption option) => option.id == _segmentId,
+        orElse: () => options.first,
+      );
+    }
+    final List<CatalogueEntry> visible;
+    final List<CatalogueEntry> filtered;
+    if (remote) {
+      // TMDB already applied the chip and filters server-side; re-filtering
+      // here would hide titles whose mapped fields are intentionally partial.
+      visible = base;
+      filtered = base;
+    } else {
+      visible = selectedChip == null || selectedChip.isAll
+          ? base
+          : base
+              .where(
+                (CatalogueEntry entry) =>
+                    selectedChip!.matches(entry.title, now: now),
+              )
+              .toList(growable: false);
+      filtered = applyContentFilters(visible, _filters, now: now);
+    }
+    final bool usingPane = options.length > 1;
+    final bool canOpenFilters = remote
+        ? _remoteEntries.isNotEmpty || _filters.isActive
+        : visible.isNotEmpty;
 
     return AppPageScaffold(
       key: const ValueKey<String>('see-all-screen'),
@@ -149,7 +309,8 @@ class _SeeAllScreenState extends State<SeeAllScreen> {
         IconButton(
           key: const ValueKey<String>('see-all-filter'),
           tooltip: 'Filters',
-          onPressed: visible.isEmpty ? null : () => _openFilters(visible),
+          onPressed:
+              canOpenFilters ? () => _openFilters(visible) : null,
           icon: Badge(
             isLabelVisible: _filters.activeCount > 0,
             label: Text('${_filters.activeCount}'),
@@ -159,7 +320,7 @@ class _SeeAllScreenState extends State<SeeAllScreen> {
         const SizedBox(width: AppSpacing.x2),
       ],
       body: LocalLoader(
-        child: base.isEmpty
+        child: !remote && base.isEmpty
             ? const AppEmptyView(
                 icon: Icons.grid_off_rounded,
                 title: 'Nothing to show',
@@ -170,7 +331,7 @@ class _SeeAllScreenState extends State<SeeAllScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   const SizedBox(height: AppSpacing.x2),
-                  if (chips.length > 1)
+                  if (usingPane)
                     Expanded(
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(
@@ -189,9 +350,10 @@ class _SeeAllScreenState extends State<SeeAllScreen> {
                                 AppSizes.seeAllOptionPaneWidth,
                               ),
                               child: _SeeAllOptionPane(
-                                chips: chips,
-                                selectedId: selectedChip?.id ?? chips.first.id,
-                                onSelected: _selectChip,
+                                options: options,
+                                selectedId:
+                                    selectedOption?.id ?? options.first.id,
+                                onSelected: _selectOption,
                               ),
                             ),
                             const SizedBox(width: AppSizes.seeAllOptionGap),
@@ -204,6 +366,7 @@ class _SeeAllScreenState extends State<SeeAllScreen> {
                                 saved,
                                 filterBarPadding: EdgeInsets.zero,
                                 gridHorizontalPadding: 0,
+                                remote: remote,
                               ),
                             ),
                           ],
@@ -220,6 +383,7 @@ class _SeeAllScreenState extends State<SeeAllScreen> {
                         saved,
                         filterBarPadding: null,
                         gridHorizontalPadding: AppSizes.seeAllSideMargin,
+                        remote: remote,
                       ),
                     ),
                 ],
@@ -236,7 +400,10 @@ class _SeeAllScreenState extends State<SeeAllScreen> {
     Set<String> saved, {
     required EdgeInsets? filterBarPadding,
     required double gridHorizontalPadding,
+    required bool remote,
   }) {
+    final bool firstLoad = remote && _remoteLoading && filtered.isEmpty;
+    final bool empty = !firstLoad && filtered.isEmpty;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
@@ -251,18 +418,53 @@ class _SeeAllScreenState extends State<SeeAllScreen> {
           ),
         ),
         Expanded(
-          child: filtered.isEmpty
-              ? AppEmptyView(
-                  icon: Icons.filter_alt_off_rounded,
-                  title: 'No titles match these filters',
-                  message: 'Reset the filters to see all '
-                      '${visible.length} local '
-                      '${visible.length == 1 ? 'title' : 'titles'}.',
-                  actionLabel: 'Reset filters',
-                  onAction: _resetFilters,
-                )
-              : _grid(
-                  context, settings, filtered, saved, gridHorizontalPadding),
+          child: firstLoad
+              ? const ListSkeleton(rows: 3)
+              : empty
+                  ? AppEmptyView(
+                      icon: remote
+                          ? Icons.cloud_off_rounded
+                          : Icons.filter_alt_off_rounded,
+                      title: remote
+                          ? 'No live titles match'
+                          : 'No titles match these filters',
+                      message: remote
+                          ? 'TMDB returned nothing for this option and filter '
+                              'combination. Change the filters or pick another '
+                              'option.'
+                          : 'Reset the filters to see all '
+                              '${visible.length} local '
+                              '${visible.length == 1 ? 'title' : 'titles'}.',
+                      actionLabel:
+                          _filters.isActive ? 'Reset filters' : null,
+                      onAction: _filters.isActive ? _resetFilters : null,
+                    )
+                  : Column(
+                      children: <Widget>[
+                        Expanded(
+                          child: remote
+                              ? NotificationListener<ScrollNotification>(
+                                  onNotification: _onRemoteScroll,
+                                  child: _grid(
+                                    context,
+                                    settings,
+                                    filtered,
+                                    saved,
+                                    gridHorizontalPadding,
+                                  ),
+                                )
+                              : _grid(
+                                  context,
+                                  settings,
+                                  filtered,
+                                  saved,
+                                  gridHorizontalPadding,
+                                ),
+                        ),
+                        if (remote && _remoteLoadingMore)
+                          const LinearProgressIndicator(minHeight: 2),
+                      ],
+                    ),
         ),
       ],
     );
@@ -346,39 +548,51 @@ SeeAllScreen seeAllForGenre(
   String genre,
   ContentType type, {
   ContentFilters filters = const ContentFilters(),
+  bool remote = false,
 }) {
   final List<CatalogueEntry> entries =
-      MockCatalogue.forGenre(genre, type: type);
+      remote ? const <CatalogueEntry>[] : MockCatalogue.forGenre(genre, type: type);
   return SeeAllScreen(
     title: '$genre · ${type.label}',
     entries: entries,
     initialFilters: filters,
     type: type,
     filterKey: 's11:${type.name}:genre:$genre',
+    remote: remote,
+    tmdbGenre: remote ? genre : null,
   );
+}
+
+/// One option in See All's left pane. Local chips and live TMDB chips share
+/// the same quiet row; only their source query differs.
+class _SeeAllOption {
+  const _SeeAllOption({required this.id, required this.label});
+
+  final String id;
+  final String label;
 }
 
 /// CR-59: the narrow left pane. Labels wrap to two lines, the selected row
 /// keeps a quiet accent indicator, and only the indicator/background animate.
 class _SeeAllOptionPane extends StatelessWidget {
   const _SeeAllOptionPane({
-    required this.chips,
+    required this.options,
     required this.selectedId,
     required this.onSelected,
   });
 
-  final List<RailChip> chips;
+  final List<_SeeAllOption> options;
   final String selectedId;
-  final ValueChanged<RailChip> onSelected;
+  final ValueChanged<_SeeAllOption> onSelected;
 
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
     return ListView.builder(
       padding: const EdgeInsets.only(bottom: AppSpacing.x8),
-      itemCount: chips.length,
+      itemCount: options.length,
       itemBuilder: (BuildContext context, int index) {
-        final RailChip chip = chips[index];
+        final _SeeAllOption chip = options[index];
         final bool selected = chip.id == selectedId;
         return Padding(
           padding: const EdgeInsets.only(bottom: AppSpacing.x1),

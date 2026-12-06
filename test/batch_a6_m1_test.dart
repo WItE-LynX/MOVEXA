@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:movexa/core/content/content_filters.dart';
 import 'package:movexa/core/content/content_type.dart';
 import 'package:movexa/core/network/network_allowlist.dart';
 import 'package:movexa/features/home/models/home_models.dart';
@@ -955,6 +956,16 @@ class _FakeProvider implements MetadataProvider {
   bool get supportsMoviesAndSeries => supported;
 
   @override
+  Future<List<MediaTitle>> rail(
+    String railId, {
+    String chipId = 'all',
+    int page = 1,
+    bool kidsMode = false,
+    ContentFilters filters = const ContentFilters(),
+  }) async =>
+      const <MediaTitle>[];
+
+  @override
   Future<HomeFeed> home(ContentType type, {bool kidsMode = false}) async =>
       const HomeFeed(
         mode: ContentType.movieTv,
@@ -987,6 +998,15 @@ class _FakeProvider implements MetadataProvider {
     String sort = 'POPULARITY_DESC',
     int page = 1,
     bool kidsMode = false,
+    List<String> formats = const <String>[],
+    List<String> countries = const <String>[],
+    List<String> originalLanguages = const <String>[],
+    List<String> statuses = const <String>[],
+    List<String> excludedGenres = const <String>[],
+    int? yearFrom,
+    int? yearTo,
+    int? runtimeMin,
+    int? runtimeMax,
   }) async =>
       const <MediaTitle>[];
 

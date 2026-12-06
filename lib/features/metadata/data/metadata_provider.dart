@@ -1,3 +1,4 @@
+import '../../../core/content/content_filters.dart';
 import '../../../core/content/content_type.dart';
 import '../../home/models/home_models.dart';
 import 'anilist_models.dart';
@@ -28,7 +29,30 @@ abstract class MetadataProvider {
     String sort = 'POPULARITY_DESC',
     int page = 1,
     bool kidsMode = false,
+    List<String> formats = const <String>[],
+    List<String> countries = const <String>[],
+    List<String> originalLanguages = const <String>[],
+    List<String> statuses = const <String>[],
+    List<String> excludedGenres = const <String>[],
+    int? yearFrom,
+    int? yearTo,
+    int? runtimeMin,
+    int? runtimeMax,
   });
+
+  /// CR-74: a Home rail chip backed by its own endpoint/query. Providers that
+  /// cannot back the rail return an empty list and the chip is hidden.
+  ///
+  /// [filters] is only used by See All: the sheet's choices are merged into the
+  /// chip's own query so a chip never silently drops a filter.
+  Future<List<MediaTitle>> rail(
+    String railId, {
+    String chipId = 'all',
+    int page = 1,
+    bool kidsMode = false,
+    ContentFilters filters = const ContentFilters(),
+  }) async =>
+      const <MediaTitle>[];
 
   Future<TitleMetadataBundle?> details(String id, {bool kidsMode = false});
 

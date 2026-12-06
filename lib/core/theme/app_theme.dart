@@ -1041,7 +1041,7 @@ class AppDurations {
   static const Duration backgroundCrossfade = Duration(milliseconds: 700);
   static const Duration heroRotation = Duration(seconds: 5);
   static const Duration skeletonPulse = Duration(milliseconds: 900);
-  static const Duration searchDebounce = Duration(milliseconds: 250);
+  static const Duration searchDebounce = Duration(milliseconds: 400);
   static const Duration errorBanner = Duration(milliseconds: 4000);
 
   /// CR-17: live stat count-up `[DERIVED]` from the kit normal duration.

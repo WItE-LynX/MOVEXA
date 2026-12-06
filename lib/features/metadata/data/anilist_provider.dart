@@ -1,3 +1,4 @@
+import '../../../core/content/content_filters.dart';
 import '../../../core/content/content_type.dart';
 import '../../../core/content/rail_catalogue.dart';
 import '../../catalogue/data/mock_catalogue.dart';
@@ -21,6 +22,16 @@ class AniListProvider implements MetadataProvider {
 
   @override
   bool get supportsMoviesAndSeries => false;
+
+  @override
+  Future<List<MediaTitle>> rail(
+    String railId, {
+    String chipId = 'all',
+    int page = 1,
+    bool kidsMode = false,
+    ContentFilters filters = const ContentFilters(),
+  }) async =>
+      const <MediaTitle>[];
 
   @override
   Future<HomeFeed> home(ContentType type, {bool kidsMode = false}) async {
@@ -142,6 +153,15 @@ class AniListProvider implements MetadataProvider {
     String sort = 'POPULARITY_DESC',
     int page = 1,
     bool kidsMode = false,
+    List<String> formats = const <String>[],
+    List<String> countries = const <String>[],
+    List<String> originalLanguages = const <String>[],
+    List<String> statuses = const <String>[],
+    List<String> excludedGenres = const <String>[],
+    int? yearFrom,
+    int? yearTo,
+    int? runtimeMin,
+    int? runtimeMax,
   }) async {
     final String cacheKey = 'browse:${type.name}:${kidsMode ? 'kids' : 'all'}:'
         '${genres.join(',')}|${tags.join(',')}|${format ?? ''}|${status ?? ''}|'

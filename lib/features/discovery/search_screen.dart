@@ -77,7 +77,7 @@ class _SearchScreenState extends State<SearchScreen> {
   void _onQueryChanged(String value) {
     setState(() => _query = value);
     _debounce?.cancel();
-    if (value.trim().isEmpty) {
+    if (value.trim().length < 2) {
       setState(() {
         _results = const <CatalogueEntry>[];
         _loading = false;
@@ -90,26 +90,38 @@ class _SearchScreenState extends State<SearchScreen> {
 
   Future<void> _run(String value) async {
     final String query = value.trim();
-    if (query.isEmpty) return;
-    final List<CatalogueEntry> results = MockCatalogue.search(
+    // CR-74: TMDB search is scoped to a real query; one character returns
+    // nothing useful and would waste a request for every key press.
+    if (query.length < 2) return;
+    final bool moviesRemote = MetadataService.instance.moviesOnline;
+    final bool searchMovies = _universal || _type == ContentType.movieTv;
+    List<CatalogueEntry> results = MockCatalogue.search(
       query,
       type: _universal ? null : _type,
       kidsMode: _kidsMode,
     );
-    // CR-48: scoped and universal search ask AniList for Anime, Manga and
-    // Novels; Movies & Series stay local. Failure quietly keeps local hits.
+    // When TMDB is configured it owns Movies & Series. Mixing SAMPLE movie
+    // rows into live results would make the provider boundary invisible.
+    if (moviesRemote && searchMovies) {
+      results = results
+          .where((CatalogueEntry entry) => entry.contentType != ContentType.movieTv)
+          .toList();
+    }
+    // CR-48/CR-74: scoped and universal search ask the metadata layer for
+    // live results. Failure quietly keeps whatever local hits remain.
     if (MetadataService.instance.online) {
       final List<ContentType> types = _universal
           ? const <ContentType>[
               ContentType.anime,
               ContentType.manga,
               ContentType.novel,
+              ContentType.movieTv,
             ]
           : <ContentType>[_type];
       final List<List<MediaTitle>> network = await Future.wait(
         <Future<List<MediaTitle>>>[
           for (final ContentType type in types)
-            if (type != ContentType.movieTv)
+            if (type != ContentType.movieTv || moviesRemote)
               MetadataService.instance.search(
                 query,
                 type: type,
@@ -120,9 +132,11 @@ class _SearchScreenState extends State<SearchScreen> {
       final Set<String> seen = <String>{
         for (final CatalogueEntry entry in results) entry.id,
       };
-      for (int index = 0; index < network.length; index++) {
-        final ContentType type = types[index];
-        for (final MediaTitle title in network[index]) {
+      int next = 0;
+      for (final ContentType type in types) {
+        if (type == ContentType.movieTv && !moviesRemote) continue;
+        final List<MediaTitle> page = network[next++];
+        for (final MediaTitle title in page) {
           if (seen.add(title.id)) {
             results.add(CatalogueEntry(contentType: type, title: title));
           }
@@ -339,20 +353,28 @@ class _SearchScreenState extends State<SearchScreen> {
         },
       );
     }
+    if (_query.trim().length < 2) {
+      return const AppEmptyView(
+        icon: Icons.keyboard_rounded,
+        title: 'Keep typing',
+        message: 'Enter at least two characters to search. Live metadata '
+            'searches only run on a real query.',
+      );
+    }
     if (_loading) return const ListSkeleton(rows: 4);
     if (_results.isEmpty) {
       return const AppEmptyView(
         icon: Icons.search_off_rounded,
         title: 'No results',
-        message: 'Nothing in the local catalogue matches this query. Try a '
-            'title, a genre or switch to all four types.',
+        message: 'Nothing matches this query. Try a title, a genre or switch '
+            'to all four types.',
       );
     }
     if (filtered.isEmpty) {
       return AppEmptyView(
         icon: Icons.filter_alt_off_rounded,
         title: 'No results match these filters',
-        message: 'Reset the filters to see all ${_results.length} local '
+        message: 'Reset the filters to see all ${_results.length} '
             '${_results.length == 1 ? 'result' : 'results'}.',
         actionLabel: 'Reset filters',
         onAction: () => setState(() => _filters = const ContentFilters()),

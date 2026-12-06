@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../../../core/content/content_filters.dart';
 import '../../../core/content/content_type.dart';
 import '../../../core/content/rail_catalogue.dart';
 import '../../home/models/home_models.dart';
@@ -8,6 +9,7 @@ import 'metadata_provider.dart';
 import 'tmdb_client.dart';
 import 'tmdb_mapping.dart';
 import 'tmdb_models.dart';
+import 'tmdb_queries.dart';
 
 /// Batch A6 CR-73: TMDB metadata provider for Movies & Series only.
 ///
@@ -89,6 +91,316 @@ class TmdbProvider implements MetadataProvider {
     return true;
   }
 
+  /// CR-74: Home rail chips. `all` uses the rail's natural endpoint; a chip
+  /// uses discover so its country/language/genre constraints reach TMDB. Any
+  /// active See All filter also switches to discover, so a filter is never
+  /// dropped just because the chip has a handier endpoint.
+  @override
+  Future<List<MediaTitle>> rail(
+    String railId, {
+    String chipId = 'all',
+    int page = 1,
+    bool kidsMode = false,
+    ContentFilters filters = const ContentFilters(),
+  }) async {
+    final TmdbChipCriteria? criteria = tmdbChipCriteria(railId, chipId);
+    if (criteria == null) return const <MediaTitle>[];
+    final DateTime now = _clock();
+    final TmdbBrowseParams params =
+        TmdbBrowseParams.fromFilters(filters).mergeChip(criteria);
+    final String sort = filters.sort.isPopular
+        ? _railSort(railId, criteria)
+        : params.sort;
+    final List<Future<TmdbPage>> jobs = <Future<TmdbPage>>[];
+    final bool useEndpoint = chipId == 'all' && !kidsMode && !filters.isActive;
+    switch (railId) {
+      case 'nowPlaying':
+      case 'trendingNow':
+        if (useEndpoint) {
+          jobs.add(client.trending('all', page: page));
+        } else {
+          jobs.addAll(
+            await _chipDiscover(
+              criteria,
+              kidsMode: kidsMode,
+              page: page,
+              sort: sort,
+              filters: filters,
+            ),
+          );
+        }
+      case 'recentlyReleased':
+        if (useEndpoint) {
+          final DateTime from = now.subtract(const Duration(days: 45));
+          jobs.addAll(<Future<TmdbPage>>[
+            client.discover(
+              'movie',
+              filters: <String, String>{
+                'release_date.gte': _date(from),
+                'release_date.lte': _date(now),
+                'vote_count.gte': '10',
+              },
+              sort: 'primary_release_date.desc',
+              page: page,
+            ),
+            client.discover(
+              'tv',
+              filters: <String, String>{
+                'first_air_date.gte': _date(from),
+                'first_air_date.lte': _date(now),
+                'vote_count.gte': '10',
+              },
+              sort: 'first_air_date.desc',
+              page: page,
+            ),
+          ]);
+        } else {
+          jobs.addAll(
+            await _chipDiscover(
+              criteria,
+              kidsMode: kidsMode,
+              page: page,
+              sort: sort,
+              filters: filters,
+              extra: <String, String>{
+                'release_date.gte':
+                    _date(now.subtract(const Duration(days: 45))),
+                'release_date.lte': _date(now),
+                'air_date.gte': _date(now.subtract(const Duration(days: 45))),
+                'air_date.lte': _date(now),
+              },
+            ),
+          );
+        }
+      case 'airingNow':
+        if (useEndpoint) {
+          jobs.add(client.movieList('now_playing', page: page));
+          jobs.add(client.tvList('on_the_air', page: page));
+        } else {
+          jobs.addAll(
+            await _chipDiscover(
+              criteria,
+              kidsMode: kidsMode,
+              page: page,
+              sort: sort,
+              filters: filters,
+              extra: <String, String>{
+                'release_date.gte':
+                    _date(now.subtract(const Duration(days: 45))),
+                'release_date.lte': _date(now),
+                'air_date.gte': _date(now.subtract(const Duration(days: 7))),
+                'air_date.lte': _date(now),
+              },
+            ),
+          );
+        }
+      case 'trendingMovies':
+        if (useEndpoint) {
+          jobs.add(client.trending('movie', page: page));
+        } else if (chipId == 'cinemas' && !kidsMode && !filters.isActive) {
+          jobs.add(client.movieList('now_playing', page: page));
+        } else if (chipId == 'top' && !kidsMode && !filters.isActive) {
+          jobs.add(client.movieList('top_rated', page: page));
+        } else {
+          jobs.addAll(
+            await _chipDiscover(
+              criteria,
+              kidsMode: kidsMode,
+              page: page,
+              sort: sort,
+              filters: filters,
+              extra: criteria.newRelease || criteria.inCinemas
+                  ? _recentDates(now, isMovie: true)
+                  : const <String, String>{},
+            ),
+          );
+        }
+      case 'trendingSeries':
+        if (useEndpoint) {
+          jobs.add(client.trending('tv', page: page));
+        } else if (chipId == 'top' && !kidsMode && !filters.isActive) {
+          jobs.add(client.tvList('top_rated', page: page));
+        } else {
+          jobs.addAll(
+            await _chipDiscover(
+              criteria,
+              kidsMode: kidsMode,
+              page: page,
+              sort: sort,
+              filters: filters,
+              extra: criteria.newRelease
+                  ? _recentDates(now, isMovie: false)
+                  : const <String, String>{},
+            ),
+          );
+        }
+      case 'topRated':
+        if (useEndpoint) {
+          jobs.add(client.movieList('top_rated', page: page));
+          jobs.add(client.tvList('top_rated', page: page));
+        } else {
+          jobs.addAll(
+            await _chipDiscover(
+              criteria,
+              kidsMode: kidsMode,
+              page: page,
+              sort: sort,
+              filters: filters,
+              extra: const <String, String>{'vote_count.gte': '100'},
+            ),
+          );
+        }
+      case 'upcoming':
+        if (useEndpoint) {
+          jobs.add(client.movieList('upcoming', page: page));
+          jobs.add(
+            client.discover(
+              'tv',
+              filters: <String, String>{
+                'first_air_date.gte':
+                    _date(now.add(const Duration(days: 1))),
+              },
+              sort: 'first_air_date.asc',
+              page: page,
+            ),
+          );
+        } else {
+          jobs.addAll(
+            await _chipDiscover(
+              criteria,
+              kidsMode: kidsMode,
+              page: page,
+              sort: sort,
+              filters: filters,
+              extra: <String, String>{
+                'release_date.gte': _date(now),
+                'first_air_date.gte':
+                    _date(now.add(const Duration(days: 1))),
+              },
+            ),
+          );
+        }
+      case 'recommended':
+        if (useEndpoint) {
+          jobs.add(client.trending('all', window: 'week', page: page));
+        } else {
+          jobs.addAll(
+            await _chipDiscover(
+              criteria,
+              kidsMode: kidsMode,
+              page: page,
+              sort: sort,
+              filters: filters,
+            ),
+          );
+        }
+      default:
+        return const <MediaTitle>[];
+    }
+    if (jobs.isEmpty) return const <MediaTitle>[];
+    final List<TmdbPage> pages = await Future.wait(jobs);
+    return _mapRailPages(pages, kidsMode: kidsMode);
+  }
+
+  String _railSort(String railId, TmdbChipCriteria criteria) {
+    if (criteria.topRated || railId == 'topRated') return 'RATING';
+    if (railId == 'recentlyReleased' || railId == 'upcoming') return 'NEWEST';
+    return 'POPULARITY_DESC';
+  }
+
+  Future<List<Future<TmdbPage>>> _chipDiscover(
+    TmdbChipCriteria criteria, {
+    required bool kidsMode,
+    required int page,
+    required String sort,
+    required ContentFilters filters,
+    Map<String, String> extra = const <String, String>{},
+  }) async {
+    final TmdbBrowseParams params =
+        TmdbBrowseParams.fromFilters(filters).mergeChip(criteria);
+    final ({bool movie, bool tv}) targets = _targets(null, params.formats);
+    final List<Future<TmdbPage>> jobs = <Future<TmdbPage>>[];
+    Future<void> add(bool isMovie) async {
+      final Map<String, String> query = await _filters(
+        isMovie: isMovie,
+        genres: params.genres,
+        kidsMode: kidsMode,
+        countries: params.countries,
+        originalLanguages: params.originalLanguages,
+        statuses: params.statuses,
+        excludedGenres: params.excludedGenres,
+        sort: sort,
+        yearFrom: params.yearFrom,
+        yearTo: params.yearTo,
+        runtimeMin: params.runtimeMin,
+        runtimeMax: params.runtimeMax,
+        minScore: params.minScore.round(),
+      );
+      if (criteria.inCinemas) query['with_release_type'] = '2|3';
+      // TMDB tolerates unknown parameters, but sending TV air-date keys to a
+      // movie discover (or movie release keys to TV) makes the mapping doc
+      // ambiguous. Only the target's own date keys survive.
+      for (final MapEntry<String, String> entry in extra.entries) {
+        if (isMovie &&
+            (entry.key.startsWith('air_date') ||
+                entry.key.startsWith('first_air_date'))) {
+          continue;
+        }
+        if (!isMovie && entry.key.startsWith('release_date')) continue;
+        query[entry.key] = entry.value;
+      }
+      jobs.add(
+        client.discover(
+          isMovie ? 'movie' : 'tv',
+          filters: query,
+          sort: _sortFor(sort, isMovie: isMovie),
+          page: page,
+        ),
+      );
+    }
+
+    if (targets.movie) await add(true);
+    if (targets.tv) await add(false);
+    return jobs;
+  }
+
+  Map<String, String> _recentDates(DateTime now, {required bool isMovie}) {
+    final DateTime from = now.subtract(const Duration(days: 45));
+    return <String, String>{
+      if (isMovie) ...<String, String>{
+        'release_date.gte': _date(from),
+        'release_date.lte': _date(now),
+      } else ...<String, String>{
+        'first_air_date.gte': _date(from),
+        'first_air_date.lte': _date(now),
+      },
+    };
+  }
+
+  Future<List<MediaTitle>> _mapRailPages(
+    List<TmdbPage> pages, {
+    required bool kidsMode,
+  }) async {
+    final Map<int, String> movieGenres = await _genreNames(isMovie: true);
+    final Map<int, String> tvGenres = await _genreNames(isMovie: false);
+    final List<MediaTitle> out = <MediaTitle>[];
+    final Set<String> seen = <String>{};
+    for (final TmdbPage result in pages) {
+      for (final TmdbTitle title in result.results) {
+        if (!seen.add(tmdbId(title.mediaType, title.id))) continue;
+        final MediaTitle media = mapTmdbTitle(
+          title,
+          genreNames: title.isMovie ? movieGenres : tvGenres,
+          kidsMode: kidsMode,
+        );
+        if (media.title.isEmpty) continue;
+        if (kidsMode && !_kidListEntry(title, media)) continue;
+        out.add(media);
+      }
+    }
+    return out;
+  }
+
   Future<void> _loadStandardRails(Map<String, List<TmdbTitle>> out) async {
     final List<Future<void>> jobs = <Future<void>>[
       _put(out, 'nowPlaying', () async {
@@ -147,12 +459,14 @@ class TmdbProvider implements MetadataProvider {
         return _merge(pages);
       }),
       _put(out, 'upcoming', () async {
+        final DateTime now = _clock();
         final List<TmdbPage> pages = await Future.wait(<Future<TmdbPage>>[
           client.movieList('upcoming'),
           client.discover(
             'tv',
             filters: <String, String>{
-              'first_air_date.gte': _date(_clock()),
+              'first_air_date.gte':
+                  _date(now.add(const Duration(days: 1))),
             },
           ),
         ]);
@@ -190,6 +504,7 @@ class TmdbProvider implements MetadataProvider {
 
     final DateTime now = _clock();
     final String today = _date(now);
+    final String tomorrow = _date(now.add(const Duration(days: 1)));
     final String monthAgo = _date(now.subtract(const Duration(days: 45)));
     await Future.wait(<Future<void>>[
       _put(
@@ -257,7 +572,7 @@ class TmdbProvider implements MetadataProvider {
                   'primary_release_date.gte': today,
                 }, 'popularity.desc'),
                 await tv(<String, String>{
-                  'first_air_date.gte': today,
+                  'first_air_date.gte': tomorrow,
                 }, 'popularity.desc'),
               ])),
       _put(
@@ -375,12 +690,20 @@ class TmdbProvider implements MetadataProvider {
     String sort = 'POPULARITY_DESC',
     int page = 1,
     bool kidsMode = false,
+    List<String> formats = const <String>[],
+    List<String> countries = const <String>[],
+    List<String> originalLanguages = const <String>[],
+    List<String> statuses = const <String>[],
+    List<String> excludedGenres = const <String>[],
+    int? yearFrom,
+    int? yearTo,
+    int? runtimeMin,
+    int? runtimeMax,
   }) async {
     if (type != ContentType.movieTv) return const <MediaTitle>[];
-    final bool? watchMovie = _movieTarget(format);
-    final bool? watchTv = _tvTarget(format);
+    final ({bool movie, bool tv}) targets = _targets(format, formats);
     final List<Future<TmdbPage>> jobs = <Future<TmdbPage>>[];
-    if (watchMovie != false) {
+    if (targets.movie) {
       jobs.add(
         client.discover(
           'movie',
@@ -392,13 +715,22 @@ class TmdbProvider implements MetadataProvider {
             minScore: minScore,
             country: country,
             kidsMode: kidsMode,
+            countries: countries,
+            originalLanguages: originalLanguages,
+            statuses: statuses,
+            excludedGenres: excludedGenres,
+            sort: sort,
+            yearFrom: yearFrom,
+            yearTo: yearTo,
+            runtimeMin: runtimeMin,
+            runtimeMax: runtimeMax,
           ),
           sort: _sortFor(sort, isMovie: true),
           page: page,
         ),
       );
     }
-    if (watchTv != false) {
+    if (targets.tv) {
       jobs.add(
         client.discover(
           'tv',
@@ -410,12 +742,22 @@ class TmdbProvider implements MetadataProvider {
             minScore: minScore,
             country: country,
             kidsMode: kidsMode,
+            countries: countries,
+            originalLanguages: originalLanguages,
+            statuses: statuses,
+            excludedGenres: excludedGenres,
+            sort: sort,
+            yearFrom: yearFrom,
+            yearTo: yearTo,
+            runtimeMin: runtimeMin,
+            runtimeMax: runtimeMax,
           ),
           sort: _sortFor(sort, isMovie: false),
           page: page,
         ),
       );
     }
+    if (jobs.isEmpty) return const <MediaTitle>[];
     final List<TmdbPage> pages = await Future.wait(jobs);
     final Map<int, String> movieGenres = await _genreNames(isMovie: true);
     final Map<int, String> tvGenres = await _genreNames(isMovie: false);
@@ -437,16 +779,15 @@ class TmdbProvider implements MetadataProvider {
     return out;
   }
 
-  bool? _movieTarget(String? format) {
-    if (format == null || format.isEmpty) return null;
-    if (format == 'Movie') return true;
-    return false;
-  }
-
-  bool? _tvTarget(String? format) {
-    if (format == null || format.isEmpty) return null;
-    if (format == 'Movie') return false;
-    return true;
+  ({bool movie, bool tv}) _targets(String? format, List<String> formats) {
+    if (formats.isNotEmpty) {
+      final bool movie = formats.contains('Movie');
+      final bool tv = formats.any((String value) => value != 'Movie');
+      if (movie || tv) return (movie: movie, tv: tv);
+    }
+    if (format == null || format.isEmpty) return (movie: true, tv: true);
+    if (format == 'Movie') return (movie: true, tv: false);
+    return (movie: false, tv: true);
   }
 
   Future<Map<String, String>> _filters({
@@ -457,23 +798,58 @@ class TmdbProvider implements MetadataProvider {
     int? minScore,
     String? country,
     required bool kidsMode,
+    List<String> countries = const <String>[],
+    List<String> originalLanguages = const <String>[],
+    List<String> statuses = const <String>[],
+    List<String> excludedGenres = const <String>[],
+    String sort = 'POPULARITY_DESC',
+    int? yearFrom,
+    int? yearTo,
+    int? runtimeMin,
+    int? runtimeMax,
   }) async {
     final Map<String, String> filters = <String, String>{};
     if (kidsMode) filters.addAll(_kidFilters(isMovie: isMovie));
     if (genres.isNotEmpty) {
       final Map<int, String> names = await _genreNames(isMovie: isMovie);
-      final List<String> ids = <String>[
+      final Set<String> ids = <String>{
         for (final MapEntry<int, String> entry in names.entries)
           if (genres.any(
             (String genre) => genre.toLowerCase() == entry.value.toLowerCase(),
           ))
             '${entry.key}',
-      ];
-      if (ids.isNotEmpty) filters['with_genres'] = ids.join(',');
+      };
+      if (ids.isNotEmpty) filters['with_genres'] = ids.join('|');
     }
-    if (status != null && status.isNotEmpty) {
+    if (excludedGenres.isNotEmpty) {
+      final Map<int, String> names = await _genreNames(isMovie: isMovie);
+      final Set<String> ids = <String>{
+        for (final MapEntry<int, String> entry in names.entries)
+          if (excludedGenres.any(
+            (String genre) => genre.toLowerCase() == entry.value.toLowerCase(),
+          ))
+            '${entry.key}',
+      };
+      if (ids.isNotEmpty) {
+        // Keep Kids Mode's Horror exclusion when the sheet excludes more.
+        final Set<String> omitted = <String>{
+          ...?(filters['without_genres']?.split(',')),
+          ...ids,
+        };
+        filters['without_genres'] = omitted.join(',');
+      }
+    }
+    final Set<String> statusCodes = <String>{
+      for (final String value in statuses)
+        if (_statusCode(value, isMovie: isMovie) != null)
+          _statusCode(value, isMovie: isMovie)!,
+    };
+    if (statusCodes.isEmpty && status != null && status.isNotEmpty) {
       final String? code = _statusCode(status, isMovie: isMovie);
-      if (code != null) filters['with_status'] = code;
+      if (code != null) statusCodes.add(code);
+    }
+    if (statusCodes.isNotEmpty) {
+      filters['with_status'] = statusCodes.join('|');
     }
     if (seasonYear != null) {
       filters[isMovie ? 'primary_release_year' : 'first_air_date_year'] =
@@ -482,9 +858,38 @@ class TmdbProvider implements MetadataProvider {
     if (minScore != null && minScore > 0) {
       filters['vote_average.gte'] = '${minScore.clamp(0, 10)}';
     }
+    final Set<String> countryCodes = <String>{
+      for (final String value in countries)
+        if (tmdbCountryCode(value) != null) tmdbCountryCode(value)!,
+    };
     if (country != null && country.isNotEmpty) {
       final String? code = tmdbCountryCode(country);
-      if (code != null) filters['with_origin_country'] = code;
+      if (code != null) countryCodes.add(code);
+    }
+    if (countryCodes.isNotEmpty) {
+      filters['with_origin_country'] = countryCodes.join('|');
+    }
+    final Set<String> languages = <String>{
+      for (final String value in originalLanguages)
+        if (tmdbLanguageCode(value) != null) tmdbLanguageCode(value)!,
+    };
+    if (languages.isNotEmpty) {
+      filters['with_original_language'] = languages.join('|');
+    }
+    final String dateField =
+        isMovie ? 'primary_release_date' : 'first_air_date';
+    if (yearFrom != null) filters['$dateField.gte'] = '$yearFrom-01-01';
+    if (yearTo != null) filters['$dateField.lte'] = '$yearTo-12-31';
+    if (runtimeMin != null && runtimeMin > 0) {
+      filters['with_runtime.gte'] = '$runtimeMin';
+    }
+    if (runtimeMax != null && runtimeMax > 0) {
+      filters['with_runtime.lte'] = '$runtimeMax';
+    }
+    if (_sortFor(sort, isMovie: isMovie) == 'vote_average.desc' &&
+        !filters.containsKey('vote_count.gte')) {
+      // Rating sorts need a vote floor or TMDB returns obscure 10.0 titles.
+      filters['vote_count.gte'] = '50';
     }
     return filters;
   }
@@ -492,13 +897,14 @@ class TmdbProvider implements MetadataProvider {
   String? _statusCode(String status, {required bool isMovie}) {
     switch (status.toLowerCase()) {
       case 'completed':
+      case 'finished':
       case 'released':
         return isMovie ? '5' : '3';
       case 'airing':
       case 'ongoing':
         return isMovie ? null : '0';
       case 'upcoming':
-        return isMovie ? '3' : '1';
+        return isMovie ? '2|3|4' : '1|2';
       case 'cancelled':
       case 'canceled':
         return isMovie ? '6' : '4';
@@ -525,6 +931,11 @@ class TmdbProvider implements MetadataProvider {
       case 'TITLE_ASC':
       case 'AZ':
         return isMovie ? 'original_title.asc' : 'original_name.asc';
+      case 'TRENDING':
+      case 'TRENDING_DESC':
+        return 'popularity.desc';
+      case 'POPULAR':
+      case 'POPULARITY_DESC':
       default:
         return 'popularity.desc';
     }

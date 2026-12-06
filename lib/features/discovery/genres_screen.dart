@@ -39,7 +39,9 @@ class _GenresScreenState extends State<GenresScreen> {
   bool _genreRequested = false;
 
   void _loadNetworkGenres(ContentType type) {
-    if (_genreRequested || type == ContentType.movieTv) return;
+    // A6 only configures TMDB, which serves Movies & Series. Anime, Manga and
+    // Novels keep the local genre vocabulary (AniList stays disabled).
+    if (_genreRequested || type != ContentType.movieTv) return;
     _genreRequested = true;
     _genreType = type;
     MetadataService.instance.genres().then((List<String> genres) {
@@ -48,7 +50,10 @@ class _GenresScreenState extends State<GenresScreen> {
     });
   }
 
-  Future<void> _openFilters(List<CatalogueEntry> entries) async {
+  Future<void> _openFilters(
+    List<CatalogueEntry> entries, {
+    required bool remote,
+  }) async {
     final ContentFilters? result = await showContentFilterSheet(
       context,
       initial: _filters,
@@ -56,6 +61,7 @@ class _GenresScreenState extends State<GenresScreen> {
       type: AppSettingsScope.of(context).contentType,
       title: 'Filter genres',
       presetKey: 'genres:${AppSettingsScope.of(context).contentType.name}',
+      remote: remote,
     );
     if (!mounted || result == null) return;
     setState(() => _filters = result);
@@ -73,17 +79,24 @@ class _GenresScreenState extends State<GenresScreen> {
       _genreType = type;
     }
     _loadNetworkGenres(type);
-    final List<CatalogueEntry> all = MockCatalogue.visibleAll(
-      kidsMode: kidsMode,
-    ).where((CatalogueEntry entry) => entry.contentType == type).toList(
-          growable: false,
-        );
+    final bool remote =
+        type == ContentType.movieTv && MetadataService.instance.moviesOnline;
+    final List<CatalogueEntry> all = remote
+        ? const <CatalogueEntry>[]
+        : MockCatalogue.visibleAll(kidsMode: kidsMode)
+            .where((CatalogueEntry entry) => entry.contentType == type)
+            .toList(growable: false);
     final List<CatalogueEntry> filtered =
         applyContentFilters(all, _filters, now: DateTime.now());
-    final List<String> genres = <String>{
-      for (final CatalogueEntry entry in filtered) ...entry.title.genres,
-      ..._networkGenres,
-    }.toList()
+    final List<String> genres = (remote
+            ? _networkGenres
+            : <String>{
+                for (final CatalogueEntry entry in filtered)
+                  ...entry.title.genres,
+                ..._networkGenres,
+              }.toList())
+        .toSet()
+        .toList()
       ..sort();
 
     return AppPageScaffold(
@@ -93,7 +106,7 @@ class _GenresScreenState extends State<GenresScreen> {
         IconButton(
           key: const ValueKey<String>('genres-filter'),
           tooltip: 'Filters',
-          onPressed: () => _openFilters(all),
+          onPressed: () => _openFilters(all, remote: remote),
           icon: Badge(
             isLabelVisible: _filters.activeCount > 0,
             label: Text('${_filters.activeCount}'),
@@ -118,10 +131,10 @@ class _GenresScreenState extends State<GenresScreen> {
             const SizedBox(height: AppSpacing.x2),
             ContentFilterBar(
               filters: _filters,
-              count: filtered.length,
+              count: remote ? null : filtered.length,
               onChanged: (ContentFilters next) =>
                   setState(() => _filters = next),
-              onOpen: () => _openFilters(all),
+              onOpen: () => _openFilters(all, remote: remote),
             ),
             Expanded(
               child: genres.isEmpty
@@ -131,9 +144,11 @@ class _GenresScreenState extends State<GenresScreen> {
                           ? 'No genres match these filters'
                           : 'No genres',
                       message: _filters.isActive
-                          ? 'Reset the filters to see the full local genre '
-                              'set.'
-                          : 'This section has no local genre metadata yet.',
+                          ? 'Reset the filters to see the full genre set.'
+                          : remote
+                              ? 'TMDB did not return a genre list. Check the '
+                                  'connection or the metadata setting.'
+                              : 'This section has no local genre metadata yet.',
                       actionLabel: _filters.isActive ? 'Reset filters' : null,
                       onAction: _filters.isActive
                           ? () => setState(
@@ -158,12 +173,14 @@ class _GenresScreenState extends State<GenresScreen> {
                       ),
                       itemBuilder: (BuildContext context, int index) {
                         final String genre = genres[index];
-                        final int count = filtered
-                            .where(
-                              (CatalogueEntry entry) =>
-                                  entry.title.genres.contains(genre),
-                            )
-                            .length;
+                        final int count = remote
+                            ? -1
+                            : filtered
+                                .where(
+                                  (CatalogueEntry entry) =>
+                                      entry.title.genres.contains(genre),
+                                )
+                                .length;
                         final List<Color> art = GenresScreen.artFor(
                           type,
                           index,
@@ -181,6 +198,7 @@ class _GenresScreenState extends State<GenresScreen> {
                                   genre,
                                   type,
                                   filters: _filters,
+                                  remote: remote,
                                 ),
                               ),
                             );
@@ -258,7 +276,9 @@ class _GenreTile extends StatelessWidget {
                       style: AppText.headline,
                     ),
                     Text(
-                      '$count ${count == 1 ? 'title' : 'titles'}',
+                      count < 0
+                          ? 'Browse titles'
+                          : '$count ${count == 1 ? 'title' : 'titles'}',
                       style: AppText.pill.copyWith(
                         color: palette.textSecondary,
                         fontWeight: FontWeight.w400,

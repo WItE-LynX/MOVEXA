@@ -83,33 +83,33 @@ commit.
 
 ## M2 checklist — CR-74 rails, search, genres, filters
 
-- [ ] `main()` wires `TmdbProvider` only when the compile-time token is non-empty; without it,
+- [x] `main()` wires `TmdbProvider` only when the compile-time token is non-empty; without it,
       `MetadataService` stays unconfigured and every Movies & Series surface keeps SAMPLE.
-- [ ] SAMPLE remains the offline and no-token fallback and is labelled SAMPLE in debug builds only.
-- [ ] Home keeps the nine CR-57 rails and chips in the same order: Now Playing; Recently Released;
+- [x] SAMPLE remains the offline and no-token fallback and is labelled SAMPLE in debug builds only.
+- [x] Home keeps the nine CR-57 rails and chips in the same order: Now Playing; Recently Released;
       Airing Now; Trending Now; Trending Movies; Trending TV Series; Top Rated; Upcoming;
       Recommended For You. Watch List/Continue stays first and outside the nine.
-- [ ] Every chip is backed by a real query; `docs/TMDB_MAPPING.md` records rail \| chip \| endpoint
+- [x] Every chip is backed by a real query; `docs/TMDB_MAPPING.md` records rail \| chip \| endpoint
       \| parameters. A chip real data cannot back is hidden, never faked.
-- [ ] Now Playing uses `trending/all/day` as the documented proxy; Recently Released/Airing Now use
+- [x] Now Playing uses `trending/all/day` as the documented proxy; Recently Released/Airing Now use
       discover plus `now_playing`/`on_the_air`; Trending Movies/TV use the brief's language, country
       and genre mappings; Top Rated/Upcoming use top-rated/upcoming (TV upcoming by
-      `first_air_date.gte`); Recommended uses local library genres then trending.
-- [ ] Scoped search in Movies and Series uses `search/multi`, debounced about 400 ms, minimum 2
+      `first_air_date.gte` tomorrow); Recommended uses local library genres then trending.
+- [x] Scoped search in Movies and Series uses `search/multi`, debounced about 400 ms, minimum 2
       characters, movies and TV only.
-- [ ] Universal search merges TMDB results with the other types, grouped by type, without changing
+- [x] Universal search merges TMDB results with the other types, grouped by type, without changing
       the app-wide content selection.
-- [ ] Genres screen uses the TMDB genre lists and the existing per-type tile art.
-- [ ] Filters V3 for this type: Sort, Year, Status, Minimum score, Format, Genres, Original
+- [x] Genres screen uses the TMDB genre lists and the existing per-type tile art.
+- [x] Filters V3 for this type: Sort, Year, Status, Minimum score, Format, Genres, Original
       language, Country, Length. Season and Audio language hidden. Apply count, chips, Reset,
       persistence and two-pane See All keep working.
-- [ ] Kids Mode: G/PG/TV-Y/TV-Y7/TV-G/TV-PG and equivalents only; unknown certification hidden;
+- [x] Kids Mode: G/PG/TV-Y/TV-Y7/TV-G/TV-PG and equivalents only; unknown certification hidden;
       Horror and similar genres and the adult flag excluded.
-- [ ] Lists work from cache offline; next page prefetched at ~70% scroll; upcoming rail images
+- [x] Lists work from cache offline; next page prefetched at ~70% scroll; upcoming rail images
       precached at display size.
-- [ ] Tests for every rail/chip mapping, both search modes, every filter, Kids Mode, empty/error/
+- [x] Tests for every rail/chip mapping, both search modes, every filter, Kids Mode, empty/error/
       offline states, and the SAMPLE fallback.
-- [ ] Gate: `flutter analyze` 0, full tests green, debug APK green, commit
+- [x] Gate: `flutter analyze` 0, full tests green, debug APK green, commit
       `batch A6: M2 rails search genres filters`.
 
 ## M3 checklist — CR-75 details for Movies and Series

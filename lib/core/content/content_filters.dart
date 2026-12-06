@@ -192,6 +192,7 @@ enum FilterFacetId {
   origin,
   audio,
   genre,
+  originalLanguage,
   colour,
   status,
   demographic,
@@ -227,6 +228,7 @@ class ContentFilters {
     this.origins = const <String>{},
     this.audioLanguages = const <String>{},
     this.genres = const <String>{},
+    this.originalLanguages = const <String>{},
     this.colours = const <String>{},
     this.statuses = const <String>{},
     this.demographics = const <String>{},
@@ -250,6 +252,7 @@ class ContentFilters {
   final Set<String> origins;
   final Set<String> audioLanguages;
   final Set<String> genres;
+  final Set<String> originalLanguages;
   final Set<String> colours;
   final Set<String> statuses;
   final Set<String> demographics;
@@ -333,6 +336,8 @@ class ContentFilters {
         return audioLanguages;
       case FilterFacetId.genre:
         return genres;
+      case FilterFacetId.originalLanguage:
+        return originalLanguages;
       case FilterFacetId.colour:
         return colours;
       case FilterFacetId.status:
@@ -359,6 +364,8 @@ class ContentFilters {
           genres: values,
           excludedGenres: Set<String>.of(excludedGenres)..removeAll(values),
         );
+      case FilterFacetId.originalLanguage:
+        return copyWith(originalLanguages: values);
       case FilterFacetId.colour:
         return copyWith(colours: values);
       case FilterFacetId.status:
@@ -388,6 +395,7 @@ class ContentFilters {
     Set<String>? origins,
     Set<String>? audioLanguages,
     Set<String>? genres,
+    Set<String>? originalLanguages,
     Set<String>? colours,
     Set<String>? statuses,
     Set<String>? demographics,
@@ -412,6 +420,7 @@ class ContentFilters {
       origins: origins ?? this.origins,
       audioLanguages: audioLanguages ?? this.audioLanguages,
       genres: genres ?? this.genres,
+      originalLanguages: originalLanguages ?? this.originalLanguages,
       colours: colours ?? this.colours,
       statuses: statuses ?? this.statuses,
       demographics: demographics ?? this.demographics,
@@ -540,6 +549,11 @@ Set<String> filterFacetValues(CatalogueEntry entry, FilterFacetId facet) {
       return title.dubLanguages.toSet();
     case FilterFacetId.genre:
       return title.genres.toSet();
+    case FilterFacetId.originalLanguage:
+      if (type != ContentType.movieTv || title.originalLanguage.isEmpty) {
+        return const <String>{};
+      }
+      return <String>{title.originalLanguage};
     case FilterFacetId.colour:
       if (type != ContentType.manga || title.colour.isEmpty) {
         return const <String>{};
@@ -676,6 +690,7 @@ List<FilterFacetId> multiFacetOrder(ContentType? type) {
         FilterFacetId.origin,
         FilterFacetId.audio,
         FilterFacetId.genre,
+        FilterFacetId.originalLanguage,
       ];
     case ContentType.anime:
       return const <FilterFacetId>[
@@ -707,6 +722,38 @@ List<FilterFacetId> multiFacetOrder(ContentType? type) {
       return const <FilterFacetId>[FilterFacetId.genre, FilterFacetId.origin];
   }
 }
+
+/// TMDB movie and TV genre names. Kept in core so the Filters V3 sheet can
+/// offer a real vocabulary before a remote page exists, and so Home's
+/// Recommended rail can recognise genres from local library titles.
+const List<String> kMovieTvGenreNames = <String>[
+  'Action',
+  'Action & Adventure',
+  'Adventure',
+  'Animation',
+  'Comedy',
+  'Crime',
+  'Documentary',
+  'Drama',
+  'Family',
+  'Fantasy',
+  'History',
+  'Horror',
+  'Kids',
+  'Music',
+  'Mystery',
+  'News',
+  'Reality',
+  'Romance',
+  'Science Fiction',
+  'Sci-Fi & Fantasy',
+  'Soap',
+  'Talk',
+  'TV Movie',
+  'Thriller',
+  'War',
+  'Western',
+];
 
 List<String> _canonicalValues(
   ContentType? type,
@@ -787,7 +834,33 @@ List<String> _canonicalValues(
       for (final CatalogueEntry entry in entries) {
         values.addAll(entry.title.genres);
       }
+      // CR-74: the remote sheet needs the full TMDB genre vocabulary even
+      // before a page has loaded. Local counts still hide unused genres.
+      if (type == ContentType.movieTv) values.addAll(kMovieTvGenreNames);
       return values.toList()..sort();
+    case FilterFacetId.originalLanguage:
+      if (type != ContentType.movieTv) return const <String>[];
+      return const <String>[
+        'English',
+        'Hindi',
+        'Japanese',
+        'Korean',
+        'Chinese',
+        'Spanish',
+        'French',
+        'German',
+        'Tamil',
+        'Telugu',
+        'Malayalam',
+        'Kannada',
+        'Bengali',
+        'Punjabi',
+        'Thai',
+        'Turkish',
+        'Urdu',
+        'Portuguese',
+        'Italian',
+      ];
     case FilterFacetId.colour:
       return type == ContentType.manga
           ? const <String>['Black and white', 'Full colour']
@@ -831,8 +904,9 @@ List<String> _canonicalValues(
 /// dropped, so every chip shown can be selected without freezing the sheet.
 List<FilterFacet> buildFilterFacets(
   ContentType? type,
-  List<CatalogueEntry> entries,
-) {
+  List<CatalogueEntry> entries, {
+  bool includeEmpty = false,
+}) {
   final List<FilterFacet> facets = <FilterFacet>[];
   for (final FilterFacetId id in multiFacetOrder(type)) {
     final List<String> canonical = _canonicalValues(type, id, entries);
@@ -846,7 +920,7 @@ List<FilterFacet> buildFilterFacets(
     final List<FilterFacetOption> options = <FilterFacetOption>[];
     for (final String value in canonical) {
       final int count = counts[value] ?? 0;
-      if (count == 0) continue;
+      if (count == 0 && !includeEmpty) continue;
       final String label =
           id == FilterFacetId.origin && value.startsWith('India · ')
               ? value.substring('India · '.length)
@@ -875,6 +949,8 @@ String _facetLabel(FilterFacetId id) {
       return 'Language';
     case FilterFacetId.genre:
       return 'Genre';
+    case FilterFacetId.originalLanguage:
+      return 'Original language';
     case FilterFacetId.colour:
       return 'Colour';
     case FilterFacetId.status:
@@ -912,6 +988,7 @@ bool _inYearRange(int year, ContentFilters filters, int currentYear) {
 List<YearFacetOption> buildYearFacet(
   List<CatalogueEntry> entries, {
   DateTime? now,
+  bool includeEmpty = false,
 }) {
   final int currentYear = (now ?? DateTime.now()).year;
   final List<YearFacetOption> options = <YearFacetOption>[];
@@ -921,7 +998,7 @@ List<YearFacetOption> buildYearFacet(
       final ContentFilters probe = ContentFilters(release: preset);
       return _inYearRange(entry.title.releaseYear, probe, currentYear);
     }).length;
-    if (count == 0) continue;
+    if (count == 0 && !includeEmpty) continue;
     options.add(
       YearFacetOption(preset: preset, label: preset.label, count: count),
     );
@@ -1040,6 +1117,8 @@ String filterChipLabel(FilterFacetId facet, String value) {
       return 'Audio · $value';
     case FilterFacetId.genre:
       return 'Genre · $value';
+    case FilterFacetId.originalLanguage:
+      return 'Language · $value';
     case FilterFacetId.colour:
       return 'Colour · $value';
     case FilterFacetId.status:
@@ -1059,6 +1138,7 @@ Future<ContentFilters?> showContentFilterSheet(
   ContentType? type,
   String title = 'Filters',
   String presetKey = 'global',
+  bool remote = false,
 }) {
   return showAppSheet<ContentFilters>(
     context,
@@ -1068,6 +1148,7 @@ Future<ContentFilters?> showContentFilterSheet(
       initial: initial,
       entries: entries,
       type: type,
+      remote: remote,
     ),
   );
 }
