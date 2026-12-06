@@ -1018,5 +1018,9 @@ class _FakeProvider implements MetadataProvider {
       null;
 
   @override
+  Future<TmdbSeasonDetails?> tmdbSeason(String id, int seasonNumber) async =>
+      null;
+
+  @override
   Future<List<String>> genres() async => const <String>[];
 }

@@ -231,6 +231,7 @@ class AniListCharacter {
     this.image,
     this.role = 'SUPPORTING',
     this.voiceActors = const <AniListVoiceActor>[],
+    this.characterName,
   });
 
   final int id;
@@ -238,6 +239,10 @@ class AniListCharacter {
   final String? image;
   final String role;
   final List<AniListVoiceActor> voiceActors;
+
+  /// CR-75: TMDB credits name the played character. AniList has no equivalent,
+  /// so this stays null there and the UI keeps the role label.
+  final String? characterName;
 }
 
 class AniListVoiceActor {

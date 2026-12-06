@@ -2,7 +2,7 @@
 
 **Updated:** 6 December 2026
 **Task:** Batch A6 — connect Movies & Series to the TMDB API (metadata and images only).
-**Position:** M2 (CR-74 rails, search, genres, filters) complete and verified. M3 (CR-75 details and seasons) is next.
+**Position:** M3 (CR-75 details, seasons and trailer) complete and verified. M4 (CR-76 attribution and settings) is next.
 **Starting commit:** `c41f541` (Batch A5 close-out), tag `batch-a6-start`.
 **Spec commit:** `fb076fe` in the `D:\MOVEXA\SPEC_V2` repo.
 **Stop rule:** if context runs low, finish the current milestone, commit, record the exact position
@@ -108,8 +108,40 @@ recoloured or recreated.
 - No token: no live TMDB request or token-backed device check was made. SAMPLE fallback is unchanged;
   `env/dev.json` remains absent and ignored.
 
+## M3 record — CR-75 details, seasons and trailer
+
+- `TitleDetailScreen` now loads TMDB details for `tmdb-movie-*` / `tmdb-tv-*` ids when the bundle was
+  not supplied, passes the profile's Kids Mode flag, and enriches the sparse rail entry through
+  `mapTmdbDetailsToMediaTitle`. Only values TMDB supplied replace list values; missing fields keep the
+  fallback. The hero uses the `original` TMDB backdrop and re-resolves when the details payload brings
+  the official trailer id. The footer reads exactly `Metadata provided by TMDB`.
+- TV details show a real TMDB season selector. The first season loads automatically, including when
+  the details bundle arrives after the Episodes tab was built. Each episode shows its still, number,
+  name, air date, runtime, score and overview; missing fields stay hidden. A failed season load offers
+  Retry and never invents episodes.
+- Movies show exactly one `Play your own file` entry that opens the existing local media picker. There
+  is no stream, resolver, scraper, provider list or direct-play repository.
+- Cast comes from `credits.cast` with actor name plus `as character`; TMDB profile images use `w185`.
+  A TMDB cast member without a character hides that line instead of showing a made-up role. TMDB titles
+  show no audio/language selector because TMDB has no dub data; AniList cast behaviour is unchanged.
+- Relations keep collection parts, recommendations and similar titles in separate groups; a collection
+  part opens the normal title page. Details lists runtime or episode runtime, seasons/episodes, status,
+  genres, networks, production companies, origin, original and spoken languages, certification, dates,
+  score with vote count and popularity, omitting empty fields.
+- Like, save sheet, notification settings and comments were not changed. The official embedded trailer
+  player keeps the A5 autoplay/reduce-motion/Kids Mode/full-screen gates and now names TMDB when it has
+  no official trailer.
+- `docs/TMDB_MAPPING.md` section 6 records the details, season, cast, relations, local-file and footer
+  behaviour. Decisions A6-D19–A6-D21 record details enrichment, late season loading and hero
+  re-resolution.
+- Verification: `flutter analyze` 0; 12 new M3 tests; full suite 461 passed; debug APK green.
+  APK `build\app\outputs\flutter-apk\app-debug.apk`, 248,248,936 B, SHA-256
+  `DBC49C8D3F331C0EA392B5D1371DE7CDDCE376533EBFB3DE60D16D3C49D7293C`.
+- No token: no live TMDB request or token-backed device capture was made. SAMPLE fallback is unchanged;
+  `env/dev.json` remains absent and ignored.
+
 ## Next
 
-1. M3 CR-75 details: title backdrop/trailer, real seasons and episodes, movie local-file entry, cast,
-   collection/relations, recommendations/similar, details and the “Metadata provided by TMDB” footer.
-2. M4 CR-76 attribution/settings, then STEP 3 device/performance/release verification.
+1. M4 CR-76 attribution/settings: About/Credits logo + exact notice, Privacy and data switches,
+   metadata cache size/clear, trailer autoplay policy and `docs/SETTINGS_AUDIT.md`.
+2. STEP 3 device/performance/release verification, then stop before Batch B.

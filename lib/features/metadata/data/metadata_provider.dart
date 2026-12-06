@@ -2,6 +2,7 @@ import '../../../core/content/content_filters.dart';
 import '../../../core/content/content_type.dart';
 import '../../home/models/home_models.dart';
 import 'anilist_models.dart';
+import 'tmdb_models.dart';
 
 /// One seam for catalogue metadata. The real implementation is AniList; the
 /// local sample catalogue implements the same interface so Movies & Series and
@@ -55,6 +56,11 @@ abstract class MetadataProvider {
       const <MediaTitle>[];
 
   Future<TitleMetadataBundle?> details(String id, {bool kidsMode = false});
+
+  /// CR-75: TV season episodes for the details page. Only TMDB can back this;
+  /// every other provider returns null and the UI keeps its normal empty state.
+  Future<TmdbSeasonDetails?> tmdbSeason(String id, int seasonNumber) async =>
+      null;
 
   Future<List<String>> genres();
 

@@ -8,6 +8,7 @@ import 'anilist_models.dart';
 import 'anilist_queries.dart';
 import 'metadata_mapping.dart';
 import 'metadata_provider.dart';
+import 'tmdb_models.dart';
 
 /// AniList implementation of [MetadataProvider]. Only metadata is fetched;
 /// playback remains a user-picked local file.
@@ -233,6 +234,10 @@ class AniListProvider implements MetadataProvider {
       externalLinks: media.externalLinks,
     );
   }
+
+  @override
+  Future<TmdbSeasonDetails?> tmdbSeason(String id, int seasonNumber) async =>
+      null;
 
   @override
   Future<List<String>> genres() async {

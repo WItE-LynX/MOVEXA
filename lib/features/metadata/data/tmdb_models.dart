@@ -254,12 +254,14 @@ class TmdbCastMember {
     required this.name,
     required this.character,
     required this.order,
+    this.profilePath,
   });
 
   final int id;
   final String name;
   final String character;
   final int order;
+  final String? profilePath;
 
   static TmdbCastMember? fromJson(Object? value) {
     if (value is! Map<String, dynamic>) return null;
@@ -270,6 +272,7 @@ class TmdbCastMember {
       name: name,
       character: _string(value['character']) ?? '',
       order: _int(value['order']) ?? 0,
+      profilePath: _string(value['profile_path']),
     );
   }
 }

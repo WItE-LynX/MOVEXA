@@ -22,6 +22,8 @@ import '../likes/like_service.dart';
 import '../metadata/data/anilist_models.dart';
 import '../metadata/data/metadata_mapping.dart';
 import '../metadata/data/metadata_service.dart';
+import '../metadata/data/tmdb_mapping.dart';
+import '../metadata/data/tmdb_models.dart';
 import '../reader/chapter_downloads_screen.dart';
 import '../reader/manga_reader_screen.dart';
 import '../reader/novel_reader_screen.dart';
@@ -45,6 +47,7 @@ class TitleDetailScreen extends StatefulWidget {
     this.metadataBundle,
     this.likeService,
     this.initialTab = 0,
+    this.seasonLoader,
   });
 
   final CatalogueEntry entry;
@@ -67,6 +70,11 @@ class TitleDetailScreen extends StatefulWidget {
   /// Opens a section directly (device deep checks and widget tests).
   final int initialTab;
 
+  /// CR-75 test seam. Production resolves episodes through [MetadataService];
+  /// a supplied loader keeps widget tests away from the network.
+  final Future<TmdbSeasonDetails?> Function(String id, int seasonNumber)?
+      seasonLoader;
+
   @override
   State<TitleDetailScreen> createState() => _TitleDetailScreenState();
 }
@@ -77,8 +85,10 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
   bool _heroVisible = true;
   double _heroParallax = 0;
   TitleMetadataBundle? _bundle;
+  CatalogueEntry? _liveEntry;
   bool _bundleLoading = false;
   bool _bundleFailed = false;
+  bool _loadStarted = false;
 
   @override
   void initState() {
@@ -86,20 +96,48 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
     _tab = widget.initialTab;
     _scroll.addListener(_onScroll);
     _bundle = widget.metadataBundle;
-    if (_bundle == null && NetworkAllowlist.isAniListId(widget.entry.id)) {
+    _syncEntryFromBundle();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_loadStarted) return;
+    _loadStarted = true;
+    if (_bundle == null &&
+        (NetworkAllowlist.isAniListId(widget.entry.id) ||
+            NetworkAllowlist.isTmdbId(widget.entry.id))) {
       _loadBundle();
     }
   }
 
+  /// CR-75: the list payload is sparse. Once TMDB details arrive, the title
+  /// page renders the details values and the hero can hand over to the
+  /// official trailer.
+  void _syncEntryFromBundle() {
+    final TmdbTitleDetails? tmdb = _bundle?.tmdb;
+    if (tmdb == null) {
+      _liveEntry = null;
+      return;
+    }
+    _liveEntry = CatalogueEntry(
+      contentType: ContentType.movieTv,
+      title: mapTmdbDetailsToMediaTitle(widget.entry.title, tmdb),
+    );
+  }
+
   Future<void> _loadBundle() async {
     setState(() => _bundleLoading = true);
-    final TitleMetadataBundle? bundle =
-        await MetadataService.instance.details(widget.entry.id);
+    final bool kidsMode =
+        AppSettingsScope.maybeOf(context)?.profileKidsMode ?? false;
+    final TitleMetadataBundle? bundle = await MetadataService.instance
+        .details(widget.entry.id, kidsMode: kidsMode);
     if (!mounted) return;
     setState(() {
       _bundle = bundle;
       _bundleLoading = false;
       _bundleFailed = bundle == null;
+      _syncEntryFromBundle();
     });
   }
 
@@ -123,7 +161,7 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
     super.dispose();
   }
 
-  CatalogueEntry get entry => widget.entry;
+  CatalogueEntry get entry => _liveEntry ?? widget.entry;
   ContentType get type => entry.contentType;
   bool get isReading => type.isReading;
 
@@ -387,8 +425,11 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
                           NetworkAllowlist.isAniListId(entry.id)
                               ? 'Metadata provided by AniList. Viewing and '
                                   'reading progress stays on this device.'
-                              : 'Local metadata only. Viewing and reading '
-                                  'progress stays on this device.',
+                              : NetworkAllowlist.isTmdbId(entry.id)
+                                  ? 'Metadata provided by TMDB. Viewing '
+                                      'progress stays on this device.'
+                                  : 'Local metadata only. Viewing and reading '
+                                      'progress stays on this device.',
                           style: AppText.caption.copyWith(
                             color: palette.textTertiary,
                           ),
@@ -462,6 +503,7 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
                         ),
                       );
                     },
+                    seasonLoader: widget.seasonLoader,
                   ),
                   const SizedBox(height: AppSpacing.x6),
                 ],
@@ -759,6 +801,7 @@ class _TabBody extends StatelessWidget {
     required this.progress,
     required this.onPerson,
     required this.onRelated,
+    this.seasonLoader,
   });
 
   final int tab;
@@ -767,6 +810,8 @@ class _TabBody extends StatelessWidget {
   final ProgressEntry? progress;
   final ValueChanged<MockPerson> onPerson;
   final ValueChanged<CatalogueEntry> onRelated;
+  final Future<TmdbSeasonDetails?> Function(String id, int seasonNumber)?
+      seasonLoader;
 
   @override
   Widget build(BuildContext context) {
@@ -777,6 +822,7 @@ class _TabBody extends StatelessWidget {
           bundle: bundle,
           progress: progress,
           onRelated: onRelated,
+          seasonLoader: seasonLoader,
         );
       case 1:
         return _Cast(bundle: bundle, onPerson: onPerson);
@@ -848,12 +894,15 @@ class _Episodes extends StatefulWidget {
     required this.bundle,
     required this.progress,
     required this.onRelated,
+    this.seasonLoader,
   });
 
   final CatalogueEntry entry;
   final TitleMetadataBundle? bundle;
   final ProgressEntry? progress;
   final ValueChanged<CatalogueEntry> onRelated;
+  final Future<TmdbSeasonDetails?> Function(String id, int seasonNumber)?
+      seasonLoader;
 
   @override
   State<_Episodes> createState() => _EpisodesState();
@@ -866,9 +915,83 @@ class _EpisodesState extends State<_Episodes> {
   bool _ascending = true;
   int? _expanded;
 
+  TmdbSeasonDetails? _tmdbSeason;
+  int? _tmdbSeasonNumber;
+  bool _tmdbSeasonLoading = false;
+  bool _tmdbSeasonFailed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final TmdbTitleDetails? tmdb = widget.bundle?.tmdb;
+    if (tmdb == null || tmdb.isMovie || tmdb.seasons.isEmpty) return;
+    final List<TmdbSeasonSummary> seasons = tmdb.seasons
+        .where((TmdbSeasonSummary season) => (season.episodeCount ?? 1) > 0)
+        .toList(growable: false);
+    if (seasons.isEmpty) return;
+    final TmdbSeasonSummary first = seasons.firstWhere(
+      (TmdbSeasonSummary season) => season.seasonNumber == 1,
+      orElse: () => seasons.first,
+    );
+    _tmdbSeasonNumber = first.seasonNumber;
+    _loadTmdbSeason(first.seasonNumber);
+  }
+
+  @override
+  void didUpdateWidget(_Episodes oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // CR-75: when the page was opened from a sparse list entry, the details
+    // bundle arrives after this tab was built. Start the first season then,
+    // without waiting for the user to reselect the tab.
+    final TmdbTitleDetails? tmdb = widget.bundle?.tmdb;
+    if (tmdb == null || tmdb.isMovie) return;
+    if (widget.entry.id != oldWidget.entry.id) {
+      _tmdbSeason = null;
+      _tmdbSeasonNumber = null;
+      _tmdbSeasonLoading = false;
+      _tmdbSeasonFailed = false;
+    }
+    if (_tmdbSeasonNumber != null) return;
+    final List<TmdbSeasonSummary> seasons = tmdb.seasons
+        .where((TmdbSeasonSummary season) => (season.episodeCount ?? 1) > 0)
+        .toList(growable: false);
+    if (seasons.isEmpty) return;
+    final TmdbSeasonSummary first = seasons.firstWhere(
+      (TmdbSeasonSummary season) => season.seasonNumber == 1,
+      orElse: () => seasons.first,
+    );
+    _loadTmdbSeason(first.seasonNumber);
+  }
+
+  Future<void> _loadTmdbSeason(int number) async {
+    setState(() {
+      _tmdbSeasonNumber = number;
+      _tmdbSeason = null;
+      _tmdbSeasonFailed = false;
+      _tmdbSeasonLoading = true;
+      _visible = _pageSize;
+    });
+    final Future<TmdbSeasonDetails?> Function(String, int) loader =
+        widget.seasonLoader ?? MetadataService.instance.tmdbSeason;
+    final TmdbSeasonDetails? season =
+        await loader(widget.entry.id, number);
+    if (!mounted || _tmdbSeasonNumber != number) return;
+    setState(() {
+      _tmdbSeason = season;
+      _tmdbSeasonLoading = false;
+      _tmdbSeasonFailed = season == null;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
+    final TmdbTitleDetails? tmdb = widget.bundle?.tmdb;
+    if (tmdb != null) {
+      return tmdb.isMovie
+          ? _buildTmdbMovie(tmdb, palette)
+          : _buildTmdbSeries(tmdb, palette);
+    }
     final bool reading = widget.entry.contentType.isReading;
     final String label = reading ? 'Chapter' : 'Episode';
     final List<AniListStreamingEpisode> streaming =
@@ -1098,6 +1221,263 @@ class _EpisodesState extends State<_Episodes> {
     );
   }
 
+  /// CR-75: Movies & Series get metadata only from TMDB. A movie keeps one
+  /// explicit local-file entry; there is no stream, resolver or provider list.
+  Widget _buildTmdbMovie(TmdbTitleDetails tmdb, AppPalette palette) {
+    final String? poster =
+        NetworkAllowlist.tmdbImage(tmdb.posterPath, size: 'w185')?.toString();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text('Movie', style: AppText.railTitle),
+        const SizedBox(height: AppSpacing.x1),
+        Text(
+          'TMDB supplies metadata and artwork only. Playback stays a video '
+          'file you already own.',
+          style: AppText.caption.copyWith(color: palette.textTertiary),
+        ),
+        const SizedBox(height: AppSpacing.x3),
+        _UnitCard(
+          key: const ValueKey<String>('detail-play-own-file'),
+          index: 1,
+          label: 'Movie',
+          title: 'Play your own file',
+          subtitle: 'Opens the local media picker',
+          imageUrl: poster,
+          progress: _progressFor('Movie', 1),
+          expanded: _expanded == 1,
+          description: 'Choose a video stored on this device. MOVEXA never '
+              'downloads or streams from TMDB.',
+          details: const <String>[
+            'Supported container and codec support depends on the device.',
+            'No direct-play repository, scraper or source catalogue is used.',
+          ],
+          onExpand: () =>
+              setState(() => _expanded = _expanded == 1 ? null : 1),
+          onTap: _openOwnFile,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildTmdbSeries(TmdbTitleDetails tmdb, AppPalette palette) {
+    final List<TmdbSeasonSummary> seasons = tmdb.seasons
+        .where((TmdbSeasonSummary season) => (season.episodeCount ?? 1) > 0)
+        .toList(growable: false);
+    if (seasons.isEmpty) {
+      return const AppEmptyView(
+        key: ValueKey<String>('detail-episodes-empty'),
+        icon: Icons.playlist_remove_rounded,
+        title: 'No season data yet',
+        message: 'TMDB has not supplied a season list for this title.',
+      );
+    }
+    final TmdbSeasonSummary selected = seasons.firstWhere(
+      (TmdbSeasonSummary season) => season.seasonNumber == _tmdbSeasonNumber,
+      orElse: () => seasons.first,
+    );
+    final TmdbSeasonDetails? season = _tmdbSeason;
+    final List<TmdbEpisode> episodes =
+        season?.episodes ?? const <TmdbEpisode>[];
+    final List<int> order = <int>[
+      for (int index = 0; index < episodes.length; index++) index,
+    ];
+    if (!_ascending) order.setAll(0, order.reversed.toList());
+    final int shown = _visible.clamp(0, episodes.length);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: Text(
+                'Seasons · ${tmdb.numberOfSeasons ?? seasons.length}',
+                style: AppText.railTitle,
+              ),
+            ),
+            if (tmdb.numberOfEpisodes != null)
+              Text(
+                '${tmdb.numberOfEpisodes} episodes',
+                style: AppText.caption.copyWith(color: palette.textTertiary),
+              ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.x2),
+        SizedBox(
+          height: 36,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: seasons.length,
+            separatorBuilder: (BuildContext context, int index) =>
+                const SizedBox(width: AppSpacing.x2),
+            itemBuilder: (BuildContext context, int index) {
+              final TmdbSeasonSummary item = seasons[index];
+              return ChoiceChip(
+                key: ValueKey<String>(
+                  'detail-tmdb-season-${item.seasonNumber}',
+                ),
+                label: Text(item.name),
+                selected: item.seasonNumber == selected.seasonNumber,
+                onSelected: (_) => _loadTmdbSeason(item.seasonNumber),
+              );
+            },
+          ),
+        ),
+        if ((selected.overview ?? '').trim().isNotEmpty) ...<Widget>[
+          const SizedBox(height: AppSpacing.x2),
+          Text(
+            selected.overview!,
+            style: AppText.caption.copyWith(color: palette.textSecondary),
+          ),
+        ],
+        const SizedBox(height: AppSpacing.x3),
+        if (_tmdbSeasonLoading)
+          const Padding(
+            padding: EdgeInsets.only(bottom: AppSpacing.x2),
+            child: LinearProgressIndicator(minHeight: 2),
+          ),
+        if (_tmdbSeasonFailed) ...<Widget>[
+          Row(
+            children: <Widget>[
+              Icon(
+                Icons.cloud_off_outlined,
+                size: AppSizes.iconSmall,
+                color: palette.textTertiary,
+              ),
+              const SizedBox(width: AppSpacing.x2),
+              Expanded(
+                child: Text(
+                  'Episode listings are unavailable. Check your connection '
+                  'and try again.',
+                  style: AppText.caption.copyWith(color: palette.textTertiary),
+                ),
+              ),
+              TextButton.icon(
+                key: const ValueKey<String>('detail-tmdb-season-retry'),
+                onPressed: () => _loadTmdbSeason(selected.seasonNumber),
+                icon: const Icon(Icons.refresh_rounded, size: 16),
+                label: const Text('Retry'),
+              ),
+            ],
+          ),
+        ] else if (!_tmdbSeasonLoading && episodes.isEmpty) ...<Widget>[
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.x2),
+            child: Text(
+              'TMDB has no episode listing for ${selected.name}.',
+              style: AppText.caption.copyWith(color: palette.textTertiary),
+            ),
+          ),
+        ] else if (episodes.isNotEmpty) ...<Widget>[
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  'Episodes · ${episodes.length}',
+                  style: AppText.railTitle,
+                ),
+              ),
+              IconButton(
+                key: const ValueKey<String>('detail-episodes-sort'),
+                tooltip: _ascending ? 'Newest first' : 'Oldest first',
+                onPressed: () => setState(() => _ascending = !_ascending),
+                icon: Icon(
+                  _ascending
+                      ? Icons.arrow_downward_rounded
+                      : Icons.arrow_upward_rounded,
+                  size: AppSizes.iconSmall,
+                ),
+              ),
+            ],
+          ),
+          Text(
+            'Official episode listings from TMDB. Playback stays a '
+            'user-picked local file.',
+            style: AppText.caption.copyWith(color: palette.textTertiary),
+          ),
+          const SizedBox(height: AppSpacing.x2),
+          for (final int index in order.take(shown))
+            _UnitCard(
+              key: ValueKey<String>(
+                'detail-tmdb-episode-${episodes[index].episodeNumber}',
+              ),
+              index: episodes[index].episodeNumber,
+              label: 'Episode',
+              title: episodes[index].name,
+              subtitle: _tmdbEpisodeSubtitle(episodes[index]),
+              description: episodes[index].overview,
+              imageUrl: NetworkAllowlist.tmdbImage(
+                episodes[index].stillPath,
+                size: 'w342',
+              )?.toString(),
+              progress: _progressFor(
+                'Episode',
+                episodes[index].episodeNumber,
+              ),
+              expanded: _expanded == episodes[index].episodeNumber,
+              details: <String>[
+                '${selected.name} · '
+                    'Episode ${episodes[index].episodeNumber}',
+                if ((episodes[index].airDate ?? '').isNotEmpty)
+                  'Aired ${episodes[index].airDate}',
+                if (episodes[index].runtimeMinutes != null)
+                  '${episodes[index].runtimeMinutes} min',
+              ],
+              onExpand: () => setState(
+                () => _expanded =
+                    _expanded == episodes[index].episodeNumber
+                        ? null
+                        : episodes[index].episodeNumber,
+              ),
+              onTap: () =>
+                  _openUnit(widget.entry, episodes[index].episodeNumber, 'Episode'),
+            ),
+          if (episodes.length > _visible)
+            Center(
+              child: TextButton.icon(
+                key: const ValueKey<String>('detail-episodes-more'),
+                onPressed: () => setState(() => _visible += _pageSize),
+                icon: const Icon(Icons.expand_more_rounded),
+                label: Text('Load more · ${episodes.length - _visible} left'),
+              ),
+            ),
+          if (episodes.length <= _visible)
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.x2),
+              child: Text(
+                '${episodes.length} episode'
+                '${episodes.length == 1 ? '' : 's'} · all loaded',
+                style: AppText.caption.copyWith(color: palette.textTertiary),
+              ),
+            ),
+        ],
+      ],
+    );
+  }
+
+  String _tmdbEpisodeSubtitle(TmdbEpisode episode) {
+    final List<String> parts = <String>[
+      'Episode ${episode.episodeNumber}',
+      if ((episode.airDate ?? '').isNotEmpty) episode.airDate!,
+      if (episode.runtimeMinutes != null) '${episode.runtimeMinutes} min',
+      if ((episode.voteCount ?? 0) > 0 && episode.voteAverage != null)
+        '${episode.voteAverage!.toStringAsFixed(1)} / 10',
+    ];
+    return parts.join(' · ');
+  }
+
+  void _openOwnFile() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => LocalVideoPlayerScreen(
+          entry: widget.entry,
+          title: widget.entry.title.title,
+        ),
+      ),
+    );
+  }
+
   String _subtitleFor({
     required int index,
     required String label,
@@ -1211,6 +1591,7 @@ class _UnitCard extends StatelessWidget {
     required this.details,
     required this.onExpand,
     required this.onTap,
+    this.description,
   });
 
   final int index;
@@ -1223,6 +1604,10 @@ class _UnitCard extends StatelessWidget {
   final List<String> details;
   final VoidCallback onExpand;
   final VoidCallback? onTap;
+
+  /// CR-75: an always-visible synopsis for TMDB episodes. Existing AniList
+  /// cards leave it null and keep their current layout.
+  final String? description;
 
   @override
   Widget build(BuildContext context) {
@@ -1300,6 +1685,17 @@ class _UnitCard extends StatelessWidget {
                               ],
                             ),
                           ],
+                          if ((description ?? '').trim().isNotEmpty) ...[
+                            const SizedBox(height: 3),
+                            Text(
+                              description!,
+                              maxLines: 3,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppText.caption.copyWith(
+                                color: palette.textSecondary,
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -1375,6 +1771,14 @@ class _CastState extends State<_Cast> {
     final List<AniListCharacter> cast =
         widget.bundle?.cast ?? const <AniListCharacter>[];
     if (cast.isEmpty) {
+      if (widget.bundle?.tmdb != null) {
+        return const AppEmptyView(
+          key: ValueKey<String>('detail-cast-empty'),
+          icon: Icons.people_outline_rounded,
+          title: 'Cast not available',
+          message: 'TMDB has not listed cast members for this title.',
+        );
+      }
       return _localCast(context, palette);
     }
     final List<String> languages = <String>{
@@ -1498,6 +1902,14 @@ class _CastState extends State<_Cast> {
         .where((String name) => name.isNotEmpty)
         .take(2)
         .join(', ');
+    // CR-75: TMDB characters are optional. Hide the line when TMDB has none
+    // instead of showing a made-up "Main" role; AniList keeps its role label.
+    final String characterName = (character.characterName ?? '').trim();
+    final String? characterLabel = characterName.isNotEmpty
+        ? 'as $characterName'
+        : character.characterName == null
+            ? _humanRole(character.role)
+            : null;
     return SizedBox(
       key: ValueKey<String>('detail-cast-${character.id}'),
       width: width,
@@ -1526,12 +1938,13 @@ class _CastState extends State<_Cast> {
             overflow: TextOverflow.ellipsis,
             style: AppText.rowLabel,
           ),
-          Text(
-            _humanRole(character.role),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppText.caption.copyWith(color: palette.textTertiary),
-          ),
+          if (characterLabel != null)
+            Text(
+              characterLabel,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppText.caption.copyWith(color: palette.textTertiary),
+            ),
           if (voices.isNotEmpty)
             Text(
               'VA · $voices',
@@ -1671,6 +2084,8 @@ class _Relations extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
+    final TmdbTitleDetails? tmdb = bundle?.tmdb;
+    if (tmdb != null) return _tmdbRelations(context, palette, tmdb);
     final List<AniListRelation> relations =
         bundle?.relations ?? const <AniListRelation>[];
     final List<AniListMedia> recommendations =
@@ -1813,6 +2228,175 @@ class _Relations extends StatelessWidget {
       ],
     );
   }
+
+  Widget _tmdbRelations(
+    BuildContext context,
+    AppPalette palette,
+    TmdbTitleDetails tmdb,
+  ) {
+    final TmdbCollection? collection = tmdb.collection;
+    final List<TmdbCollectionPart> parts =
+        collection?.parts ?? const <TmdbCollectionPart>[];
+    final List<TmdbTitle> recommendations = tmdb.recommendations;
+    final List<TmdbTitle> similar = tmdb.similar;
+    if (parts.isEmpty && recommendations.isEmpty && similar.isEmpty) {
+      return const AppEmptyView(
+        key: ValueKey<String>('detail-relations-empty'),
+        icon: Icons.hub_outlined,
+        title: 'No related titles',
+        message: 'TMDB has not listed a collection or related titles for this '
+            'title.',
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        if (collection != null && parts.isNotEmpty) ...<Widget>[
+          Text(
+            'Collection · ${collection.name}',
+            style: AppText.railTitle,
+          ),
+          const SizedBox(height: AppSpacing.x2),
+          SizedBox(
+            height: 232,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: parts.length,
+              separatorBuilder: (BuildContext context, int index) =>
+                  const SizedBox(width: AppSpacing.x3),
+              itemBuilder: (BuildContext context, int index) {
+                final CatalogueEntry item =
+                    _entryForCollectionPart(parts[index]);
+                return _TmdbRailCard(
+                  key: ValueKey<String>('detail-collection-${parts[index].id}'),
+                  entry: item,
+                  label: 'Collection part',
+                  onTap: () => onRelated(item),
+                );
+              },
+            ),
+          ),
+        ],
+        if (recommendations.isNotEmpty) ...<Widget>[
+          const SizedBox(height: AppSpacing.x4),
+          Text(
+            'Recommendations · ${recommendations.length}',
+            style: AppText.railTitle,
+          ),
+          const SizedBox(height: AppSpacing.x2),
+          _tmdbTitleRow(recommendations, 'detail-rec'),
+        ],
+        if (similar.isNotEmpty) ...<Widget>[
+          const SizedBox(height: AppSpacing.x4),
+          Text('Similar · ${similar.length}', style: AppText.railTitle),
+          const SizedBox(height: AppSpacing.x2),
+          _tmdbTitleRow(similar, 'detail-similar'),
+        ],
+      ],
+    );
+  }
+
+  Widget _tmdbTitleRow(List<TmdbTitle> titles, String keyPrefix) {
+    return SizedBox(
+      height: 214,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: titles.length,
+        separatorBuilder: (BuildContext context, int index) =>
+            const SizedBox(width: AppSpacing.x3),
+        itemBuilder: (BuildContext context, int index) {
+          final CatalogueEntry item = CatalogueEntry(
+            contentType: ContentType.movieTv,
+            title: mapTmdbTitle(titles[index], kidsMode: true),
+          );
+          return _TmdbRailCard(
+            key: ValueKey<String>('$keyPrefix-${titles[index].id}'),
+            entry: item,
+            label: 'More like this',
+            compact: true,
+            onTap: () => onRelated(item),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _TmdbRailCard extends StatelessWidget {
+  const _TmdbRailCard({
+    super.key,
+    required this.entry,
+    required this.label,
+    required this.onTap,
+    this.compact = false,
+  });
+
+  final CatalogueEntry entry;
+  final String label;
+  final VoidCallback onTap;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    final double width = compact ? 112 : 132;
+    return SizedBox(
+      width: width,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        onTap: onTap,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            ClipRRect(
+              borderRadius: BorderRadius.circular(AppRadius.card),
+              child: SizedBox(
+                width: width,
+                height: compact ? 156 : 168,
+                child: Artwork(
+                  artIndex: entry.title.artIndex,
+                  seed: entry.title.title,
+                  imageUrl: entry.title.posterUrl,
+                  imageCacheWidth: 320,
+                  glyphSize: compact ? 32 : 36,
+                  glyphOpacity: 0.18,
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.x1),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppText.overline.copyWith(color: palette.accent),
+            ),
+            Text(
+              entry.title.title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: AppText.caption.copyWith(color: palette.textPrimary),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+CatalogueEntry _entryForCollectionPart(TmdbCollectionPart part) {
+  return CatalogueEntry(
+    contentType: ContentType.movieTv,
+    title: mapTmdbTitle(
+      TmdbTitle(
+        mediaType: part.mediaType,
+        id: part.id,
+        title: part.title,
+        posterPath: part.posterPath,
+        releaseDate: part.releaseDate,
+        voteAverage: part.voteAverage,
+      ),
+    ),
+  );
 }
 
 class _RelationCard extends StatelessWidget {
@@ -1894,12 +2478,81 @@ class _DetailsState extends State<_Details> {
     }
   }
 
+  /// CR-75: every row is real TMDB data. Missing fields are omitted so the
+  /// screen never invents a runtime, rating or language.
+  List<List<String>> _tmdbRows(TmdbTitleDetails tmdb) {
+    final int votes = tmdb.voteCount ?? 0;
+    final String language = tmdbLanguageName(tmdb.originalLanguage);
+    final List<String> spoken = <String>[
+      for (final TmdbSpokenLanguage item in tmdb.spokenLanguages)
+        (item.englishName ?? item.name).trim(),
+    ]..removeWhere((String value) => value.isEmpty);
+    return <List<String>>[
+      <String>['Canonical ID', widget.entry.id],
+      <String>['Type', widget.entry.contentType.label],
+      <String>['Format', tmdb.isMovie ? 'Movie' : 'TV Series'],
+      if (tmdb.date.isNotEmpty)
+        <String>[tmdb.isMovie ? 'Release date' : 'First air date', tmdb.date],
+      if (tmdb.isMovie && tmdb.runtimeMinutes != null)
+        <String>['Runtime', '${tmdb.runtimeMinutes} min'],
+      if (!tmdb.isMovie && tmdb.episodeRuntimeMinutes != null)
+        <String>['Episode runtime', '${tmdb.episodeRuntimeMinutes} min'],
+      if (!tmdb.isMovie && tmdb.numberOfSeasons != null)
+        <String>['Seasons', '${tmdb.numberOfSeasons}'],
+      if (!tmdb.isMovie && tmdb.numberOfEpisodes != null)
+        <String>['Episodes', '${tmdb.numberOfEpisodes}'],
+      if ((tmdb.status ?? '').trim().isNotEmpty)
+        <String>['Status', tmdb.status!],
+      if (tmdb.genres.isNotEmpty)
+        <String>[
+          'Genres',
+          tmdb.genres.map((TmdbGenre genre) => genre.name).join(' · '),
+        ],
+      if (tmdb.networks.isNotEmpty)
+        <String>[
+          'Networks',
+          tmdb.networks.map((TmdbNetwork network) => network.name).join(', '),
+        ],
+      if (tmdb.companies.isNotEmpty)
+        <String>[
+          'Production',
+          tmdb.companies
+              .map((TmdbProductionCompany company) => company.name)
+              .join(', '),
+        ],
+      if (tmdb.originCountries.isNotEmpty)
+        <String>[
+          'Origin',
+          tmdb.originCountries
+              .map(tmdbCountryName)
+              .where((String value) => value.isNotEmpty)
+              .join(' · '),
+        ],
+      if (language.isNotEmpty)
+        <String>['Original language', language],
+      if (spoken.isNotEmpty) <String>['Languages', spoken.join(' · ')],
+      if ((tmdb.certification ?? '').trim().isNotEmpty)
+        <String>['Certification', tmdb.certification!],
+      if (votes > 0 && tmdb.voteAverage != null)
+        <String>[
+          'Score',
+          '${tmdb.voteAverage!.toStringAsFixed(1)} / 10 · $votes votes',
+        ],
+      if (tmdb.popularity != null)
+        <String>['Popularity', '${tmdb.popularity}'],
+      <String>['Metadata', 'TMDB · cached on this device'],
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
     final TitleMetadataBundle? bundle = widget.bundle;
     final AniListMedia? media = bundle?.media;
-    final List<List<String>> rows = <List<String>>[
+    final TmdbTitleDetails? tmdb = bundle?.tmdb;
+    final List<List<String>> rows = tmdb != null
+        ? _tmdbRows(tmdb)
+        : <List<String>>[
       <String>['Canonical ID', widget.entry.id],
       <String>['Type', widget.entry.contentType.label],
       <String>['Format', media?.format ?? widget.entry.title.type],
@@ -2087,9 +2740,11 @@ class _DetailsState extends State<_Details> {
         ],
         const SizedBox(height: AppSpacing.x4),
         Text(
-          bundle == null || !NetworkAllowlist.isAniListId(widget.entry.id)
-              ? 'Metadata provided by the MOVEXA local catalogue.'
-              : 'Metadata provided by AniList.',
+          tmdb != null || NetworkAllowlist.isTmdbId(widget.entry.id)
+              ? 'Metadata provided by TMDB'
+              : bundle == null || !NetworkAllowlist.isAniListId(widget.entry.id)
+                  ? 'Metadata provided by the MOVEXA local catalogue.'
+                  : 'Metadata provided by AniList.',
           key: const ValueKey<String>('detail-metadata-footer'),
           style: AppText.caption.copyWith(color: palette.textTertiary),
         ),

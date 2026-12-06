@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/network/network_allowlist.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/artwork.dart';
 import '../../core/ui/content_widgets.dart';
@@ -10,10 +11,10 @@ import 'trailer_embed.dart';
 
 /// S30 — Trailer.
 ///
-/// CR-50: when AniList supplied an official YouTube id, the screen plays the
-/// official embed in landscape and restores portrait on exit. Titles without
-/// a trailer keep the designed unavailable state; no third-party stream is
-/// ever extracted or downloaded.
+/// CR-50, CR-75: when the metadata provider supplied an official YouTube id,
+/// the screen plays the official embed in landscape and restores portrait on
+/// exit. Titles without a trailer keep the designed unavailable state; no
+/// third-party stream is ever extracted or downloaded.
 class TrailerScreen extends StatefulWidget {
   const TrailerScreen({super.key, required this.entry});
 
@@ -160,6 +161,7 @@ class _TrailerUnavailable extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
+    final bool tmdb = NetworkAllowlist.isTmdbId(entry.id);
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(
@@ -208,8 +210,11 @@ class _TrailerUnavailable extends StatelessWidget {
               hasTrailer
                   ? 'The official embed could not load. The title stays fully '
                       'available and the poster remains in the hero.'
-                  : 'AniList has not supplied an official trailer id for this '
-                      'title. The title stays fully available.',
+                  : tmdb
+                      ? 'TMDB has not supplied an official trailer for this '
+                          'title. The title stays fully available.'
+                      : 'The provider has not supplied an official trailer id '
+                          'for this title. The title stays fully available.',
               style: AppText.body,
               textAlign: TextAlign.center,
             ),

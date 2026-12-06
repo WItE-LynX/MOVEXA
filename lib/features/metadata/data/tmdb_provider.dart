@@ -965,6 +965,17 @@ class TmdbProvider implements MetadataProvider {
   }
 
   @override
+  Future<TmdbSeasonDetails?> tmdbSeason(String id, int seasonNumber) async {
+    final ({String mediaType, int id})? parsed = parseTmdbId(id);
+    if (parsed == null || parsed.mediaType != 'tv' || seasonNumber < 0) {
+      return null;
+    }
+    final TmdbSeasonDetails season = await client.season(parsed.id, seasonNumber);
+    if (season.id == 0 && season.episodes.isEmpty) return null;
+    return season;
+  }
+
+  @override
   Future<List<String>> genres() async {
     final List<TmdbGenre> movie = await _genres(isMovie: true);
     final List<TmdbGenre> tv = await _genres(isMovie: false);

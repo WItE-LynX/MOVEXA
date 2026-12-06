@@ -68,6 +68,89 @@ MediaTitle mapTmdbTitle(
 String tmdbId(String mediaType, int id) =>
     'tmdb-${mediaType == 'tv' ? 'tv' : 'movie'}-$id';
 
+/// CR-75: enrich the list payload with the full details payload. Only values
+/// TMDB actually supplied replace the list values; the existing entry remains
+/// the fallback so a sparse detail response never blanks the title page.
+MediaTitle mapTmdbDetailsToMediaTitle(
+  MediaTitle base,
+  TmdbTitleDetails details,
+) {
+  final bool isMovie = details.isMovie;
+  final String mediaType = details.mediaType ?? (isMovie ? 'movie' : 'tv');
+  final String date = details.date;
+  final DateTime? released = DateTime.tryParse(date);
+  final int year = released?.year ?? base.year;
+  final int votes = details.voteCount ?? 0;
+  final String kind = isMovie ? 'Movie' : 'Series';
+  final String status = tmdbStatusLabel(
+    mediaType,
+    details.status,
+    isMovie: isMovie,
+  );
+  final List<String> genres = details.genres.isEmpty
+      ? base.genres
+      : <String>[for (final TmdbGenre genre in details.genres) genre.name];
+  final String? poster =
+      NetworkAllowlist.tmdbImage(details.posterPath, size: 'w500')?.toString();
+  final String? backdrop = NetworkAllowlist.tmdbImage(
+    details.backdropPath,
+    size: 'original',
+  )?.toString();
+  final String language = tmdbLanguageName(details.originalLanguage);
+  final bool newRelease = released != null &&
+      DateTime.now().difference(released).inDays >= 0 &&
+      DateTime.now().difference(released).inDays <= 45;
+
+  return MediaTitle(
+    id: base.id.isNotEmpty ? base.id : tmdbId(mediaType, details.id),
+    title: details.title.isNotEmpty ? details.title : base.title,
+    tagline: (details.tagline ?? '').trim().isNotEmpty
+        ? details.tagline!
+        : base.tagline,
+    synopsis: (details.overview ?? '').trim().isNotEmpty
+        ? details.overview!
+        : base.synopsis,
+    type: kind,
+    year: year,
+    // CR-73: zero votes is unrated, never a 0.0 score.
+    rating: votes > 0 ? (details.voteAverage ?? 0) : 0,
+    genres: genres,
+    artIndex: base.artIndex,
+    episodes: isMovie ? 1 : (details.numberOfEpisodes ?? base.episodes),
+    status: status.isNotEmpty ? status : base.status,
+    audio: '',
+    subtitles: '',
+    source: 'Metadata provided by TMDB',
+    artAsset: base.artAsset,
+    logoAsset: base.logoAsset,
+    adultRated: details.adult,
+    origin: details.originCountries.isEmpty
+        ? base.origin
+        : tmdbCountryName(details.originCountries.first),
+    releaseDate: date.isNotEmpty ? date : base.releaseDate,
+    dubLanguages: const <String>[],
+    subtitleLanguages: const <String>[],
+    translationLanguages: const <String>[],
+    providerIds: base.providerIds,
+    kind: kind,
+    colour: base.colour,
+    demographic: base.demographic,
+    region: base.region,
+    posterUrl: poster ?? base.posterUrl,
+    bannerUrl: backdrop ?? base.bannerUrl,
+    trailerId: details.officialTrailer?.key ?? base.trailerId,
+    providerAdult: details.adult,
+    tags: const <String>[],
+    durationMinutes: isMovie
+        ? (details.runtimeMinutes ?? base.durationMinutes)
+        : (details.episodeRuntimeMinutes ?? base.durationMinutes),
+    inCinemas: base.inCinemas,
+    newRelease: newRelease,
+    originalLanguage:
+        language.isEmpty ? base.originalLanguage : language,
+  );
+}
+
 /// Parses the prefixed id back to the API shape. Null for any other id.
 ({String mediaType, int id})? parseTmdbId(String value) {
   final RegExpMatch? match =
@@ -458,6 +541,19 @@ TitleMetadataBundle tmdbBundle(TmdbTitleDetails details) {
   final AniListMedia media = mapTmdbDetailsToAniListMedia(details);
   return TitleMetadataBundle(
     media: media,
+    cast: <AniListCharacter>[
+      for (final TmdbCastMember member in details.cast)
+        AniListCharacter(
+          id: member.id,
+          name: member.name,
+          image: NetworkAllowlist.tmdbImage(
+            member.profilePath,
+            size: 'w185',
+          )?.toString(),
+          role: 'MAIN',
+          characterName: member.character,
+        ),
+    ],
     tmdb: details,
     externalLinks: media.externalLinks,
   );

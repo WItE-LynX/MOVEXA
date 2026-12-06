@@ -166,11 +166,29 @@ Unknown or missing certification is hidden rather than assumed safe.
 - `GET /3/movie/{id}` or `GET /3/tv/{id}` with
   `append_to_response=credits,videos,images,recommendations,similar,external_ids,release_dates,content_ratings`.
 - Details are cached 24 h; list responses 12 h.
-- TV seasons come from the details payload. Episode stills use the same
-  `image.tmdb.org` allowlist.
+- The details payload enriches the sparse list entry: title, overview, tagline,
+  rating (zero votes stays unrated), runtime/episode runtime, status, genres,
+  origin, original language, poster/backdrop (hero uses `original`) and the
+  official trailer id. Missing values keep the list value; nothing is invented.
+- TV seasons come from the details payload. Selecting a season calls
+  `GET /3/tv/{id}/season/{season_number}`; each episode shows its still,
+  number, name, air date, runtime and overview. Episode stills use the same
+  `image.tmdb.org` allowlist. Missing episode fields stay hidden.
+- A movie shows one `Play your own file` entry that opens the local media
+  picker. There is no stream, resolver, scraper, provider list or direct-play
+  repository for either movies or series.
+- Cast comes from `credits.cast`: actor name plus the character they play.
+  TMDB has no dub track data, so no voice/language selector is shown for these
+  titles.
+- Relations keep the collection parts, recommendations and similar titles in
+  three separate groups. A collection part opens the normal title page.
+- Details shows runtime, status, genres, networks, production companies, origin
+  countries, original and spoken languages, certification, dates, score with
+  vote count and popularity. Empty fields are omitted.
 - Trailers are official embedded YouTube videos from `videos` (`site=YouTube`,
   type `Trailer`/`Teaser`), opened in the existing in-app player. No direct
   media URL, resolver, scraper or third-party playback source is used.
+- The title page and hero footer read exactly `Metadata provided by TMDB`.
 - Ratings with zero votes show no score pill and sort as unrated.
 
 ## 7. Attribution

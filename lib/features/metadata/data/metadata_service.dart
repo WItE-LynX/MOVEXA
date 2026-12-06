@@ -7,6 +7,7 @@ import '../../home/models/home_models.dart';
 import 'anilist_models.dart';
 import 'metadata_cache.dart';
 import 'metadata_provider.dart';
+import 'tmdb_models.dart';
 
 /// App-wide metadata entry point. It is deliberately unconfigured in tests:
 /// only `main()` wires a real network provider, so widget tests never open a
@@ -207,6 +208,18 @@ class MetadataService {
       return await source.genres();
     } on Object {
       return const <String>[];
+    }
+  }
+
+  /// CR-75: one season of episodes for the TMDB details page. Null keeps the
+  /// existing "no episode data" state; nothing is invented.
+  Future<TmdbSeasonDetails?> tmdbSeason(String id, int seasonNumber) async {
+    final MetadataProvider? source = provider;
+    if (source == null || !online) return null;
+    try {
+      return await source.tmdbSeason(id, seasonNumber);
+    } on Object {
+      return null;
     }
   }
 

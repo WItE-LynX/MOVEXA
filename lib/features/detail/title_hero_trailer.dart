@@ -82,6 +82,7 @@ class _TitleHeroTrailerState extends State<TitleHeroTrailer>
   }
 
   Future<void> _resolve() async {
+    _resolved = true;
     final HeroTrailerMode? override = widget.modeOverride;
     if (override != null) {
       _mode = override;
@@ -179,6 +180,21 @@ class _TitleHeroTrailerState extends State<TitleHeroTrailer>
   @override
   void didUpdateWidget(TitleHeroTrailer oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final bool trailerChanged =
+        oldWidget.entry.title.trailerId != widget.entry.title.trailerId ||
+            oldWidget.entry.title.adultRated != widget.entry.title.adultRated ||
+            oldWidget.entry.title.providerAdult !=
+                widget.entry.title.providerAdult;
+    if (trailerChanged) {
+      _holdTimer?.cancel();
+      _failTimer?.cancel();
+      _mode = HeroTrailerMode.none;
+      _resolved = false;
+      _started = false;
+      _ready = false;
+      _failed = false;
+      _resolve();
+    }
     if (oldWidget.heroVisible != widget.heroVisible) {
       setState(() {});
     }
@@ -393,6 +409,17 @@ class _TitleHeroTrailerState extends State<TitleHeroTrailer>
             bottom: AppSpacing.x1,
             child: Text(
               'Metadata provided by AniList',
+              style: AppText.overline.copyWith(
+                color: AppColors.textTertiary,
+              ),
+            ),
+          ),
+        if (NetworkAllowlist.isTmdbId(widget.entry.id))
+          Positioned(
+            left: AppSpacing.pageInset,
+            bottom: AppSpacing.x1,
+            child: Text(
+              'Metadata provided by TMDB',
               style: AppText.overline.copyWith(
                 color: AppColors.textTertiary,
               ),

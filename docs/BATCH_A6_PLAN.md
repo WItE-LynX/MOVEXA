@@ -114,23 +114,23 @@ commit.
 
 ## M3 checklist — CR-75 details for Movies and Series
 
-- [ ] Hero uses the TMDB backdrop for 5 s, then the muted official trailer in the existing embedded
+- [x] Hero uses the TMDB backdrop for 5 s, then the muted official trailer in the existing embedded
       player. Audio defaults off; full-screen landscape button; one instance; pause on scroll-out,
       leave and background; poster + play under reduce motion, Kids Mode off-limits, autoplay off or
       load failure; Autoplay Always / Wi-Fi only / Off respected.
-- [ ] Series Episodes use a real TMDB season selector; each episode shows still, number, name, air
+- [x] Series Episodes use a real TMDB season selector; each episode shows still, number, name, air
       date, runtime and overview. Missing fields stay hidden, never invented.
-- [ ] Movies show one "Play your own file" entry that opens the local media picker; no streams,
+- [x] Movies show one "Play your own file" entry that opens the local media picker; no streams,
       resolver, scraper or provider list.
-- [ ] Cast comes from credits with actor and character names; no fake language selector.
-- [ ] Relations show collection parts; recommendations and similar are separate groups.
-- [ ] Details show runtime, status, genres, networks, companies, origin countries, languages,
+- [x] Cast comes from credits with actor and character names; no fake language selector.
+- [x] Relations show collection parts; recommendations and similar are separate groups.
+- [x] Details show runtime, status, genres, networks, companies, origin countries, languages,
       certification, dates, score and vote count, hiding missing data.
-- [ ] Like, save sheet, notification settings and comments keep working unchanged.
-- [ ] Footer says "Metadata provided by TMDB".
-- [ ] Widget/unit tests for every section, empty/error/offline states and reduced-motion fallback;
+- [x] Like, save sheet, notification settings and comments keep working unchanged.
+- [x] Footer says "Metadata provided by TMDB".
+- [x] Widget/unit tests for every section, empty/error/offline states and reduced-motion fallback;
       device captures when the token exists.
-- [ ] Gate: `flutter analyze` 0, full tests green, debug APK green, commit
+- [x] Gate: `flutter analyze` 0, full tests green, debug APK green, commit
       `batch A6: M3 details and seasons`.
 
 ## M4 checklist — CR-76 attribution and settings
