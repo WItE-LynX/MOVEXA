@@ -2,7 +2,8 @@
 
 **Updated:** 6 December 2026
 **Task:** Batch A6 — connect Movies & Series to the TMDB API (metadata and images only).
-**Position:** M4 (CR-76 attribution and settings) complete and verified. STEP 3 (device, performance and release verification) is next.
+**Position:** STEP 0–3 complete. Live TMDB device checks and the token-backed release remain
+NEEDS-FILE while `env/dev.json` is absent. Batch B is not started.
 **Starting commit:** `c41f541` (Batch A5 close-out), tag `batch-a6-start`.
 **Spec commit:** `fb076fe` in the `D:\MOVEXA\SPEC_V2` repo.
 **Stop rule:** if context runs low, finish the current milestone, commit, record the exact position
@@ -166,8 +167,53 @@ recoloured or recreated.
 - No token: no live TMDB request or token-backed device capture was made. SAMPLE fallback is unchanged;
   `env/dev.json` remains absent and ignored.
 
+## STEP 3 record — device, performance and release verification
+
+- Device pass on Samsung SM-A217F `RZ8N824RNGF` (Android 12, 720×1600, 280 dpi): **23 PASS,
+  1 PARTIAL, 8 NEEDS-FILE**. The PARTIAL is the missing TMDB logo (SVG only, no renderer); the
+  NEEDS-FILE rows are the live TMDB paths that require `env/dev.json`. See
+  `docs/BATCH_A6_DEVICE_CHECKS.md`.
+- SAMPLE checks covered launch, Home hero/streaming/Now Playing/nine rails in order, scoped search
+  (`salt` → 1), universal search (`midnight` → 21, All types), Genres (166 titles), the Filters V3
+  rows (Sort, Year, Status, Minimum score, Format, Genres, Language, Country, Length; no Season or
+  Audio language), Action See All, SAMPLE title tabs, no-official-trailer fallback, Privacy Centre
+  (Online metadata Off/On, language Japanese, region India, Load images Always, Autoplay Off, cache
+  `No saved metadata`), About/Contributors notice and provider marks, debug-only SAMPLE pill, and
+  airplane-mode SAMPLE launch. Settings persisted across force-stop/relaunch; app data was cleared
+  at the end and defaults re-observed (On, English, United Kingdom, Always, Always, empty cache).
+- Profile performance: Home steady 0.0–8.7 % janky, total p90 14.81–16.23 ms (cold 24.7 %, p90
+  24.47 ms); See All 6.9 %, p90 14.72 ms; title page 13.0 %, p90 24.17 ms. PSS: Home 166,509 KB,
+  title details 166,767 KB (RSS 230,943/230,135 KB). Evidence in `build_logs\a6_perf_*.txt` and
+  `build_logs\a6_pss_*.txt`.
+- Profile APK: `app-profile.apk`, 188,286,461 B, SHA-256
+  `A19080F66EC2E4F81AD4E8799B8C9FAEFC5593B1CB0B0DB74A75143965759027`.
+- Release split APKs: arm64 `app-arm64-v8a-release.apk` 94,576,749 B, SHA-256
+  `735D3C36A44F718BC3603A5A610E705F70988A2DE291A5055FB6A8BC5EA54E74`; armeabi-v7a
+  `app-armeabi-v7a-release.apk` 92,267,905 B, SHA-256
+  `BCDB95E75A4EAAFB9E20C101707AFB87FAF891742DE1FCDDAA1F6B7B48BE6230`; x86_64
+  `app-x86_64-release.apk` 96,100,105 B, SHA-256
+  `82A1BBFABCCC632A4CE3E1CA3473B1B13DFF0026B752EB59A20C0E1472DDBBC4`. The arm64 release was
+  installed and its Home/Privacy/About surfaces checked; no debug pill, no crash/ANR.
+- Release signing: no `android/key.properties` and no keystore; `apksigner` reports
+  `CN=Android Debug` (certificate SHA-256
+  `e739ad1a7dd010311e8b3fed3525d5dff080ea006db893d31f2f8ed034fe86eb`). These are verification
+  builds, not distribution builds (A6-D23).
+- Final scans: `flutter analyze` 0; `flutter test` 472 passed; companion generator check 143
+  companions / 2,422 frames / 53,547,587 B; `env/dev.json` absent and ignored; no token text in
+  sources; only example key/env files tracked; no watch-provider call; no ads/payments/analytics
+  SDK; no scraper/resolver/source system; no A6 raw hex or numeric font sizes; `INTERNET` only and
+  cleartext disabled. Evidence in `build_logs\a6_final_scans_final.txt`.
+- Docs written: `BATCH_A6_DEVICE_CHECKS.md`, `BATCH_A6_TRACE.md`, `BATCH_A6_REPORT.md`; this state
+  file, the plan, the decisions log and `SESSION_HANDOFF.md` updated. The STEP 3 close-out commit is
+  `batch A6: STEP 3 device, performance and release verification`.
+- The phone disconnected at close-out before `/sdcard/a6_*.png` cleanup. The release build is
+  installed with cleared app data; late captures carry a green edge outline from a pre-existing
+  phone accessibility overlay, not MOVEXA.
+
 ## Next
 
-1. STEP 3 device/performance/release verification, TRACE/REPORT/HANDOFF and final scans, then stop
-   before Batch B. Live TMDB device checks and the token-backed release build remain NEEDS-FILE while
-   `env/dev.json` is absent.
+1. Batch A6 is complete. **Batch B is not started** and must not start without the owner's word.
+2. If `env/dev.json` appears, rebuild with `--dart-define-from-file=env/dev.json` and run the live
+   checks A6-L01–A6-L08 in `docs/BATCH_A6_DEVICE_CHECKS.md`; never print, copy or commit the token.
+3. TMDB logo stays NEEDS-FILE until a PNG or an approved SVG renderer is supplied.
+4. Before a public release, add the backend proxy and an owner-controlled signing configuration.

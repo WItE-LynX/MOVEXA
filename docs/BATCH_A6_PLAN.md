@@ -3,7 +3,8 @@
 **Date:** 6 December 2026
 **Source:** Batch A6 brief (`D:\MOVEXA\prompts\BATCH_A6_ TMDB . md\batch a6.txt`).
 **Starting commit:** `c41f541` (A5 close-out); tag `batch-a6-start`.
-**Position:** STEP 0–1 and M1–M4 complete; STEP 3 is next.
+**Position:** STEP 0–3 complete. Live TMDB device checks and the token-backed release remain
+NEEDS-FILE while `env/dev.json` is absent. Batch B is not started.
 **Stop rule:** finish the current milestone, commit, write the exact position to
 `docs/BATCH_A6_STATE.md` and stop. Batch B is never started.
 
@@ -165,6 +166,20 @@ commit.
    provider/scraper/resolver/source system; no ad/payment SDK; no raw hex/font sizes outside the
    theme; no TMDB watch-provider calls; 143 companion packages byte-identical.
 8. Stop before Batch B.
+
+## STEP 3 outcome
+
+- Device pass on `RZ8N824RNGF`: **23 PASS, 1 PARTIAL, 8 NEEDS-FILE**; the PARTIAL is the
+  NEEDS-FILE TMDB logo, the NEEDS-FILE rows are live TMDB paths. Details in
+  `docs\BATCH_A6_DEVICE_CHECKS.md`.
+- Profile performance/PSS recorded; release split APKs built, hashed and the arm64 release
+  installed; no `key.properties` or keystore (debug-signed verification build, A6-D23).
+- `flutter analyze` 0; `flutter test` 472 passed; companion check 143 / 2,422 / 53,547,587 B;
+  final scans clean apart from the recorded SAMPLE provider names and pre-existing theme literals.
+- `BATCH_A6_TRACE.md`, `BATCH_A6_REPORT.md`, `BATCH_A6_DEVICE_CHECKS.md` and
+  `SESSION_HANDOFF.md` written; state/plan/decisions updated; close-out committed.
+- Live TMDB checks A6-L01–A6-L08 stay NEEDS-FILE until `env/dev.json` exists. Batch B is not
+  started.
 
 ## Visual references
 
