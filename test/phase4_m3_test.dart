@@ -45,7 +45,7 @@ void main() {
     expect(scroll, findsOneWidget);
     expect(tester.widget<ShellDock>(find.byType(ShellDock)).collapsed, isFalse);
 
-    await tester.drag(scroll, const Offset(0, -540));
+    await tester.drag(scroll, const Offset(0, -720));
     await tester.pumpAndSettle();
 
     expect(tester.widget<ShellDock>(find.byType(ShellDock)).collapsed, isTrue);

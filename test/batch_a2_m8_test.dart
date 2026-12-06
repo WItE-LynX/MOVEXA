@@ -158,7 +158,7 @@ void main() {
 
     await tester.drag(
       find.byKey(const ValueKey<String>('home-scroll')),
-      const Offset(0, -600),
+      const Offset(0, -720),
     );
     await tester.pumpAndSettle();
     expect(collapsed.contains(true), isTrue);

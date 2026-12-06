@@ -146,8 +146,7 @@ MediaTitle mapTmdbDetailsToMediaTitle(
         : (details.episodeRuntimeMinutes ?? base.durationMinutes),
     inCinemas: base.inCinemas,
     newRelease: newRelease,
-    originalLanguage:
-        language.isEmpty ? base.originalLanguage : language,
+    originalLanguage: language.isEmpty ? base.originalLanguage : language,
   );
 }
 
@@ -366,53 +365,74 @@ String? tmdbCountryCode(String name) {
   final String value = name.trim().toLowerCase();
   if (value.startsWith('india · ')) return 'IN';
   switch (value) {
+    case 'us':
     case 'united states':
     case 'usa':
     case 'hollywood and us':
       return 'US';
+    case 'gb':
     case 'united kingdom':
     case 'uk':
       return 'GB';
+    case 'in':
     case 'india':
       return 'IN';
+    case 'jp':
     case 'japan':
     case 'japanese':
       return 'JP';
+    case 'kr':
     case 'south korea':
     case 'korea':
     case 'korean':
       return 'KR';
+    case 'cn':
     case 'china':
     case 'chinese':
       return 'CN';
+    case 'fr':
     case 'france':
     case 'french':
       return 'FR';
+    case 'de':
     case 'germany':
     case 'german':
       return 'DE';
+    case 'es':
     case 'spain':
     case 'spanish':
       return 'ES';
+    case 'it':
     case 'italy':
       return 'IT';
+    case 'ca':
     case 'canada':
       return 'CA';
+    case 'au':
     case 'australia':
       return 'AU';
+    case 'nz':
+    case 'new zealand':
+      return 'NZ';
+    case 'th':
     case 'thailand':
     case 'thai':
       return 'TH';
+    case 'tr':
     case 'turkey':
     case 'turkish':
       return 'TR';
+    case 'pk':
     case 'pakistan':
     case 'pakistani':
       return 'PK';
+    case 'tw':
     case 'taiwan':
       return 'TW';
+    case 'ph':
     case 'philippines':
       return 'PH';
+    case 'id':
     case 'indonesia':
       return 'ID';
     default:
@@ -492,44 +512,72 @@ String tmdbLanguageName(String? code) {
 
 String? tmdbLanguageCode(String name) {
   switch (name.trim().toLowerCase()) {
+    case 'en':
     case 'english':
       return 'en';
+    case 'hi':
     case 'hindi':
       return 'hi';
+    case 'ja':
     case 'japanese':
       return 'ja';
+    case 'ko':
     case 'korean':
       return 'ko';
+    case 'zh':
     case 'chinese':
       return 'zh';
+    case 'es':
     case 'spanish':
       return 'es';
+    case 'fr':
     case 'french':
       return 'fr';
+    case 'de':
     case 'german':
       return 'de';
+    case 'ta':
     case 'tamil':
       return 'ta';
+    case 'te':
     case 'telugu':
       return 'te';
+    case 'ml':
     case 'malayalam':
       return 'ml';
+    case 'kn':
     case 'kannada':
       return 'kn';
+    case 'bn':
     case 'bengali':
       return 'bn';
+    case 'pa':
     case 'punjabi':
       return 'pa';
+    case 'th':
     case 'thai':
       return 'th';
+    case 'tr':
     case 'turkish':
       return 'tr';
+    case 'ur':
     case 'urdu':
       return 'ur';
+    case 'pt':
     case 'portuguese':
       return 'pt';
+    case 'it':
     case 'italian':
       return 'it';
+    case 'uk':
+    case 'ukrainian':
+      return 'uk';
+    case 'ru':
+    case 'russian':
+      return 'ru';
+    case 'ar':
+    case 'arabic':
+      return 'ar';
     default:
       return null;
   }

@@ -236,7 +236,7 @@ void main() {
     expect(languagesFor(novel, ContentType.novel), isEmpty);
   });
 
-  testWidgets('CR-35 quick tiles start exactly at the taller hero line',
+  testWidgets('quick tiles sit inside the taller hero band',
       (WidgetTester tester) async {
     usePhoneSize(tester);
     final AppSettingsController settings = await testSettings();
@@ -250,12 +250,16 @@ void main() {
       heroHeight / screenHeight,
       closeTo(AppSizes.heroHeightFraction, 0.01),
     );
-    final double heroBottom =
-        tester.getBottomLeft(find.byType(HeroCarousel)).dy;
+    final double heroTop = tester.getTopLeft(find.byType(HeroCarousel)).dy;
+    final double heroBottom = heroTop + heroHeight;
     final double tileTop = tester
         .getTopLeft(find.byKey(const ValueKey<String>('quick-schedule')))
         .dy;
-    expect(tileTop, closeTo(heroBottom, 0.5));
+    final double tileBottom = tester
+        .getBottomLeft(find.byKey(const ValueKey<String>('quick-schedule')))
+        .dy;
+    expect(tileTop, greaterThan(heroBottom - AppSizes.heroQuickActionsBand));
+    expect(tileBottom, lessThanOrEqualTo(heroBottom));
   });
 
   testWidgets('CR-72 dock shows Sources and no balance badge',

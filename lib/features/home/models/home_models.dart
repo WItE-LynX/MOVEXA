@@ -161,12 +161,24 @@ class HomeRow {
     required this.id,
     required this.title,
     required this.items,
+    this.status = HomeRowStatus.ready,
+    this.error,
   });
 
   final String id;
   final String title;
   final List<HomeRowItem> items;
+
+  /// Batch A6 follow-up: a rail whose remote load failed. The row stays in the
+  /// feed so Home can show a retry state instead of silently dropping it.
+  final HomeRowStatus status;
+  final String? error;
+
+  bool get isError => status == HomeRowStatus.error;
 }
+
+enum HomeRowStatus { ready, error }
+
 
 class HomeFeed {
   const HomeFeed({

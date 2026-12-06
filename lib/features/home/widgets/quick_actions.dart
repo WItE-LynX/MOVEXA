@@ -26,9 +26,17 @@ class QuickActionItem {
 /// Two wide Home shortcuts. The reference pairs a dark Schedule & lists tile
 /// with a faded-art Genres tile.
 class QuickActions extends StatelessWidget {
-  const QuickActions({super.key, required this.items});
+  const QuickActions({
+    super.key,
+    required this.items,
+    this.bottomPadding = 28,
+  });
 
   final List<QuickActionItem> items;
+
+  /// Space below the tiles. Home passes a smaller value when the row is drawn
+  /// inside the hero instead of in its own sliver.
+  final double bottomPadding;
 
   @override
   Widget build(BuildContext context) {
@@ -41,11 +49,11 @@ class QuickActions extends StatelessWidget {
       tiles.add(Expanded(child: _QuickTile(item: items[index])));
     }
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
+      padding: EdgeInsets.fromLTRB(
         AppSpacing.pageInset,
         0,
         AppSpacing.pageInset,
-        28,
+        bottomPadding,
       ),
       child: SizedBox(
         height: AppSizes.quickTileHeight,

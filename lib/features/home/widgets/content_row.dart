@@ -8,6 +8,7 @@ import '../../../core/ui/artwork.dart';
 import '../../../core/ui/poster_badges.dart';
 import '../../../core/ui/prefetching_list.dart';
 import '../../../core/ui/rail_segment_bar.dart';
+import '../../../core/ui/state_views.dart';
 import '../models/home_models.dart';
 import 'section_header.dart';
 
@@ -29,6 +30,10 @@ class ContentRow extends StatelessWidget {
     required this.onSegmentChanged,
     required this.onOpen,
     required this.onSeeAll,
+    this.loading = false,
+    this.error,
+    this.onRetry,
+    this.applySegmentFilter = true,
   });
 
   final HomeRow row;
@@ -41,6 +46,19 @@ class ContentRow extends StatelessWidget {
   final ValueChanged<MediaTitle> onOpen;
   final VoidCallback onSeeAll;
 
+  /// A chip or rail request is still in flight with no cached items to show.
+  final bool loading;
+
+  /// A failed request. Rendered as a retry card, never as an empty rail.
+  final String? error;
+  final VoidCallback? onRetry;
+
+  /// TMDB chips are resolved by the provider (server-side query), so their
+  /// segments carry no local kind/format criteria. Filtering those already
+  /// filtered items against an empty segment would empty the rail; Home turns
+  /// this off for live results and keeps it on for the local catalogue.
+  final bool applySegmentFilter;
+
   double get _railHeight {
     final double title = showTitle
         ? AppSizes.posterTitleGap + (AppSizes.posterTitleLine * 2)
@@ -50,7 +68,7 @@ class ContentRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final List<HomeRowItem> items = segment.isMix
+    final List<HomeRowItem> items = !applySegmentFilter || segment.isMix
         ? row.items
         : row.items
             .where(
@@ -102,42 +120,155 @@ class ContentRow extends StatelessWidget {
             },
             child: SizedBox(
               key: ValueKey<String>(
-                '${row.id}-${segment.id}-${items.length}',
+                '${row.id}-${segment.id}-${items.length}-'
+                '${loading ? 'loading' : error != null ? 'error' : 'ready'}',
               ),
               height: _railHeight,
-              child: PrefetchingList(
-                urls: <String?>[
-                  for (final HomeRowItem item in items) item.title.posterUrl,
-                ],
-                cacheWidth: imageCacheWidth,
-                cacheHeight: imageCacheHeight,
-                signature: '${row.id}-${segment.id}',
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.pageInset,
-                  ),
-                  itemCount: items.length,
-                  separatorBuilder: (BuildContext context, int index) =>
-                      const SizedBox(width: AppSizes.posterGap),
-                  itemBuilder: (BuildContext context, int index) {
-                    final HomeRowItem item = items[index];
-                    return _PosterTile(
-                      key: ValueKey<String>('${row.id}-poster-$index'),
-                      title: item.title,
-                      type: type,
-                      showTitle: showTitle,
-                      showRating: showRating,
-                      imageCacheWidth: imageCacheWidth,
-                      imageCacheHeight: imageCacheHeight,
-                      onTap: () => onOpen(item.title),
-                    );
-                  },
-                ),
-              ),
+              child: items.isEmpty && loading
+                  ? const _RailSkeleton()
+                  : items.isEmpty && error != null
+                      ? _RailRetry(
+                          rowId: row.id,
+                          onRetry: onRetry,
+                        )
+                      : items.isEmpty
+                          ? _RailEmpty(rowId: row.id)
+                          : PrefetchingList(
+                              urls: <String?>[
+                                for (final HomeRowItem item in items)
+                                  item.title.posterUrl,
+                              ],
+                              cacheWidth: imageCacheWidth,
+                              cacheHeight: imageCacheHeight,
+                              signature: '${row.id}-${segment.id}',
+                              batch: 6,
+                              child: ListView.separated(
+                                scrollDirection: Axis.horizontal,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: AppSpacing.pageInset,
+                                ),
+                                itemCount: items.length,
+                                separatorBuilder:
+                                    (BuildContext context, int index) =>
+                                        const SizedBox(
+                                  width: AppSizes.posterGap,
+                                ),
+                                itemBuilder:
+                                    (BuildContext context, int index) {
+                                  final HomeRowItem item = items[index];
+                                  return _PosterTile(
+                                    key: ValueKey<String>(
+                                      '${row.id}-poster-$index',
+                                    ),
+                                    title: item.title,
+                                    type: type,
+                                    showTitle: showTitle,
+                                    showRating: showRating,
+                                    imageCacheWidth: imageCacheWidth,
+                                    imageCacheHeight: imageCacheHeight,
+                                    onTap: () => onOpen(item.title),
+                                  );
+                                },
+                              ),
+                            ),
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _RailSkeleton extends StatelessWidget {
+  const _RailSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView.separated(
+      scrollDirection: Axis.horizontal,
+      physics: const NeverScrollableScrollPhysics(),
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.pageInset),
+      itemCount: 5,
+      separatorBuilder: (BuildContext context, int index) =>
+          const SizedBox(width: AppSizes.posterGap),
+      itemBuilder: (BuildContext context, int index) => SkeletonBox(
+        width: AppSizes.posterWidth,
+        height: AppSizes.posterHeight,
+        radius: AppSizes.posterRadius,
+      ),
+    );
+  }
+}
+
+class _RailRetry extends StatelessWidget {
+  const _RailRetry({required this.rowId, required this.onRetry});
+
+  final String rowId;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.pageInset),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: palette.surface2,
+          borderRadius: BorderRadius.circular(AppSizes.posterRadius),
+          border: Border.all(color: palette.divider),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.x4,
+            vertical: AppSpacing.x3,
+          ),
+          child: Row(
+            children: <Widget>[
+              Icon(
+                Icons.cloud_off_outlined,
+                size: 22,
+                color: palette.textTertiary,
+              ),
+              const SizedBox(width: AppSpacing.x3),
+              Expanded(
+                child: Text(
+                  'This rail didn’t load. Check your connection and retry.',
+                  style: AppText.caption.copyWith(
+                    color: palette.textSecondary,
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.x3),
+              TextButton(
+                key: ValueKey<String>('rail-retry-$rowId'),
+                onPressed: onRetry,
+                child: const Text('Retry'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RailEmpty extends StatelessWidget {
+  const _RailEmpty({required this.rowId});
+
+  final String rowId;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.pageInset),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Text(
+          'No titles for this filter yet.',
+          key: ValueKey<String>('rail-empty-$rowId'),
+          style: AppText.caption.copyWith(color: palette.textTertiary),
+        ),
       ),
     );
   }

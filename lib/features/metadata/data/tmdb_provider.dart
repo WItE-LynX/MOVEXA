@@ -3,6 +3,7 @@ import 'dart:async';
 import '../../../core/content/content_filters.dart';
 import '../../../core/content/content_type.dart';
 import '../../../core/content/rail_catalogue.dart';
+import '../../../core/diagnostics/tmdb_diagnostics.dart';
 import '../../home/models/home_models.dart';
 import 'anilist_models.dart';
 import 'metadata_provider.dart';
@@ -42,11 +43,12 @@ class TmdbProvider implements MetadataProvider {
     final Map<int, String> movieGenres = await _genreNames(isMovie: true);
     final Map<int, String> tvGenres = await _genreNames(isMovie: false);
     final Map<String, List<TmdbTitle>> railItems = <String, List<TmdbTitle>>{};
+    final Map<String, String> railErrors = <String, String>{};
 
     if (kidsMode) {
-      await _loadKidRails(railItems);
+      await _loadKidRails(railItems, railErrors);
     } else {
-      await _loadStandardRails(railItems);
+      await _loadStandardRails(railItems, railErrors);
     }
 
     final List<HomeRow> rows = <HomeRow>[];
@@ -64,11 +66,14 @@ class TmdbProvider implements MetadataProvider {
         if (kidsMode && !_kidListEntry(title, media)) continue;
         mapped.add(media);
       }
-      if (mapped.isEmpty) continue;
+      final String? error = railErrors[rail.id];
+      if (mapped.isEmpty && error == null) continue;
       rows.add(
         HomeRow(
           id: rail.id,
           title: rail.title,
+          status: error == null ? HomeRowStatus.ready : HomeRowStatus.error,
+          error: error,
           items: <HomeRowItem>[
             for (final MediaTitle media in mapped.take(20)) HomeRowItem(media),
           ],
@@ -105,7 +110,20 @@ class TmdbProvider implements MetadataProvider {
     ContentFilters filters = const ContentFilters(),
   }) async {
     final TmdbChipCriteria? criteria = tmdbChipCriteria(railId, chipId);
-    if (criteria == null) return const <MediaTitle>[];
+    if (criteria == null) {
+      TmdbDiagnostics.rail(
+        railId: railId,
+        chipId: chipId,
+        state: 'empty',
+        reason: 'unsupported-chip',
+      );
+      return const <MediaTitle>[];
+    }
+    TmdbDiagnostics.rail(
+      railId: railId,
+      chipId: chipId,
+      state: 'loading',
+    );
     final DateTime now = _clock();
     final TmdbBrowseParams params =
         TmdbBrowseParams.fromFilters(filters).mergeChip(criteria);
@@ -300,7 +318,16 @@ class TmdbProvider implements MetadataProvider {
     }
     if (jobs.isEmpty) return const <MediaTitle>[];
     final List<TmdbPage> pages = await Future.wait(jobs);
-    return _mapRailPages(pages, kidsMode: kidsMode);
+    final List<MediaTitle> mapped =
+        await _mapRailPages(pages, kidsMode: kidsMode);
+    TmdbDiagnostics.rail(
+      railId: railId,
+      chipId: chipId,
+      state: mapped.isEmpty ? 'empty' : 'ok',
+      itemCount: mapped.length,
+      reason: mapped.isEmpty ? 'no-mapped-results' : null,
+    );
+    return mapped;
   }
 
   String _railSort(String railId, TmdbChipCriteria criteria) {
@@ -402,13 +429,16 @@ class TmdbProvider implements MetadataProvider {
     return out;
   }
 
-  Future<void> _loadStandardRails(Map<String, List<TmdbTitle>> out) async {
+  Future<void> _loadStandardRails(
+    Map<String, List<TmdbTitle>> out,
+    Map<String, String> errors,
+  ) async {
     final List<Future<void>> jobs = <Future<void>>[
-      _put(out, 'nowPlaying', () async {
+      _put(out, errors, 'nowPlaying', () async {
         final TmdbPage page = await client.trending('all');
         return page.results;
       }),
-      _put(out, 'recentlyReleased', () async {
+      _put(out, errors, 'recentlyReleased', () async {
         final DateTime now = _clock();
         final DateTime from = now.subtract(const Duration(days: 45));
         final List<TmdbPage> pages = await Future.wait(<Future<TmdbPage>>[
@@ -433,33 +463,33 @@ class TmdbProvider implements MetadataProvider {
         ]);
         return _merge(pages);
       }),
-      _put(out, 'airingNow', () async {
+      _put(out, errors, 'airingNow', () async {
         final List<TmdbPage> pages = await Future.wait(<Future<TmdbPage>>[
           client.tvList('on_the_air'),
           client.movieList('now_playing'),
         ]);
         return _merge(pages);
       }),
-      _put(out, 'trendingNow', () async {
+      _put(out, errors, 'trendingNow', () async {
         final TmdbPage page = await client.trending('all');
         return page.results;
       }),
-      _put(out, 'trendingMovies', () async {
+      _put(out, errors, 'trendingMovies', () async {
         final TmdbPage page = await client.trending('movie');
         return page.results;
       }),
-      _put(out, 'trendingSeries', () async {
+      _put(out, errors, 'trendingSeries', () async {
         final TmdbPage page = await client.trending('tv');
         return page.results;
       }),
-      _put(out, 'topRated', () async {
+      _put(out, errors, 'topRated', () async {
         final List<TmdbPage> pages = await Future.wait(<Future<TmdbPage>>[
           client.movieList('top_rated'),
           client.tvList('top_rated'),
         ]);
         return _merge(pages);
       }),
-      _put(out, 'upcoming', () async {
+      _put(out, errors, 'upcoming', () async {
         final DateTime now = _clock();
         final List<TmdbPage> pages = await Future.wait(<Future<TmdbPage>>[
           client.movieList('upcoming'),
@@ -473,7 +503,7 @@ class TmdbProvider implements MetadataProvider {
         ]);
         return _merge(pages);
       }),
-      _put(out, 'recommended', () async {
+      _put(out, errors, 'recommended', () async {
         final TmdbPage page = await client.trending('all', window: 'week');
         return page.results;
       }),
@@ -483,7 +513,10 @@ class TmdbProvider implements MetadataProvider {
 
   /// Kids Mode asks TMDB for certified titles at the query level, then still
   /// removes the adult flag and excluded genres before mapping.
-  Future<void> _loadKidRails(Map<String, List<TmdbTitle>> out) async {
+  Future<void> _loadKidRails(
+    Map<String, List<TmdbTitle>> out,
+    Map<String, String> errors,
+  ) async {
     Future<List<TmdbTitle>> movie(
         Map<String, String> filters, String sort) async {
       final TmdbPage page = await client.discover(
@@ -510,6 +543,7 @@ class TmdbProvider implements MetadataProvider {
     await Future.wait(<Future<void>>[
       _put(
           out,
+          errors,
           'nowPlaying',
           () async => _merge(<TmdbPage>[
                 await client.discover(
@@ -521,6 +555,7 @@ class TmdbProvider implements MetadataProvider {
               ])),
       _put(
           out,
+          errors,
           'recentlyReleased',
           () async => _mergeLists(
                 <List<TmdbTitle>>[
@@ -534,7 +569,7 @@ class TmdbProvider implements MetadataProvider {
                   }, 'first_air_date.desc'),
                 ],
               )),
-      _put(out, 'airingNow', () async {
+      _put(out, errors, 'airingNow', () async {
         final DateTime weekAgo = now.subtract(const Duration(days: 7));
         return tv(<String, String>{
           'air_date.gte': _date(weekAgo),
@@ -543,6 +578,7 @@ class TmdbProvider implements MetadataProvider {
       }),
       _put(
           out,
+          errors,
           'trendingNow',
           () async => _merge(<TmdbPage>[
                 await client.discover(
@@ -552,12 +588,13 @@ class TmdbProvider implements MetadataProvider {
                 await client.discover('tv',
                     filters: _kidFilters(isMovie: false)),
               ])),
-      _put(out, 'trendingMovies',
+      _put(out, errors, 'trendingMovies',
           () => movie(const <String, String>{}, 'popularity.desc')),
-      _put(out, 'trendingSeries',
+      _put(out, errors, 'trendingSeries',
           () => tv(const <String, String>{}, 'popularity.desc')),
       _put(
           out,
+          errors,
           'topRated',
           () async => _mergeLists(<List<TmdbTitle>>[
                 await movie(<String, String>{'vote_count.gte': '100'},
@@ -567,6 +604,7 @@ class TmdbProvider implements MetadataProvider {
               ])),
       _put(
           out,
+          errors,
           'upcoming',
           () async => _mergeLists(<List<TmdbTitle>>[
                 await movie(<String, String>{
@@ -578,6 +616,7 @@ class TmdbProvider implements MetadataProvider {
               ])),
       _put(
           out,
+          errors,
           'recommended',
           () async => _merge(<TmdbPage>[
                 await client.discover(
@@ -601,13 +640,29 @@ class TmdbProvider implements MetadataProvider {
 
   Future<void> _put(
     Map<String, List<TmdbTitle>> out,
+    Map<String, String> errors,
     String id,
     Future<List<TmdbTitle>> Function() load,
   ) async {
     try {
       out[id] = await load();
-    } on Object {
+      final List<TmdbTitle> items = out[id] ?? const <TmdbTitle>[];
+      TmdbDiagnostics.rail(
+        railId: id,
+        chipId: 'all',
+        state: items.isEmpty ? 'empty' : 'ok',
+        itemCount: items.length,
+        reason: items.isEmpty ? 'no-results' : null,
+      );
+    } on Object catch (error) {
       out[id] = const <TmdbTitle>[];
+      errors[id] = error.runtimeType.toString();
+      TmdbDiagnostics.rail(
+        railId: id,
+        chipId: 'all',
+        state: 'error',
+        reason: error.runtimeType.toString(),
+      );
     }
   }
 

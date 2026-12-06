@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math';
 
+import '../../../core/diagnostics/tmdb_diagnostics.dart';
 import '../../../core/network/network_allowlist.dart';
 import 'anilist_client.dart';
 import 'metadata_cache.dart';
@@ -59,6 +61,44 @@ class TmdbClient {
   final Map<String, Future<Map<String, dynamic>>> _inFlight =
       <String, Future<Map<String, dynamic>>>{};
 
+  /// Batch A6 follow-up: at most four sockets at once. The device reproduces
+  /// SocketException bursts when all nine rails plus their genre lookups start
+  /// together; queueing the rest trades a few milliseconds for fewer failures.
+  static const int maxParallelRequests = 4;
+  int _activeRequests = 0;
+  final List<Completer<void>> _waitingSlots = <Completer<void>>[];
+
+  Future<void> _acquireSlot() async {
+    if (_activeRequests < maxParallelRequests) {
+      _activeRequests += 1;
+      return;
+    }
+    final Completer<void> waiter = Completer<void>();
+    _waitingSlots.add(waiter);
+    await waiter.future;
+  }
+
+  void _releaseSlot() {
+    if (_waitingSlots.isNotEmpty) {
+      // Hand this slot straight to the next waiter; the active count stays put.
+      _waitingSlots.removeAt(0).complete();
+      return;
+    }
+    if (_activeRequests > 0) _activeRequests -= 1;
+  }
+
+  Future<MetadataResponse> _send(
+    Uri uri,
+    Map<String, String> headers,
+  ) async {
+    await _acquireSlot();
+    try {
+      return await transport.get(uri, headers: headers);
+    } finally {
+      _releaseSlot();
+    }
+  }
+
   static const String _appendDetails =
       'credits,videos,images,recommendations,similar,external_ids,'
       'release_dates,content_ratings';
@@ -101,10 +141,19 @@ class TmdbClient {
     required Duration ttl,
     required bool force,
   }) async {
+    final Stopwatch cacheWatch = Stopwatch()..start();
     final CacheEntry? cached = force ? null : await cache.read(key);
     final bool cacheable =
         cached != null && !cached.isOlderThan(TmdbConfig.maxCacheAge);
     if (cacheable) {
+      TmdbDiagnostics.request(
+        path: path,
+        queryNames: query.keys,
+        statusCode: 200,
+        itemCount: _itemCount(cached.payload),
+        elapsed: cacheWatch.elapsed,
+        cache: cached.isFresh ? 'hit' : 'stale',
+      );
       if (cached.isFresh) return cached.payload;
       // Stale-while-revalidate: serve the cached list now and refresh behind
       // the UI. A failed refresh leaves the old payload in place.
@@ -128,12 +177,13 @@ class TmdbClient {
     if (wait > Duration.zero) await _sleep(wait);
     bucket.take();
     int attempt = 0;
+    final Stopwatch watch = Stopwatch()..start();
     while (true) {
       try {
         final Uri uri = NetworkAllowlist.tmdbApi(path, query);
-        final MetadataResponse response = await transport.get(
+        final MetadataResponse response = await _send(
           uri,
-          headers: <String, String>{
+          <String, String>{
             'Authorization': 'Bearer ${config.readToken}',
             'Accept': 'application/json',
           },
@@ -164,20 +214,110 @@ class TmdbClient {
           key,
           CacheEntry(savedAt: DateTime.now(), ttl: ttl, payload: json),
         );
+        TmdbDiagnostics.request(
+          path: path,
+          queryNames: query.keys,
+          statusCode: response.statusCode,
+          itemCount: _itemCount(json),
+          elapsed: watch.elapsed,
+          cache: 'miss',
+          retries: attempt,
+        );
         return json;
       } on MetadataNetworkException catch (error) {
-        if (error.statusCode == 429 && attempt < config.maxRetries) {
+        final bool retryable = _retryableStatus(error.statusCode);
+        if (retryable && attempt < config.maxRetries) {
           attempt += 1;
-          await _sleep(error.retryAfter ?? _backoff(attempt));
+          final Duration delay = error.statusCode == 429
+              ? error.retryAfter ?? _backoff(attempt)
+              : _backoff(attempt);
+          TmdbDiagnostics.retry(
+            path: path,
+            statusCode: error.statusCode ?? 0,
+            attempt: attempt - 1,
+            delay: delay,
+            rateLimited: error.statusCode == 429,
+          );
+          await _sleep(delay);
           continue;
         }
+        TmdbDiagnostics.request(
+          path: path,
+          queryNames: query.keys,
+          statusCode: error.statusCode ?? 0,
+          itemCount: 0,
+          elapsed: watch.elapsed,
+          cache: 'miss',
+          retries: attempt,
+          error: _errorClass(error),
+        );
         throw _safe(error);
       } on Object catch (error) {
+        // SocketException, TimeoutException and HttpException are transient on
+        // a phone that just woke its radio; retry them with the same budget.
+        if (_retryableTransportError(error) && attempt < config.maxRetries) {
+          attempt += 1;
+          final Duration delay = _backoff(attempt);
+          TmdbDiagnostics.retry(
+            path: path,
+            statusCode: 0,
+            attempt: attempt - 1,
+            delay: delay,
+          );
+          await _sleep(delay);
+          continue;
+        }
+        TmdbDiagnostics.request(
+          path: path,
+          queryNames: query.keys,
+          statusCode: 0,
+          itemCount: 0,
+          elapsed: watch.elapsed,
+          cache: 'miss',
+          retries: attempt,
+          error: _transportErrorClass(error),
+        );
         throw _safe(
           MetadataNetworkException('TMDB request failed: ${error.runtimeType}'),
         );
       }
     }
+  }
+
+  static bool _retryableStatus(int? statusCode) {
+    if (statusCode == null) return false;
+    return statusCode == 429 || statusCode >= 500;
+  }
+
+  static bool _retryableTransportError(Object error) {
+    return error is TimeoutException ||
+        error is SocketException ||
+        error is HttpException ||
+        error is HandshakeException;
+  }
+
+  static String _transportErrorClass(Object error) {
+    if (error is TimeoutException) return 'timeout';
+    if (error is SocketException) return 'socket';
+    if (error is HttpException) return 'http';
+    if (error is HandshakeException) return 'tls';
+    return error.runtimeType.toString();
+  }
+
+  static String _errorClass(MetadataNetworkException error) {
+    if (error.statusCode == 429) return 'http-429';
+    if (error.statusCode != null) return 'http-${error.statusCode}';
+    return error.message.contains('malformed') ? 'json' : 'network';
+  }
+
+  static int _itemCount(Map<String, dynamic> json) {
+    final Object? results = json['results'];
+    if (results is List) return results.length;
+    final Object? genres = json['genres'];
+    if (genres is List) return genres.length;
+    final Object? episodes = json['episodes'];
+    if (episodes is List) return episodes.length;
+    return 1;
   }
 
   Duration _backoff(int attempt) {

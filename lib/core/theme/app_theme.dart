@@ -309,9 +309,10 @@ class AppSizes {
   static const double dockItemWidth = 72.4;
   static const double dockActiveHeight = 38;
 
-  /// CR-13 subtle horizontal hero parallax on page swipes. [DERIVED] from the
-  /// kit's 8 dp motion step; small enough to read as depth, not a slide.
-  static const double heroParallax = 24;
+  /// CR-13: the hero artwork now sits at its natural cover scale, so a
+  /// horizontal parallax shift would expose the page edge. The depth cue is
+  /// dropped rather than re-cropping the poster.
+  static const double heroParallax = 0;
   static const double dockBottomMargin = 51.8;
   static const double dockIcon = 27;
   static const double dockLabel = 10;
@@ -329,8 +330,17 @@ class AppSizes {
   static const double homeTopBarLogo = 28;
 
   static const double heroHeight = 416;
-  static const double heroHeightFraction = 0.58;
-  static const double heroArtworkZoom = 1.12;
+
+  /// The hero now reaches the quick-action row instead of stopping above it.
+  /// 0.70 keeps the title block clear of the two shortcuts on short phones.
+  static const double heroHeightFraction = 0.70;
+
+  /// 1.0 shows the artwork at its natural cover scale; the old 1.12 crop read
+  /// as too tight on tall phones.
+  static const double heroArtworkZoom = 1.0;
+
+  /// Space reserved inside the hero for the Schedule & lists / Genres row.
+  static const double heroQuickActionsBand = 70;
   static const double heroDotsHeight = 36;
   static const double heroTitleMaxWidth = 312;
   static const double heroButtonHeight = 38;

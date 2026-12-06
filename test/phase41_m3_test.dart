@@ -40,15 +40,15 @@ Future<void> _expectHeroRatio(
 
 void main() {
   testWidgets(
-      'CR-35 hero reaches the measured 0.58 layout line at both '
-      'phone sizes', (WidgetTester tester) async {
+      'hero reaches the measured 0.70 layout line at both '
+      'phone sizes with a natural artwork scale', (WidgetTester tester) async {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
     await _expectHeroRatio(tester, const Size(1080, 2256), 3);
     await _expectHeroRatio(tester, const Size(720, 1600), 2);
-    expect(AppSizes.heroHeightFraction, closeTo(0.58, 0.001));
-    expect(AppSizes.heroArtworkZoom, inInclusiveRange(1.08, 1.15));
+    expect(AppSizes.heroHeightFraction, closeTo(0.70, 0.001));
+    expect(AppSizes.heroArtworkZoom, lessThanOrEqualTo(1.02));
   });
 
   test('CR-20 dock glass sits in the requested tint and blur band', () {

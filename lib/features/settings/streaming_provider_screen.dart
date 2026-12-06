@@ -11,7 +11,10 @@ import '../../core/ui/provider_tile.dart';
 import '../../core/ui/state_views.dart';
 import '../catalogue/data/mock_catalogue.dart';
 import '../catalogue/data/mock_providers.dart';
+import '../catalogue/data/provider_tmdb_profiles.dart';
 import '../detail/title_detail_screen.dart';
+import '../home/models/home_models.dart';
+import '../metadata/data/metadata_service.dart';
 
 /// S91 - Streaming provider (CR-27).
 ///
@@ -37,6 +40,10 @@ class _StreamingProviderScreenState extends State<StreamingProviderScreen> {
   ContentFilters _filters = const ContentFilters();
   ContentType? _type;
   bool _loading = true;
+  List<CatalogueEntry> _liveEntries = const <CatalogueEntry>[];
+  bool _liveLoading = false;
+  bool _liveLoaded = false;
+  ContentType? _liveType;
 
   @override
   void initState() {
@@ -56,9 +63,77 @@ class _StreamingProviderScreenState extends State<StreamingProviderScreen> {
         : (widget.provider.types.toList()
               ..sort((ContentType a, ContentType b) => a.index - b.index))
             .first;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _loadLive();
+    });
   }
 
+  /// Loads TMDB titles that fit the service's identity. A failed or genuinely
+  /// empty query leaves [_liveEntries] empty, which keeps the bundled local
+  /// catalogue visible as the placeholder.
+  Future<void> _loadLive({bool force = false}) async {
+    final ContentType? selected = _type;
+    if (selected == null || _liveLoading) return;
+    if (!force && _liveLoaded && _liveType == selected) return;
+    final bool live = MetadataService.instance.moviesOnline;
+    if (!live) {
+      if (!mounted) return;
+      setState(() {
+        _liveEntries = const <CatalogueEntry>[];
+        _liveLoading = false;
+        _liveLoaded = true;
+        _liveType = selected;
+      });
+      return;
+    }
+    final bool kids = AppSettingsScope.of(context).profileKidsMode;
+    final bool anime = selected == ContentType.anime;
+    final ProviderTmdbProfile profile =
+        anime ? kAnimeProviderProfile : providerTmdbProfile(widget.provider.id);
+    setState(() {
+      _liveLoading = true;
+      _liveType = selected;
+    });
+    List<MediaTitle> titles = const <MediaTitle>[];
+    try {
+      titles = await MetadataService.instance.browse(
+        type: ContentType.movieTv,
+        genres: profile.genres,
+        originalLanguages: profile.originalLanguages,
+        countries: profile.countries,
+        formats: profile.formats,
+        sort: profile.sort,
+        kidsMode: kids,
+      );
+      if (titles.isEmpty && profile.isSpecific && !anime) {
+        titles = await MetadataService.instance.browse(
+          type: ContentType.movieTv,
+          formats: kGenericProviderProfile.formats,
+          kidsMode: kids,
+        );
+      }
+    } on Object {
+      titles = const <MediaTitle>[];
+    }
+    if (!mounted || _type != selected) return;
+    setState(() {
+      _liveEntries = <CatalogueEntry>[
+        for (final MediaTitle title in titles)
+          CatalogueEntry(contentType: selected, title: title),
+      ];
+      _liveLoading = false;
+      _liveLoaded = true;
+    });
+  }
+
+  bool get _usingLive =>
+      _liveEntries.any((CatalogueEntry entry) => entry.contentType == _type);
+
   List<CatalogueEntry> get _allForType {
+    final List<CatalogueEntry> live = _liveEntries
+        .where((CatalogueEntry entry) => entry.contentType == _type)
+        .toList(growable: false);
+    if (live.isNotEmpty) return live;
     final bool kids = AppSettingsScope.of(context).profileKidsMode;
     return titlesForProvider(widget.provider, kidsMode: kids)
         .where((CatalogueEntry entry) => entry.contentType == _type)
@@ -86,11 +161,7 @@ class _StreamingProviderScreenState extends State<StreamingProviderScreen> {
     final List<CatalogueEntry> all = _allForType;
     final List<CatalogueEntry> filtered =
         applyContentFilters(all, _filters, now: DateTime.now());
-    final bool kids = settings.profileKidsMode;
-    final int total = titlesForProvider(
-      widget.provider,
-      kidsMode: kids,
-    ).length;
+    final int total = all.length;
 
     return AppPageScaffold(
       key: const ValueKey<String>('streaming-provider-screen'),
@@ -138,7 +209,14 @@ class _StreamingProviderScreenState extends State<StreamingProviderScreen> {
                   '$total ${total == 1 ? 'title' : 'titles'}',
                   style: AppText.caption.copyWith(color: palette.textSecondary),
                 ),
-                if (kDebugMode) ...<Widget>[
+                if (_usingLive) ...<Widget>[
+                  const SizedBox(width: AppSpacing.x2),
+                  MetaPill(
+                    key: const ValueKey<String>('provider-tmdb-badge'),
+                    label: 'TMDB',
+                    color: palette.accent,
+                  ),
+                ] else if (kDebugMode) ...<Widget>[
                   const SizedBox(width: AppSpacing.x2),
                   MetaPill(
                     key: const ValueKey<String>('provider-sample-badge'),
@@ -165,10 +243,15 @@ class _StreamingProviderScreenState extends State<StreamingProviderScreen> {
                     key: ValueKey<String>('provider-type-${type.name}'),
                     label: Text(type.shortLabel),
                     selected: _type == type,
-                    onSelected: (_) => setState(() {
-                      _type = type;
-                      _filters = _filters.cleared();
-                    }),
+                    onSelected: (_) {
+                      setState(() {
+                        _type = type;
+                        _filters = _filters.cleared();
+                        _liveEntries = const <CatalogueEntry>[];
+                        _liveLoaded = false;
+                      });
+                      _loadLive(force: true);
+                    },
                   ),
                   const SizedBox(width: AppSpacing.x2),
                 ],
@@ -182,7 +265,7 @@ class _StreamingProviderScreenState extends State<StreamingProviderScreen> {
             onOpen: _openFilters,
           ),
           Expanded(
-            child: _loading
+            child: _loading || _liveLoading
                 ? const ListSkeleton(rows: 5)
                 : filtered.isEmpty
                     ? AppEmptyView(

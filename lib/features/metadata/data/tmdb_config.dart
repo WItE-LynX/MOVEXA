@@ -12,7 +12,7 @@ class TmdbConfig {
     this.language = 'en-US',
     this.region = 'IN',
     this.rateLimitPerSecond = 20,
-    this.maxRetries = 2,
+    this.maxRetries = 3,
   });
 
   factory TmdbConfig.fromEnvironment({

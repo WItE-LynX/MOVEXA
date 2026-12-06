@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../diagnostics/tmdb_diagnostics.dart';
 import '../network/artwork_cache.dart';
+import '../network/network_allowlist.dart';
+import '../network/network_images.dart';
 import '../theme/app_theme.dart';
 
 /// Deterministic local artwork with a drop-in slot for owned assets.
@@ -68,6 +71,17 @@ class Artwork extends StatelessWidget {
       width: imageCacheWidth,
       height: imageCacheHeight,
     );
+    if (networkProvider == null &&
+        imageUrl != null &&
+        imageUrl!.isNotEmpty) {
+      final Uri? uri = Uri.tryParse(imageUrl!);
+      final String reason = !NetworkImageGate.isAllowed()
+          ? 'image-gate'
+          : uri == null || !NetworkAllowlist.isAllowed(uri)
+              ? 'allowlist'
+              : 'invalid-url';
+      TmdbDiagnostics.imageBlocked(url: imageUrl, reason: reason);
+    }
 
     return Stack(
       fit: StackFit.expand,
@@ -87,7 +101,25 @@ class Artwork extends StatelessWidget {
             fit: fit,
             filterQuality: FilterQuality.low,
             gaplessPlayback: true,
+            frameBuilder: (
+              BuildContext context,
+              Widget child,
+              int? frame,
+              bool wasSynchronouslyLoaded,
+            ) {
+              if (frame != null) {
+                TmdbDiagnostics.image(url: imageUrl, success: true);
+              }
+              return child;
+            },
             errorBuilder: (BuildContext context, Object error, StackTrace? _) {
+              TmdbDiagnostics.image(
+                url: imageUrl,
+                success: false,
+                errorClass: error is NetworkImageLoadException
+                    ? 'http-${error.statusCode}'
+                    : error.runtimeType.toString(),
+              );
               return fallback;
             },
             loadingBuilder: (

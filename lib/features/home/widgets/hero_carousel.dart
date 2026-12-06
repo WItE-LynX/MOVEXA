@@ -21,6 +21,7 @@ class HeroCarousel extends StatelessWidget {
     required this.onOpen,
     required this.onInfo,
     this.reduceMotion = false,
+    this.bottomInset = 0,
   });
 
   final List<MediaTitle> items;
@@ -30,6 +31,11 @@ class HeroCarousel extends StatelessWidget {
   final ValueChanged<MediaTitle> onOpen;
   final ValueChanged<MediaTitle> onInfo;
   final bool reduceMotion;
+
+  /// Extra space kept clear at the bottom for the quick-action overlay. The
+  /// page dots and the title block move up by the same amount so the hero can
+  /// extend behind the Schedule & lists / Genres row without covering it.
+  final double bottomInset;
 
   @override
   Widget build(BuildContext context) {
@@ -54,6 +60,7 @@ class HeroCarousel extends StatelessWidget {
                 pageIndex: pageIndex,
                 parallaxAmount: reduceMotion ? 0 : AppSizes.heroParallax,
                 heroTag: reduceMotion ? null : 'home-hero-${title.id}',
+                bottomInset: bottomInset,
                 onOpen: () => onOpen(title),
                 onInfo: () => onInfo(title),
               );
@@ -62,7 +69,7 @@ class HeroCarousel extends StatelessWidget {
           Positioned(
             left: 0,
             right: 0,
-            bottom: 12,
+            bottom: 12 + bottomInset,
             child: Center(
               child: _PageDots(
                 controller: controller,
@@ -136,6 +143,7 @@ class _HeroPage extends StatelessWidget {
     this.pageIndex = 0,
     this.parallaxAmount = 0,
     this.heroTag,
+    this.bottomInset = 0,
   });
 
   final MediaTitle title;
@@ -145,6 +153,7 @@ class _HeroPage extends StatelessWidget {
   final int pageIndex;
   final double parallaxAmount;
   final String? heroTag;
+  final double bottomInset;
 
   @override
   Widget build(BuildContext context) {
@@ -156,9 +165,9 @@ class _HeroPage extends StatelessWidget {
       MediaQuery.sizeOf(context).width,
       max: 1080,
     );
-    // CR-19: cover fit plus 12% extra zoom at every position, including the
-    // static/reduce-motion path. The parallax translation stays inside the
-    // clip and moves the oversized artwork without exposing an edge.
+    // CR-19: cover fit fills the frame at the natural artwork scale. The
+    // artwork is not oversized any more, so the parallax offset is zero and
+    // the clip can never expose the page edge.
     //
     // CR-22: only this artwork listens to the page controller. The PageView
     // and the text/gradient layers are no longer rebuilt on every scroll tick.
@@ -236,7 +245,7 @@ class _HeroPage extends StatelessWidget {
           SafeArea(
             bottom: false,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(28, 0, 28, 42),
+              padding: EdgeInsets.fromLTRB(28, 0, 28, 42 + bottomInset),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: <Widget>[

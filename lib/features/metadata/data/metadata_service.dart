@@ -1,5 +1,6 @@
 import '../../../core/content/content_filters.dart';
 import '../../../core/content/content_type.dart';
+import '../../../core/diagnostics/tmdb_diagnostics.dart';
 import '../../../core/network/connectivity_probe.dart';
 import '../../../core/network/network_images.dart';
 import '../../../core/settings/app_settings.dart';
@@ -78,17 +79,39 @@ class MetadataService {
     _lastWifi = await connectivity.isWifi();
   }
 
+  /// True when the configured provider can actually answer [type]. TMDB only
+  /// serves Movies & Series; the older AniList seam only the other types. Home
+  /// uses this to distinguish "no live provider" (SAMPLE is fine) from "live
+  /// provider failed" (show a retry state, never SAMPLE).
+  bool canServe(ContentType type) {
+    final MetadataProvider? source = provider;
+    if (source == null || !online) return false;
+    if (type == ContentType.movieTv) return source.supportsMoviesAndSeries;
+    return !source.supportsMoviesAndSeries;
+  }
+
   Future<HomeFeed?> home(ContentType type, {bool kidsMode = false}) async {
     final MetadataProvider? source = provider;
-    if (source == null || !online) return null;
-    if (type == ContentType.movieTv && !source.supportsMoviesAndSeries) {
-      return null;
-    }
+    if (source == null || !online || !canServe(type)) return null;
     try {
       final HomeFeed feed = await source.home(type, kidsMode: kidsMode);
-      if (feed.isEmpty) return null;
+      if (feed.isEmpty) {
+        TmdbDiagnostics.rail(
+          railId: 'home',
+          chipId: 'all',
+          state: 'empty',
+          reason: 'empty-feed',
+        );
+        return null;
+      }
       return feed;
-    } on Object {
+    } on Object catch (error) {
+      TmdbDiagnostics.rail(
+        railId: 'home',
+        chipId: 'all',
+        state: 'error',
+        reason: error.runtimeType.toString(),
+      );
       return null;
     }
   }
@@ -179,20 +202,47 @@ class MetadataService {
     bool kidsMode = false,
     ContentFilters filters = const ContentFilters(),
   }) async {
+    final ({List<MediaTitle> items, bool ok}) result = await railResult(
+      railId,
+      chipId: chipId,
+      page: page,
+      kidsMode: kidsMode,
+      filters: filters,
+    );
+    return result.items;
+  }
+
+  /// Batch A6 follow-up: the same rail load, but a failed request is not
+  /// flattened into an empty list. Home shows a retry state for `ok == false`
+  /// and keeps a genuinely empty chip distinguishable.
+  Future<({List<MediaTitle> items, bool ok})> railResult(
+    String railId, {
+    String chipId = 'all',
+    int page = 1,
+    bool kidsMode = false,
+    ContentFilters filters = const ContentFilters(),
+  }) async {
     final MetadataProvider? source = provider;
     if (source == null || !online || !source.supportsMoviesAndSeries) {
-      return const <MediaTitle>[];
+      return (items: const <MediaTitle>[], ok: false);
     }
     try {
-      return await source.rail(
+      final List<MediaTitle> items = await source.rail(
         railId,
         chipId: chipId,
         page: page,
         kidsMode: kidsMode,
         filters: filters,
       );
-    } on Object {
-      return const <MediaTitle>[];
+      return (items: items, ok: true);
+    } on Object catch (error) {
+      TmdbDiagnostics.rail(
+        railId: railId,
+        chipId: chipId,
+        state: 'error',
+        reason: error.runtimeType.toString(),
+      );
+      return (items: const <MediaTitle>[], ok: false);
     }
   }
 

@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 import '../../core/content/content_filters.dart';
 import '../../core/content/content_type.dart';
 import '../../core/content/rail_catalogue.dart';
+import '../../core/diagnostics/tmdb_diagnostics.dart';
 import '../../core/library/library_models.dart';
 import '../../core/navigation/app_navigator.dart';
 import '../../core/navigation/app_route.dart';
@@ -78,9 +79,11 @@ class HomeScreenState extends State<HomeScreen> {
   final Map<String, List<HomeRowItem>> _remoteChipItems =
       <String, List<HomeRowItem>>{};
   final Set<String> _remoteChipLoading = <String>{};
+  final Map<String, String> _remoteChipErrors = <String, String>{};
 
   bool get _remoteMovieTv =>
-      _activeType == ContentType.movieTv && MetadataService.instance.moviesOnline;
+      _activeType == ContentType.movieTv &&
+      MetadataService.instance.moviesOnline;
 
   /// Test hook: the carousel clock stops while the hero is off screen.
   @visibleForTesting
@@ -193,17 +196,45 @@ class HomeScreenState extends State<HomeScreen> {
         _error = null;
       });
     }
-    _remoteChipItems.clear();
+    if (showLoading) _remoteChipItems.clear();
     _remoteChipLoading.clear();
+    _remoteChipErrors.clear();
+    final bool live = MetadataService.instance.canServe(_activeType);
     try {
-      // A4 follow-up: live AniList is currently unconfigured, so this returns
-      // null and the local placeholder catalogue below supplies the exact
-      // CR-57/CR-58 rail order. When a metadata provider is wired again this
-      // line prefers it automatically; Movies & Series always stay local.
       HomeFeed? networkFeed = await MetadataService.instance.home(
         _activeType,
         kidsMode: _kidsMode,
       );
+      if (!mounted) return;
+      if (networkFeed == null && live) {
+        // The token is configured and Online metadata is on, so an empty
+        // result is a failure, not a reason to pretend the user is offline.
+        // Keep an existing feed (cached data stays visible) and show the
+        // retry state only when there is nothing to fall back to.
+        TmdbDiagnostics.rail(
+          railId: 'home',
+          chipId: 'all',
+          state: 'error',
+          reason: 'live-feed-unavailable',
+        );
+        setState(() {
+          _loading = false;
+          if (_feed == null) _error = const _LiveMetadataError();
+        });
+        _syncTimer();
+        return;
+      }
+      final bool sampleFallback = !live;
+      if (sampleFallback) {
+        TmdbDiagnostics.rail(
+          railId: 'home',
+          chipId: 'all',
+          state: 'fallback-to-SAMPLE',
+          reason: _activeType == ContentType.movieTv
+              ? 'token-missing-or-offline'
+              : 'type-not-live',
+        );
+      }
       final HomeFeed feed = networkFeed ??
           await widget.repository.load(
             _activeType,
@@ -527,6 +558,7 @@ class HomeScreenState extends State<HomeScreen> {
       return const _HomeLoading();
     }
     if (_error != null) {
+      final bool live = MetadataService.instance.canServe(_activeType);
       return AppRefreshIndicator(
         onRefresh: _refresh,
         child: ListView(
@@ -539,9 +571,12 @@ class HomeScreenState extends State<HomeScreen> {
             SizedBox(
               height: AppSizes.homeStateHeight,
               child: AppErrorView(
-                title: 'Home didn’t load',
-                message: 'The local demo feed could not be read. Nothing was '
-                    'sent over the network.',
+                title: live ? 'Live catalogue didn’t load' : 'Home didn’t load',
+                message: live
+                    ? 'The metadata service could not be reached. Your saved '
+                        'data is untouched; check the connection and retry.'
+                    : 'The local demo feed could not be read. Nothing was '
+                        'sent over the network.',
                 onRetry: _load,
               ),
             ),
@@ -591,38 +626,49 @@ class HomeScreenState extends State<HomeScreen> {
         scrollCacheExtent: ScrollCacheExtent.pixels(700),
         slivers: <Widget>[
           SliverToBoxAdapter(
-            child: HeroCarousel(
-              items: feed.heroes,
-              controller: _heroController,
-              index: _heroIndex,
-              reduceMotion: _reduceMotion,
-              onPageChanged: (int page) {
-                // The dots listen to the controller; rebuilding nine rails on a
-                // page change was a measurable build spike.
-                _heroIndex = page;
-              },
-              onOpen: (MediaTitle title) => _openDetail(
-                title,
-                heroTag: _reduceMotion ? null : 'home-hero-${title.id}',
-              ),
-              onInfo: _openInfo,
-            ),
-          ),
-          SliverToBoxAdapter(
-            child: QuickActions(
-              items: <QuickActionItem>[
-                QuickActionItem(
-                  id: 'schedule',
-                  label: 'Schedule & lists',
-                  icon: Icons.calendar_month_rounded,
-                  onTap: () => AppNavigator.push(context, AppRoute.s13ListsHub),
+            child: Stack(
+              children: <Widget>[
+                HeroCarousel(
+                  items: feed.heroes,
+                  controller: _heroController,
+                  index: _heroIndex,
+                  reduceMotion: _reduceMotion,
+                  bottomInset: AppSizes.heroQuickActionsBand,
+                  onPageChanged: (int page) {
+                    // The dots listen to the controller; rebuilding nine rails
+                    // on a page change was a measurable build spike.
+                    _heroIndex = page;
+                  },
+                  onOpen: (MediaTitle title) => _openDetail(
+                    title,
+                    heroTag: _reduceMotion ? null : 'home-hero-${title.id}',
+                  ),
+                  onInfo: _openInfo,
                 ),
-                QuickActionItem(
-                  id: 'genres',
-                  label: 'Genres',
-                  icon: Icons.sell_outlined,
-                  artIndex: 0,
-                  onTap: () => AppNavigator.push(context, AppRoute.s10Genres),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: QuickActions(
+                    bottomPadding: 12,
+                    items: <QuickActionItem>[
+                      QuickActionItem(
+                        id: 'schedule',
+                        label: 'Schedule & lists',
+                        icon: Icons.calendar_month_rounded,
+                        onTap: () =>
+                            AppNavigator.push(context, AppRoute.s13ListsHub),
+                      ),
+                      QuickActionItem(
+                        id: 'genres',
+                        label: 'Genres',
+                        icon: Icons.sell_outlined,
+                        artIndex: 0,
+                        onTap: () =>
+                            AppNavigator.push(context, AppRoute.s10Genres),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -716,6 +762,8 @@ class HomeScreenState extends State<HomeScreen> {
       );
     }
     List<HomeRowItem> items;
+    String chipKey = '${row.id}:${selected.id}';
+    ContentFilters chipFilters = const ContentFilters();
     if (remote) {
       if (selected.isMix) {
         // CR-74: Recommended For You uses the genres of the local library
@@ -724,16 +772,17 @@ class HomeScreenState extends State<HomeScreen> {
             ? _localLibraryGenres(settings)
             : const <String>[];
         if (localGenres.isNotEmpty) {
-          const String key = 'recommended:library';
-          final List<HomeRowItem>? cached = _remoteChipItems[key];
+          chipKey = 'recommended:library';
+          chipFilters = ContentFilters(genres: localGenres.toSet());
+          final List<HomeRowItem>? cached = _remoteChipItems[chipKey];
           if (cached != null) {
             items = cached;
           } else {
             _scheduleRemoteChip(
               row.id,
               'all',
-              filters: ContentFilters(genres: localGenres.toSet()),
-              cacheKey: key,
+              filters: chipFilters,
+              cacheKey: chipKey,
             );
             items = const <HomeRowItem>[];
           }
@@ -741,8 +790,7 @@ class HomeScreenState extends State<HomeScreen> {
           items = row.items;
         }
       } else {
-        final String key = '${row.id}:${selected.id}';
-        final List<HomeRowItem>? cached = _remoteChipItems[key];
+        final List<HomeRowItem>? cached = _remoteChipItems[chipKey];
         if (cached != null) {
           items = cached;
         } else {
@@ -761,6 +809,13 @@ class HomeScreenState extends State<HomeScreen> {
               )
               .toList(growable: false);
     }
+    final String? chipError = remote ? _remoteChipErrors[chipKey] : null;
+    final String? rowError =
+        remote && selected.id == 'all' && row.status == HomeRowStatus.error
+            ? row.error
+            : null;
+    final bool loading =
+        remote && items.isEmpty && _remoteChipLoading.contains(chipKey);
     return ContentRow(
       row: HomeRow(id: row.id, title: row.title, items: items),
       type: _activeType,
@@ -768,6 +823,25 @@ class HomeScreenState extends State<HomeScreen> {
       showRating: settings.showPosterRating,
       segments: segments,
       segment: selected,
+      loading: loading,
+      error: chipError ?? rowError,
+      applySegmentFilter: !remote,
+      onRetry: () {
+        if (!remote) {
+          _load();
+          return;
+        }
+        if (chipError != null) {
+          _retryRemoteChip(
+            row.id,
+            selected.isMix ? 'all' : selected.id,
+            filters: chipFilters,
+            cacheKey: chipKey,
+          );
+        } else {
+          _load(showLoading: false);
+        }
+      },
       onSegmentChanged: (RailSegment segment) {
         RailFilterStore.select(_activeType, row.id, segment.id);
         if (remote && !segment.isMix) {
@@ -779,35 +853,89 @@ class HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  void _scheduleRemoteChip(
+  void _retryRemoteChip(
     String railId,
     String chipId, {
     ContentFilters filters = const ContentFilters(),
     String? cacheKey,
   }) {
     final String key = cacheKey ?? '$railId:$chipId';
-    if (_remoteChipItems.containsKey(key) ||
-        !_remoteChipLoading.add(key)) {
-      return;
-    }
+    _remoteChipErrors.remove(key);
+    if (mounted) setState(() {});
+    _scheduleRemoteChip(
+      railId,
+      chipId,
+      filters: filters,
+      cacheKey: cacheKey,
+      force: true,
+    );
+  }
+
+  void _scheduleRemoteChip(
+    String railId,
+    String chipId, {
+    ContentFilters filters = const ContentFilters(),
+    String? cacheKey,
+    bool force = false,
+  }) {
+    final String key = cacheKey ?? '$railId:$chipId';
+    if (_remoteChipItems.containsKey(key)) return;
+    if (!force && _remoteChipErrors.containsKey(key)) return;
+    if (!_remoteChipLoading.add(key)) return;
+    if (force) _remoteChipErrors.remove(key);
+    TmdbDiagnostics.rail(
+      railId: railId,
+      chipId: chipId,
+      state: 'loading',
+    );
     MetadataService.instance
-        .rail(
-          railId,
-          chipId: chipId,
-          kidsMode: _kidsMode,
-          filters: filters,
-        )
-        .then((List<MediaTitle> titles) {
+        .railResult(
+      railId,
+      chipId: chipId,
+      kidsMode: _kidsMode,
+      filters: filters,
+    )
+        .then((({List<MediaTitle> items, bool ok}) result) {
       if (!mounted) return;
+      if (!result.ok) {
+        TmdbDiagnostics.rail(
+          railId: railId,
+          chipId: chipId,
+          state: 'error',
+          reason: 'request-failed',
+        );
+        setState(() {
+          _remoteChipLoading.remove(key);
+          _remoteChipErrors[key] = 'request-failed';
+        });
+        return;
+      }
+      TmdbDiagnostics.rail(
+        railId: railId,
+        chipId: chipId,
+        state: result.items.isEmpty ? 'empty' : 'ok',
+        itemCount: result.items.length,
+        reason: result.items.isEmpty ? 'no-visible-results' : null,
+      );
       setState(() {
         _remoteChipLoading.remove(key);
+        _remoteChipErrors.remove(key);
         _remoteChipItems[key] = <HomeRowItem>[
-          for (final MediaTitle title in titles) HomeRowItem(title),
+          for (final MediaTitle title in result.items) HomeRowItem(title),
         ];
       });
-    }).catchError((Object _) {
+    }).catchError((Object error) {
       if (!mounted) return;
-      setState(() => _remoteChipLoading.remove(key));
+      TmdbDiagnostics.rail(
+        railId: railId,
+        chipId: chipId,
+        state: 'error',
+        reason: error.runtimeType.toString(),
+      );
+      setState(() {
+        _remoteChipLoading.remove(key);
+        _remoteChipErrors[key] = error.runtimeType.toString();
+      });
     });
   }
 
@@ -842,7 +970,6 @@ class HomeScreenState extends State<HomeScreen> {
         rows.add(
           _recommendedRow(
             row,
-            byId['trendingNow'],
             settings,
             poolById.values.toList(growable: false),
           ),
@@ -858,7 +985,6 @@ class HomeScreenState extends State<HomeScreen> {
   /// library. With no library yet it falls back to the Trending row.
   HomeRow _recommendedRow(
     HomeRow fallback,
-    HomeRow? trending,
     AppSettingsController settings,
     List<MediaTitle> pool,
   ) {
@@ -875,7 +1001,7 @@ class HomeScreenState extends State<HomeScreen> {
       if (match.kind.isNotEmpty) kinds.add(match.kind);
     }
     if (genres.isEmpty && kinds.isEmpty) {
-      return trending ?? fallback;
+      return fallback;
     }
     final List<MediaTitle> scored = pool
         .where(
@@ -895,7 +1021,7 @@ class HomeScreenState extends State<HomeScreen> {
         if (byScore != 0) return byScore;
         return b.rating.compareTo(a.rating);
       });
-    if (scored.isEmpty) return trending ?? fallback;
+    if (scored.isEmpty) return fallback;
     return HomeRow(
       id: fallback.id,
       title: fallback.title,
@@ -904,6 +1030,10 @@ class HomeScreenState extends State<HomeScreen> {
       ],
     );
   }
+}
+
+class _LiveMetadataError {
+  const _LiveMetadataError();
 }
 
 class _HomeLoading extends StatelessWidget {
