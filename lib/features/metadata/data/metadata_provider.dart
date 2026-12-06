@@ -62,6 +62,10 @@ abstract class MetadataProvider {
   Future<TmdbSeasonDetails?> tmdbSeason(String id, int seasonNumber) async =>
       null;
 
+  /// CR-76: apply Settings > Metadata language/region without a rebuild. A
+  /// provider that has no locale keeps the default no-op.
+  void updateLocale({required String language, required String region}) {}
+
   Future<List<String>> genres();
 
   /// The fictional Movies & Series group never leaves the local catalogue.

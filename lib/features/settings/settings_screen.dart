@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../config/app_config.dart';
 import '../../core/build_info.dart';
@@ -563,18 +562,9 @@ class _SettingsEntry {
 class _AboutScreen extends StatelessWidget {
   const _AboutScreen();
 
-  Future<void> _openAniList(BuildContext context) async {
-    final Uri uri = Uri.https('anilist.co', '/');
-    final bool ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
-    if (!ok && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No browser available to open AniList.')),
-      );
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
     return AppPageScaffold(
       title: 'About MOVEXA',
       body: ListView(
@@ -587,19 +577,51 @@ class _AboutScreen extends StatelessWidget {
         children: <Widget>[
           const InfoBanner(
             message: 'MOVEXA keeps your library, lists and playback on this '
-                'device. With Online metadata on, Anime, Manga and Novel '
-                'titles and artwork come from AniList; no account, analytics '
-                'or local library data is sent.',
+                'device. With Online metadata on, Movies & Series titles, '
+                'artwork and details come from TMDB; Anime, Manga and Novel '
+                'keep the local SAMPLE catalogue. No account, analytics or '
+                'local library data is sent.',
           ),
           const SettingsSectionLabel('Metadata'),
           SettingsCard(
             children: <Widget>[
-              SettingsTile(
-                key: const ValueKey<String>('about-anilist'),
+              const SettingsTile(
+                key: ValueKey<String>('about-tmdb'),
                 icon: Icons.public_rounded,
-                title: 'Metadata provided by AniList',
-                subtitle: 'graphql.anilist.co · no account or API key',
-                onTap: () => _openAniList(context),
+                title: 'Metadata provided by TMDB',
+                subtitle: 'Movies & Series · api.themoviedb.org',
+              ),
+              const SettingsTile(
+                icon: Icons.image_outlined,
+                title: 'Artwork provided by TMDB',
+                subtitle: 'image.tmdb.org · posters, backdrops and stills',
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.x5,
+                  AppSpacing.x1,
+                  AppSpacing.x5,
+                  AppSpacing.x3,
+                ),
+                child: Text(
+                  'This product uses the TMDb API but is not endorsed or '
+                  'certified by TMDb.',
+                  key: const ValueKey<String>('about-tmdb-notice'),
+                  style: AppText.caption.copyWith(
+                    color: palette.textTertiary,
+                  ),
+                ),
+              ),
+              SettingsTile(
+                key: const ValueKey<String>('about-licences'),
+                icon: Icons.description_outlined,
+                title: 'Open-source licences',
+                subtitle: 'Flutter packages and bundled fonts',
+                onTap: () => showLicensePage(
+                  context: context,
+                  applicationName: 'MOVEXA',
+                  applicationVersion: '0.1.0 (1)',
+                ),
               ),
             ],
           ),
@@ -624,7 +646,8 @@ class _AboutScreen extends StatelessWidget {
               SettingsTile(
                 icon: Icons.storage_rounded,
                 title: 'Data',
-                subtitle: 'Fictional local catalogue and local preferences',
+                subtitle: 'TMDB metadata with a local SAMPLE fallback, plus '
+                    'local preferences',
               ),
             ],
           ),

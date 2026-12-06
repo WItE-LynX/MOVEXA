@@ -18,11 +18,12 @@ class TmdbConfig {
   factory TmdbConfig.fromEnvironment({
     String contentLanguage = 'English',
     String? deviceLocale,
+    String? region,
   }) {
     return TmdbConfig(
       readToken: const String.fromEnvironment('TMDB_READ_TOKEN'),
       language: languageForContentLanguage(contentLanguage),
-      region: regionFromLocale(deviceLocale ?? Platform.localeName),
+      region: region ?? regionFromLocale(deviceLocale ?? Platform.localeName),
     );
   }
 

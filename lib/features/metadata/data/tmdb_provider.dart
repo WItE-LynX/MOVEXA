@@ -7,6 +7,7 @@ import '../../home/models/home_models.dart';
 import 'anilist_models.dart';
 import 'metadata_provider.dart';
 import 'tmdb_client.dart';
+import 'tmdb_config.dart';
 import 'tmdb_mapping.dart';
 import 'tmdb_models.dart';
 import 'tmdb_queries.dart';
@@ -973,6 +974,14 @@ class TmdbProvider implements MetadataProvider {
     final TmdbSeasonDetails season = await client.season(parsed.id, seasonNumber);
     if (season.id == 0 && season.episodes.isEmpty) return null;
     return season;
+  }
+
+  @override
+  void updateLocale({required String language, required String region}) {
+    client.updateLocale(
+      language: TmdbConfig.languageForContentLanguage(language),
+      region: region,
+    );
   }
 
   @override

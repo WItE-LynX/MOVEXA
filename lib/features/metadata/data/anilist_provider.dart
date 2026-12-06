@@ -240,6 +240,9 @@ class AniListProvider implements MetadataProvider {
       null;
 
   @override
+  void updateLocale({required String language, required String region}) {}
+
+  @override
   Future<List<String>> genres() async {
     final Map<String, dynamic> data = await client.query(
       AniListQueries.genres,

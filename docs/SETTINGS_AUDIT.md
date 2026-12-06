@@ -1,6 +1,6 @@
-# Settings audit — Batch A2 CR-43, refreshed for Batch A3
+# Settings audit — Batch A2 CR-43, refreshed for Batch A3, A4 and A6
 
-**Updated:** 5 December 2026
+**Updated:** 6 December 2026
 **Method:** `lib/core/settings/settings_registry.dart` is the machine-readable
 registry. `test/settings_registry_test.dart` enforces three rules: every key
 written by the Settings UI is registered, a removed key never appears in the
@@ -135,7 +135,7 @@ the registry rule in M7.
 | Customise Home | visible rows, order, density | WIRED | `phase41_m4_test.dart`, `settings_screen_test.dart` |
 | Notifications | categories, account-security locked row | WIRED | `settings_controller_test.dart`, Phase 4 tests |
 | Downloads | location, private folder, parallel connections | WIRED (location is a documented preset) | `phase41_m5_test.dart`, downloads screens read the prefs |
-| Privacy | incognito, clear search history, cache clear | WIRED | `batch_a_m5_test.dart` (privacy centre opens real storage); `batch_a2_m7_test.dart` (cache) |
+| Privacy | incognito, clear search history, cache clear, TMDB online/images/language/region/trailers | WIRED | `batch_a6_m4_test.dart` (locale persistence and request/cache-key wiring, cache clear, exact notice); `batch_a3_cr48_test.dart` (existing switches); `batch_a_m5_test.dart` (privacy centre opens real storage) |
 | App preferences | startup, tab, accessibility, cache, content language | WIRED | `batch_a2_m7_test.dart`, `batch_a_m4_test.dart` |
 | Companion & artwork | enabled, size, scope, motion, active companion | WIRED | `batch_a2_m6_test.dart`; device roaming captures |
 | Launch | design, animation length, preview, reset | WIRED | `batch_a2_m3_test.dart`; device X/M/dragon captures |
@@ -175,10 +175,30 @@ The metadata cache is measured and cleared from Privacy Centre
 | `notification_prefs.myActivityReplies` / `...Likes` / `...ReplyLikes` | `true` | Three sub-toggles; S14 filters its social rows by the effective state. |
 | Token ledger keys (`tokens.*`, cooldown, streak) | local | Debug/profile mock ledger only; release cards are read-only "coming with accounts". `batch_a4_m6_test.dart`. |
 
+## Batch A6 additions
+
+TMDB is wired only when the compile-time `TMDB_READ_TOKEN` is present. Without
+it the SAMPLE catalogue stays in charge and these rows still persist normally.
+
+| Key / surface | Default | Consumer evidence |
+|---|---|---|
+| `metadata_prefs.online` — Privacy Centre > Online metadata | `true` | `MetadataService.online` gates every TMDB request; off keeps SAMPLE and any existing metadata cache only. `batch_a3_cr48_test.dart`, `batch_a6_m4_test.dart`. |
+| `metadata_prefs.language` — Metadata language | Content language | `TmdbClient` adds `language` to every request and to the cache key through `MetadataService.updateMetadataLocale`; `TmdbProvider` maps the Content-language name to a TMDB tag (`Hindi` → `hi-IN`). `batch_a6_m4_test.dart`. |
+| `metadata_prefs.region` — Metadata region | device ISO region, else `IN` | `TmdbClient` adds `region` to requests and the cache key; certification and release dates are region-first. Invalid codes are ignored. `batch_a6_m4_test.dart`. |
+| `metadata_prefs.images` — Load images | `Always` | `MetadataService.imagesAllowed` and `NetworkImageGate` block every `image.tmdb.org` load when off or outside Wi-Fi under Wi-Fi only. `batch_a3_cr48_test.dart`; TMDB mapping tests. |
+| `metadata_prefs.trailers` — Autoplay trailers | `Always` | `HeroTrailerPolicy` keeps the poster + play when Off; the M3 trailer tests cover reduce motion, Kids Mode and load failure. `batch_a3_cr50_test.dart`, `batch_a6_m3_test.dart`. |
+| Metadata cache | — | Privacy Centre measures the real file size and clears it; `batch_a6_m4_test.dart` proves the size line and empty state against the cache seam. |
+
+About and Contributors show the exact TMDB notice
+("This product uses the TMDb API but is not endorsed or certified by TMDb.")
+and the About page opens the open-source licence page. The supplied TMDB logo
+is an SVG and the current stack has no SVG renderer, so the logo is NEEDS-FILE
+(A6-D09); no substitute artwork is drawn.
+
 With AniList disconnected, `metadata_prefs.online`, `metadata_prefs.images` and
-`metadata_prefs.trailers` still persist and gate the dormant metadata layer, but
-have no visible network effect in this build. They remain WIRED to their
-readers; relabelling/removal is a Batch B decision (ASK).
+`metadata_prefs.trailers` persist and gate the dormant AniList layer; with a
+TMDB token they gate Movies & Series network and image loads. Offline and
+unconfigured builds keep the SAMPLE catalogue exactly as before.
 
 ## Hidden settings and the feature each one waits for
 

@@ -20,7 +20,9 @@ class TmdbClient {
     TokenBucket? bucket,
     Future<void> Function(Duration)? sleep,
     Random? random,
-  })  : bucket = bucket ??
+  })  : _language = config.language,
+        _region = config.region,
+        bucket = bucket ??
             TokenBucket(
               capacity: config.rateLimitPerSecond,
               refillPerMinute: config.rateLimitPerSecond * 60,
@@ -35,6 +37,24 @@ class TmdbClient {
   final TokenBucket bucket;
   final Future<void> Function(Duration) _sleep;
   final Random _random;
+
+  /// CR-76: the locale can change from Settings without rebuilding the client.
+  /// Every request reads these values and the cache key includes them.
+  String _language;
+  String _region;
+
+  String get language => _language;
+  String get region => _region;
+
+  void updateLocale({required String language, required String region}) {
+    final String nextRegion = region.trim().toUpperCase();
+    if (language.trim().isEmpty ||
+        !RegExp(r'^[A-Z]{2}$').hasMatch(nextRegion)) {
+      return;
+    }
+    _language = language.trim();
+    _region = nextRegion;
+  }
 
   final Map<String, Future<Map<String, dynamic>>> _inFlight =
       <String, Future<Map<String, dynamic>>>{};
@@ -52,13 +72,13 @@ class TmdbClient {
   }) {
     final Map<String, String> params = <String, String>{
       ...query,
-      'language': config.language,
-      'region': config.region,
+      'language': _language,
+      'region': _region,
     };
     if (path.startsWith('discover/') || path.startsWith('search/')) {
       params['include_adult'] = 'false';
     }
-    final String key = '$cacheKey|${config.language}|${config.region}';
+    final String key = '$cacheKey|$_language|$_region';
     if (!force) {
       final Future<Map<String, dynamic>>? pending = _inFlight[key];
       if (pending != null) return pending;
@@ -271,7 +291,7 @@ class TmdbClient {
     return TmdbTitleDetails.fromJson(
       json,
       isMovie: isMovie,
-      region: config.region,
+      region: _region,
     );
   }
 

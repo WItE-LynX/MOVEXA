@@ -27,11 +27,13 @@
 | A6-D19 | The title page starts from the sparse list entry, then the details payload replaces only the fields TMDB actually supplied; missing fields keep the list value and are never invented. TMDB cast without a character name hides that line instead of showing an invented role. | CR-75 requires rich details without blanking a page or faking credits when TMDB omits data. | Change `mapTmdbDetailsToMediaTitle` and the `_castCard` label rules. |
 | A6-D20 | TV details opens the first regular season (season 1 when present) automatically, including when the details bundle arrives after the Episodes tab was built. Selecting another season loads it on demand and failed loads offer Retry. | Opening from a rail supplies a sparse entry, so details and episodes arrive asynchronously; the page must not wait for a tab reselect or fake episodes. | Change `_EpisodesState.initState` / `didUpdateWidget` and `_loadTmdbSeason`. |
 | A6-D21 | The hero backdrop uses the TMDB `original` backdrop and re-resolves the trailer only when the supplied id or adult flag changes; without a usable official trailer it stays a poster with a play affordance. | Details arrive after first paint; the hero must not keep a stale trailer or restart on unrelated rebuilds. | Change `didUpdateWidget` in `title_hero_trailer.dart` or the details mapping. |
+| A6-D22 | Settings > Metadata language and region override the startup language/region at runtime. Both persist in `metadata_prefs.*`, are sent on every request, and are part of every cache key; `MetadataService.updateMetadataLocale` applies them without a rebuild. | CR-76 makes both owner-editable; serving a cached payload from another locale would silently show the wrong titles or certification. | Change the AppSettings setters, `TmdbClient.updateLocale` and the key builder together. |
 
 ## Open items for the final ASK list
 
 1. `env/dev.json` / live token: needed for token-backed device checks and the release APK.
-2. TMDB logo: one SVG only; PNG or an approved SVG renderer is needed if the current stack cannot render it.
+2. TMDB logo: one SVG only and no SVG renderer is in the current stack, so the logo is NEEDS-FILE;
+   a PNG or an approved SVG renderer is needed.
 3. Now Playing proxy: confirm `trending/all/day` or supply a live usage source.
 4. Streaming provider data: confirm SAMPLE stays, or license a provider feed plus JustWatch attribution.
 5. Backend proxy: required before a public release because a client-embedded key can be extracted.

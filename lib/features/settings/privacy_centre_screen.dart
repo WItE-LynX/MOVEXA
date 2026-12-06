@@ -4,12 +4,52 @@ import '../../core/services/service_gate.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/app_dialog.dart';
+import '../../core/ui/app_sheet.dart';
 import '../../core/ui/page_scaffold.dart';
 import '../../core/ui/settings_widgets.dart';
 import '../metadata/data/metadata_service.dart';
 import '../profiles/edit_profile_screen.dart';
 import 'app_preferences_screen.dart';
+import 'content_language_sheet.dart';
 import 'import_export_screen.dart';
+
+/// CR-76: regions TMDB returns certifications and release dates for. The
+/// device region is preselected; an unusual device region still appears as its
+/// two-letter code so the stored value is never rewritten silently.
+const List<(String, String)> _metadataRegions = <(String, String)>[
+  ('IN', 'India'),
+  ('US', 'United States'),
+  ('GB', 'United Kingdom'),
+  ('CA', 'Canada'),
+  ('AU', 'Australia'),
+  ('AE', 'United Arab Emirates'),
+  ('SA', 'Saudi Arabia'),
+  ('SG', 'Singapore'),
+  ('MY', 'Malaysia'),
+  ('ID', 'Indonesia'),
+  ('PH', 'Philippines'),
+  ('JP', 'Japan'),
+  ('KR', 'South Korea'),
+  ('CN', 'China'),
+  ('FR', 'France'),
+  ('DE', 'Germany'),
+  ('IT', 'Italy'),
+  ('ES', 'Spain'),
+  ('PT', 'Portugal'),
+  ('BR', 'Brazil'),
+  ('MX', 'Mexico'),
+  ('AR', 'Argentina'),
+  ('ZA', 'South Africa'),
+  ('NG', 'Nigeria'),
+  ('NZ', 'New Zealand'),
+  ('SE', 'Sweden'),
+  ('NO', 'Norway'),
+  ('DK', 'Denmark'),
+  ('NL', 'Netherlands'),
+  ('PL', 'Poland'),
+  ('TR', 'Türkiye'),
+  ('RU', 'Russia'),
+];
 
 /// S80 - Privacy Centre.
 ///
@@ -38,8 +78,9 @@ class PrivacyCentreScreen extends StatelessWidget {
         children: <Widget>[
           const InfoBanner(
             message: 'Your library, lists, history, progress, searches and '
-                'settings live on this device. This build has no account, '
-                'cloud sync or analytics upload.',
+                'settings live on this device. With Online metadata on, '
+                'Movies & Series titles, artwork and details come from TMDB; '
+                'no account, analytics or local library data is sent.',
           ),
           const SettingsSectionLabel('What is stored',
               icon: Icons.storage_outlined),
@@ -158,10 +199,47 @@ class PrivacyCentreScreen extends StatelessWidget {
                 icon: Icons.cloud_download_outlined,
                 title: 'Online metadata',
                 subtitle: settings.onlineMetadata
-                    ? 'Titles, artwork and details come from AniList'
-                    : 'Off — the local sample catalogue is used',
+                    ? 'Titles, artwork and details come from TMDB'
+                    : 'Off — the SAMPLE catalogue is used, no TMDB request',
                 value: settings.onlineMetadata,
                 onChanged: (bool value) => settings.onlineMetadata = value,
+              ),
+              SettingsTile(
+                key: const ValueKey<String>('privacy-metadata-language'),
+                icon: Icons.translate_rounded,
+                title: 'Metadata language',
+                subtitle: settings.metadataLanguage,
+                onTap: () => _pickMetadataLanguage(context, settings),
+              ),
+              SettingsSelectTile<String>(
+                key: const ValueKey<String>('privacy-metadata-region'),
+                icon: Icons.flag_outlined,
+                title: 'Metadata region',
+                subtitle: 'Certifications and release dates',
+                sheetTitle: 'Metadata region',
+                value: settings.metadataRegion,
+                options: <SettingsChoiceOption<String>>[
+                  for (final (String code, String name) in _metadataRegions)
+                    SettingsChoiceOption<String>(
+                      value: code,
+                      title: '$name ($code)',
+                    ),
+                  if (!_metadataRegions.any(
+                    ((String, String) item) =>
+                        item.$1 == settings.metadataRegion,
+                  ))
+                    SettingsChoiceOption<String>(
+                      value: settings.metadataRegion,
+                      title: settings.metadataRegion,
+                    ),
+                ],
+                onChanged: (String value) {
+                  settings.metadataRegion = value;
+                  MetadataService.instance.updateMetadataLocale(
+                    language: settings.metadataLanguage,
+                    region: settings.metadataRegion,
+                  );
+                },
               ),
               SettingsSelectTile<ImageLoadPolicy>(
                 key: const ValueKey<String>('privacy-load-images'),
@@ -197,8 +275,24 @@ class PrivacyCentreScreen extends StatelessWidget {
               const _MetadataCacheTile(),
               const SettingsTile(
                 icon: Icons.info_outline_rounded,
-                title: 'Metadata provided by AniList',
+                title: 'Metadata provided by TMDB',
                 subtitle: 'No account, analytics or local library data is sent',
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.x5,
+                  AppSpacing.x1,
+                  AppSpacing.x5,
+                  AppSpacing.x3,
+                ),
+                child: Text(
+                  'This product uses the TMDb API but is not endorsed or '
+                  'certified by TMDb.',
+                  key: const ValueKey<String>('privacy-tmdb-notice'),
+                  style: AppText.caption.copyWith(
+                    color: palette.textTertiary,
+                  ),
+                ),
               ),
             ],
           ),
@@ -299,6 +393,46 @@ class PrivacyCentreScreen extends StatelessWidget {
             style: AppText.caption.copyWith(color: palette.textTertiary),
           ),
         ],
+      ),
+    );
+  }
+
+  Future<void> _pickMetadataLanguage(
+    BuildContext context,
+    AppSettingsController settings,
+  ) {
+    return showAppSheet<void>(
+      context,
+      title: 'Metadata language',
+      glass: true,
+      child: Builder(
+        builder: (BuildContext sheetContext) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Text(
+                'TMDB titles, overviews, genres and certification text use '
+                'this language. Poster artwork is unchanged.',
+                style: AppText.caption.copyWith(
+                  color: AppPalette.of(sheetContext).textTertiary,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.x2),
+              ContentLanguageList(
+                selected: settings.metadataLanguage,
+                onSelected: (String language) {
+                  settings.metadataLanguage = language;
+                  MetadataService.instance.updateMetadataLocale(
+                    language: language,
+                    region: settings.metadataRegion,
+                  );
+                  Navigator.of(sheetContext).pop();
+                },
+              ),
+              const SizedBox(height: AppSpacing.x2),
+            ],
+          );
+        },
       ),
     );
   }

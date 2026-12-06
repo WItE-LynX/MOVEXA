@@ -66,6 +66,14 @@ class MetadataService {
     refreshConnectivity();
   }
 
+  /// CR-76: Settings changes the TMDB locale without rebuilding the app.
+  void updateMetadataLocale({
+    required String language,
+    required String region,
+  }) {
+    provider?.updateLocale(language: language, region: region);
+  }
+
   Future<void> refreshConnectivity() async {
     _lastWifi = await connectivity.isWifi();
   }

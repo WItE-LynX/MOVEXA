@@ -201,6 +201,22 @@ unmodified, plus the exact notice:
 If the logo asset cannot be rendered by the current stack it stays NEEDS-FILE;
 the exact text notice is always shown. The logo is never redrawn or recoloured.
 
+## 7a. Metadata language and region
+
+- Settings > Privacy and data > Metadata language starts from Content language,
+  persists as `metadata_prefs.language`, and is mapped to a TMDB tag through
+  `TmdbConfig.languageForContentLanguage` (`Hindi` → `hi-IN`).
+- Metadata region starts from the device ISO region (`en-IN` → `IN`) and falls
+  back to `IN`; it persists as `metadata_prefs.region`. Invalid values are
+  ignored.
+- Both values are sent as `language` and `region` on every request and are part
+  of every cache key, so changing either cannot serve another locale's cached
+  payload. `MetadataService.updateMetadataLocale` applies the change without an
+  app restart.
+- Region drives certification/release-date selection first; language drives
+  titles, overviews, genre names and other text fields. Artwork URLs do not
+  change with locale.
+
 ## 8. Known limitations / ASK list
 
 - **ASK-A6-1:** `nowPlaying` and `trendingNow` use `trending/all/day` as a
@@ -220,4 +236,8 @@ the exact text notice is always shown. The logo is never redrawn or recoloured.
 rate limiting, 429/backoff, cache, dedupe, mapping, Kids Mode).
 `test/batch_a6_m2_test.dart` covers chip order/coverage, rail queries, sheet
 precedence, sort defaults, search gating, genre sourcing and remote See All
-paging. Tests use a fake transport and fixtures; no test opens a socket.
+paging. `test/batch_a6_m3_test.dart` covers details, seasons, cast, relations,
+trailer and footer. `test/batch_a6_m4_test.dart` covers locale persistence and
+the request/cache-key wiring, Privacy Centre controls, cache size/clear, the
+exact notice and the licence page. Tests use a fake transport and fixtures; no
+test opens a socket.

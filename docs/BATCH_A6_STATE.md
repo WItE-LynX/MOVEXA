@@ -2,7 +2,7 @@
 
 **Updated:** 6 December 2026
 **Task:** Batch A6 — connect Movies & Series to the TMDB API (metadata and images only).
-**Position:** M3 (CR-75 details, seasons and trailer) complete and verified. M4 (CR-76 attribution and settings) is next.
+**Position:** M4 (CR-76 attribution and settings) complete and verified. STEP 3 (device, performance and release verification) is next.
 **Starting commit:** `c41f541` (Batch A5 close-out), tag `batch-a6-start`.
 **Spec commit:** `fb076fe` in the `D:\MOVEXA\SPEC_V2` repo.
 **Stop rule:** if context runs low, finish the current milestone, commit, record the exact position
@@ -140,8 +140,34 @@ recoloured or recreated.
 - No token: no live TMDB request or token-backed device capture was made. SAMPLE fallback is unchanged;
   `env/dev.json` remains absent and ignored.
 
+## M4 record — CR-76 attribution and settings
+
+- About and Contributors show the exact notice `This product uses the TMDb API but is not endorsed or
+  certified by TMDb.` About names TMDB for Movies & Series metadata and artwork and opens the existing
+  open-source licence page; Contributors keeps its static licence rows and now carries the same
+  notice. The supplied logo is an SVG and no SVG renderer is in the stack, so the logo remains
+  NEEDS-FILE under A6-D09 and no substitute artwork was drawn.
+- Privacy Centre now says TMDB for Movies & Series and SAMPLE when Online metadata is off. It adds a
+  Metadata language picker backed by the existing ContentLanguageList and a Metadata region picker
+  with the device region preselected. Online metadata, Load images, Clear metadata cache (live size),
+  and Autoplay trailers remain in the same card.
+- `metadata_prefs.language` defaults to Content language and `metadata_prefs.region` to the device
+  ISO region (fallback `IN`). Both persist, reject invalid values, and reset with Reset all settings.
+  `AppSettingsController` receives the device region from `main()`; `TmdbConfig.fromEnvironment`
+  uses the stored values at startup.
+- `TmdbClient` keeps a mutable language/region: every request sends them and every cache key includes
+  them, so a Settings change takes effect without a rebuild and cannot reuse another locale's entry.
+  `TmdbProvider.updateLocale` maps the Content-language name to a TMDB tag and
+  `MetadataService.updateMetadataLocale` is the settings-to-provider seam.
+- `docs/SETTINGS_AUDIT.md` records the new keys, defaults, readers and test evidence.
+- Verification: `flutter analyze` 0; 11 new M4 tests in `batch_a6_m4_test.dart`; full suite 472 passed;
+  debug APK green. APK `build\app\outputs\flutter-apk\app-debug.apk`, 248,248,936 B, SHA-256
+  `30A5DE77520E8BCFAFD1468623B95B6089C240791A3BA1ABA2CC70E136164260`.
+- No token: no live TMDB request or token-backed device capture was made. SAMPLE fallback is unchanged;
+  `env/dev.json` remains absent and ignored.
+
 ## Next
 
-1. M4 CR-76 attribution/settings: About/Credits logo + exact notice, Privacy and data switches,
-   metadata cache size/clear, trailer autoplay policy and `docs/SETTINGS_AUDIT.md`.
-2. STEP 3 device/performance/release verification, then stop before Batch B.
+1. STEP 3 device/performance/release verification, TRACE/REPORT/HANDOFF and final scans, then stop
+   before Batch B. Live TMDB device checks and the token-backed release build remain NEEDS-FILE while
+   `env/dev.json` is absent.

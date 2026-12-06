@@ -3,7 +3,7 @@
 **Date:** 6 December 2026
 **Source:** Batch A6 brief (`D:\MOVEXA\prompts\BATCH_A6_ TMDB . md\batch a6.txt`).
 **Starting commit:** `c41f541` (A5 close-out); tag `batch-a6-start`.
-**Position:** STEP 0 complete; this plan is STEP 1.
+**Position:** STEP 0–1 and M1–M4 complete; STEP 3 is next.
 **Stop rule:** finish the current milestone, commit, write the exact position to
 `docs/BATCH_A6_STATE.md` and stop. Batch B is never started.
 
@@ -135,18 +135,18 @@ commit.
 
 ## M4 checklist — CR-76 attribution and settings
 
-- [ ] About/Credits includes the approved TMDB logo unmodified from the owner's folder when the
+- [x] About/Credits includes the approved TMDB logo unmodified from the owner's folder when the
       renderer supports it; otherwise the exact text notice only and NEEDS-FILE. No redraw or
       recolour.
-- [ ] Exact notice: "This product uses the TMDb API but is not endorsed or certified by TMDb."
-- [ ] Open-source licences page still opens.
-- [ ] Settings > Privacy and data: Online metadata master switch really selects TMDB vs SAMPLE +
+- [x] Exact notice: "This product uses the TMDb API but is not endorsed or certified by TMDb."
+- [x] Open-source licences page still opens.
+- [x] Settings > Privacy and data: Online metadata master switch really selects TMDB vs SAMPLE +
       cache only; Load images Always/Wi-Fi only; Metadata language and region; Clear metadata cache
       with live size; Autoplay trailers Always/Wi-Fi only/Off.
-- [ ] Every setting persists, survives restart/restore, and is covered by a test; off/failure
+- [x] Every setting persists, survives restart/restore, and is covered by a test; off/failure
       states are honest.
-- [ ] `docs/SETTINGS_AUDIT.md` updated and its static check passes.
-- [ ] Gate: `flutter analyze` 0, full tests green, debug APK green, commit
+- [x] `docs/SETTINGS_AUDIT.md` updated and its static check passes.
+- [x] Gate: `flutter analyze` 0, full tests green, debug APK green, commit
       `batch A6: M4 attribution and settings`.
 
 ## STEP 3 verification plan

@@ -88,6 +88,20 @@ class ContributorsScreen extends StatelessWidget {
                 ),
               ],
             ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.x2,
+                0,
+                AppSpacing.x2,
+                0,
+              ),
+              child: Text(
+                'This product uses the TMDb API but is not endorsed or '
+                'certified by TMDb.',
+                key: const ValueKey<String>('contributors-tmdb-notice'),
+                style: AppText.caption.copyWith(color: palette.textTertiary),
+              ),
+            ),
             const SettingsSectionLabel('Licences'),
             SettingsCard(
               children: <Widget>[

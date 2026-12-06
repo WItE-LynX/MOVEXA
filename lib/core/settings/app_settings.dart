@@ -258,11 +258,16 @@ enum MyActivityNotification {
 /// Keys use the pref-box-style prefixes from the handoff. No value leaves the
 /// device and no service is contacted.
 class AppSettingsController extends ChangeNotifier {
-  AppSettingsController(this._prefs) {
+  AppSettingsController(this._prefs, {String deviceRegion = 'IN'})
+      : _deviceRegion = deviceRegion {
     _read();
   }
 
   final SharedPreferences _prefs;
+
+  /// CR-76: region used for TMDB requests when the owner has not chosen one.
+  /// `main()` supplies the device region; tests default to `IN`.
+  final String _deviceRegion;
 
   AppThemeMode _themeMode = AppThemeMode.dark;
   int _accentIndex = AppAccents.defaultIndex;
@@ -385,6 +390,11 @@ class AppSettingsController extends ChangeNotifier {
   bool _onlineMetadata = true;
   ImageLoadPolicy _loadImages = ImageLoadPolicy.always;
   TrailerAutoplayPolicy _autoplayTrailers = TrailerAutoplayPolicy.always;
+
+  /// CR-76: TMDB metadata language and region. The language starts from the
+  /// Content language; both are independently editable in Privacy and persist.
+  String _metadataLanguage = 'English';
+  String _metadataRegion = 'IN';
 
   void _read() {
     _dropRetiredTokenKeys();
@@ -667,11 +677,27 @@ class AppSettingsController extends ChangeNotifier {
         orElse: () => _autoplayTrailers,
       );
     }
+    final String? metadataLanguage =
+        _prefs.getString('metadata_prefs.language');
+    if (metadataLanguage != null && metadataLanguage.trim().isNotEmpty) {
+      _metadataLanguage = metadataLanguage.trim();
+    } else {
+      _metadataLanguage = _contentLanguage;
+    }
+    final String? metadataRegion = _prefs.getString('metadata_prefs.region');
+    if (metadataRegion != null &&
+        RegExp(r'^[A-Za-z]{2}$').hasMatch(metadataRegion.trim())) {
+      _metadataRegion = metadataRegion.trim().toUpperCase();
+    } else {
+      _metadataRegion = _deviceRegion;
+    }
   }
 
   bool get onlineMetadata => _onlineMetadata;
   ImageLoadPolicy get loadImages => _loadImages;
   TrailerAutoplayPolicy get autoplayTrailers => _autoplayTrailers;
+  String get metadataLanguage => _metadataLanguage;
+  String get metadataRegion => _metadataRegion;
 
   set onlineMetadata(bool value) {
     if (_onlineMetadata == value) return;
@@ -691,6 +717,24 @@ class AppSettingsController extends ChangeNotifier {
     if (_autoplayTrailers == value) return;
     _autoplayTrailers = value;
     _writeString('trailer_prefs.autoplay', value.name);
+    notifyListeners();
+  }
+
+  set metadataLanguage(String value) {
+    final String trimmed = value.trim();
+    if (trimmed.isEmpty || _metadataLanguage == trimmed) return;
+    _metadataLanguage = trimmed;
+    _writeString('metadata_prefs.language', trimmed);
+    notifyListeners();
+  }
+
+  set metadataRegion(String value) {
+    final String region = value.trim().toUpperCase();
+    if (!RegExp(r'^[A-Z]{2}$').hasMatch(region) || _metadataRegion == region) {
+      return;
+    }
+    _metadataRegion = region;
+    _writeString('metadata_prefs.region', region);
     notifyListeners();
   }
 
@@ -1129,6 +1173,10 @@ class AppSettingsController extends ChangeNotifier {
     _contentLanguageChosen = true;
     _writeString('content_prefs.language', _contentLanguage);
     _writeBool('content_prefs.languageChosen', true);
+    _metadataLanguage = _contentLanguage;
+    _metadataRegion = _deviceRegion;
+    _prefs.remove('metadata_prefs.language');
+    _prefs.remove('metadata_prefs.region');
     for (final String key in <String>[
       'reader.manga.orientation',
       'reader.manga.imageScale',

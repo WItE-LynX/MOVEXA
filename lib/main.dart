@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -28,13 +30,17 @@ Future<void> main() async {
     FullscreenLandscape.portraitOrientations,
   );
   final SharedPreferences prefs = await SharedPreferences.getInstance();
-  final AppSettingsController settings = AppSettingsController(prefs);
+  final AppSettingsController settings = AppSettingsController(
+    prefs,
+    deviceRegion: TmdbConfig.regionFromLocale(Platform.localeName),
+  );
   // Batch A6 CR-74: TMDB is wired only when the compile-time read token is
   // present. The token is never read from a file at runtime, never logged and
   // never placed in a URL. Without it MetadataService stays unconfigured and
   // every surface keeps the existing SAMPLE catalogue exactly as before.
   final TmdbConfig tmdbConfig = TmdbConfig.fromEnvironment(
-    contentLanguage: settings.contentLanguage,
+    contentLanguage: settings.metadataLanguage,
+    region: settings.metadataRegion,
   );
   if (tmdbConfig.isConfigured) {
     final FileMetadataCache cache = FileMetadataCache();

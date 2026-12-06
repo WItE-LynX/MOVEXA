@@ -1022,5 +1022,8 @@ class _FakeProvider implements MetadataProvider {
       null;
 
   @override
+  void updateLocale({required String language, required String region}) {}
+
+  @override
   Future<List<String>> genres() async => const <String>[];
 }
