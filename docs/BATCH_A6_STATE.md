@@ -2,8 +2,7 @@
 
 **Updated:** 6 December 2026
 **Task:** Batch A6 — connect Movies & Series to the TMDB API (metadata and images only).
-**Position:** STEP 1 complete — CR-73–CR-76 recorded, decisions/security notes/plan written.
-M1 (CR-73 TMDB data layer) is next; no feature code yet.
+**Position:** M1 (CR-73 TMDB data layer) complete and verified. M2 (CR-74 wiring) is next.
 **Starting commit:** `c41f541` (Batch A5 close-out), tag `batch-a6-start`.
 **Spec commit:** `fb076fe` in the `D:\MOVEXA\SPEC_V2` repo.
 **Stop rule:** if context runs low, finish the current milestone, commit, record the exact position
@@ -57,9 +56,35 @@ recoloured or recreated.
 - Counts unchanged: 91 spec files / 82 active screens / 9 archived / 19 new; question register 115;
   metadata providers 2 (TMDB active when configured, AniList retained but disabled).
 
+## M1 record — CR-73 TMDB data layer
+
+- Added `tmdb_config.dart`, `tmdb_models.dart`, `tmdb_client.dart`, `tmdb_mapping.dart` and
+  `tmdb_provider.dart`; `TitleMetadataBundle` now carries optional typed `TmdbTitleDetails`.
+- `TmdbClient` uses the single allowlisted HTTPS GET seam, Bearer auth, `include_adult=false`,
+  language/region, a 20 req/s token bucket, 429 `Retry-After` + jitter backoff, in-flight dedupe,
+  list/details/configuration TTLs and token redaction. Endpoints cover trending, movie/TV lists,
+  discover, search, details with `append_to_response`, seasons, episodes, genres and configuration.
+- `TmdbProvider` implements home (nine CR-57 rails), search, browse, details and genres for
+  `ContentType.movieTv` only; other types keep their path. `MetadataService` gained `browse()` and
+  now allows `movieTv` when the provider supports it.
+- Mapping covers Movie/Series, origin, original language, region-first certification, zero-vote
+  rating, runtime/episodes, status, genres, networks/companies, collection, official YouTube
+  trailer and external ids. No DUB/SUB/language badge, audio filter or profile images.
+- Kids Mode uses the conservative certification/genre gate and hides unknown certification.
+- Cache: lists 12 h, details 24 h, configuration/genres 24 h, stale-while-revalidate, 64 MB cap,
+  absolute 30-day purge. Offline serves fresh cache.
+- Verification: `flutter analyze` 0; 21 A6 tests; full suite 426 passed; debug APK green.
+  APK `build\app\outputs\flutter-apk\app-debug.apk`, 248,248,936 B, SHA-256
+  `A955A9973AB54985B30D2FB50F3EC4B3D1078E5BB5F680077E01D1084FCF273E`.
+- No token was available, so no live TMDB request or token-backed device check was made; the
+  SAMPLE fallback is unchanged. `env/dev.json` remains absent and ignored.
+
 ## Next
 
-1. M1 CR-73 data layer, then M2 CR-74 wiring, M3 CR-75 details, M4 CR-76 attribution/settings.
-2. Each milestone: `flutter analyze` 0, full tests green, debug APK green, commit and update this
+1. M2 CR-74 wiring: `main()` configures `TmdbProvider` only when the token is present, then rails,
+   chips, scoped/universal search, Genres, Filters V3, Kids Mode and prefetch; write
+   `docs/TMDB_MAPPING.md`.
+2. M3 CR-75 details/seasons/trailer; M4 CR-76 attribution/settings.
+3. Each milestone: `flutter analyze` 0, full tests green, debug APK green, commit and update this
    file.
-3. STEP 3: device pass (SAMPLE fallback unless the token file is fixed), report and handoff.
+4. STEP 3: device pass (SAMPLE fallback unless the token file is fixed), report and handoff.

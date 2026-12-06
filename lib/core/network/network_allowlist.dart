@@ -1,12 +1,14 @@
-/// The single network allowlist for MOVEXA (Batch A3, CR-48).
+/// The single network allowlist for MOVEXA (Batch A3 CR-48, Batch A6 CR-73).
 ///
 /// Nothing else in the app may construct a URL or an HTTP client. The list is
-/// deliberately small: AniList metadata, its image hosts and the official
-/// YouTube embed hosts. HTTPS only, default port only.
+/// deliberately small: AniList metadata, TMDB metadata/images, their image
+/// hosts and the official YouTube embed hosts. HTTPS only, default port only.
 class NetworkAllowlist {
   const NetworkAllowlist._();
 
   static const String anilistGraphQl = 'graphql.anilist.co';
+  static const String tmdbApiHost = 'api.themoviedb.org';
+  static const String tmdbImageHost = 'image.tmdb.org';
   static const List<String> youtubeEmbedHosts = <String>[
     'www.youtube-nocookie.com',
     'www.youtube.com',
@@ -17,8 +19,19 @@ class NetworkAllowlist {
   /// domain keeps the list stable while still rejecting lookalike hosts.
   static const String anilistImageDomain = 'anilist.co';
 
+  /// TMDB image widths used by MOVEXA. `original` is reserved for heroes.
+  static const List<String> tmdbImageSizes = <String>[
+    'w185',
+    'w342',
+    'w500',
+    'w780',
+    'original',
+  ];
+
   static const Set<String> exactHosts = <String>{
     anilistGraphQl,
+    tmdbApiHost,
+    tmdbImageHost,
     'www.youtube-nocookie.com',
     'www.youtube.com',
     youtubeImageHost,
@@ -39,6 +52,57 @@ class NetworkAllowlist {
       uri.scheme == 'https' &&
       uri.host.toLowerCase() == anilistGraphQl &&
       (!uri.hasPort || uri.port == 443);
+
+  /// The only host used for TMDB metadata GETs.
+  static bool isTmdbApi(Uri uri) =>
+      uri.scheme == 'https' &&
+      uri.host.toLowerCase() == tmdbApiHost &&
+      (!uri.hasPort || uri.port == 443) &&
+      uri.userInfo.isEmpty;
+
+  /// The only host used for TMDB images.
+  static bool isTmdbImage(Uri uri) =>
+      uri.scheme == 'https' &&
+      uri.host.toLowerCase() == tmdbImageHost &&
+      (!uri.hasPort || uri.port == 443) &&
+      uri.userInfo.isEmpty;
+
+  /// Builds the only legal TMDB API URL. Path may omit the leading slash.
+  static Uri tmdbApi(
+    String path, [
+    Map<String, String> query = const <String, String>{},
+  ]) {
+    final String clean = path.startsWith('/') ? path.substring(1) : path;
+    if (clean.isEmpty || clean.startsWith('http')) {
+      throw ArgumentError.value(path, 'path');
+    }
+    final String fullPath = '/3/$clean';
+    if (query.isEmpty) {
+      return Uri.https(tmdbApiHost, fullPath);
+    }
+    return Uri.https(tmdbApiHost, fullPath, query);
+  }
+
+  /// Builds a TMDB image URL. A missing path returns null so callers can hide
+  /// artwork instead of inventing a placeholder network request.
+  static Uri? tmdbImage(
+    String? path, {
+    String size = 'w500',
+  }) {
+    final String? value = path?.trim();
+    if (value == null || value.isEmpty) return null;
+    if (!value.startsWith('/')) {
+      throw ArgumentError.value(path, 'path');
+    }
+    if (!tmdbImageSizes.contains(size)) {
+      throw ArgumentError.value(size, 'size');
+    }
+    return Uri.https(tmdbImageHost, '/t/p/$size$value');
+  }
+
+  /// TMDB ids are prefixed so a title can be routed without a second lookup.
+  static bool isTmdbId(String id) =>
+      RegExp(r'^tmdb-(movie|tv)-\d+$').hasMatch(id);
 
   /// Official trailer embed URL for a YouTube id.
   static Uri youtubeEmbed(
@@ -75,8 +139,7 @@ class NetworkAllowlist {
   }
 
   /// AniList ids are numeric strings after the `anilist-` prefix.
-  static bool isAniListId(String id) =>
-      RegExp(r'^anilist-\d+$').hasMatch(id);
+  static bool isAniListId(String id) => RegExp(r'^anilist-\d+$').hasMatch(id);
 
   static Uri youtubeThumbnail(String videoId) =>
       Uri.https('i.ytimg.com', '/vi/$videoId/hqdefault.jpg');

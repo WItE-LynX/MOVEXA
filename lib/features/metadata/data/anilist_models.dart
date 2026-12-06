@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../../home/models/home_models.dart';
+import 'tmdb_models.dart';
 
 /// Typed subset of the AniList `Media` object used by MOVEXA. Unknown or
 /// missing fields stay null; the mapper hides them rather than inventing data.
@@ -396,7 +397,8 @@ class AniListMedia {
       tags: _list(value['tags'], AniListTag.fromJson),
       studios: _studioNodes(value['studios']),
       trailer: AniListTrailer.fromJson(value['trailer']),
-      externalLinks: _list(value['externalLinks'], AniListExternalLink.fromJson),
+      externalLinks:
+          _list(value['externalLinks'], AniListExternalLink.fromJson),
       synonyms: _strings(value['synonyms']),
       nextAiringEpisode: _nextAiring(value['nextAiringEpisode']),
       streamingEpisodes:
@@ -421,6 +423,7 @@ class TitleMetadataBundle {
     this.recommendations = const <AniListMedia>[],
     this.streamingEpisodes = const <AniListStreamingEpisode>[],
     this.externalLinks = const <AniListExternalLink>[],
+    this.tmdb,
   });
 
   final AniListMedia media;
@@ -430,6 +433,12 @@ class TitleMetadataBundle {
   final List<AniListMedia> recommendations;
   final List<AniListStreamingEpisode> streamingEpisodes;
   final List<AniListExternalLink> externalLinks;
+
+  /// Batch A6 CR-73: full typed TMDB details when the provider is TMDB.
+  /// Null for every AniList and local title.
+  final TmdbTitleDetails? tmdb;
+
+  bool get isTmdb => tmdb != null;
 }
 
 const Set<String> kMatureTagNames = <String>{
@@ -487,7 +496,10 @@ int? _bestRank(Object? value) {
 
 List<String> _strings(Object? value) {
   if (value is! List) return const <String>[];
-  return <String>[for (final Object? item in value) if (item is String) item];
+  return <String>[
+    for (final Object? item in value)
+      if (item is String) item
+  ];
 }
 
 List<T> _list<T>(Object? value, T? Function(Object?) parse) {
@@ -568,8 +580,7 @@ List<AniListCharacter> _characters(Object? value) {
     if (edge is! Map<String, dynamic>) continue;
     final Object? node = edge['node'];
     if (node is! Map<String, dynamic>) continue;
-    final String name =
-        AniListTitleNames.fromJson(node['name']).preferred;
+    final String name = AniListTitleNames.fromJson(node['name']).preferred;
     if (name.isEmpty) continue;
     final List<AniListVoiceActor> voices = <AniListVoiceActor>[];
     final Object? actors = edge['voiceActors'];
@@ -627,11 +638,11 @@ List<AniListStaff> _staff(Object? value) {
 
 /// JSON helpers used by tests and the cache.
 String encodeMediaJson(AniListMedia media) => jsonEncode(<String, Object?>{
-  'id': media.id,
-  'title': <String, Object?>{
-    'romaji': media.title.romaji,
-    'english': media.title.english,
-    'native': media.title.native,
-  },
-  'siteUrl': media.siteUrl,
-});
+      'id': media.id,
+      'title': <String, Object?>{
+        'romaji': media.title.romaji,
+        'english': media.title.english,
+        'native': media.title.native,
+      },
+      'siteUrl': media.siteUrl,
+    });

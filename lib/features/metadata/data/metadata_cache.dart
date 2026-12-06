@@ -17,6 +17,11 @@ class CacheEntry {
   bool get isFresh => DateTime.now().difference(savedAt) < ttl;
 
   bool get isExpired => !isFresh;
+
+  /// CR-73: an absolute ceiling independent of [ttl]. TMDB entries older than
+  /// 30 days are purged even if their own TTL would still allow them.
+  bool isOlderThan(Duration maxAge, {DateTime? now}) =>
+      (now ?? DateTime.now()).difference(savedAt) > maxAge;
 }
 
 abstract class MetadataCacheStore {
@@ -27,9 +32,17 @@ abstract class MetadataCacheStore {
 }
 
 class FileMetadataCache implements MetadataCacheStore {
-  FileMetadataCache({this.maxBytes = 64 * 1024 * 1024});
+  FileMetadataCache({
+    this.maxBytes = 64 * 1024 * 1024,
+    this.maxAge = const Duration(days: 30),
+    DateTime Function()? clock,
+  }) : _clock = clock ?? DateTime.now;
 
   final int maxBytes;
+
+  /// CR-73: absolute age ceiling for every cached metadata entry.
+  final Duration maxAge;
+  final DateTime Function() _clock;
   Directory? _directory;
 
   Future<Directory> _dir() async {
@@ -53,11 +66,16 @@ class FileMetadataCache implements MetadataCacheStore {
     try {
       final Map<String, dynamic> json =
           jsonDecode(await file.readAsString()) as Map<String, dynamic>;
-      return CacheEntry(
+      final CacheEntry entry = CacheEntry(
         savedAt: DateTime.parse(json['savedAt'] as String),
         ttl: Duration(seconds: json['ttl'] as int),
         payload: json['payload'] as Map<String, dynamic>,
       );
+      if (entry.isOlderThan(maxAge, now: _clock())) {
+        await file.delete().catchError((Object _) => file);
+        return null;
+      }
+      return entry;
     } on Object {
       await file.delete().catchError((Object _) => file);
       return null;
@@ -89,6 +107,10 @@ class FileMetadataCache implements MetadataCacheStore {
     final List<MapEntry<File, DateTime>> dated = <MapEntry<File, DateTime>>[];
     for (final File file in files) {
       final FileStat stat = await file.stat();
+      if (_clock().difference(stat.modified) > maxAge) {
+        await file.delete().catchError((Object _) => file);
+        continue;
+      }
       total += stat.size;
       dated.add(MapEntry<File, DateTime>(file, stat.modified));
     }
@@ -137,7 +159,8 @@ class MemoryMetadataCache implements MetadataCacheStore {
   Future<CacheEntry?> read(String key) async => entries[key];
 
   @override
-  Future<void> write(String key, CacheEntry entry) async => entries[key] = entry;
+  Future<void> write(String key, CacheEntry entry) async =>
+      entries[key] = entry;
 
   @override
   Future<void> clear() async => entries.clear();

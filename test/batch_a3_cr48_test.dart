@@ -76,6 +76,14 @@ class FakeTransport implements MetadataTransport {
     if (failure != null) throw failure;
     return MetadataResponse(statusCode: 200, body: body);
   }
+
+  @override
+  Future<MetadataResponse> get(
+    Uri uri, {
+    Map<String, String> headers = const <String, String>{},
+  }) {
+    throw UnsupportedError('GET is not used by this fake');
+  }
 }
 
 void main() {
@@ -143,6 +151,8 @@ void main() {
           if (host == 'graphql.anilist.co' ||
               host == 'anilist.co' ||
               host.endsWith('.anilist.co') ||
+              host == 'api.themoviedb.org' ||
+              host == 'image.tmdb.org' ||
               host == 'www.youtube-nocookie.com' ||
               host == 'www.youtube.com' ||
               host == 'i.ytimg.com') {
@@ -461,5 +471,13 @@ class _RetryTransport implements MetadataTransport {
       );
     }
     return MetadataResponse(statusCode: 200, body: body);
+  }
+
+  @override
+  Future<MetadataResponse> get(
+    Uri uri, {
+    Map<String, String> headers = const <String, String>{},
+  }) {
+    throw UnsupportedError('GET is not used by this fake');
   }
 }

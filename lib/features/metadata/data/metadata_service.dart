@@ -23,8 +23,7 @@ class MetadataService {
 
   bool get isConfigured => provider != null;
 
-  bool get online =>
-      provider != null && (settings?.onlineMetadata ?? true);
+  bool get online => provider != null && (settings?.onlineMetadata ?? true);
 
   /// Images load only through the metadata layer and only when the user allows
   /// them. `Wi-Fi only` is checked against the local interface names.
@@ -68,10 +67,11 @@ class MetadataService {
   Future<HomeFeed?> home(ContentType type, {bool kidsMode = false}) async {
     final MetadataProvider? source = provider;
     if (source == null || !online) return null;
-    if (type == ContentType.movieTv) return null;
+    if (type == ContentType.movieTv && !source.supportsMoviesAndSeries) {
+      return null;
+    }
     try {
-      final HomeFeed feed =
-          await source.home(type, kidsMode: kidsMode);
+      final HomeFeed feed = await source.home(type, kidsMode: kidsMode);
       if (feed.isEmpty) return null;
       return feed;
     } on Object {
@@ -88,9 +88,52 @@ class MetadataService {
     if (source == null || !online || query.trim().isEmpty) {
       return const <MediaTitle>[];
     }
-    if (type == ContentType.movieTv) return const <MediaTitle>[];
+    if (type == ContentType.movieTv && !source.supportsMoviesAndSeries) {
+      return const <MediaTitle>[];
+    }
     try {
       return await source.search(query, type: type, kidsMode: kidsMode);
+    } on Object {
+      return const <MediaTitle>[];
+    }
+  }
+
+  /// Batch A6 CR-74: one entry point for See All and genre browsing. The
+  /// provider decides which endpoint/filter shape applies.
+  Future<List<MediaTitle>> browse({
+    required ContentType type,
+    List<String> genres = const <String>[],
+    List<String> tags = const <String>[],
+    String? format,
+    String? status,
+    String? season,
+    int? seasonYear,
+    int? minScore,
+    String? country,
+    String sort = 'POPULARITY_DESC',
+    int page = 1,
+    bool kidsMode = false,
+  }) async {
+    final MetadataProvider? source = provider;
+    if (source == null || !online) return const <MediaTitle>[];
+    if (type == ContentType.movieTv && !source.supportsMoviesAndSeries) {
+      return const <MediaTitle>[];
+    }
+    try {
+      return await source.browse(
+        type: type,
+        genres: genres,
+        tags: tags,
+        format: format,
+        status: status,
+        season: season,
+        seasonYear: seasonYear,
+        minScore: minScore,
+        country: country,
+        sort: sort,
+        page: page,
+        kidsMode: kidsMode,
+      );
     } on Object {
       return const <MediaTitle>[];
     }

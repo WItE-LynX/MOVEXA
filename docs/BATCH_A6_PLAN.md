@@ -49,36 +49,36 @@ commit.
 
 ## M1 checklist — CR-73 TMDB data layer
 
-- [ ] `TmdbConfig` reads `TMDB_READ_TOKEN` from the compile-time environment only; empty means
+- [x] `TmdbConfig` reads `TMDB_READ_TOKEN` from the compile-time environment only; empty means
       unconfigured. Never log, print or expose the value.
-- [ ] `TmdbClient` talks only to `api.themoviedb.org` over HTTPS through the existing network layer,
+- [x] `TmdbClient` talks only to `api.themoviedb.org` over HTTPS through the existing network layer,
       sends `Authorization: Bearer`, `accept: application/json`, `language`, `region`,
       `include_adult=false` and a 15 s timeout.
-- [ ] Typed endpoints: trending all/movie/tv; movie popular/top rated/now playing/upcoming; TV
+- [x] Typed endpoints: trending all/movie/tv; movie popular/top rated/now playing/upcoming; TV
       popular/top rated/on the air/airing today; discover movie/TV; search/multi filtered to
       movie/tv; movie/TV details with `append_to_response` (credits, videos, images,
       recommendations, similar, external_ids, content_ratings, release_dates); TV season and
       episode; genre lists; configuration.
-- [ ] Client token bucket defaults to 20 requests/second, configurable in one constant; HTTP 429
+- [x] Client token bucket defaults to 20 requests/second, configurable in one constant; HTTP 429
       honours `Retry-After` and backs off exponentially with jitter; identical in-flight requests
       dedupe.
-- [ ] `TmdbProvider` implements `MetadataProvider` for `ContentType.movieTv`: home, search, browse,
+- [x] `TmdbProvider` implements `MetadataProvider` for `ContentType.movieTv`: home, search, browse,
       details and genres. Other types keep their current path. `supportsMoviesAndSeries` is true.
-- [ ] Mapping: Movie/Series; origin from `origin_country`; original language; certification from
+- [x] Mapping: Movie/Series; origin from `origin_country`; original language; certification from
       release dates (movie) / content ratings (TV) with user region first; rating = `vote_average`
       (hidden when no votes); runtime/episode count; status; genres; networks; companies;
       collection; official YouTube trailer; external ids retained in the typed model.
-- [ ] No DUB/SUB/language badge, title suffix or audio filter for TMDB titles; original language
+- [x] No DUB/SUB/language badge, title suffix or audio filter for TMDB titles; original language
       only in Details.
-- [ ] Image URLs pick w185/w342/w500/w780 by display size and `original` only for the hero; image
+- [x] Image URLs pick w185/w342/w500/w780 by display size and `original` only for the hero; image
       widgets use `cacheWidth`/`cacheHeight`; no profile/avatar images.
-- [ ] Cache: lists ≤ 12 h, details ≤ 24 h, configuration/genres ≤ 24 h; stale-while-revalidate;
+- [x] Cache: lists ≤ 12 h, details ≤ 24 h, configuration/genres ≤ 24 h; stale-while-revalidate;
       64 MB cap; absolute 30-day purge; offline serves cache or the shared Retry empty state.
-- [ ] Token-redaction test fails if the configured value appears in an exception, `toString()` or
+- [x] Token-redaction test fails if the configured value appears in an exception, `toString()` or
       log path.
-- [ ] Fake-HTTP tests: mapping, allowlist, rate limiter, 429 backoff, TTL and purge, stale refresh,
+- [x] Fake-HTTP tests: mapping, allowlist, rate limiter, 429 backoff, TTL and purge, stale refresh,
       offline, adult exclusion, token never logged, malformed/empty payloads.
-- [ ] Gate: `flutter analyze` 0, full `flutter test` green, `flutter build apk --debug` green,
+- [x] Gate: `flutter analyze` 0, full `flutter test` green, `flutter build apk --debug` green,
       commit `batch A6: M1 TMDB data layer`.
 
 ## M2 checklist — CR-74 rails, search, genres, filters

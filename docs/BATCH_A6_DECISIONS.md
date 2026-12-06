@@ -18,6 +18,8 @@
 | A6-D10 | TMDB titles show no DUB/SUB/language badge, title suffix or audio filter; the original language appears only in Details. | TMDB has no dub/subtitle availability data; CR-73 forbids faking it. | Add a licensed availability feed later. |
 | A6-D11 | "Play your own file" on a movie detail opens the existing local media picker only; it never resolves, scrapes or streams content. | CR-75 and the standing no-source rule allow a local file but no direct-play repository. | Do not change without an owner decision and a new source-boundary review. |
 | A6-D12 | Keep the existing 64 MB metadata cache cap and add an absolute 30-day age purge for every TMDB entry. | CR-73 requires a size cap and a 30-day purge independent of TTL. | Change the constants in `FileMetadataCache` and the TMDB cache policy. |
+| A6-D13 | Region defaults to the device locale when it carries an ISO-3166 alpha-2 code (`en-IN` → `IN`); otherwise `IN`. Language still follows Content language. | Matches spec section 4 language/region rule without a locale plugin. | Change `TmdbConfig.regionFromLocale`; no screen changes. |
+| A6-D14 | A TMDB title with zero votes maps to rating `0` and no score; the rating pill and rating sort treat `0` as unknown. Unknown certification stays hidden in Kids Mode. | CR-73 says rating comes from `vote_average`; zero-vote items must not rank or display as `0.0`. | Change the vote-count guard in `tmdb_mapping.dart`. |
 
 ## Open items for the final ASK list
 

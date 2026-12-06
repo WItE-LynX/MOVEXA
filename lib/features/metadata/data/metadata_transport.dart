@@ -44,11 +44,22 @@ class MetadataNetworkException implements Exception {
 /// opened, so no other layer can reach another host.
 abstract class MetadataTransport {
   Future<MetadataResponse> post(Uri uri, String body);
+
+  /// Batch A6 CR-73: TMDB uses authenticated GETs. The default keeps every
+  /// existing fake-source compatible with the A3 AniList seam.
+  Future<MetadataResponse> get(
+    Uri uri, {
+    Map<String, String> headers = const <String, String>{},
+  }) async {
+    throw UnsupportedError('GET is not implemented by this transport');
+  }
 }
 
 class IoMetadataTransport implements MetadataTransport {
-  IoMetadataTransport({HttpClient? client, this.timeout = const Duration(seconds: 15)})
-      : _client = client ?? HttpClient();
+  IoMetadataTransport({
+    HttpClient? client,
+    this.timeout = const Duration(seconds: 15),
+  }) : _client = client ?? HttpClient();
 
   final HttpClient _client;
   final Duration timeout;
@@ -59,24 +70,49 @@ class IoMetadataTransport implements MetadataTransport {
         !NetworkAllowlist.isAniListGraphQl(uri)) {
       throw MetadataNetworkException('Host is not allowlisted: ${uri.host}');
     }
-    final HttpClientRequest request = await _client
-        .postUrl(uri)
-        .timeout(timeout);
+    final HttpClientRequest request =
+        await _client.postUrl(uri).timeout(timeout);
+    request.followRedirects = false;
     request.headers.contentType = ContentType.json;
     request.headers.set(HttpHeaders.acceptHeader, 'application/json');
     request.headers.set(HttpHeaders.userAgentHeader, 'MOVEXA/0.1 metadata');
     request.write(body);
+    return _read(request);
+  }
+
+  /// Batch A6: the TMDB metadata GET. Only `api.themoviedb.org` is accepted
+  /// and the caller supplies the Authorization header; it is never logged.
+  @override
+  Future<MetadataResponse> get(
+    Uri uri, {
+    Map<String, String> headers = const <String, String>{},
+  }) async {
+    if (!NetworkAllowlist.isTmdbApi(uri)) {
+      throw MetadataNetworkException('Host is not allowlisted: ${uri.host}');
+    }
+    final HttpClientRequest request =
+        await _client.getUrl(uri).timeout(timeout);
+    request.followRedirects = false;
+    request.headers.set(HttpHeaders.acceptHeader, 'application/json');
+    request.headers.set(HttpHeaders.userAgentHeader, 'MOVEXA/0.1 metadata');
+    for (final MapEntry<String, String> header in headers.entries) {
+      request.headers.set(header.key, header.value);
+    }
+    return _read(request);
+  }
+
+  Future<MetadataResponse> _read(HttpClientRequest request) async {
     final HttpClientResponse response = await request.close().timeout(timeout);
-    final String text = await utf8.decoder.bind(response).join().timeout(timeout);
+    final String text =
+        await utf8.decoder.bind(response).join().timeout(timeout);
     final Map<String, String> headers = <String, String>{};
     response.headers.forEach((String name, List<String> values) {
       if (values.isNotEmpty) headers[name.toLowerCase()] = values.first;
     });
-    if (response.statusCode >= 400) {
-      final int? retrySeconds =
-          int.tryParse(headers['retry-after'] ?? '');
+    if (response.statusCode >= 300) {
+      final int? retrySeconds = int.tryParse(headers['retry-after'] ?? '');
       throw MetadataNetworkException(
-        'AniList returned ${response.statusCode}',
+        'Request returned ${response.statusCode}',
         statusCode: response.statusCode,
         retryAfter: retrySeconds == null
             ? null
