@@ -120,22 +120,23 @@ observed again (see A6-T23). The device disconnected while the Privacy Centre wa
 | A6-T23 | Defaults after app-data clear | PASS | `a6_72_privacy_defaults.png`–`a6_74_privacy_defaults3.png`; Online metadata On, English, United Kingdom (GB), Load images Always, Autoplay Always, cache empty, Kids Mode Off. |
 | A6-T24 | No crash or ANR | PASS | `adb logcat` filtered to MOVEXA: no `FATAL EXCEPTION` or `ANR in com.lynxd.movexa`; main activity resumed after each check. |
 
-## Live TMDB checks that remain NEEDS-FILE
+## Live TMDB checks — resume pass (6 December 2026)
 
-These are the checks that need a real `env/dev.json` and a build made with
-`--dart-define-from-file=env/dev.json`. The fake-HTTP tests cover the code paths but not
-the live service.
+`env/dev.json` became available; the profile and split release were rebuilt with
+`--dart-define-from-file=env/dev.json` and exercised on the same SM-A217F. The token was
+never read, printed, copied or committed. Final APKs are recorded in
+`docs/TMDB_FIX_STATE.md`.
 
-| ID | Check | Why it is open |
-|---|---|---|
-| A6-L01 | Home rails and chips with live payloads; Now Playing proxy | No token; SAMPLE is the only device path. |
-| A6-L02 | Scoped and universal search with TMDB + other types | No live payload or debounce observation. |
-| A6-L03 | Genres and Filters V3 remote sheet (`Original language`), Apply/chips/Reset/persistence | Remote branch is widget-tested only. |
-| A6-L04 | See All remote paging at ~70 %, upcoming image precache | Needs live pages and images. |
-| A6-L05 | Movie details: backdrop → muted trailer after 5 s, audio off, full-screen, autoplay policies, local-file entry, cast/relations/details/footer | No live TMDB movie. |
-| A6-L06 | Series details: real season selector, episode still/number/name/air date/runtime/overview, Retry | No live TMDB series. |
-| A6-L07 | Kids Mode certification/Horror gate and cached-offline/stale-while-revalidate | No live ratings or cache entries. |
-| A6-L08 | Token-backed profile/release build, no token in logs, token-backed release APK | Token absent; public release still needs a proxy. |
+| ID | Check | Status | Evidence |
+|---|---|---|---|
+| A6-L01 | Home rails and chips with live payloads; Now Playing proxy | PASS | Nine rails `state=ok` (20–40 items); chips K-Dramas 35, Recently Released Movies 20; Now Playing `trending/all/day`; `build_logs\tmdb_live_session3.log`, `tmdb_live_session4_final_profile.log`. |
+| A6-L02 | Scoped and universal search with TMDB + other types | PASS | `salt` → 13 scoped, 35 universal, all four types; `tmdb_19_search_salt.png`, `tmdb_20_search_all.png`. |
+| A6-L03 | Genres and Filters V3 remote sheet (`Original language`), Apply/chips/Reset/persistence | PASS | Original language row, English + Spanish chips, Reset; `tmdb_24_genres.png`–`tmdb_27_genres_filtered.png`. |
+| A6-L04 | See All remote paging at ~70 %, upcoming image precache | PASS | Action 40 titles, page-2 `discover/movie` request at ~70% scroll; live `status=0` retry recovered after 639 ms; `tmdb_28_action_seeall.png`, `tmdb_29_seeall_page2.png`. |
+| A6-L05 | Movie details: backdrop → muted trailer after 5 s, audio off, full-screen, autoplay policies, local-file entry, cast/relations/details/footer | PASS | The Gallerist: `Official trailer · muted`, 24 cast, `Play your own file`, canonical id, 89 min, exact TMDB footer; `tmdb_13_movie_details.png`–`tmdb_16_movie_details_tab.png`. The inline full-screen control overlaps the app-bar Share hit area; the Trailer button path is unaffected. |
+| A6-L06 | Series details: real season selector, episode still/number/name/air date/runtime/overview, Retry | PASS | The Real Housewives of Salt Lake City: 7 seasons / 128 episodes; Season 2 loaded 24 episodes with stills/dates/runtimes/overviews; `tmdb_22_series_episodes.png`, `tmdb_23_series_season2.png`. |
+| A6-L07 | Kids Mode certification/Horror gate and cached-offline/stale-while-revalidate | PARTIAL | Kids Mode removed adult/Horror titles and restored them (`tmdb_32_home_kids.png`). Cached-offline is MANUAL because the device whitelist forbids wireless/settings toggles; `test/tmdb_fix_test.dart` covers it. |
+| A6-L08 | Token-backed profile/release build, no token in logs, token-backed release APK | PASS | Profile + arm64 release built with `env/dev.json`; no bearer/authorization/token text in MOVEXA logs; release installed and shows TMDB content with no SAMPLE pill. |
 
 ## Performance (profile build)
 
@@ -175,6 +176,24 @@ Home and title-page first passes carry image decode and layout work.
 `e739ad1a7dd010311e8b3fed3525d5dff080ea006db893d31f2f8ed034fe86eb`.
 No `android/key.properties` and no `.jks`/`.keystore` exist; `C:\MOVEXA_KEYS` was not
 touched. These are verification builds, not distribution builds.
+
+## Resume build (6 December 2026)
+
+The token-backed rebuild produced new binaries; the original A6 table above is kept as
+the historical pre-token pass.
+
+| APK | Bytes | SHA-256 |
+|---|---:|---|
+| `app-profile.apk` | 188,286,461 | `1A86D78A404CDFCB0F9449783A4622164CC0A05F1B43E53BDB28AEE665B644EF` |
+| `app-arm64-v8a-release.apk` | 94,642,285 | `56FA4ECAF305B2E543438153031ED486A226589066C3A6B1CE6CB650B29E56C9` |
+| `app-armeabi-v7a-release.apk` | 92,284,289 | `EE5695240970AB1C5E9C63B340A4FCD499983F75833F37C90119BC950AF751A6` |
+| `app-x86_64-release.apk` | 96,100,105 | `72C24C0D3C4C7AE52EDB86013448F28569FEA4790804B8D74F586A198672A572` |
+
+The profile build was installed with `adb install -r -d` and the arm64 release with
+`adb install -r`. The release opened with TMDB Home, no SAMPLE pill and no paid surface;
+Settings was captured (`tmdb_38_release_settings.png`). `/sdcard/a6_*.png` and
+`/sdcard/MOVEXA_TEST/` were deleted after the captures were pulled to
+`visual_ref\verify\a6` and `visual_ref\verify\a5`.
 
 ## Device state at close-out
 

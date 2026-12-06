@@ -4,8 +4,8 @@
 **Task:** Batch A5 brief (conversation) plus the owner's live decisions.
 **Position:** STEP 0–4 complete. M1 (fully free) and M2 (Sources + streaming restore) are committed;
 specs, archives, builds, device checks and close-out docs are recorded. The device pass is
-**11 PASS / 4 PARTIAL / 1 BLOCKED** because USB disconnected near the end; the blocked item is the
-release-APK install. **Batch B is not started.**
+**15 PASS / 1 PARTIAL / 0 BLOCKED** after the resume pass; the remaining PARTIAL is the
+reduce-motion/Performance-mode toggle check. **Batch B is not started.**
 **AniList:** still disabled. The network allowlist is unchanged.
 
 ## Baseline
@@ -73,25 +73,42 @@ release-APK install. **Batch B is not started.**
 | Static scans (token/Premium/paid SDK/secrets) | clean; only official provider names “ITVX Premium”, “Paramount+ Premium” and “YouTube Premium” remain | `build_logs\a5_final_scans.txt` |
 | Profile APK | **176,278,677 B**, SHA-256 `C0562219CD4F2257F4A28A07EEB036B147C150000BAEE080AA04814D0D8A3F97` | `build_logs\a5_build_profile.txt` |
 | Split release APKs | arm64 **93,921,241 B**, SHA-256 `0B6010225D7CF9F4865875A3E2FF0F6645ED43EEF00105B542DD35E1F5B90222`; v7a 91,514,097 B; x86_64 95,444,597 B | `build_logs\a5_build_release_split.txt` |
-| Device pass | **11 PASS / 4 PARTIAL / 1 BLOCKED** — profile APK run, no crash/ANR; release install and three toggles blocked by USB disconnect | `docs\BATCH_A5_DEVICE_CHECKS.md` |
+| Device pass | **15 PASS / 1 PARTIAL / 0 BLOCKED** — profile and arm64 release run, no crash/ANR; only the reduce-motion/Performance-mode toggle remains PARTIAL | `docs\BATCH_A5_DEVICE_CHECKS.md` |
 | Paid-surface behaviour | dock = Home / My List / Sources / Profile; Sources empty shell; streaming row and See All copy observed | device captures |
 
 ## Device gaps (honest status)
 
-1. Release APK not installed; release SAMPLE absence has static/unit evidence only.
-2. Debug-build SAMPLE pill not photographed on device; asserted by `batch_a2_m5_test.dart`.
-3. Settings screen capture not taken before disconnect; source/test scan confirms no Tokens &
-   Premium row and the streaming entry.
-4. Reduce motion and Performance mode were not toggled on this device; widget/unit coverage passes.
+1. ~~Release APK not installed; release SAMPLE absence has static/unit evidence only.~~ Closed on
+   resume: the arm64 release was installed with `adb install -r`; Home, Settings, Privacy Centre and
+   About were checked; no SAMPLE pill and no paid surface.
+2. ~~Debug-build SAMPLE pill not photographed on device; asserted by `batch_a2_m5_test.dart`.~~
+   Unchanged as a scope note: the pill is debug-only and remains covered by `batch_a2_m5_test.dart`;
+   profile and release correctly omit it.
+3. ~~Settings screen capture not taken before disconnect; source/test scan confirms no Tokens &
+   Premium row and the streaming entry.~~ Closed: `tmdb_38_release_settings.png` shows no Tokens &
+   Premium row and keeps the streaming entry.
+4. Reduce motion and Performance mode were not toggled on this device; Appearance and App
+   preferences were reached, but touch input on the long Settings list was unstable. Widget/unit
+   coverage passes.
 
-The phone disconnected after the profile-menu check (24 % battery, 2.3 GB free) and did not
-reconnect. `/sdcard/MOVEXA_TEST/` cleanup and release install remain open if the device returns.
+## Resume pass (6 December 2026)
+
+- The phone reconnected. The rebuilt profile APK was installed with `adb install -r -d`; the rebuilt
+  arm64 release with `adb install -r`. Both were built from the TMDB-fix HEAD with
+  `--dart-define-from-file=env/dev.json`; the token was never read, printed, copied or committed.
+- Release Home showed live TMDB rails and no SAMPLE pill (`tmdb_36_release_launch.png`,
+  `tmdb_37_release_home.png`); Settings was captured (`tmdb_38_release_settings.png`); the About and
+  Privacy Centre surfaces were checked. No crash or ANR was seen.
+- Resume builds: profile 188,286,461 B, SHA-256
+  `1A86D78A404CDFCB0F9449783A4622164CC0A05F1B43E53BDB28AEE665B644EF`; arm64 release 94,642,285 B,
+  SHA-256 `56FA4ECAF305B2E543438153031ED486A226589066C3A6B1CE6CB650B29E56C9`. v7a and x86_64
+  hashes are in `docs\BATCH_A5_DEVICE_CHECKS.md`.
+- `/sdcard/MOVEXA_TEST/` and `/sdcard/a6_*.png` were deleted after the captures were pulled to
+  `visual_ref\verify\a5` and `visual_ref\verify\a6` (not committed).
 
 ## Open / next
 
-1. If `RZ8N824RNGF` returns: install `app-arm64-v8a-release.apk` with `adb install -r -d`, confirm
-   no SAMPLE pill, capture Settings, toggle reduce motion + Performance mode, then clear
-   `/sdcard/MOVEXA_TEST/`.
-2. Update the four partial rows in `docs\BATCH_A5_DEVICE_CHECKS.md` with that evidence.
-3. Do not start Batch B. Accounts, source installation, local playback and real provider metadata
+1. Toggle reduce motion and Performance mode on a device when the Settings list is responsive;
+   widget/unit coverage already passes. This is the only remaining A5 PARTIAL.
+2. Do not start Batch B. Accounts, source installation, local playback and real provider metadata
    stay in `docs\BATCH_B_NOTES.md`.

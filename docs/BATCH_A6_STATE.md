@@ -2,8 +2,8 @@
 
 **Updated:** 6 December 2026
 **Task:** Batch A6 — connect Movies & Series to the TMDB API (metadata and images only).
-**Position:** STEP 0–3 complete. Live TMDB device checks and the token-backed release remain
-NEEDS-FILE while `env/dev.json` is absent. Batch B is not started.
+**Position:** STEP 0–3 complete. The live TMDB device checks and the token-backed profile/release
+are now complete (7 PASS / 1 PARTIAL); the TMDB logo remains NEEDS-FILE. Batch B is not started.
 **Starting commit:** `c41f541` (Batch A5 close-out), tag `batch-a6-start`.
 **Spec commit:** `fb076fe` in the `D:\MOVEXA\SPEC_V2` repo.
 **Stop rule:** if context runs low, finish the current milestone, commit, record the exact position
@@ -210,10 +210,41 @@ recoloured or recreated.
   installed with cleared app data; late captures carry a green edge outline from a pre-existing
   phone accessibility overlay, not MOVEXA.
 
+## Live TMDB pass — resume (6 December 2026)
+
+- `env/dev.json` became available and stayed ignored (`.gitignore:31`). It was never read,
+  printed, copied or committed; both builds used only
+  `--dart-define-from-file=env/dev.json`.
+- Final profile build: `app-profile.apk`, 188,286,461 B, SHA-256
+  `1A86D78A404CDFCB0F9449783A4622164CC0A05F1B43E53BDB28AEE665B644EF`.
+  Final arm64 release: 94,642,285 B, SHA-256
+  `56FA4ECAF305B2E543438153031ED486A226589066C3A6B1CE6CB650B29E56C9`. The v7a and
+  x86_64 hashes are in `docs/TMDB_FIX_STATE.md`.
+- Live device pass on SM-A217F: all nine rails reported `state=ok` (20–40 items each);
+  39/39 images on the final profile pass and 170/170 across the full live session; no image
+  errors. A live `discover/movie` retry recovered after `status=0` / 639 ms.
+- A6-L01 PASS: nine rails and chips; Now Playing uses the documented `trending/all/day`
+  proxy. A6-L02 PASS: `salt` → 13 scoped, 35 universal, all four types.
+- A6-L03 PASS: remote Genres, Original language, English + Spanish chips, Apply and Reset.
+  A6-L04 PASS: Action See All page-2 request at ~70% scroll.
+- A6-L05 PASS: The Gallerist muted official trailer, 24 cast, local-file entry, details
+  tab and exact TMDB footer. A6-L06 PASS: The Real Housewives of Salt Lake City, 7
+  seasons, 128 episodes, Season 2 loaded 24 episodes with stills/dates/runtimes.
+- A6-L07 PARTIAL: Kids Mode removed adult/Horror titles and restored them; cached-offline
+  is MANUAL because the device whitelist forbids wireless/settings toggles and remains
+  fake-HTTP-tested. A6-L08 PASS: token-backed profile/release; no bearer/authorization/
+  token text in MOVEXA logs.
+- Streaming-provider shelves: Crunchyroll 40 anime-only TMDB titles, Netflix 40 TMDB
+  titles, both with the `TMDB` badge and no SAMPLE pill on profile/release. Home hero is
+  taller/zoomed out and reaches the Schedule & lists / Genres row.
+- Release installed over profile with `adb install -r`; no SAMPLE pill, no paid surface;
+  Settings captured. `/sdcard/a6_*.png` and `/sdcard/MOVEXA_TEST/` were deleted after the
+  captures were pulled to `visual_ref\verify\`.
+- See `docs/TMDB_FIX_STATE.md`, `docs/TMDB_FIX_REPORT.md` and `docs/RESUME_TRACE.md`.
+
 ## Next
 
 1. Batch A6 is complete. **Batch B is not started** and must not start without the owner's word.
-2. If `env/dev.json` appears, rebuild with `--dart-define-from-file=env/dev.json` and run the live
-   checks A6-L01–A6-L08 in `docs/BATCH_A6_DEVICE_CHECKS.md`; never print, copy or commit the token.
-3. TMDB logo stays NEEDS-FILE until a PNG or an approved SVG renderer is supplied.
+2. TMDB logo stays NEEDS-FILE until a PNG or an approved SVG renderer is supplied.
+3. The cached-offline portion of A6-L07 remains MANUAL under the current device whitelist.
 4. Before a public release, add the backend proxy and an owner-controlled signing configuration.

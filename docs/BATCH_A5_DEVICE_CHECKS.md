@@ -23,8 +23,13 @@ Status: **PASS** = observed on the device; **PARTIAL** = observed with a named g
 `adb install -r` first failed with `INSTALL_FAILED_VERSION_DOWNGRADE`, because the phone still
 held a test build with a higher `versionCode`. The profile APK was installed with
 `adb install -r -d` (same APK, downgrade allowed). No uninstall, `pm clear`, data wipe, settings
-change or other app was touched. The release APK was not installed because the device disconnected
-before STEP 3 finished.
+change or other app was touched.
+
+**Resume (6 December 2026):** the phone reconnected. The rebuilt profile APK was installed with
+`adb install -r -d` and the rebuilt arm64 release APK with `adb install -r`. The release opened on
+Home with TMDB content, no SAMPLE pill and no paid surface; Settings was captured. The
+reduce-motion/Performance-mode toggle row stayed PARTIAL because touch input on the long Settings
+list was unreliable. `/sdcard/MOVEXA_TEST/` and `/sdcard/a6_*.png` were cleared at the end.
 
 ## What was seen
 
@@ -66,7 +71,7 @@ before STEP 3 finished.
 
 | ID | Check | Status | Evidence |
 |---|---|---|---|
-| A5-T01 | Device, install, launch | PARTIAL | SM-A217F / Android 12 / 720×1600 / 280 dpi; profile installed with `-r -d`; `a5_01_who.png`. Release install not run. |
+| A5-T01 | Device, install, launch | PASS | SM-A217F / Android 12 / 720×1600 / 280 dpi; profile installed with `-r -d`; arm64 release installed with `-r`; `a5_01_who.png`. |
 | A5-T02 | Cold start → Who's watching | PASS | `a5_01_who.png`; no login wall before the picker. |
 | A5-T03 | Home streaming row position and scope | PASS | `a5_02_home.png`, `a5_03_home2.png`, `a5_10_home3.png`; row above Now Playing and outside rails; Movies & Series. |
 | A5-T04 | Dock order and glass | PASS | `a5_04_sources.png`, `a5_19_profile5.png`; four icons + round switcher; Sources uses the same glass. |
@@ -75,15 +80,17 @@ before STEP 3 finished.
 | A5-T07 | Sources filter sheet | PASS | `a5_08_sources_filter.png`; All sources / Pinned only. |
 | A5-T08 | Streaming See All copy | PASS | `a5_11_streaming_seeall.png`; exact sentence. |
 | A5-T09 | Provider page and sample catalogue | PASS | `a5_12_provider_profile.png`; 15 titles, type chips, Filters. |
-| A5-T10 | SAMPLE label visibility | PARTIAL | Profile build has no pill (expected, `kDebugMode` only); debug pill asserted by `batch_a2_m5_test.dart`; release not installed. |
+| A5-T10 | SAMPLE label visibility | PASS | Profile and release builds have no pill; release Home checked (`tmdb_37_release_home.png`); debug pill asserted by `batch_a2_m5_test.dart`. |
 | A5-T11 | Profile free surface / no Premium menu | PASS | `a5_19_profile5.png`, `a5_20_profile_menu.png`; only App settings and TV pairing. |
 | A5-T12 | All companions free | PASS | `a5_14_profile2.png`; 143 companions, All included, Default/Included, no prices. |
-| A5-T13 | Settings has no Tokens & Premium, keeps streaming row | PARTIAL | Source/test scan passes; device capture not taken before disconnect. |
+| A5-T13 | Settings has no Tokens & Premium, keeps streaming row | PASS | Release Settings captured (`tmdb_38_release_settings.png`); no Tokens & Premium row; Services & trackers keeps Streaming services. |
 | A5-T14 | No crash/ANR | PASS | `logcat` filtered to MOVEXA; no FATAL/ANR; foreground change noted and recovered. |
-| A5-T15 | Reduce motion / Performance mode | PARTIAL | Widget/unit coverage passes; not toggled on this device. |
-| A5-T16 | Release build (no SAMPLE, no paid surface) | BLOCKED | Device disconnected; static code/test evidence only. |
+| A5-T15 | Reduce motion / Performance mode | PARTIAL | Appearance and App preferences reached; long-list touch input unstable; widget/unit coverage passes. |
+| A5-T16 | Release build (no SAMPLE, no paid surface) | PASS | arm64 release installed with `-r`; Home/Privacy/About/Settings checked; no SAMPLE pill, no paid surface (`tmdb_36_release_launch.png`, `tmdb_37_release_home.png`, `tmdb_38_release_settings.png`). |
 
 ## APK table
+
+Original A5 builds:
 
 | APK | Bytes | SHA-256 |
 |---|---:|---|
@@ -92,11 +99,22 @@ before STEP 3 finished.
 | `app-armeabi-v7a-release.apk` | 91,514,097 | `AC4D00963763016FF6B6CA5485E27B19C36DEF0262801F62B283BDC14A0B051B` |
 | `app-x86_64-release.apk` | 95,444,597 | `D504F2DB25D438291898964F0F46580C452DB1CF724E15460402ACB1864DAF22` |
 
+Resume builds (6 December 2026, TMDB fix HEAD, `--dart-define-from-file=env/dev.json`):
+
+| APK | Bytes | SHA-256 |
+|---|---:|---|
+| `app-profile.apk` | 188,286,461 | `1A86D78A404CDFCB0F9449783A4622164CC0A05F1B43E53BDB28AEE665B644EF` |
+| `app-arm64-v8a-release.apk` | 94,642,285 | `56FA4ECAF305B2E543438153031ED486A226589066C3A6B1CE6CB650B29E56C9` |
+| `app-armeabi-v7a-release.apk` | 92,284,289 | `EE5695240970AB1C5E9C63B340A4FCD499983F75833F37C90119BC950AF751A6` |
+| `app-x86_64-release.apk` | 96,100,105 | `72C24C0D3C4C7AE52EDB86013448F28569FEA4790804B8D74F586A198672A572` |
+
 ## Gaps to close if the device returns
 
-1. Install the arm64 release APK (same `-r -d` note) and confirm a provider page has no SAMPLE pill.
-2. Capture Settings and confirm no Tokens & Premium row and that Services & trackers still opens
-   Streaming services.
+1. ~~Install the arm64 release APK (same `-r -d` note) and confirm a provider page has no SAMPLE pill.~~
+   Done: release installed with `adb install -r`; no SAMPLE pill on Home or provider pages.
+2. ~~Capture Settings and confirm no Tokens & Premium row and that Services & trackers still opens
+   Streaming services.~~ Done: `tmdb_38_release_settings.png`.
 3. Toggle reduce motion and Performance mode, confirm Sources tab selection and streaming row
-   remain static/cheap.
-4. Clear `/sdcard/MOVEXA_TEST/` on the phone.
+   remain static/cheap. **Still open:** Appearance/App preferences were reached, but touch input on
+   the long Settings list was unstable; widget/unit coverage passes.
+4. ~~Clear `/sdcard/MOVEXA_TEST/` on the phone.~~ Done; `/sdcard/a6_*.png` also removed.
