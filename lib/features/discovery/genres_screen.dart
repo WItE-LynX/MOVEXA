@@ -39,12 +39,12 @@ class _GenresScreenState extends State<GenresScreen> {
   bool _genreRequested = false;
 
   void _loadNetworkGenres(ContentType type) {
-    // A6 only configures TMDB, which serves Movies & Series. Anime, Manga and
-    // Novels keep the local genre vocabulary (AniList stays disabled).
-    if (_genreRequested || type != ContentType.movieTv) return;
+    // TMDB serves Movies & Series; AniList serves Anime, Manga and Novels.
+    // The service picks the right provider for the active section.
+    if (_genreRequested) return;
     _genreRequested = true;
     _genreType = type;
-    MetadataService.instance.genres().then((List<String> genres) {
+    MetadataService.instance.genres(type: type).then((List<String> genres) {
       if (!mounted || genres.isEmpty) return;
       setState(() => _networkGenres = genres);
     });
@@ -79,25 +79,40 @@ class _GenresScreenState extends State<GenresScreen> {
       _genreType = type;
     }
     _loadNetworkGenres(type);
-    final bool remote =
-        type == ContentType.movieTv && MetadataService.instance.moviesOnline;
-    final List<CatalogueEntry> all = remote
-        ? const <CatalogueEntry>[]
-        : MockCatalogue.visibleAll(kidsMode: kidsMode)
+    // TMDB serves Movies & Series and AniList serves Anime, Manga and Novels.
+    // Either way the live provider owns the genre vocabulary for its section.
+    final bool remote = MetadataService.instance.canServe(type);
+    final List<CatalogueEntry> local =
+        MockCatalogue.visibleAll(kidsMode: kidsMode)
             .where((CatalogueEntry entry) => entry.contentType == type)
             .toList(growable: false);
+    final List<CatalogueEntry> all =
+        remote ? const <CatalogueEntry>[] : local;
     final List<CatalogueEntry> filtered =
         applyContentFilters(all, _filters, now: DateTime.now());
+    final Set<String> localGenres = <String>{
+      for (final CatalogueEntry entry in remote ? local : filtered)
+        ...entry.title.genres,
+    };
+    // A failed AniList genre collection must not blank the section; the local
+    // vocabulary stays tappable and the browse request still uses the live
+    // provider. Movies & Series keep the provider-only rule from A6.
     final List<String> genres = (remote
-            ? _networkGenres
-            : <String>{
-                for (final CatalogueEntry entry in filtered)
-                  ...entry.title.genres,
+            ? <String>{
                 ..._networkGenres,
-              }.toList())
+                if (_networkGenres.isEmpty && type != ContentType.movieTv)
+                  ...localGenres,
+              }
+            : <String>{...localGenres, ..._networkGenres})
         .toSet()
         .toList()
       ..sort();
+    if (kidsMode) {
+      genres.removeWhere(
+        (String genre) =>
+            genre.toLowerCase() == 'hentai' || genre.toLowerCase() == 'ecchi',
+      );
+    }
 
     return AppPageScaffold(
       key: const ValueKey<String>('genres-screen'),
@@ -146,8 +161,9 @@ class _GenresScreenState extends State<GenresScreen> {
                       message: _filters.isActive
                           ? 'Reset the filters to see the full genre set.'
                           : remote
-                              ? 'TMDB did not return a genre list. Check the '
-                                  'connection or the metadata setting.'
+                              ? 'The metadata provider did not return a genre '
+                                  'list. Check the connection or the metadata '
+                                  'setting.'
                               : 'This section has no local genre metadata yet.',
                       actionLabel: _filters.isActive ? 'Reset filters' : null,
                       onAction: _filters.isActive

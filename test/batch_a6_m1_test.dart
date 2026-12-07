@@ -959,6 +959,7 @@ class _FakeProvider implements MetadataProvider {
   Future<List<MediaTitle>> rail(
     String railId, {
     String chipId = 'all',
+    ContentType type = ContentType.movieTv,
     int page = 1,
     bool kidsMode = false,
     ContentFilters filters = const ContentFilters(),

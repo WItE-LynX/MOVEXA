@@ -55,7 +55,8 @@ recoloured or recreated.
 - App docs: `BATCH_A6_PLAN.md` (M1–M4 + visual references), `BATCH_A6_DECISIONS.md` and
   `SECURITY_NOTES.md`.
 - Counts unchanged: 91 spec files / 82 active screens / 9 archived / 19 new; question register 115;
-  metadata providers 2 (TMDB active when configured, AniList retained but disabled).
+  metadata providers 2 (TMDB active when configured; AniList was retained here and is
+  wired for Anime/Manga/Novels in the follow-up `ANILIST_CONNECT_STATE.md`).
 
 ## M1 record — CR-73 TMDB data layer
 

@@ -228,7 +228,8 @@ the exact text notice is always shown. The logo is never redrawn or recoloured.
   this build. Streaming rows and provider pages remain SAMPLE.
 - A release APK carries the read token and is extractable. A public release
   needs a backend proxy; see `SECURITY_NOTES.md`.
-- AniList remains disabled and is not mixed with TMDB results.
+- AniList serves Anime, Manga and Novels separately and is never mixed with
+  TMDB results; TMDB still owns Movies & Series.
 
 ## 9. Verification
 

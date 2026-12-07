@@ -36,7 +36,7 @@ class SeeAllScreen extends StatefulWidget {
     this.filterKey,
     this.remote = false,
     this.tmdbChipId,
-    this.tmdbGenre,
+    this.remoteGenre,
   });
 
   final String title;
@@ -54,7 +54,7 @@ class SeeAllScreen extends StatefulWidget {
   /// [MetadataService.browse] and keeps the CR-59 two-pane layout.
   final bool remote;
   final String? tmdbChipId;
-  final String? tmdbGenre;
+  final String? remoteGenre;
 
   @override
   State<SeeAllScreen> createState() => _SeeAllScreenState();
@@ -173,34 +173,59 @@ class _SeeAllScreenState extends State<SeeAllScreen> {
   Future<void> _fetchRemotePage(int page, int request) async {
     final AppSettingsController settings = AppSettingsScope.of(context);
     final bool kidsMode = settings.profileKidsMode;
-    final TmdbBrowseParams params = TmdbBrowseParams.fromFilters(_filters);
-    final String? genre = widget.tmdbGenre;
+    final ContentType type = _type ?? ContentType.movieTv;
+    final String? genre = widget.remoteGenre;
     List<MediaTitle> titles;
-    if (genre != null) {
+    if (type == ContentType.movieTv) {
+      final TmdbBrowseParams params = TmdbBrowseParams.fromFilters(_filters);
+      if (genre != null) {
+        titles = await MetadataService.instance.browse(
+          type: ContentType.movieTv,
+          genres: <String>{...params.genres, genre}.toList(growable: false),
+          formats: params.formats,
+          countries: params.countries,
+          originalLanguages: params.originalLanguages,
+          statuses: params.statuses,
+          excludedGenres: params.excludedGenres,
+          yearFrom: params.yearFrom,
+          yearTo: params.yearTo,
+          runtimeMin: params.runtimeMin,
+          runtimeMax: params.runtimeMax,
+          minScore: params.minScore.round(),
+          sort: params.sort,
+          page: page,
+          kidsMode: kidsMode,
+        );
+      } else {
+        titles = await MetadataService.instance.rail(
+          widget.railId ?? '',
+          chipId: _segmentId ?? 'all',
+          page: page,
+          kidsMode: kidsMode,
+          filters: _filters,
+        );
+      }
+    } else {
+      // AniList backs Anime, Manga and Novels. Its GraphQL filters take one
+      // format/status/season, so the sheet's values are mapped only when they
+      // are unambiguous; unsupported facets are left out instead of guessed.
+      final _AniListBrowseParams params =
+          _AniListBrowseParams.fromFilters(_filters);
       titles = await MetadataService.instance.browse(
-        type: ContentType.movieTv,
-        genres: <String>{...params.genres, genre}.toList(growable: false),
-        formats: params.formats,
-        countries: params.countries,
-        originalLanguages: params.originalLanguages,
-        statuses: params.statuses,
+        type: type,
+        genres: <String>{
+          ...params.genres,
+          if (genre != null) genre,
+        }.toList(growable: false),
         excludedGenres: params.excludedGenres,
-        yearFrom: params.yearFrom,
-        yearTo: params.yearTo,
-        runtimeMin: params.runtimeMin,
-        runtimeMax: params.runtimeMax,
-        minScore: params.minScore.round(),
+        tags: params.tags,
+        format: params.format,
+        status: params.status,
+        season: params.season,
+        minScore: params.minScore,
         sort: params.sort,
         page: page,
         kidsMode: kidsMode,
-      );
-    } else {
-      titles = await MetadataService.instance.rail(
-        widget.railId ?? '',
-        chipId: _segmentId ?? 'all',
-        page: page,
-        kidsMode: kidsMode,
-        filters: _filters,
       );
     }
     if (!mounted || request != _remoteRequest) return;
@@ -208,7 +233,7 @@ class _SeeAllScreenState extends State<SeeAllScreen> {
       if (page == 1) _remoteEntries.clear();
       _remoteEntries.addAll(<CatalogueEntry>[
         for (final MediaTitle title in titles)
-          CatalogueEntry(contentType: ContentType.movieTv, title: title),
+          CatalogueEntry(contentType: type, title: title),
       ]);
       _remotePage = page;
       _remoteHasMore = titles.isNotEmpty && page < 20;
@@ -282,8 +307,9 @@ class _SeeAllScreenState extends State<SeeAllScreen> {
     final List<CatalogueEntry> visible;
     final List<CatalogueEntry> filtered;
     if (remote) {
-      // TMDB already applied the chip and filters server-side; re-filtering
-      // here would hide titles whose mapped fields are intentionally partial.
+      // The provider already applied the chip and filters server-side;
+      // re-filtering here would hide titles whose mapped fields are
+      // intentionally partial.
       visible = base;
       filtered = base;
     } else {
@@ -429,9 +455,9 @@ class _SeeAllScreenState extends State<SeeAllScreen> {
                           ? 'No live titles match'
                           : 'No titles match these filters',
                       message: remote
-                          ? 'TMDB returned nothing for this option and filter '
-                              'combination. Change the filters or pick another '
-                              'option.'
+                          ? 'The metadata provider returned nothing for this '
+                              'option and filter combination. Change the '
+                              'filters or pick another option.'
                           : 'Reset the filters to see all '
                               '${visible.length} local '
                               '${visible.length == 1 ? 'title' : 'titles'}.',
@@ -559,8 +585,116 @@ SeeAllScreen seeAllForGenre(
     type: type,
     filterKey: 's11:${type.name}:genre:$genre',
     remote: remote,
-    tmdbGenre: remote ? genre : null,
+    remoteGenre: remote ? genre : null,
   );
+}
+
+/// Maps the shared filter sheet onto AniList's GraphQL arguments.
+///
+/// AniList accepts one format/status/season per query, so a facet is only
+/// forwarded when every selected value maps to the same argument. Everything
+/// else is dropped rather than approximated.
+class _AniListBrowseParams {
+  const _AniListBrowseParams({
+    this.genres = const <String>[],
+    this.excludedGenres = const <String>[],
+    this.tags = const <String>[],
+    this.format,
+    this.status,
+    this.season,
+    this.minScore,
+    this.sort = 'POPULARITY_DESC',
+  });
+
+  final List<String> genres;
+  final List<String> excludedGenres;
+  final List<String> tags;
+  final String? format;
+  final String? status;
+  final String? season;
+  final int? minScore;
+  final String sort;
+
+  factory _AniListBrowseParams.fromFilters(ContentFilters filters) {
+    final double score = filters.minimumScore > 0
+        ? filters.minimumScore
+        : (filters.rating == RatingPreset.any ? 0 : filters.rating.minimum);
+    return _AniListBrowseParams(
+      genres: filters.genres.toList(growable: false),
+      excludedGenres: filters.excludedGenres.toList(growable: false),
+      tags: <String>{
+        ...filters.tags,
+        for (final String demographic in filters.demographics)
+          if (_demographicTags.containsKey(demographic))
+            _demographicTags[demographic]!,
+      }.toList(growable: false),
+      format: _mapSingle(filters.formats, _formats),
+      status: _mapSingle(filters.statuses, _statuses),
+      season: _mapSingle(filters.seasons, _seasons),
+      minScore: score > 0 ? (score * 10).round() : null,
+      sort: _sortFor(filters.sort),
+    );
+  }
+
+  /// Returns the one mapped argument, or null when any selected value is
+  /// unknown or the selection expands to more than one argument.
+  static String? _mapSingle(
+    Set<String> values,
+    Map<String, String> mapping,
+  ) {
+    if (values.isEmpty) return null;
+    if (values.any((String value) => !mapping.containsKey(value))) return null;
+    final Set<String> mapped = <String>{
+      for (final String value in values) mapping[value]!,
+    };
+    return mapped.length == 1 ? mapped.single : null;
+  }
+
+  static const Map<String, String> _formats = <String, String>{
+    'TV': 'TV',
+    'Movie': 'MOVIE',
+    'Special': 'SPECIAL',
+  };
+
+  static const Map<String, String> _statuses = <String, String>{
+    'Airing': 'RELEASING',
+    'Ongoing': 'RELEASING',
+    'Finished': 'FINISHED',
+    'Completed': 'FINISHED',
+    'Upcoming': 'NOT_YET_RELEASED',
+    'Cancelled': 'CANCELLED',
+    'Hiatus': 'HIATUS',
+  };
+
+  static const Map<String, String> _seasons = <String, String>{
+    'Winter': 'WINTER',
+    'Spring': 'SPRING',
+    'Summer': 'SUMMER',
+    'Fall': 'FALL',
+  };
+
+  static const Map<String, String> _demographicTags = <String, String>{
+    'Shonen': 'Shounen',
+    'Shojo': 'Shoujo',
+    'Seinen': 'Seinen',
+    'Josei': 'Josei',
+  };
+
+  static String _sortFor(ContentSort sort) {
+    switch (sort) {
+      case ContentSort.relevance:
+      case ContentSort.popular:
+        return 'POPULARITY_DESC';
+      case ContentSort.trending:
+        return 'TRENDING_DESC';
+      case ContentSort.newest:
+        return 'START_DATE_DESC';
+      case ContentSort.rating:
+        return 'SCORE_DESC';
+      case ContentSort.az:
+        return 'TITLE_ROMAJI';
+    }
+  }
 }
 
 /// One option in See All's left pane. Local chips and live TMDB chips share

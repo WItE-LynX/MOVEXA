@@ -464,11 +464,12 @@ class HomeScreenState extends State<HomeScreen> {
   }
 
   void _openSeeAll(HomeRow row) {
+    final bool live = MetadataService.instance.canServe(_activeType);
     final bool remote = _remoteMovieTv;
     final String? chipId =
-        remote ? RailFilterStore.selectedIdFor(_activeType, row.id) : null;
+        live ? RailFilterStore.selectedIdFor(_activeType, row.id) : null;
     final List<HomeRowItem> shownItems =
-        remote && chipId != null && chipId != 'all'
+        live && chipId != null && chipId != 'all'
             ? _remoteChipItems['${row.id}:$chipId'] ?? row.items
             : row.items;
     // Recommended For You is a personalised subset, so its See All must show
@@ -673,7 +674,7 @@ class HomeScreenState extends State<HomeScreen> {
               ],
             ),
           ),
-          if (kDebugMode && !MetadataService.instance.isConfigured)
+          if (kDebugMode && !MetadataService.instance.canServe(_activeType))
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(
@@ -741,18 +742,31 @@ class HomeScreenState extends State<HomeScreen> {
     final List<MediaTitle> railTitles = <MediaTitle>[
       for (final HomeRowItem item in row.items) item.title,
     ];
-    final bool remote = _remoteMovieTv;
-    final List<RailSegment> segments = remote
-        ? <RailSegment>[
-            for (final TmdbChipSpec spec in tmdbChipsFor(row.id))
-              RailSegment(id: spec.id, label: spec.label),
-          ]
-        : railSegmentsForRail(
-            _activeType,
-            row.id,
-            railTitles,
-            now: now,
-          );
+    final bool remote = MetadataService.instance.canServe(_activeType);
+    final bool tmdb = _activeType == ContentType.movieTv;
+    final List<RailSegment> segments;
+    if (remote && tmdb) {
+      segments = <RailSegment>[
+        for (final TmdbChipSpec spec in tmdbChipsFor(row.id))
+          RailSegment(id: spec.id, label: spec.label),
+      ];
+    } else if (remote) {
+      // AniList rails keep the full CR-57/58 chip set. A chip is a live
+      // provider query, so it stays visible even when the rail's first page
+      // has no local match for it.
+      segments = <RailSegment>[
+        for (final RailChip chip
+            in railById(_activeType, row.id)?.chips ?? const <RailChip>[])
+          RailSegment.fromChip(chip),
+      ];
+    } else {
+      segments = railSegmentsForRail(
+        _activeType,
+        row.id,
+        railTitles,
+        now: now,
+      );
+    }
     RailSegment selected = const RailSegment(id: 'all', label: 'All');
     if (segments.isNotEmpty) {
       final String? stored = RailFilterStore.selectedIdFor(_activeType, row.id);
@@ -892,6 +906,7 @@ class HomeScreenState extends State<HomeScreen> {
         .railResult(
       railId,
       chipId: chipId,
+      type: _activeType,
       kidsMode: _kidsMode,
       filters: filters,
     )

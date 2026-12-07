@@ -2,6 +2,7 @@ import '../../../core/content/content_filters.dart';
 import '../../../core/content/content_type.dart';
 import '../../../core/diagnostics/tmdb_diagnostics.dart';
 import '../../../core/network/connectivity_probe.dart';
+import '../../../core/network/network_allowlist.dart';
 import '../../../core/network/network_images.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../home/models/home_models.dart';
@@ -19,14 +20,18 @@ class MetadataService {
   static final MetadataService instance = MetadataService._();
 
   MetadataProvider? provider;
+  /// AniList serves anime, manga and novels while [provider] serves Movies &
+  /// Series. Keeping both lets the app use TMDB and AniList at the same time
+  /// without mixing their results.
+  MetadataProvider? animeProvider;
   MetadataCacheStore? cache;
   AppSettingsController? settings;
   ConnectivityProbe connectivity = const ConnectivityProbe();
   bool _lastWifi = true;
 
-  bool get isConfigured => provider != null;
+  bool get isConfigured => provider != null || animeProvider != null;
 
-  bool get online => provider != null && (settings?.onlineMetadata ?? true);
+  bool get online => isConfigured && (settings?.onlineMetadata ?? true);
 
   /// True when the configured provider can serve Movies & Series. Used by
   /// Search, Genres and See All to choose live TMDB results over SAMPLE.
@@ -56,11 +61,17 @@ class MetadataService {
   }
 
   void configure({
-    required MetadataProvider provider,
+    MetadataProvider? provider,
+    MetadataProvider? animeProvider,
     required MetadataCacheStore cache,
     required AppSettingsController settings,
   }) {
+    assert(
+      provider != null || animeProvider != null,
+      'At least one metadata provider must be configured',
+    );
     this.provider = provider;
+    this.animeProvider = animeProvider;
     this.cache = cache;
     this.settings = settings;
     NetworkImageGate.isAllowed = () => imagesAllowed;
@@ -80,19 +91,29 @@ class MetadataService {
   }
 
   /// True when the configured provider can actually answer [type]. TMDB only
-  /// serves Movies & Series; the older AniList seam only the other types. Home
-  /// uses this to distinguish "no live provider" (SAMPLE is fine) from "live
-  /// provider failed" (show a retry state, never SAMPLE).
+  /// serves Movies & Series; AniList only the other types. Home uses this to
+  /// distinguish "no live provider" (SAMPLE is fine) from "live provider
+  /// failed" (show a retry state, never SAMPLE).
+  MetadataProvider? _providerFor(ContentType type) {
+    if (type == ContentType.movieTv) {
+      final MetadataProvider? source = provider;
+      return source != null && source.supportsMoviesAndSeries ? source : null;
+    }
+    final MetadataProvider? anime = animeProvider;
+    if (anime != null) return anime;
+    final MetadataProvider? fallback = provider;
+    if (fallback != null && !fallback.supportsMoviesAndSeries) return fallback;
+    return null;
+  }
+
   bool canServe(ContentType type) {
-    final MetadataProvider? source = provider;
-    if (source == null || !online) return false;
-    if (type == ContentType.movieTv) return source.supportsMoviesAndSeries;
-    return !source.supportsMoviesAndSeries;
+    if (!online) return false;
+    return _providerFor(type) != null;
   }
 
   Future<HomeFeed?> home(ContentType type, {bool kidsMode = false}) async {
-    final MetadataProvider? source = provider;
-    if (source == null || !online || !canServe(type)) return null;
+    final MetadataProvider? source = _providerFor(type);
+    if (source == null || !online) return null;
     try {
       final HomeFeed feed = await source.home(type, kidsMode: kidsMode);
       if (feed.isEmpty) {
@@ -121,11 +142,8 @@ class MetadataService {
     required ContentType type,
     bool kidsMode = false,
   }) async {
-    final MetadataProvider? source = provider;
+    final MetadataProvider? source = _providerFor(type);
     if (source == null || !online || query.trim().isEmpty) {
-      return const <MediaTitle>[];
-    }
-    if (type == ContentType.movieTv && !source.supportsMoviesAndSeries) {
       return const <MediaTitle>[];
     }
     try {
@@ -160,7 +178,7 @@ class MetadataService {
     int? runtimeMin,
     int? runtimeMax,
   }) async {
-    final MetadataProvider? source = provider;
+    final MetadataProvider? source = _providerFor(type);
     if (source == null || !online) return const <MediaTitle>[];
     if (type == ContentType.movieTv && !source.supportsMoviesAndSeries) {
       return const <MediaTitle>[];
@@ -194,10 +212,13 @@ class MetadataService {
     }
   }
 
-  /// CR-74: Home rail chips use their own documented TMDB query.
+  /// CR-74: Home rail chips use their own provider query. TMDB serves Movies
+  /// & Series; AniList serves the other three types, so [type] selects the
+  /// provider as well as the media vocabulary.
   Future<List<MediaTitle>> rail(
     String railId, {
     String chipId = 'all',
+    ContentType type = ContentType.movieTv,
     int page = 1,
     bool kidsMode = false,
     ContentFilters filters = const ContentFilters(),
@@ -205,6 +226,7 @@ class MetadataService {
     final ({List<MediaTitle> items, bool ok}) result = await railResult(
       railId,
       chipId: chipId,
+      type: type,
       page: page,
       kidsMode: kidsMode,
       filters: filters,
@@ -218,18 +240,20 @@ class MetadataService {
   Future<({List<MediaTitle> items, bool ok})> railResult(
     String railId, {
     String chipId = 'all',
+    ContentType type = ContentType.movieTv,
     int page = 1,
     bool kidsMode = false,
     ContentFilters filters = const ContentFilters(),
   }) async {
-    final MetadataProvider? source = provider;
-    if (source == null || !online || !source.supportsMoviesAndSeries) {
+    final MetadataProvider? source = _providerFor(type);
+    if (source == null || !online) {
       return (items: const <MediaTitle>[], ok: false);
     }
     try {
       final List<MediaTitle> items = await source.rail(
         railId,
         chipId: chipId,
+        type: type,
         page: page,
         kidsMode: kidsMode,
         filters: filters,
@@ -250,8 +274,23 @@ class MetadataService {
     String id, {
     bool kidsMode = false,
   }) async {
-    final MetadataProvider? source = provider;
-    if (source == null || !online) return null;
+    if (!online) return null;
+    final MetadataProvider? source;
+    if (NetworkAllowlist.isAniListId(id)) {
+      final MetadataProvider? anime = animeProvider;
+      source = anime ??
+          (provider != null && !provider!.supportsMoviesAndSeries
+              ? provider
+              : null);
+    } else if (NetworkAllowlist.isTmdbId(id)) {
+      final MetadataProvider? movies = provider;
+      source = movies != null && movies.supportsMoviesAndSeries
+          ? movies
+          : null;
+    } else {
+      return null;
+    }
+    if (source == null) return null;
     try {
       return await source.details(id, kidsMode: kidsMode);
     } on Object {
@@ -259,8 +298,9 @@ class MetadataService {
     }
   }
 
-  Future<List<String>> genres() async {
-    final MetadataProvider? source = provider;
+  Future<List<String>> genres({ContentType? type}) async {
+    final MetadataProvider? source =
+        type == null ? (provider ?? animeProvider) : _providerFor(type);
     if (source == null || !online) return const <String>[];
     try {
       return await source.genres();
@@ -273,7 +313,9 @@ class MetadataService {
   /// existing "no episode data" state; nothing is invented.
   Future<TmdbSeasonDetails?> tmdbSeason(String id, int seasonNumber) async {
     final MetadataProvider? source = provider;
-    if (source == null || !online) return null;
+    if (source == null || !online || !source.supportsMoviesAndSeries) {
+      return null;
+    }
     try {
       return await source.tmdbSeason(id, seasonNumber);
     } on Object {

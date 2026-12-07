@@ -101,7 +101,11 @@ class AniListQueries {
         type == ContentType.manga || type == ContentType.novel
             ? 'MANGA'
             : 'ANIME';
-    final String format = type == ContentType.novel ? ', format: NOVEL' : '';
+    final String format = type == ContentType.novel
+        ? ', format: NOVEL'
+        : type == ContentType.manga
+            ? ', format_not: NOVEL'
+            : '';
     String rail(String name, String args) =>
         '$name: Page(page: 1, perPage: 24) { '
         'pageInfo { total currentPage hasNextPage } '
@@ -147,23 +151,53 @@ class AniListQueries {
   }
 
   static const String search =
-      'query (\$search: String, \$type: MediaType, \$page: Int, \$perPage: Int) { '
+      'query (\$search: String, \$type: MediaType, \$format: MediaFormat, '
+      '\$formatNot: MediaFormat, \$page: Int, \$perPage: Int) { '
       'Page(page: \$page, perPage: \$perPage) { '
       'pageInfo { total currentPage lastPage hasNextPage } '
-      'media(search: \$search, type: \$type, sort: SEARCH_MATCH, isAdult: false) '
+      'media(search: \$search, type: \$type, format: \$format, '
+      'format_not: \$formatNot, sort: SEARCH_MATCH, isAdult: false) '
       '{ $_mediaFields } } }';
 
   static const String browse =
       'query (\$type: MediaType, \$page: Int, \$perPage: Int, '
-      '\$genres: [String], \$tags: [String], \$format: MediaFormat, '
+      '\$genres: [String], \$excludedGenres: [String], \$tags: [String], '
+      '\$format: MediaFormat, '
+      '\$formatNot: MediaFormat, '
       '\$status: MediaStatus, \$season: MediaSeason, \$seasonYear: Int, '
       '\$minScore: Int, \$country: CountryCode, \$sort: [MediaSort]) { '
       'Page(page: \$page, perPage: \$perPage) { '
       'pageInfo { total currentPage lastPage hasNextPage } '
-      'media(type: \$type, genre_in: \$genres, tag_in: \$tags, format: \$format, '
+      'media(type: \$type, genre_in: \$genres, genre_not_in: \$excludedGenres, '
+      'tag_in: \$tags, format: \$format, '
+      'format_not: \$formatNot, '
       'status: \$status, season: \$season, seasonYear: \$seasonYear, '
       'averageScore_greater: \$minScore, countryOfOrigin: \$country, '
       'sort: \$sort, isAdult: false) { $_mediaFields } } }';
+
+  /// CR-57/58 follow-up: Home rail chips are real AniList queries. The rail
+  /// base (trending, airing, classic, tag…) is combined with the chip's own
+  /// kind/format/status/genre/tag/year/episode range, so a chip never filters
+  /// only the rail's first page on the device.
+  static const String rail =
+      'query (\$type: MediaType, \$page: Int, \$perPage: Int, '
+      '\$genres: [String], \$excludedGenres: [String], \$tags: [String], '
+      '\$formats: [MediaFormat], \$formatNot: MediaFormat, '
+      '\$statuses: [MediaStatus], \$seasonYear: Int, '
+      '\$startGreater: FuzzyDateInt, \$startLesser: FuzzyDateInt, '
+      '\$episodesGreater: Int, \$episodesLesser: Int, '
+      '\$chaptersGreater: Int, \$chaptersLesser: Int, '
+      '\$country: CountryCode, \$minScore: Int, \$sort: [MediaSort]) { '
+      'Page(page: \$page, perPage: \$perPage) { '
+      'pageInfo { total currentPage lastPage hasNextPage } '
+      'media(type: \$type, genre_in: \$genres, genre_not_in: \$excludedGenres, '
+      'tag_in: \$tags, format_in: \$formats, format_not: \$formatNot, '
+      'status_in: \$statuses, seasonYear: \$seasonYear, '
+      'startDate_greater: \$startGreater, startDate_lesser: \$startLesser, '
+      'episodes_greater: \$episodesGreater, episodes_lesser: \$episodesLesser, '
+      'chapters_greater: \$chaptersGreater, chapters_lesser: \$chaptersLesser, '
+      'countryOfOrigin: \$country, averageScore_greater: \$minScore, '
+      'sort: \$sort, isAdult: false) { $_homeFields } } }';
 
   static const String details =
       'query (\$id: Int) { Media(id: \$id, isAdult: false) '

@@ -1,13 +1,16 @@
 # MOVEXA — session handoff
 
 **Updated:** 6 December 2026
-**Task:** Batch A6 brief (`D:\MOVEXA\prompts\BATCH_A6_ TMDB . md\batch a6.txt`) plus the
-owner's decisions.
+**Task:** Batch A6 brief (`D:\MOVEXA\prompts\BATCH_A6_ TMDB . md\batch a6.txt`)
+plus the owner's decisions, then the AniList connect follow-up.
 **Project:** `D:\MOVEXA\app` (Flutter, Android, package `com.lynxd.movexa`)
-**Batch:** A6 — CR-73–CR-76 (TMDB metadata and images for Movies & Series), STEP 0–3.
-**Stop reason:** A6 code, specs, builds and docs are complete. **Batch B is not started.**
-Live TMDB device checks and the token-backed release are NEEDS-FILE because `env/dev.json`
-is absent.
+**Batch:** A6 — CR-73–CR-76 (TMDB metadata and images for Movies & Series),
+STEP 0–3, plus the follow-up that wires AniList for Anime/Manga/Novels.
+**Stop reason:** A6 code, specs, builds and docs are complete; AniList is wired
+and live-checked against the API. **Batch B is not started.**
+The TMDB live device pass is complete; the AniList device pass is pending
+because the phone is disconnected. The public release still needs the owner's
+signing configuration and backend proxy.
 
 ## Position
 
@@ -20,6 +23,7 @@ is absent.
 | M3 CR-75 details/seasons/trailer | DONE — `22d18f7` |
 | M4 CR-76 attribution/settings | DONE — `632d067` |
 | STEP 3 device/perf/release/docs | DONE — SAMPLE pass 23 PASS / 1 PARTIAL / 8 NEEDS-FILE; profile + split release APKs; trace/report/device checks written; close-out commit |
+| AniList connect follow-up | CODE/TESTS DONE — dual-provider routing, live API checks, restored Home chips, profile APK installed; Anime/Manga chip device checks pass. Novel chip check, Kids Mode and phone cleanup remain pending. |
 | Batch B | **NOT STARTED** |
 
 ## What is in the build
@@ -39,26 +43,39 @@ clearing and autoplay. The exact notice is:
 Without a token the app uses the existing SAMPLE catalogue exactly as in A5. The debug
 build shows a `SAMPLE catalogue` pill; profile/release do not.
 
-The product remains fully free: no tokens, Premium, ads, payments or analytics. AniList
-stays in the tree but is not wired. No provider, extension, repository, scraper, resolver,
-content-detector, source catalogue, remote code or direct-play repository was added; the
-only trailer is the official YouTube embed and the only local playback is the existing
-user-picked file entry.
+AniList is now wired for Anime, Manga and Novels and needs no token. `MetadataService`
+holds TMDB as `provider` and AniList as `animeProvider`; `_providerFor(type)` sends
+`movieTv` to TMDB and the other three types to AniList. Home, scoped/universal search,
+Genres, genre See All paging and details all use the matching provider. Home rail chips
+are visible again for every section and each chip is a live provider query: AniList kind,
+decade, format, status, genre/tag/demographic and episode/chapter chips map to real
+GraphQL arguments instead of filtering the first page on the device. Novel queries
+ask for `format: NOVEL`; manga queries exclude `NOVEL`; AniList cache keys are namespaced
+`anilist:`. The live API pass returned 9 rails × 24 items for each type, 20/20/13 search
+hits, 19 genres, 24 novel browse results and Cowboy Bebop details with 5 relations and
+12 cast. See `docs/ANILIST_CONNECT_STATE.md`.
+
+The product remains fully free: no tokens, Premium, ads, payments or analytics.
+No provider, extension, repository, scraper, resolver, content-detector, source
+catalogue, remote code or direct-play repository was added; the only trailer is the
+official YouTube embed and the only local playback is the existing user-picked file
+entry.
 
 ## Verification
 
 | Gate | Result |
 |---|---|
 | `flutter analyze` | 0 issues |
-| `flutter test` | **472 passed** (67 A6 tests) |
+| `flutter test` | **497 passed** (11 AniList routing/query/chip tests) |
 | Companion packages | **143 / 2,422 frames / 53,547,587 B / 0 mismatched** |
-| Secrets | `env/dev.json` absent and ignored; no token text in sources; only examples tracked; `C:\MOVEXA_KEYS` untouched |
-| Network | Two new HTTPS hosts only; cleartext disabled; AniList unconfigured |
+| Secrets | `env/dev.json` present and ignored; never opened, printed or copied; `C:\MOVEXA_KEYS` untouched |
+| Network | TMDB + AniList HTTPS hosts only; cleartext disabled; AniList needs no token |
+| AniList live API | Home 9×24 per type, search 20/20/13, 19 genres, 24 novel browse, details ok |
 | Watch providers | No TMDB watch-provider call; streaming stays SAMPLE |
 | Ads/payments/analytics | None |
 | Scraper/resolver/source system | None added |
-| Profile APK | 188,286,461 B, SHA-256 `A19080F66EC2E4F81AD4E8799B8C9FAEFC5593B1CB0B0DB74A75143965759027` |
-| Release splits | arm64 94,576,749 B `735D3C36A44F718BC3603A5A610E705F70988A2DE291A5055FB6A8BC5EA54E74`; v7a 92,267,905 B `BCDB95E75A4EAAFB9E20C101707AFB87FAF891742DE1FCDDAA1F6B7B48BE6230`; x86_64 96,100,105 B `82A1BBFABCCC632A4CE3E1CA3473B1B13DFF0026B752EB59A20C0E1472DDBBC4` |
+| Profile APK | 188,417,533 B, SHA-256 `9D35C495F92E68FCF2F3C5F452781B6E65CAE610E838546283A8DD08AE45AEAC` |
+| Release splits | arm64 94,707,873 B `EAC1EA1020401DE19A07B86DF4467D8425737E80D15B5E9C5AE8DE4C6D8ECEDE`; v7a 92,382,645 B `6280B30373EE53A3F6D19F567FB2F9CA2C55F85E6F335C23D3D94A3EDAC01407`; x86_64 96,231,229 B `CAEAE694DBA6B61880D694CD3B641A7E2C41B7ECF82EBEE0306E215119B64B18` |
 | Device pass | 23 PASS / 1 PARTIAL (logo NEEDS-FILE) / 8 NEEDS-FILE (live TMDB); see `docs\BATCH_A6_DEVICE_CHECKS.md` |
 | Release signing | Android Debug certificate `e739ad1a...fe86eb`; no keystore or `key.properties` |
 
@@ -68,23 +85,27 @@ cold 24.7 % / p90 24.47 ms), See All 6.9 % / p90 14.72 ms, title page 13.0 % / p
 
 ## NEEDS-FILE / owner inputs
 
-1. **TMDB token.** Put the real v4 read token at `env/dev.json` and rebuild with
-   `--dart-define-from-file=env/dev.json`. Never open, print, copy or commit
-   `env/dev . json.txt`; it is the only non-example file currently under `env/` and does
-   not match the expected name.
-2. **TMDB logo.** The supplied file is SVG and the stack has no SVG renderer. The exact
+1. **TMDB token.** `env/dev.json` is present and ignored by `.gitignore:31`. It was
+   never opened, printed, copied or committed; builds use only
+   `--dart-define-from-file=env/dev.json`. Never open the token file.
+2. **AniList device pass.** The API is live-checked from the dev machine, but the phone
+   `RZ8N824RNGF` was disconnected, so Anime/Manga/Novel Home, search, genres, See All
+   and details have not been captured on device. Run the checklist in
+   `docs/ANILIST_CONNECT_STATE.md` when it reconnects.
+3. **TMDB logo.** The supplied file is SVG and the stack has no SVG renderer. The exact
    notice ships; the approved logo is NEEDS-FILE. Supply a PNG from the owner's files or
    approve an SVG renderer.
-3. **Now Playing.** Confirm `trending/all/day` as the proxy or supply a live usage source.
-4. **Streaming providers.** Confirm SAMPLE stays, or license a provider feed with the
+4. **Now Playing.** Confirm `trending/all/day` as the proxy or supply a live usage source.
+5. **Streaming providers.** Confirm SAMPLE stays, or license a provider feed with the
    required JustWatch attribution.
-5. **Public release.** A client-embedded token is extractable. Add the backend proxy in
+6. **Public release.** A client-embedded token is extractable. Add the backend proxy in
    `SECURITY_NOTES.md` and an owner-controlled signing configuration (A6-D23).
 
 ## Device state
 
 - **Samsung SM-A217F `RZ8N824RNGF`**, Android 12, 720 × 1600, 280 dpi. It was connected
-  for the profile and release pass and disconnected at close-out.
+  for the A6 profile/release pass, then disconnected. It stayed disconnected for the
+  AniList follow-up (`adb devices` empty), so the new APKs are built but not installed.
 - The arm64 **release** APK is installed last. App data was cleared with
   `adb shell pm clear com.lynxd.movexa`; defaults are Online metadata On, Metadata language
   English, Metadata region United Kingdom (GB — the device region), Load images Always,
@@ -99,12 +120,13 @@ cold 24.7 % / p90 24.47 ms), See All 6.9 % / p90 14.72 ms, title page 13.0 % / p
 
 ## How to resume
 
-**If the token arrives:** place it at `env/dev.json`, then build a profile/release with
+**If the token changes or a clean rebuild is needed:** build a profile/release with
 `--dart-define-from-file=env/dev.json`, install with `adb install -r -d` if needed, and run
 A6-L01–A6-L08 in `docs/BATCH_A6_DEVICE_CHECKS.md`: Home rails/chips, scoped/universal
 search, Genres/Filters V3 remote sheet, See All paging/prefetch, movie details/trailer,
 series seasons/episodes, Kids Mode + cached offline, and the token-backed release. Do not
-print or commit the token; the release still needs the proxy for distribution.
+print or commit the token; the release still needs the proxy for distribution. For
+Anime/Manga/Novels run the AniList checklist in `docs/ANILIST_CONNECT_STATE.md`.
 
 **If Batch B is requested:** read `docs\BATCH_B_NOTES.md` and the owner's Batch B brief.
 Batch B has not been started and nothing from it is in this tree.
@@ -119,10 +141,11 @@ python tools\generate_companion_assets.py --check
 
 ## Key facts and gotchas
 
-- `env/dev.json` is ignored; the only real-looking secret file is `env/dev . json.txt`
-  (262 B) and must never be opened.
-- `MetadataService` is unconfigured without a token; all Movies & Series surfaces fall
-  back to SAMPLE. The debug-only pill is `SAMPLE catalogue`.
+- `env/dev.json` is present, ignored by `.gitignore:31` and must never be opened,
+  printed or committed; builds use only `--dart-define-from-file=env/dev.json`.
+- `MetadataService` holds TMDB as `provider` and AniList as `animeProvider`; without a
+  TMDB token the Movies & Series surfaces fall back to SAMPLE while Anime/Manga/Novels
+  stay live on AniList. The debug-only pill is `SAMPLE catalogue` per section.
 - The A6 data layer uses `dart:io HttpClient` through `metadata_transport.dart`; there is
   no `http`/`dio` dependency. The allowlist is the only network boundary.
 - `TmdbClient` reads `_language`/`_region` per request and includes them in cache keys;

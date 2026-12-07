@@ -3,6 +3,8 @@
 **Updated:** 6 December 2026
 **Task:** finish the TMDB loading fix, re-verify the Home hero/provider shelves and close the A6 live TMDB and A5 device leftovers.
 **Position:** code and tests are committed; the live device pass is complete; final docs and the `fix: TMDB loading` commit are the last step. **Batch B is not started.**
+**Follow-up:** AniList is now wired for Anime, Manga and Novels; see
+`docs/ANILIST_CONNECT_STATE.md`.
 
 ## Result
 
@@ -113,7 +115,9 @@ content was touched.
 
 - `env/dev.json` is present, ignored by `.gitignore:31`, and was never read, printed,
   copied or committed. Builds used only `--dart-define-from-file=env/dev.json`.
-- No provider/extension/scraper/resolver/source catalogue was added. AniList remains
-  disabled. The network allowlist is unchanged. The app stays free.
+- No provider/extension/scraper/resolver/source catalogue was added. AniList was
+  disabled during this pass; it is wired in the follow-up documented in
+  `docs/ANILIST_CONNECT_STATE.md`. The network allowlist is unchanged. The app
+  stays free.
 - `/sdcard/a6_*.png` and `/sdcard/MOVEXA_TEST/` were deleted from the phone after the
   captures were pulled to `visual_ref\verify\` (not committed).

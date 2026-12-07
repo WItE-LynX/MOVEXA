@@ -10,6 +10,8 @@ import 'core/diagnostics/device_profile.dart';
 import 'core/diagnostics/frame_timing_recorder.dart';
 import 'core/settings/app_settings.dart';
 import 'core/ui/fullscreen_landscape.dart';
+import 'features/metadata/data/anilist_client.dart';
+import 'features/metadata/data/anilist_provider.dart';
 import 'features/metadata/data/metadata_cache.dart';
 import 'features/metadata/data/metadata_service.dart';
 import 'features/metadata/data/metadata_transport.dart';
@@ -34,35 +36,39 @@ Future<void> main() async {
     prefs,
     deviceRegion: TmdbConfig.regionFromLocale(Platform.localeName),
   );
-  // Batch A6 CR-74: TMDB is wired only when the compile-time read token is
-  // present. The token is never read from a file at runtime, never logged and
-  // never placed in a URL. Without it MetadataService stays unconfigured and
-  // every surface keeps the existing SAMPLE catalogue exactly as before.
+  // TMDB is wired only when the compile-time read token is present. AniList
+  // needs no token and is always wired for anime, manga and novels. The two
+  // providers are kept separate so TMDB results never leak into the other
+  // sections and AniList never answers a Movies & Series request.
   final TmdbConfig tmdbConfig = TmdbConfig.fromEnvironment(
     contentLanguage: settings.metadataLanguage,
     region: settings.metadataRegion,
   );
-  if (tmdbConfig.isConfigured) {
-    final FileMetadataCache cache = FileMetadataCache();
-    MetadataService.instance.configure(
-      provider: TmdbProvider(
-        TmdbClient(
-          config: tmdbConfig,
-          transport: IoMetadataTransport(),
-          cache: cache,
-        ),
-      ),
-      cache: cache,
-      settings: settings,
+  final FileMetadataCache cache = FileMetadataCache();
+  final IoMetadataTransport transport = IoMetadataTransport();
+  final AniListProvider aniListProvider = AniListProvider(
+    AniListClient(transport: transport, cache: cache),
+  );
+  final TmdbProvider? tmdbProvider = tmdbConfig.isConfigured
+      ? TmdbProvider(
+          TmdbClient(
+            config: tmdbConfig,
+            transport: transport,
+            cache: cache,
+          ),
+        )
+      : null;
+  MetadataService.instance.configure(
+    provider: tmdbProvider,
+    animeProvider: aniListProvider,
+    cache: cache,
+    settings: settings,
+  );
+  if (kDebugMode) {
+    debugPrint(
+      'MOVEXA_METADATA providers=${tmdbProvider != null ? 'tmdb,' : ''}anilist '
+      'language=${tmdbConfig.language} region=${tmdbConfig.region}',
     );
-    if (kDebugMode) {
-      debugPrint(
-        'MOVEXA_METADATA provider=tmdb language=${tmdbConfig.language} '
-        'region=${tmdbConfig.region} token=${tmdbConfig.redactedToken}',
-      );
-    }
-  } else if (kDebugMode) {
-    debugPrint('MOVEXA_METADATA provider=sample (no TMDB_READ_TOKEN)');
   }
   if (kProfileMode) {
     FrameTimingRecorder.instance.onSample = (FrameTimingSummary summary) {

@@ -173,12 +173,15 @@ void main() {
       final AppSettingsController settings = await testSettings();
       final MetadataProvider? previousProvider =
           MetadataService.instance.provider;
+      final MetadataProvider? previousAnime =
+          MetadataService.instance.animeProvider;
       final MetadataCacheStore? previousCache = MetadataService.instance.cache;
       final AppSettingsController? previousSettings =
           MetadataService.instance.settings;
       final bool Function() previousGate = NetworkImageGate.allowed;
       addTearDown(() {
         MetadataService.instance.provider = previousProvider;
+        MetadataService.instance.animeProvider = previousAnime;
         MetadataService.instance.cache = previousCache;
         MetadataService.instance.settings = previousSettings;
         NetworkImageGate.isAllowed = previousGate;
@@ -209,12 +212,15 @@ void main() {
       );
       final MetadataProvider? previousProvider =
           MetadataService.instance.provider;
+      final MetadataProvider? previousAnime =
+          MetadataService.instance.animeProvider;
       final MetadataCacheStore? previousCache = MetadataService.instance.cache;
       final AppSettingsController? previousSettings =
           MetadataService.instance.settings;
       final bool Function() previousGate = NetworkImageGate.allowed;
       addTearDown(() {
         MetadataService.instance.provider = previousProvider;
+        MetadataService.instance.animeProvider = previousAnime;
         MetadataService.instance.cache = previousCache;
         MetadataService.instance.settings = previousSettings;
         NetworkImageGate.isAllowed = previousGate;

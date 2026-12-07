@@ -28,17 +28,335 @@ class AniListProvider implements MetadataProvider {
   Future<List<MediaTitle>> rail(
     String railId, {
     String chipId = 'all',
+    ContentType type = ContentType.movieTv,
     int page = 1,
     bool kidsMode = false,
     ContentFilters filters = const ContentFilters(),
-  }) async =>
-      const <MediaTitle>[];
+  }) async {
+    if (type == ContentType.movieTv) return const <MediaTitle>[];
+    final RailDefinition? rail = railById(type, railId);
+    if (rail == null) return const <MediaTitle>[];
+    _RailSpec spec = _baseRailSpec(railId);
+    if (chipId != 'all') {
+      RailChip? chip;
+      for (final RailChip candidate in rail.chips) {
+        if (candidate.id == chipId) {
+          chip = candidate;
+          break;
+        }
+      }
+      if (chip != null && !chip.isAll) {
+        spec = _applyChip(spec, chip, type);
+      }
+    }
+    // Recommended For You passes the library's own genres through
+    // [ContentFilters]; merge them into the rail query instead of dropping
+    // them. Other Home chips leave filters empty.
+    final Set<String> genres = <String>{...spec.genres, ...filters.genres};
+    final String filterKey = (filters.genres.toList()..sort()).join(',');
+    final String? formatNot = type == ContentType.manga ? 'NOVEL' : null;
+    final Set<String> formats = <String>{
+      if (type == ContentType.novel) 'NOVEL',
+      ...spec.formats,
+    };
+    final String cacheKey = 'anilist:rail:${type.name}:$railId:$chipId:'
+        '${kidsMode ? 'kids' : 'all'}:$filterKey:$page';
+    final Map<String, dynamic> data = await client.query(
+      AniListQueries.rail,
+      variables: <String, dynamic>{
+        'type': _mediaType(type),
+        'page': page,
+        'perPage': 24,
+        if (genres.isNotEmpty) 'genres': genres.toList(growable: false),
+        if (spec.tags.isNotEmpty) 'tags': spec.tags,
+        if (formats.isNotEmpty) 'formats': formats.toList(growable: false),
+        if (formatNot != null) 'formatNot': formatNot,
+        if (spec.statuses.isNotEmpty) 'statuses': spec.statuses,
+        if (spec.seasonYear != null) 'seasonYear': spec.seasonYear,
+        if (spec.startGreater != null) 'startGreater': spec.startGreater,
+        if (spec.startLesser != null) 'startLesser': spec.startLesser,
+        if (spec.episodesGreater != null)
+          'episodesGreater': spec.episodesGreater,
+        if (spec.episodesLesser != null) 'episodesLesser': spec.episodesLesser,
+        if (spec.chaptersGreater != null)
+          'chaptersGreater': spec.chaptersGreater,
+        if (spec.chaptersLesser != null) 'chaptersLesser': spec.chaptersLesser,
+        if (spec.country != null) 'country': spec.country,
+        if (spec.minScore != null) 'minScore': spec.minScore,
+        'sort': <String>[spec.sort],
+      },
+      cacheKey: cacheKey,
+      ttl: listTtl,
+    );
+    return _mapPage(data, type, kidsMode);
+  }
+
+  /// The rail's own AniList base, matching the alias used by [home].
+  _RailSpec _baseRailSpec(String railId) {
+    switch (railId) {
+      case 'trendingNow':
+        return const _RailSpec(sort: 'TRENDING_DESC');
+      case 'latestChapters':
+      case 'freshReleases':
+        return const _RailSpec(
+          statuses: <String>['RELEASING'],
+          sort: 'UPDATED_AT_DESC',
+        );
+      case 'airingNow':
+        return const _RailSpec(statuses: <String>['RELEASING']);
+      case 'classicAnime':
+        return const _RailSpec(
+          statuses: <String>['FINISHED'],
+          startGreater: 19900101,
+          startLesser: 20191231,
+          sort: 'SCORE_DESC',
+        );
+      case 'isekai':
+        return const _RailSpec(tags: <String>['Isekai']);
+      case 'inProgress':
+        return const _RailSpec(
+          statuses: <String>['RELEASING'],
+          sort: 'TRENDING_DESC',
+        );
+      case 'topRated':
+        return const _RailSpec(sort: 'SCORE_DESC');
+      case 'comingSoon':
+        return const _RailSpec(statuses: <String>['NOT_YET_RELEASED']);
+      case 'recommended':
+        return const _RailSpec(sort: 'FAVOURITES_DESC');
+      case 'newReleases':
+        return const _RailSpec(sort: 'START_DATE_DESC');
+      case 'fullColour':
+        return const _RailSpec(tags: <String>['Full Color']);
+      case 'completed':
+        return const _RailSpec(statuses: <String>['FINISHED']);
+      case 'reincarnation':
+        return const _RailSpec(tags: <String>['Reincarnation']);
+      default:
+        return const _RailSpec();
+    }
+  }
+
+  /// Adds a chip's real criteria on top of the rail base. Unsupported facets
+  /// are dropped rather than guessed; the server result is not re-filtered on
+  /// the device, so a chip always reflects the provider's own vocabulary.
+  _RailSpec _applyChip(_RailSpec base, RailChip chip, ContentType type) {
+    final Set<String> genres = <String>{...base.genres, ...chip.genres};
+    final Set<String> tags = <String>{
+      ...base.tags,
+      for (final String tag in chip.tags) ..._aniListTag(tag),
+      for (final String demographic in chip.demographics)
+        ..._aniListDemographic(demographic),
+      for (final String colour in chip.colours) ..._aniListColour(colour),
+    };
+    final Set<String> formats = <String>{
+      ...base.formats,
+      for (final String format in chip.formats)
+        if (_aniListFormat(format, type) != null)
+          _aniListFormat(format, type)!,
+    };
+    final Set<String> statuses = <String>{
+      ...base.statuses,
+      for (final String status in chip.statuses)
+        if (_aniListStatus(status) != null) _aniListStatus(status)!,
+    };
+    int? startGreater = base.startGreater;
+    int? startLesser = base.startLesser;
+    if (chip.minYear != null) startGreater = chip.minYear! * 10000 + 101;
+    if (chip.maxYear != null) startLesser = chip.maxYear! * 10000 + 1231;
+    final DateTime now = DateTime.now();
+    if (chip.withinDays != null) {
+      final DateTime from = now.subtract(Duration(days: chip.withinDays!));
+      startGreater = _dateInt(from.subtract(const Duration(days: 1)));
+      startLesser = _dateInt(now.add(const Duration(days: 1)));
+    }
+    if (chip.futureDays != null) {
+      startGreater = _dateInt(now.subtract(const Duration(days: 1)));
+      startLesser = _dateInt(now.add(Duration(days: chip.futureDays! + 1)));
+    }
+    int? episodesGreater = base.episodesGreater;
+    int? episodesLesser = base.episodesLesser;
+    int? chaptersGreater = base.chaptersGreater;
+    int? chaptersLesser = base.chaptersLesser;
+    if (chip.minEpisodes != null) {
+      if (type.isReading) {
+        chaptersGreater = chip.minEpisodes! - 1;
+      } else {
+        episodesGreater = chip.minEpisodes! - 1;
+      }
+    }
+    if (chip.maxEpisodes != null) {
+      if (type.isReading) {
+        chaptersLesser = chip.maxEpisodes! + 1;
+      } else {
+        episodesLesser = chip.maxEpisodes! + 1;
+      }
+    }
+    return _RailSpec(
+      genres: genres.toList(growable: false),
+      tags: tags.toList(growable: false),
+      formats: formats.toList(growable: false),
+      statuses: statuses.toList(growable: false),
+      country: base.country ?? _aniListCountry(chip.kinds, type),
+      seasonYear: chip.thisYear ? now.year : base.seasonYear,
+      startGreater: startGreater,
+      startLesser: startLesser,
+      episodesGreater: episodesGreater,
+      episodesLesser: episodesLesser,
+      chaptersGreater: chaptersGreater,
+      chaptersLesser: chaptersLesser,
+      minScore: base.minScore,
+      sort: base.sort,
+    );
+  }
+
+  static const Map<String, String> _tagAliases = <String, String>{
+    'Reborn Adventure': 'Reincarnation',
+    'Reincarnation': 'Reincarnation',
+    'Reborn': 'Reincarnation',
+    'Transmigrated': 'Reincarnation',
+    'Transmigration': 'Reincarnation',
+    'Trapped in a Game': 'Video Games',
+    'Video Game': 'Video Games',
+    'Video Games': 'Video Games',
+    'Virtual World': 'Virtual World',
+    'Summoned Hero': 'Summoned Hero',
+    'Summoned': 'Summoned Hero',
+    'Overpowered Hero': 'Overpowered Protagonist',
+    'Overpowered Protagonist': 'Overpowered Protagonist',
+    'Overpowered': 'Overpowered Protagonist',
+    'Royal and Nobility': 'Royalty',
+    'Royalty': 'Royalty',
+    'Nobility': 'Royalty',
+    'One More Chance': 'Time Loop',
+    'Time Loop': 'Time Loop',
+    'Cult Classic': 'Cult Classic',
+    'Cult': 'Cult Classic',
+    'Shounen': 'Shounen',
+    'Award Winner': 'Award Winning',
+    'Award Winning': 'Award Winning',
+  };
+
+  List<String> _aniListTag(String tag) {
+    final String? mapped = _tagAliases[tag];
+    return <String>[mapped ?? tag];
+  }
+
+  List<String> _aniListDemographic(String demographic) {
+    switch (demographic) {
+      case 'Shonen':
+        return const <String>['Shounen'];
+      case 'Shojo':
+        return const <String>['Shoujo'];
+      case 'Seinen':
+        return const <String>['Seinen'];
+      case 'Josei':
+        return const <String>['Josei'];
+      default:
+        return <String>[demographic];
+    }
+  }
+
+  List<String> _aniListColour(String colour) {
+    if (colour == 'Full colour') {
+      return const <String>['Full Color', 'Full Colour'];
+    }
+    return <String>[colour];
+  }
+
+  String? _aniListFormat(String format, ContentType type) {
+    if (type == ContentType.anime) {
+      switch (format) {
+        case 'TV':
+        case 'Series':
+          return 'TV';
+        case 'TV Short':
+          return 'TV_SHORT';
+        case 'Movie':
+        case 'Movies':
+          return 'MOVIE';
+        case 'OVA':
+          return 'OVA';
+        case 'Special':
+          return 'SPECIAL';
+        case 'ONA':
+          return 'ONA';
+      }
+    } else if (type == ContentType.manga && format == 'One-shot') {
+      return 'ONE_SHOT';
+    }
+    return null;
+  }
+
+  String? _aniListStatus(String status) {
+    switch (status) {
+      case 'Airing':
+      case 'Ongoing':
+        return 'RELEASING';
+      case 'Completed':
+      case 'Finished':
+        return 'FINISHED';
+      case 'Upcoming':
+        return 'NOT_YET_RELEASED';
+      case 'Cancelled':
+        return 'CANCELLED';
+      case 'Hiatus':
+        return 'HIATUS';
+    }
+    return null;
+  }
+
+  String? _aniListCountry(Set<String> kinds, ContentType type) {
+    for (final String kind in kinds) {
+      switch (type) {
+        case ContentType.anime:
+          switch (kind) {
+            case 'Anime (Japan)':
+              return 'JP';
+            case 'Donghua (China)':
+              return 'CN';
+            case 'Korean animation':
+              return 'KR';
+            case 'Western animation':
+              return 'US';
+          }
+        case ContentType.manga:
+          switch (kind) {
+            case 'Manga':
+              return 'JP';
+            case 'Manhwa':
+              return 'KR';
+            case 'Manhua':
+              return 'CN';
+            case 'Webcomic':
+              return 'KR';
+          }
+        case ContentType.novel:
+          switch (kind) {
+            case 'Light novel':
+              return 'JP';
+            case 'Chinese web novel':
+              return 'CN';
+            case 'Korean novel':
+              return 'KR';
+            case 'Web novel':
+              return 'KR';
+          }
+        case ContentType.movieTv:
+          return null;
+      }
+    }
+    return null;
+  }
+
+  int _dateInt(DateTime value) =>
+      value.year * 10000 + value.month * 100 + value.day;
 
   @override
   Future<HomeFeed> home(ContentType type, {bool kidsMode = false}) async {
     final Map<String, dynamic> data = await client.query(
       AniListQueries.home(type),
-      cacheKey: 'home:${type.name}:${kidsMode ? 'kids' : 'all'}',
+      cacheKey: 'anilist:home:${type.name}:${kidsMode ? 'kids' : 'all'}',
       ttl: listTtl,
     );
     final Map<String, MediaTitle> byId = <String, MediaTitle>{};
@@ -130,11 +448,13 @@ class AniListProvider implements MetadataProvider {
       variables: <String, dynamic>{
         'search': trimmed,
         'type': _mediaType(type),
+        if (type == ContentType.novel) 'format': 'NOVEL',
+        if (type == ContentType.manga) 'formatNot': 'NOVEL',
         'page': page,
         'perPage': 20,
       },
       cacheKey:
-          'search:${type.name}:$trimmed:$page:${kidsMode ? 'kids' : 'all'}',
+          'anilist:search:${type.name}:$trimmed:$page:${kidsMode ? 'kids' : 'all'}',
       ttl: listTtl,
     );
     return _mapPage(data, type, kidsMode);
@@ -164,8 +484,16 @@ class AniListProvider implements MetadataProvider {
     int? runtimeMin,
     int? runtimeMax,
   }) async {
-    final String cacheKey = 'browse:${type.name}:${kidsMode ? 'kids' : 'all'}:'
-        '${genres.join(',')}|${tags.join(',')}|${format ?? ''}|${status ?? ''}|'
+    final String? effectiveFormat =
+        format ?? (type == ContentType.novel ? 'NOVEL' : null);
+    final String? effectiveFormatNot =
+        effectiveFormat == null && type == ContentType.manga ? 'NOVEL' : null;
+    final String cacheKey = 'anilist:browse:${type.name}:'
+        '${kidsMode ? 'kids' : 'all'}:'
+        '${genres.join(',')}|${excludedGenres.join(',')}|${tags.join(',')}|'
+        '${effectiveFormat ?? ''}|'
+        '${effectiveFormatNot ?? ''}|'
+        '${status ?? ''}|'
         '${season ?? ''}|${seasonYear ?? ''}|${minScore ?? ''}|'
         '${country ?? ''}|$sort|$page';
     final Map<String, dynamic> data = await client.query(
@@ -175,8 +503,10 @@ class AniListProvider implements MetadataProvider {
         'page': page,
         'perPage': 24,
         if (genres.isNotEmpty) 'genres': genres,
+        if (excludedGenres.isNotEmpty) 'excludedGenres': excludedGenres,
         if (tags.isNotEmpty) 'tags': tags,
-        if (format != null) 'format': format,
+        if (effectiveFormat != null) 'format': effectiveFormat,
+        if (effectiveFormatNot != null) 'formatNot': effectiveFormatNot,
         if (status != null) 'status': status,
         if (season != null) 'season': season,
         if (seasonYear != null) 'seasonYear': seasonYear,
@@ -217,7 +547,7 @@ class AniListProvider implements MetadataProvider {
     final Map<String, dynamic> data = await client.query(
       AniListQueries.details,
       variables: <String, dynamic>{'id': anilistId},
-      cacheKey: 'details:$anilistId',
+      cacheKey: 'anilist:details:$anilistId',
       ttl: detailsTtl,
     );
     final Object? raw = data['Media'];
@@ -246,7 +576,7 @@ class AniListProvider implements MetadataProvider {
   Future<List<String>> genres() async {
     final Map<String, dynamic> data = await client.query(
       AniListQueries.genres,
-      cacheKey: 'collections:genres',
+      cacheKey: 'anilist:collections:genres',
       ttl: collectionsTtl,
     );
     final Object? raw = data['GenreCollection'];
@@ -264,4 +594,39 @@ class AniListProvider implements MetadataProvider {
 
   String _mediaType(ContentType type) =>
       type == ContentType.anime ? 'ANIME' : 'MANGA';
+}
+
+/// The AniList arguments for one rail plus one chip.
+class _RailSpec {
+  const _RailSpec({
+    this.genres = const <String>[],
+    this.tags = const <String>[],
+    this.formats = const <String>[],
+    this.statuses = const <String>[],
+    this.country,
+    this.seasonYear,
+    this.startGreater,
+    this.startLesser,
+    this.episodesGreater,
+    this.episodesLesser,
+    this.chaptersGreater,
+    this.chaptersLesser,
+    this.minScore,
+    this.sort = 'POPULARITY_DESC',
+  });
+
+  final List<String> genres;
+  final List<String> tags;
+  final List<String> formats;
+  final List<String> statuses;
+  final String? country;
+  final int? seasonYear;
+  final int? startGreater;
+  final int? startLesser;
+  final int? episodesGreater;
+  final int? episodesLesser;
+  final int? chaptersGreater;
+  final int? chaptersLesser;
+  final int? minScore;
+  final String sort;
 }
