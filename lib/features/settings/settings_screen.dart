@@ -452,6 +452,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
       _SettingsEntry(
         section: 'Services & trackers',
+        title: 'Sources',
+        subtitle: 'Providers, source priority, health and updates',
+        icon: Icons.layers_outlined,
+        onTap: () => _openRoute(context, AppRoute.s25SourceSettings),
+      ),
+      _SettingsEntry(
+        section: 'Services & trackers',
         title: 'Tracker settings',
         subtitle: AppConfig.isAniListConfigured
             ? 'AniList is configured'

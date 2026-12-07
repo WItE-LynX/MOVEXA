@@ -1,0 +1,842 @@
+import 'package:flutter/material.dart';
+
+import '../../core/settings/app_settings.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/ui/app_dialog.dart';
+import '../../core/ui/app_sheet.dart';
+import '../../core/ui/page_scaffold.dart';
+import 'source_library.dart';
+import 'source_models.dart';
+import 'source_widgets.dart';
+
+/// S17-S22 - one ecosystem source manager.
+///
+/// The page starts with no repositories. Added repositories are stored in
+/// SharedPreferences and get three local preview sources so the install,
+/// uninstall and health flows can be exercised without a network request.
+class EcosystemSourcesScreen extends StatefulWidget {
+  const EcosystemSourcesScreen({super.key, required this.ecosystemId});
+
+  final String ecosystemId;
+
+  @override
+  State<EcosystemSourcesScreen> createState() => _EcosystemSourcesScreenState();
+}
+
+class _EcosystemSourcesScreenState extends State<EcosystemSourcesScreen> {
+  final TextEditingController _search = TextEditingController();
+  final Set<String> _collapsed = <String>{};
+  late SourceLibrary _library;
+  bool _installedTab = true;
+  String _query = '';
+  SourceKind? _kind;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _library = SourceLibrary(AppSettingsScope.of(context));
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  SourceEcosystem get _ecosystem => _library.ecosystemById(widget.ecosystemId);
+
+  String _languageName(String code) {
+    final String value = code.trim().toLowerCase();
+    switch (value) {
+      case 'en':
+        return 'English';
+      case 'hi':
+        return 'Hindi';
+      case 'id':
+        return 'Indonesian';
+      case 'zh':
+        return 'Chinese';
+      case 'ja':
+        return 'Japanese';
+      case 'ko':
+        return 'Korean';
+      case 'all':
+        return 'All';
+      default:
+        return code;
+    }
+  }
+
+  bool _matchesLanguage(SourceEntry source) {
+    final Set<String> selected = _library.ecosystemLanguages(_ecosystem);
+    if (selected.isEmpty) return true;
+    return selected.contains(_languageName(source.language));
+  }
+
+  bool _matchesKind(SourceEntry source) {
+    return _kind == null || source.kind == _kind;
+  }
+
+  bool _matchesQuery(SourceEntry source, SourceRepo repo) {
+    final String query = _query.trim().toLowerCase();
+    if (query.isEmpty) return true;
+    return source.name.toLowerCase().contains(query) ||
+        (source.description ?? '').toLowerCase().contains(query) ||
+        source.language.toLowerCase().contains(query) ||
+        repo.name.toLowerCase().contains(query);
+  }
+
+  List<_RepoGroup> _groups({required bool installedOnly}) {
+    final List<_RepoGroup> groups = <_RepoGroup>[];
+    final String query = _query.trim().toLowerCase();
+    for (final SourceRepo repo in _library.reposFor(_ecosystem)) {
+      final bool repoMatches = query.isNotEmpty &&
+          (repo.name.toLowerCase().contains(query) ||
+              repo.author.toLowerCase().contains(query));
+      final List<SourceEntry> sources = repo.sources
+          .where((SourceEntry source) =>
+              (!installedOnly || _library.sourceInstalled(source)) &&
+              _matchesKind(source) &&
+              _matchesLanguage(source) &&
+              (repoMatches || _matchesQuery(source, repo)))
+          .toList(growable: false);
+      if (sources.isEmpty && !(repoMatches && !installedOnly)) continue;
+      groups.add(_RepoGroup(repo: repo, sources: sources));
+    }
+    return groups;
+  }
+
+  Future<void> _addRepository() async {
+    SourceKind kind = _ecosystem.defaultKind;
+    if (_ecosystem.supportsKinds) {
+      final SourceKind? picked = await showAppSheet<SourceKind>(
+        context,
+        title: 'Add repository',
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            for (final SourceKind option in SourceKind.values)
+              ListTile(
+                key: ValueKey<String>('add-repo-kind-${option.name}'),
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(
+                  switch (option) {
+                    SourceKind.streaming => Icons.play_circle_outline_rounded,
+                    SourceKind.manga => Icons.menu_book_rounded,
+                    SourceKind.novel => Icons.auto_stories_rounded,
+                  },
+                ),
+                title: Text(
+                  switch (option) {
+                    SourceKind.streaming => 'Anime',
+                    SourceKind.manga => 'Manga',
+                    SourceKind.novel => 'Novel',
+                  },
+                  style: AppText.rowTitle,
+                ),
+                onTap: () => Navigator.of(context).pop(option),
+              ),
+            const SizedBox(height: AppSpacing.x4),
+          ],
+        ),
+      );
+      if (picked == null || !mounted) return;
+      kind = picked;
+    }
+    await _promptRepositoryUrl(kind);
+  }
+
+  Future<void> _promptRepositoryUrl(SourceKind kind) async {
+    final String kindLabel = switch (kind) {
+      SourceKind.streaming => 'Anime',
+      SourceKind.manga => 'Manga',
+      SourceKind.novel => 'Novel',
+    };
+    final String title = _ecosystem.supportsKinds
+        ? 'Add $kindLabel repository'
+        : (_ecosystem.repoDialogTitle ??
+            'Add ${_ecosystem.name} repo');
+    final String? url = await showSourceRepoDialog(
+      context,
+      title: title,
+      message: _ecosystem.repoDialogMessage ??
+          'Paste a repository URL. It is stored on this device only; this '
+              'build does not fetch it.',
+      hint: _ecosystem.repoHint,
+    );
+    if (url == null || !mounted) return;
+    _library.addCustomRepo(_ecosystem.id, url: url, kind: kind);
+    setState(() => _installedTab = false);
+    _toast('Repository added locally · no remote fetch');
+  }
+
+  void _toast(String message) {
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  void _install(SourceEntry source) {
+    _library.setSourceInstalled(source, true);
+    _toast(
+      source.preview
+          ? 'Installed ${source.name} · local preview'
+          : 'Installed ${source.name}',
+    );
+  }
+
+  void _uninstall(SourceEntry source) {
+    _library.setSourceInstalled(source, false);
+    _toast('Uninstalled ${source.name}');
+  }
+
+  void _update(SourceEntry source) {
+    _library.updateSource(source);
+    _toast('Updated ${source.name} to ${source.latestVersion}');
+  }
+
+  Future<void> _showRepoInfo(SourceRepo repo) {
+    final AppPalette palette = AppPalette.of(context);
+    final int installed = repo.sources
+        .where((SourceEntry source) => _library.sourceInstalled(source))
+        .length;
+    return showDialog<void>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        return Dialog(
+          backgroundColor: palette.surface,
+          surfaceTintColor: AppColors.transparent,
+          insetPadding:
+              const EdgeInsets.symmetric(horizontal: 28, vertical: 36),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.dialog),
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(repo.name, style: AppText.title),
+                  const SizedBox(height: AppSpacing.x1),
+                  Text(
+                    repo.isCustom ? 'Added by you' : 'Built-in repository',
+                    style: AppText.caption.copyWith(
+                      color: palette.textTertiary,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.x4),
+                  _RepoInfoLine(label: 'Author', value: repo.author),
+                  _RepoInfoLine(
+                    label: 'Sources',
+                    value: '${repo.sources.length}',
+                  ),
+                  _RepoInfoLine(
+                    label: 'Installed',
+                    value: '$installed of ${repo.sources.length}',
+                  ),
+                  if (repo.url != null)
+                    _RepoInfoLine(label: 'URL', value: repo.url!),
+                  const SizedBox(height: AppSpacing.x3),
+                  Text(
+                    'This build stores repository URLs locally. It does not '
+                    'fetch repository contents or execute remote code.',
+                    style: AppText.caption.copyWith(
+                      color: palette.textTertiary,
+                      height: 1.4,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.x3),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: () => Navigator.of(dialogContext).pop(),
+                      child: const Text('Close'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _removeRepo(SourceRepo repo) async {
+    final bool confirmed = await showAppDialog(
+      context,
+      title: 'Remove repository?',
+      message: '${repo.name} and its local preview sources are removed from '
+          'this device. Installed sources from this repository are removed too.',
+      confirmLabel: 'Remove',
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return;
+    for (final SourceEntry source in repo.sources) {
+      _library.setSourceInstalled(source, false);
+    }
+    _library.removeCustomRepo(_ecosystem.id, repo);
+    _toast('Repository removed');
+  }
+
+  void _toggleRepo(String id) {
+    setState(() {
+      if (!_collapsed.remove(id)) _collapsed.add(id);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    final List<_RepoGroup> groups = _groups(installedOnly: _installedTab);
+    final bool hasAnyRepo = _library.reposFor(_ecosystem).isNotEmpty;
+
+    return AppPageScaffold(
+      title: _ecosystem.builtIn
+          ? '${_ecosystem.name} providers'
+          : _ecosystem.name,
+      actions: <Widget>[
+        if (_ecosystem.showLanguageButton)
+          IconButton(
+            key: const ValueKey<String>('source-language-button'),
+            tooltip: 'Filter by language',
+            onPressed: _pickLanguages,
+            icon: const Icon(Icons.public_rounded),
+          ),
+      ],
+      floatingActionButton: FloatingActionButton.extended(
+        key: const ValueKey<String>('source-add-repo'),
+        onPressed: _addRepository,
+        icon: const Icon(Icons.add_rounded),
+        label: Text(_ecosystem.addRepoLabel ?? 'Add repository'),
+      ),
+      bodyKey: const ValueKey<String>('ecosystem-scroll'),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.pageInset,
+          AppSpacing.x1,
+          AppSpacing.pageInset,
+          AppSpacing.x9,
+        ),
+        children: <Widget>[
+          SourceUnderlineTabs(
+            installedSelected: _installedTab,
+            onChanged: (bool value) => setState(() => _installedTab = value),
+          ),
+          const SizedBox(height: AppSpacing.x3),
+          SourceSearchField(
+            controller: _search,
+            hint: _ecosystem.searchHint,
+            onChanged: (String value) => setState(() => _query = value),
+          ),
+          if (_ecosystem.supportsKinds) ...<Widget>[
+            const SizedBox(height: AppSpacing.x3),
+            SourceKindChips(
+              selected: _kind,
+              onChanged: (SourceKind? value) => setState(() => _kind = value),
+            ),
+          ],
+          const SizedBox(height: AppSpacing.x4),
+          if (groups.isEmpty)
+            _emptyState(hasAnyRepo: hasAnyRepo)
+          else
+            for (final _RepoGroup group in groups) ...<Widget>[
+              _RepoCard(
+                repo: group.repo,
+                sources: group.sources,
+                installedTab: _installedTab,
+                collapsed: _collapsed.contains(group.repo.id),
+                library: _library,
+                ecosystem: _ecosystem,
+                onToggle: () => _toggleRepo(group.repo.id),
+                onInfo: () => _showRepoInfo(group.repo),
+                onRemove: () => _removeRepo(group.repo),
+                onInstall: _install,
+                onUninstall: _uninstall,
+                onUpdate: _update,
+                onPrefs: (SourceEntry source) => showSourcePrefsSheet(
+                  context,
+                  library: _library,
+                  source: source,
+                ),
+                onOpen: (SourceEntry source) => showSourceDetailsDialog(
+                  context,
+                  source: source,
+                  repo: group.repo,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.x2),
+            ],
+          const SizedBox(height: AppSpacing.x3),
+          Text(
+            _ecosystem.builtIn
+                ? 'MOVEXA providers are built in and use local metadata.'
+                : 'Repositories are stored on this device. This build does not '
+                    'fetch remote source lists; added repositories get local '
+                    'preview sources so the screens stay testable.',
+            textAlign: TextAlign.center,
+            style: AppText.caption.copyWith(
+              color: palette.textTertiary,
+              height: 1.4,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _emptyState({required bool hasAnyRepo}) {
+    final bool searching = _query.trim().isNotEmpty ||
+        _kind != null ||
+        _library.ecosystemLanguages(_ecosystem).isNotEmpty;
+    if (searching) {
+      return SourceEmptyState(
+        icon: Icons.search_off_rounded,
+        title: 'No matches',
+        message: 'Try a different search, kind or language filter.',
+        actionLabel: 'Clear filters',
+        onAction: () {
+          _search.clear();
+          setState(() {
+            _query = '';
+            _kind = null;
+            _library.setEcosystemLanguages(_ecosystem, <String>{});
+          });
+        },
+      );
+    }
+    if (_installedTab) {
+      return SourceEmptyState(
+        icon: Icons.extension_off_rounded,
+        title: 'No installed sources',
+        message: hasAnyRepo
+            ? 'Open Repositories and install a source to see it here.'
+            : 'Add a repository first, then install a source.',
+        actionLabel: hasAnyRepo ? 'Browse repositories' : 'Add repository',
+        onAction: () {
+          if (hasAnyRepo) {
+            setState(() => _installedTab = false);
+          } else {
+            _addRepository();
+          }
+        },
+      );
+    }
+    return SourceEmptyState(
+      icon: Icons.inventory_2_outlined,
+      title: 'No repositories added yet',
+      message: 'Add one to browse sources. Repositories stay on this device.',
+      actionLabel: _ecosystem.addRepoLabel ?? 'Add repository',
+      onAction: _addRepository,
+    );
+  }
+
+  Future<void> _pickLanguages() async {
+    final Set<String>? selected = await showSourceLanguageSheet(
+      context,
+      selected: _library.ecosystemLanguages(_ecosystem),
+    );
+    if (selected == null || !mounted) return;
+    _library.setEcosystemLanguages(_ecosystem, selected);
+    setState(() {});
+  }
+}
+
+class _RepoGroup {
+  const _RepoGroup({required this.repo, required this.sources});
+
+  final SourceRepo repo;
+  final List<SourceEntry> sources;
+}
+
+class _RepoCard extends StatelessWidget {
+  const _RepoCard({
+    required this.repo,
+    required this.sources,
+    required this.installedTab,
+    required this.collapsed,
+    required this.library,
+    required this.ecosystem,
+    required this.onToggle,
+    required this.onInfo,
+    required this.onRemove,
+    required this.onInstall,
+    required this.onUninstall,
+    required this.onUpdate,
+    required this.onPrefs,
+    required this.onOpen,
+  });
+
+  final SourceRepo repo;
+  final List<SourceEntry> sources;
+  final bool installedTab;
+  final bool collapsed;
+  final SourceLibrary library;
+  final SourceEcosystem ecosystem;
+  final VoidCallback onToggle;
+  final VoidCallback onInfo;
+  final VoidCallback onRemove;
+  final ValueChanged<SourceEntry> onInstall;
+  final ValueChanged<SourceEntry> onUninstall;
+  final ValueChanged<SourceEntry> onUpdate;
+  final ValueChanged<SourceEntry> onPrefs;
+  final ValueChanged<SourceEntry> onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    final int installed = repo.sources
+        .where((SourceEntry source) => library.sourceInstalled(source))
+        .length;
+    final int updates = repo.sources
+        .where((SourceEntry source) => library.sourceHasUpdate(source))
+        .length;
+    final String subtitle = installedTab
+        ? '$installed installed'
+        : '${repo.isCustom ? '$installed of ${repo.sources.length} installed · ' : ''}'
+            '${repo.author}';
+    return Container(
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(color: palette.divider),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: <Widget>[
+          InkWell(
+            key: ValueKey<String>('repo-toggle-${repo.id}'),
+            onTap: onToggle,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.x4,
+                AppSpacing.x3,
+                AppSpacing.x2,
+                AppSpacing.x3,
+              ),
+              child: Row(
+                children: <Widget>[
+                  Icon(
+                    collapsed
+                        ? Icons.chevron_right_rounded
+                        : Icons.expand_more_rounded,
+                    size: 22,
+                    color: palette.textTertiary,
+                  ),
+                  const SizedBox(width: AppSpacing.x2),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          repo.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.rowTitle.copyWith(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 1),
+                        Text(
+                          subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.caption.copyWith(
+                            color: palette.textTertiary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (updates > 0) ...<Widget>[
+                    SourcePill(
+                      label: '$updates ${updates == 1 ? 'update' : 'updates'}',
+                    ),
+                    const SizedBox(width: AppSpacing.x1),
+                  ],
+                  PopupMenuButton<String>(
+                    key: ValueKey<String>('repo-menu-${repo.id}'),
+                    tooltip: 'Repository options',
+                    icon: Icon(
+                      Icons.more_vert_rounded,
+                      color: palette.textTertiary,
+                    ),
+                    onSelected: (String value) {
+                      if (value == 'info') onInfo();
+                      if (value == 'remove') onRemove();
+                    },
+                    itemBuilder: (BuildContext context) =>
+                        <PopupMenuEntry<String>>[
+                      const PopupMenuItem<String>(
+                        value: 'info',
+                        child: Text('Repository info'),
+                      ),
+                      if (repo.isCustom)
+                        const PopupMenuItem<String>(
+                          value: 'remove',
+                          child: Text('Remove repository'),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (!collapsed)
+            for (int index = 0; index < sources.length; index++) ...<Widget>[
+              if (index > 0)
+                Divider(
+                  height: 1,
+                  thickness: 1,
+                  indent: 66,
+                  endIndent: AppSpacing.x4,
+                  color: palette.divider,
+                ),
+              _SourceRow(
+                source: sources[index],
+                repo: repo,
+                installedTab: installedTab,
+                library: library,
+                ecosystem: ecosystem,
+                onInstall: onInstall,
+                onUninstall: onUninstall,
+                onUpdate: onUpdate,
+                onPrefs: onPrefs,
+                onOpen: onOpen,
+              ),
+            ],
+          if (!collapsed && sources.isEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.x4,
+                AppSpacing.x1,
+                AppSpacing.x4,
+                AppSpacing.x4,
+              ),
+              child: Text(
+                'Repository saved. Source discovery is unavailable in this '
+                'local build.',
+                style: AppText.caption.copyWith(
+                  color: palette.textTertiary,
+                  height: 1.4,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SourceRow extends StatelessWidget {
+  const _SourceRow({
+    required this.source,
+    required this.repo,
+    required this.installedTab,
+    required this.library,
+    required this.ecosystem,
+    required this.onInstall,
+    required this.onUninstall,
+    required this.onUpdate,
+    required this.onPrefs,
+    required this.onOpen,
+  });
+
+  final SourceEntry source;
+  final SourceRepo repo;
+  final bool installedTab;
+  final SourceLibrary library;
+  final SourceEcosystem ecosystem;
+  final ValueChanged<SourceEntry> onInstall;
+  final ValueChanged<SourceEntry> onUninstall;
+  final ValueChanged<SourceEntry> onUpdate;
+  final ValueChanged<SourceEntry> onPrefs;
+  final ValueChanged<SourceEntry> onOpen;
+
+  String get _language => switch (source.language.toLowerCase()) {
+        'en' => 'English',
+        'hi' => 'Hindi',
+        'id' => 'Indonesian',
+        'zh' => 'Chinese',
+        'all' => 'all',
+        _ => source.language,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    final bool installed = library.sourceInstalled(source);
+    final bool hasUpdate = library.sourceHasUpdate(source);
+    final String subtitle = installedTab
+        ? '${source.repoId} · $_language'
+        : '$_language · ${source.description ?? source.domain ?? source.kindLabel}';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.x4,
+        AppSpacing.x3,
+        AppSpacing.x2,
+        AppSpacing.x3,
+      ),
+      child: Row(
+        children: <Widget>[
+          SourceAvatar(
+            name: source.name,
+            size: 38,
+            icon: source.preview ? Icons.science_outlined : null,
+          ),
+          const SizedBox(width: AppSpacing.x3),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    Flexible(
+                      child: Text(
+                        source.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppText.rowTitle,
+                      ),
+                    ),
+                    if (source.nsfw) ...<Widget>[
+                      const SizedBox(width: AppSpacing.x2),
+                      SourcePill(label: 'NSFW', color: palette.danger),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 1),
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.caption.copyWith(
+                    color: palette.textTertiary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: AppSpacing.x1),
+          if (installedTab) ...<Widget>[
+            if (ecosystem.showToggle)
+              Transform.scale(
+                scale: 0.78,
+                child: Switch(
+                  key: ValueKey<String>('source-toggle-${source.id}'),
+                  value: library.sourceEnabled(source),
+                  onChanged: (bool value) =>
+                      library.setSourceEnabled(source, value),
+                ),
+              ),
+            _SourceIconAction(
+              key: ValueKey<String>('source-filter-${source.id}'),
+              icon: Icons.tune_rounded,
+              tooltip: 'Source preferences',
+              onPressed: () => onPrefs(source),
+            ),
+            if (ecosystem.showOpen)
+              _SourceIconAction(
+                key: ValueKey<String>('source-open-${source.id}'),
+                icon: Icons.exit_to_app_rounded,
+                tooltip: 'Source details',
+                onPressed: () => onOpen(source),
+              ),
+            if (ecosystem.canUninstall)
+              _SourceIconAction(
+                key: ValueKey<String>('source-delete-${source.id}'),
+                icon: Icons.delete_outline_rounded,
+                tooltip: 'Uninstall source',
+                onPressed: () => onUninstall(source),
+              ),
+          ] else
+            _repoAction(installed: installed, hasUpdate: hasUpdate),
+        ],
+      ),
+    );
+  }
+
+  Widget _repoAction({required bool installed, required bool hasUpdate}) {
+    if (hasUpdate) {
+      return SourceActionButton(
+        key: ValueKey<String>('source-update-${source.id}'),
+        label: 'Update → ${source.latestVersion}',
+        onPressed: () => onUpdate(source),
+      );
+    }
+    if (installed) {
+      return SourceActionButton(
+        key: ValueKey<String>('source-installed-${source.id}'),
+        label: ecosystem.installedActionLabel,
+        filled: false,
+        onPressed: ecosystem.installedActionLabel == 'Uninstall'
+            ? () => onUninstall(source)
+            : () => onOpen(source),
+      );
+    }
+    return SourceActionButton(
+      key: ValueKey<String>('source-install-${source.id}'),
+      label: 'Install',
+      onPressed: () => onInstall(source),
+    );
+  }
+}
+
+class _SourceIconAction extends StatelessWidget {
+  const _SourceIconAction({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      visualDensity: VisualDensity.compact,
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+      icon: Icon(icon, size: 19, color: palette.textTertiary),
+    );
+  }
+}
+
+class _RepoInfoLine extends StatelessWidget {
+  const _RepoInfoLine({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.x2),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          SizedBox(
+            width: 84,
+            child: Text(
+              label,
+              style: AppText.caption.copyWith(color: palette.textTertiary),
+            ),
+          ),
+          Expanded(child: Text(value, style: AppText.rowSubtitle)),
+        ],
+      ),
+    );
+  }
+}

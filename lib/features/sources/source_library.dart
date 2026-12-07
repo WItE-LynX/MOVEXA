@@ -1,0 +1,529 @@
+import 'dart:convert';
+
+import '../../core/settings/app_settings.dart';
+import 'source_models.dart';
+
+/// Local source-manager state.
+///
+/// Everything is stored through [AppSettingsController] in SharedPreferences.
+/// The class never opens a socket, never reads a repository and never installs
+/// remote code; it only keeps the preview state the screens render.
+class SourceLibrary {
+  SourceLibrary(this.settings);
+
+  final AppSettingsController settings;
+
+  List<SourceEcosystem> get ecosystems => kSourceEcosystems;
+
+  SourceEcosystem ecosystemById(String id) {
+    return kSourceEcosystems.firstWhere(
+      (SourceEcosystem ecosystem) => ecosystem.id == id,
+      orElse: () => kSourceEcosystems.first,
+    );
+  }
+
+  List<SourceRepo> reposFor(SourceEcosystem ecosystem) {
+    return <SourceRepo>[...ecosystem.repos, ...customRepos(ecosystem.id)];
+  }
+
+  List<SourceEntry> get allSources => <SourceEntry>[
+        for (final SourceEcosystem ecosystem in kSourceEcosystems)
+          for (final SourceRepo repo in reposFor(ecosystem)) ...repo.sources,
+      ];
+
+  SourceEntry? sourceById(String id) {
+    for (final SourceEntry source in allSources) {
+      if (source.id == id) return source;
+    }
+    return null;
+  }
+
+  SourceRepo? repoById(String id) {
+    for (final SourceEcosystem ecosystem in kSourceEcosystems) {
+      for (final SourceRepo repo in reposFor(ecosystem)) {
+        if (repo.id == id) return repo;
+      }
+    }
+    return null;
+  }
+
+  // -------------------------------------------------------------------------
+  // Install / enable state
+  // -------------------------------------------------------------------------
+
+  bool repoInstalled(SourceRepo repo) {
+    return settings.getPref<bool>(
+      'sources.repo.${repo.id}.installed',
+      repo.defaultInstalled,
+    );
+  }
+
+  bool sourceInstalled(SourceEntry source) {
+    return settings.getPref<bool>(
+      'sources.source.${source.id}.installed',
+      source.defaultInstalled,
+    );
+  }
+
+  bool sourceEnabled(SourceEntry source) {
+    return settings.getPref<bool>(
+      'sources.source.${source.id}.enabled',
+      source.defaultEnabled,
+    );
+  }
+
+  void setSourceEnabled(SourceEntry source, bool value) {
+    settings.setPrefBool('sources.source.${source.id}.enabled', value);
+  }
+
+  void setSourceInstalled(SourceEntry source, bool value) {
+    settings.setPrefBool('sources.source.${source.id}.installed', value);
+    settings.setPrefBool('sources.source.${source.id}.enabled', value);
+    if (value) {
+      settings.setPrefBool('sources.repo.${source.repoId}.installed', true);
+    }
+  }
+
+  void setRepoInstalled(SourceRepo repo, bool value) {
+    settings.setPrefBool('sources.repo.${repo.id}.installed', value);
+    for (final SourceEntry source in repo.sources) {
+      settings.setPrefBool('sources.source.${source.id}.installed', value);
+      settings.setPrefBool('sources.source.${source.id}.enabled', value);
+    }
+  }
+
+  String sourceVersion(SourceEntry source) {
+    return settings.getPref<String>(
+      'sources.source.${source.id}.version',
+      source.version,
+    );
+  }
+
+  bool sourceHasUpdate(SourceEntry source) {
+    final String? latest = source.latestVersion;
+    return sourceInstalled(source) &&
+        latest != null &&
+        latest.isNotEmpty &&
+        latest != sourceVersion(source);
+  }
+
+  void updateSource(SourceEntry source) {
+    final String? latest = source.latestVersion;
+    if (latest == null || latest.isEmpty) return;
+    settings.setPrefString('sources.source.${source.id}.version', latest);
+    settings.setPrefBool('sources.source.${source.id}.installed', true);
+    settings.setPrefBool('sources.source.${source.id}.enabled', true);
+  }
+
+  int installedSourceCount(SourceEcosystem ecosystem) {
+    int count = 0;
+    for (final SourceRepo repo in reposFor(ecosystem)) {
+      for (final SourceEntry source in repo.sources) {
+        if (sourceInstalled(source)) count++;
+      }
+    }
+    return count;
+  }
+
+  int installedRepoCount(SourceEcosystem ecosystem) {
+    return reposFor(ecosystem)
+        .where((SourceRepo repo) => repoInstalled(repo))
+        .length;
+  }
+
+  int updateCount(SourceEcosystem ecosystem) {
+    int count = 0;
+    for (final SourceRepo repo in reposFor(ecosystem)) {
+      for (final SourceEntry source in repo.sources) {
+        if (sourceHasUpdate(source)) count++;
+      }
+    }
+    return count;
+  }
+
+  int get readySourceCount {
+    int count = 0;
+    for (final SourceEcosystem ecosystem in kSourceEcosystems) {
+      count += installedSourceCount(ecosystem);
+    }
+    return count;
+  }
+
+  int get readyEcosystemCount {
+    return kSourceEcosystems
+        .where((SourceEcosystem ecosystem) => installedSourceCount(ecosystem) > 0)
+        .length;
+  }
+
+  int get totalUpdates {
+    int count = 0;
+    for (final SourceEcosystem ecosystem in kSourceEcosystems) {
+      count += updateCount(ecosystem);
+    }
+    return count;
+  }
+
+  List<SourceEntry> get installedSources {
+    return allSources
+        .where((SourceEntry source) => sourceInstalled(source))
+        .toList(growable: false);
+  }
+
+  // -------------------------------------------------------------------------
+  // Priority
+  // -------------------------------------------------------------------------
+
+  List<SourceEntry> get prioritySources {
+    final List<SourceEntry> installed = installedSources.toList();
+    final List<String> ids = settings
+        .getPref<String>('sources.priority', '')
+        .split(',')
+        .where((String id) => id.isNotEmpty)
+        .toList();
+    final List<SourceEntry> catalog = allSources;
+    final Map<String, int> seedIndex = <String, int>{
+      for (int index = 0; index < catalog.length; index++)
+        catalog[index].id: index,
+    };
+    installed.sort((SourceEntry a, SourceEntry b) {
+      final int indexA = ids.indexOf(a.id);
+      final int indexB = ids.indexOf(b.id);
+      if (indexA == -1 && indexB == -1) {
+        return (seedIndex[a.id] ?? 999).compareTo(seedIndex[b.id] ?? 999);
+      }
+      if (indexA == -1) return 1;
+      if (indexB == -1) return -1;
+      return indexA.compareTo(indexB);
+    });
+    return installed;
+  }
+
+  void setPriority(List<SourceEntry> sources) {
+    settings.setPrefString(
+      'sources.priority',
+      sources.map((SourceEntry source) => source.id).join(','),
+    );
+  }
+
+  int get priorityLimit {
+    return settings.getPref<int>('sources.priorityLimit', 10).clamp(3, 20);
+  }
+
+  void setPriorityLimit(int value) {
+    settings.setPrefInt('sources.priorityLimit', value.clamp(3, 20));
+  }
+
+  // -------------------------------------------------------------------------
+  // Global source settings
+  // -------------------------------------------------------------------------
+
+  bool get sourceUpdates => settings.getPref<bool>('sources.updates', true);
+
+  void setSourceUpdates(bool value) {
+    settings.setPrefBool('sources.updates', value);
+  }
+
+  bool get autoUpdateExtensions =>
+      settings.getPref<bool>('sources.autoUpdate', false);
+
+  void setAutoUpdateExtensions(bool value) {
+    settings.setPrefBool('sources.autoUpdate', value);
+  }
+
+  String get region => settings.metadataRegion;
+
+  void setRegion(String code) {
+    settings.metadataRegion = code;
+  }
+
+  // -------------------------------------------------------------------------
+  // Language filters
+  // -------------------------------------------------------------------------
+
+  Set<String> ecosystemLanguages(SourceEcosystem ecosystem) {
+    final String raw =
+        settings.getPref<String>('sources.languages.${ecosystem.id}', '');
+    if (raw.isEmpty) return <String>{};
+    return raw.split(',').where((String item) => item.isNotEmpty).toSet();
+  }
+
+  void setEcosystemLanguages(
+    SourceEcosystem ecosystem,
+    Set<String> languages,
+  ) {
+    settings.setPrefString(
+      'sources.languages.${ecosystem.id}',
+      languages.join(','),
+    );
+  }
+
+  // -------------------------------------------------------------------------
+  // Per-source preferences
+  // -------------------------------------------------------------------------
+
+  String sourceLanguage(SourceEntry source) {
+    return settings.getPref<String>(
+      'sources.pref.${source.id}.language',
+      source.language,
+    );
+  }
+
+  void setSourceLanguage(SourceEntry source, String value) {
+    settings.setPrefString('sources.pref.${source.id}.language', value);
+  }
+
+  String sourceQuality(SourceEntry source) {
+    return settings.getPref<String>(
+      'sources.pref.${source.id}.quality',
+      'Auto',
+    );
+  }
+
+  void setSourceQuality(SourceEntry source, String value) {
+    settings.setPrefString('sources.pref.${source.id}.quality', value);
+  }
+
+  bool sourcePrefersDubbed(SourceEntry source) {
+    return settings.getPref<bool>(
+      'sources.pref.${source.id}.dubbed',
+      false,
+    );
+  }
+
+  void setSourcePrefersDubbed(SourceEntry source, bool value) {
+    settings.setPrefBool('sources.pref.${source.id}.dubbed', value);
+  }
+
+  bool sourceAdultFilter(SourceEntry source) {
+    return settings.getPref<bool>(
+      'sources.pref.${source.id}.adult',
+      false,
+    );
+  }
+
+  void setSourceAdultFilter(SourceEntry source, bool value) {
+    if (settings.profileKidsMode && value) return;
+    settings.setPrefBool('sources.pref.${source.id}.adult', value);
+  }
+
+  void resetSourcePrefs(SourceEntry source) {
+    settings.resetPrefs(<String>[
+      'sources.pref.${source.id}.language',
+      'sources.pref.${source.id}.quality',
+      'sources.pref.${source.id}.dubbed',
+      'sources.pref.${source.id}.adult',
+    ]);
+  }
+
+  // -------------------------------------------------------------------------
+  // Local health preview
+  // -------------------------------------------------------------------------
+
+  SourceHealthStatus healthFor(SourceEntry source) {
+    final SourceHealthStatus? seeded = kSourceHealthSeed[source.id];
+    if (seeded != null) return seeded;
+    final int hash = source.id.codeUnits.fold<int>(
+      0,
+      (int sum, int unit) => sum + unit,
+    );
+    const List<SourceHealthState> states = <SourceHealthState>[
+      SourceHealthState.healthy,
+      SourceHealthState.healthy,
+      SourceHealthState.dead,
+      SourceHealthState.timedOut,
+    ];
+    final SourceHealthState state = states[hash % states.length];
+    return SourceHealthStatus(
+      state: state,
+      results: state == SourceHealthState.healthy ? 12 + (hash % 19) : 0,
+    );
+  }
+
+  // -------------------------------------------------------------------------
+  // Custom repositories (local preview only)
+  // -------------------------------------------------------------------------
+
+  List<SourceRepo> customRepos(String ecosystemId) {
+    final String raw =
+        settings.getPref<String>('sources.custom.$ecosystemId', '');
+    if (raw.isEmpty) return const <SourceRepo>[];
+    try {
+      final Object? decoded = jsonDecode(raw);
+      if (decoded is! List) return const <SourceRepo>[];
+      return <SourceRepo>[
+        for (final Object? item in decoded)
+          if (item is Map<String, dynamic>) _customRepoFromJson(item),
+      ];
+    } catch (_) {
+      return const <SourceRepo>[];
+    }
+  }
+
+  SourceRepo _customRepoFromJson(Map<String, dynamic> item) {
+    final String id = item['id'] as String? ?? 'custom';
+    final String name = item['name'] as String? ?? 'Repository';
+    final SourceKind kind = _kindFromName(item['kind'] as String?);
+    return SourceRepo(
+      id: id,
+      name: name,
+      author: item['author'] as String? ?? 'Local',
+      url: item['url'] as String?,
+      sources: _previewSources(id, kind),
+      defaultInstalled: false,
+      isCustom: true,
+      previewKind: kind,
+    );
+  }
+
+  SourceKind _kindFromName(String? value) {
+    switch (value) {
+      case 'manga':
+        return SourceKind.manga;
+      case 'novel':
+        return SourceKind.novel;
+      case 'streaming':
+      default:
+        return SourceKind.streaming;
+    }
+  }
+
+  /// Three deterministic local sample sources so the preview screens can be
+  /// exercised after a repository is added. They never execute remote code.
+  List<SourceEntry> _previewSources(String repoId, SourceKind kind) {
+    final String label = switch (kind) {
+      SourceKind.streaming => 'Streaming',
+      SourceKind.manga => 'Manga',
+      SourceKind.novel => 'Novel',
+    };
+    return <SourceEntry>[
+      for (int index = 1; index <= 3; index++)
+        SourceEntry(
+          id: '$repoId-preview-$index',
+          name: 'Sample $label Source $index',
+          language: kind == SourceKind.novel ? 'English' : 'en',
+          version: 'v1.0.0',
+          repoId: repoId,
+          kind: kind,
+          description: 'Local preview · no remote code',
+          preview: true,
+          plays: index == 1 ? 3 : 0,
+        ),
+    ];
+  }
+
+  SourceRepo addCustomRepo(
+    String ecosystemId, {
+    required String url,
+    required SourceKind kind,
+  }) {
+    final List<SourceRepo> current = customRepos(ecosystemId);
+    final String name = _repoNameFromUrl(url);
+    final String id = 'custom-${DateTime.now().microsecondsSinceEpoch}';
+    final SourceRepo repo = SourceRepo(
+      id: id,
+      name: name,
+      author: 'Local',
+      url: url.trim(),
+      sources: _previewSources(id, kind),
+      defaultInstalled: false,
+      isCustom: true,
+      previewKind: kind,
+    );
+    final List<Map<String, Object?>> payload = <Map<String, Object?>>[
+      for (final SourceRepo existing in current)
+        <String, Object?>{
+          'id': existing.id,
+          'name': existing.name,
+          'author': existing.author,
+          'url': existing.url,
+          'kind': existing.previewKind.name,
+        },
+      <String, Object?>{
+        'id': repo.id,
+        'name': repo.name,
+        'author': repo.author,
+        'url': repo.url,
+        'kind': kind.name,
+      },
+    ];
+    settings.setPrefString('sources.custom.$ecosystemId', jsonEncode(payload));
+    return repo;
+  }
+
+  void updateCustomRepoUrl(
+    String ecosystemId,
+    SourceRepo repo,
+    String url,
+  ) {
+    final List<SourceRepo> current = customRepos(ecosystemId).toList();
+    final int index = current.indexWhere(
+      (SourceRepo item) => item.id == repo.id,
+    );
+    if (index < 0) return;
+    final SourceRepo updated = SourceRepo(
+      id: repo.id,
+      name: _repoNameFromUrl(url),
+      author: repo.author,
+      url: url.trim(),
+      sources: repo.sources,
+      defaultInstalled: repo.defaultInstalled,
+      isCustom: true,
+      previewKind: repo.previewKind,
+    );
+    current[index] = updated;
+    _writeCustomRepos(ecosystemId, current);
+  }
+
+  bool repoHomeRows(SourceRepo repo) {
+    return settings.getPref<bool>(
+      'sources.repo.${repo.id}.homeRows',
+      true,
+    );
+  }
+
+  void setRepoHomeRows(SourceRepo repo, bool value) {
+    settings.setPrefBool('sources.repo.${repo.id}.homeRows', value);
+  }
+
+  String _repoNameFromUrl(String url) {
+    final Uri? uri = Uri.tryParse(url.trim());
+    final String host = uri?.host.replaceFirst('www.', '') ?? '';
+    if (host.isNotEmpty) return host;
+    return 'Local repository';
+  }
+
+  int customRepoCount(String ecosystemId) => customRepos(ecosystemId).length;
+
+  void moveCustomRepo(String ecosystemId, SourceRepo repo, int delta) {
+    final List<SourceRepo> current = customRepos(ecosystemId).toList();
+    final int index = current.indexWhere(
+      (SourceRepo item) => item.id == repo.id,
+    );
+    final int target = index + delta;
+    if (index < 0 || target < 0 || target >= current.length) return;
+    final SourceRepo item = current.removeAt(index);
+    current.insert(target, item);
+    _writeCustomRepos(ecosystemId, current);
+  }
+
+  void removeCustomRepo(String ecosystemId, SourceRepo repo) {
+    final List<SourceRepo> current = customRepos(ecosystemId)
+        .where((SourceRepo item) => item.id != repo.id)
+        .toList();
+    _writeCustomRepos(ecosystemId, current);
+  }
+
+  void _writeCustomRepos(String ecosystemId, List<SourceRepo> repos) {
+    final List<Map<String, Object?>> payload = <Map<String, Object?>>[
+      for (final SourceRepo existing in repos)
+        <String, Object?>{
+          'id': existing.id,
+          'name': existing.name,
+          'author': existing.author,
+          'url': existing.url,
+          'kind': existing.previewKind.name,
+        },
+    ];
+    settings.setPrefString('sources.custom.$ecosystemId', jsonEncode(payload));
+  }
+}

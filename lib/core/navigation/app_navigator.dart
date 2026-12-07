@@ -36,6 +36,11 @@ import '../../features/library/my_list_screen.dart';
 import '../../features/notifications/notifications_screen.dart';
 import '../../features/catalogue/data/mock_providers.dart';
 import '../../features/settings/import_export_screen.dart';
+import '../../features/sources/ecosystem_sources_screen.dart';
+import '../../features/sources/providers_hub_screen.dart';
+import '../../features/sources/source_health_screen.dart';
+import '../../features/sources/source_priority_screen.dart';
+import '../../features/sources/source_settings_screen.dart';
 import '../../features/sources/sources_screen.dart';
 import '../../features/settings/privacy_centre_screen.dart';
 import '../../features/startup/boot_error_screen.dart';
@@ -101,8 +106,28 @@ class AppNavigator {
         return const GenresScreen();
       case AppRoute.s13ListsHub:
         return const ListsHubScreen();
+      case AppRoute.s15ProvidersHub:
+        return const ProvidersHubScreen();
       case AppRoute.s16Sources:
         return const SourcesScreen();
+      case AppRoute.s17BuiltInSources:
+        return const EcosystemSourcesScreen(ecosystemId: 'movexa');
+      case AppRoute.s18CloudStreamSources:
+        return const EcosystemSourcesScreen(ecosystemId: 'cloudstream');
+      case AppRoute.s19AniyomiSources:
+        return const EcosystemSourcesScreen(ecosystemId: 'aniyomi');
+      case AppRoute.s20MihonSources:
+        return const EcosystemSourcesScreen(ecosystemId: 'mihon');
+      case AppRoute.s21MangayomiSources:
+        return const EcosystemSourcesScreen(ecosystemId: 'mangayomi');
+      case AppRoute.s22LnReaderSources:
+        return const EcosystemSourcesScreen(ecosystemId: 'lnreader');
+      case AppRoute.s25SourceSettings:
+        return const SourceSettingsScreen();
+      case AppRoute.s27SourcePriority:
+        return const SourcePriorityScreen();
+      case AppRoute.s28SourceHealth:
+        return const SourceHealthScreen();
       case AppRoute.s37ProfilePicker:
         return const ProfilePickerScreen();
       case AppRoute.s38ProfileHome:

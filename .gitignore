@@ -11,6 +11,7 @@ build/
 .vscode/
 coverage/
 build_logs/
+visual_ref/
 
 # --- Android / Gradle -------------------------------------------------------
 android/.gradle/

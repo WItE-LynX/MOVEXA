@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../core/navigation/app_navigator.dart';
+import '../../core/navigation/app_route.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/app_sheet.dart';
@@ -112,6 +114,14 @@ class _SourcesScreenState extends State<SourcesScreen> {
                       icon: Icons.search_rounded,
                       tooltip: 'Search sources',
                       onTap: () => _searchFocus.requestFocus(),
+                    ),
+                    const SizedBox(width: AppSpacing.x1),
+                    _HeaderAction(
+                      key: const ValueKey<String>('sources-settings-button'),
+                      icon: Icons.settings_outlined,
+                      tooltip: 'Source settings',
+                      onTap: () =>
+                          AppNavigator.push(context, AppRoute.s25SourceSettings),
                     ),
                   ],
                 ),

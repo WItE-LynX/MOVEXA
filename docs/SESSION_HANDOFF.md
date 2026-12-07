@@ -1,6 +1,6 @@
 # MOVEXA — session handoff
 
-**Updated:** 6 December 2026
+**Updated:** 7 December 2026
 **Task:** Batch A6 brief (`D:\MOVEXA\prompts\BATCH_A6_ TMDB . md\batch a6.txt`)
 plus the owner's decisions, then the AniList connect follow-up.
 **Project:** `D:\MOVEXA\app` (Flutter, Android, package `com.lynxd.movexa`)
@@ -24,6 +24,7 @@ signing configuration and backend proxy.
 | M4 CR-76 attribution/settings | DONE — `632d067` |
 | STEP 3 device/perf/release/docs | DONE — SAMPLE pass 23 PASS / 1 PARTIAL / 8 NEEDS-FILE; profile + split release APKs; trace/report/device checks written; close-out commit |
 | AniList connect follow-up | CODE/TESTS DONE — dual-provider routing, live API checks, restored Home chips, profile APK installed; Anime/Manga chip device checks pass. Novel chip check, Kids Mode and phone cleanup remain pending. |
+| Source settings follow-up | CODE/TESTS DONE — S15/S17–S22/S25/S27/S28 plus the S16 shortcut; local-only source state, 7 new widget tests. Device pass pending the disconnected phone. See `docs/SOURCE_SETTINGS_STATE.md`. |
 | Batch B | **NOT STARTED** |
 
 ## What is in the build
@@ -61,12 +62,20 @@ catalogue, remote code or direct-play repository was added; the only trailer is 
 official YouTube embed and the only local playback is the existing user-picked file
 entry.
 
+The source-management UI is now present but stays local: Settings → Sources opens
+S25, the Sources tab has the same gear shortcut, and S15/S17–S22/S25/S27/S28 render
+the reference hierarchy with MOVEXA tokens. Only the built-in TMDB and AniList
+metadata providers are pre-installed; every external ecosystem starts empty.
+Adding a repo/addon saves a local URL and three deterministic preview sources;
+nothing is fetched, parsed or executed, and source health is simulated. See
+`docs/SOURCE_SETTINGS_STATE.md`.
+
 ## Verification
 
 | Gate | Result |
 |---|---|
 | `flutter analyze` | 0 issues |
-| `flutter test` | **497 passed** (11 AniList routing/query/chip tests) |
+| `flutter test` | **504 passed** (11 AniList routing/query/chip tests + 7 source-settings widget tests) |
 | Companion packages | **143 / 2,422 frames / 53,547,587 B / 0 mismatched** |
 | Secrets | `env/dev.json` present and ignored; never opened, printed or copied; `C:\MOVEXA_KEYS` untouched |
 | Network | TMDB + AniList HTTPS hosts only; cleartext disabled; AniList needs no token |
@@ -74,7 +83,7 @@ entry.
 | Watch providers | No TMDB watch-provider call; streaming stays SAMPLE |
 | Ads/payments/analytics | None |
 | Scraper/resolver/source system | None added |
-| Profile APK | 188,417,533 B, SHA-256 `9D35C495F92E68FCF2F3C5F452781B6E65CAE610E838546283A8DD08AE45AEAC` |
+| Profile APK | 188,745,213 B, SHA-256 `AEC574751A18B797FAC1B5AB328ED3A6BFC094DB3B83597BBA40B2DF1F529E36` (7 Dec source-settings build) |
 | Release splits | arm64 94,707,873 B `EAC1EA1020401DE19A07B86DF4467D8425737E80D15B5E9C5AE8DE4C6D8ECEDE`; v7a 92,382,645 B `6280B30373EE53A3F6D19F567FB2F9CA2C55F85E6F335C23D3D94A3EDAC01407`; x86_64 96,231,229 B `CAEAE694DBA6B61880D694CD3B641A7E2C41B7ECF82EBEE0306E215119B64B18` |
 | Device pass | 23 PASS / 1 PARTIAL (logo NEEDS-FILE) / 8 NEEDS-FILE (live TMDB); see `docs\BATCH_A6_DEVICE_CHECKS.md` |
 | Release signing | Android Debug certificate `e739ad1a...fe86eb`; no keystore or `key.properties` |
@@ -88,10 +97,11 @@ cold 24.7 % / p90 24.47 ms), See All 6.9 % / p90 14.72 ms, title page 13.0 % / p
 1. **TMDB token.** `env/dev.json` is present and ignored by `.gitignore:31`. It was
    never opened, printed, copied or committed; builds use only
    `--dart-define-from-file=env/dev.json`. Never open the token file.
-2. **AniList device pass.** The API is live-checked from the dev machine, but the phone
-   `RZ8N824RNGF` was disconnected, so Anime/Manga/Novel Home, search, genres, See All
-   and details have not been captured on device. Run the checklist in
-   `docs/ANILIST_CONNECT_STATE.md` when it reconnects.
+2. **AniList and source-settings device pass.** The API is live-checked from the dev
+   machine, but the phone `RZ8N824RNGF` was disconnected, so Anime/Manga/Novel Home,
+   search, genres, See All and details have not been captured on device. Run the
+   checklist in `docs/ANILIST_CONNECT_STATE.md` when it reconnects, then the source
+   checks in `docs/SOURCE_SETTINGS_STATE.md`.
 3. **TMDB logo.** The supplied file is SVG and the stack has no SVG renderer. The exact
    notice ships; the approved logo is NEEDS-FILE. Supply a PNG from the owner's files or
    approve an SVG renderer.
@@ -105,7 +115,8 @@ cold 24.7 % / p90 24.47 ms), See All 6.9 % / p90 14.72 ms, title page 13.0 % / p
 
 - **Samsung SM-A217F `RZ8N824RNGF`**, Android 12, 720 × 1600, 280 dpi. It was connected
   for the A6 profile/release pass, then disconnected. It stayed disconnected for the
-  AniList follow-up (`adb devices` empty), so the new APKs are built but not installed.
+  AniList follow-up and the source-settings follow-up (`adb devices` empty), so the new
+  APKs are built but not installed.
 - The arm64 **release** APK is installed last. App data was cleared with
   `adb shell pm clear com.lynxd.movexa`; defaults are Online metadata On, Metadata language
   English, Metadata region United Kingdom (GB — the device region), Load images Always,
@@ -127,6 +138,9 @@ search, Genres/Filters V3 remote sheet, See All paging/prefetch, movie details/t
 series seasons/episodes, Kids Mode + cached offline, and the token-backed release. Do not
 print or commit the token; the release still needs the proxy for distribution. For
 Anime/Manga/Novels run the AniList checklist in `docs/ANILIST_CONNECT_STATE.md`.
+For the source screens run the checklist in `docs/SOURCE_SETTINGS_STATE.md`; capture
+only under `/sdcard/MOVEXA_TEST/`, pull to `visual_ref/verify/`, then delete from the
+phone. Do not read, print or commit `env/dev.json`.
 
 **If Batch B is requested:** read `docs\BATCH_B_NOTES.md` and the owner's Batch B brief.
 Batch B has not been started and nothing from it is in this tree.
@@ -155,6 +169,8 @@ python tools\generate_companion_assets.py --check
   is hidden; Horror and the adult flag are excluded.
 - The TMDB logo is not in the APK; the exact notice is. Do not draw a substitute.
 - The release APKs are debug-signed verification builds, not distribution artifacts.
+- Source screens keep every choice in `SharedPreferences` under `sources.*`; external
+  ecosystems start empty and added repos generate local preview sources only.
 - `BUILD_INFO` still shows the static Phase 4.1 stamp `2026-11-29 13:24 | ef32c3e`; it is
   not the A6 commit hash.
 - No Batch B work is present. Do not start it without the owner.
