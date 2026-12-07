@@ -20,6 +20,7 @@ class SourceEntry {
     required this.kind,
     this.description,
     this.domain,
+    this.iconUrl,
     this.nsfw = false,
     this.defaultInstalled = false,
     this.defaultEnabled = true,
@@ -36,6 +37,7 @@ class SourceEntry {
   final SourceKind kind;
   final String? description;
   final String? domain;
+  final String? iconUrl;
   final bool nsfw;
   final bool defaultInstalled;
   final bool defaultEnabled;
@@ -210,8 +212,8 @@ const SourceEcosystem _movexa = SourceEcosystem(
   addRepoLabel: 'Add MOVEXA repo',
   repoDialogTitle: 'Add MOVEXA repo',
   repoDialogMessage:
-      'Paste a repository URL. It is stored on this device only; this '
-      'build does not fetch it.',
+      'Paste a repository URL. Its source list is fetched for this device; '
+      'extension files are not downloaded or executed.',
   searchHint: 'Search providers',
   sourceNoun: 'provider',
 );
@@ -257,8 +259,8 @@ const SourceEcosystem _cloudStream = SourceEcosystem(
   addRepoLabel: 'Add CloudStream repo',
   repoDialogTitle: 'Add CS repo',
   repoDialogMessage:
-      'Paste a CloudStream repository URL. It is saved locally and is not '
-      'fetched in this build.',
+      "Paste a CloudStream repo.json URL. Its source list is fetched; .cs3 "
+      'extension files are never downloaded or executed.',
   searchHint: 'Search extensions',
 );
 
@@ -275,8 +277,8 @@ const SourceEcosystem _aniyomi = SourceEcosystem(
   addRepoLabel: 'Add Aniyomi repo',
   repoDialogTitle: 'Add Aniyomi repo',
   repoDialogMessage:
-      'Paste the repo base URL. The app would append "/index.min.json" in a '
-      'future build; this preview only stores the value.',
+      'Paste the repository index URL (for example index.min.json). Its '
+      'source list is fetched; extension files are not executed.',
   repoHint: 'Repo base URL',
   searchHint: 'Search extensions',
 );
@@ -294,8 +296,8 @@ const SourceEcosystem _mihon = SourceEcosystem(
   addRepoLabel: 'Add Mihon repo',
   repoDialogTitle: 'Add Mihon repo',
   repoDialogMessage:
-      'Paste a Mihon repository URL. It is saved locally and is not fetched '
-      'in this build.',
+      'Paste a Mihon repository index URL. Its source list is fetched; '
+      'extension files are not executed.',
   searchHint: 'Search extensions',
   defaultKind: SourceKind.manga,
 );
@@ -314,8 +316,8 @@ const SourceEcosystem _lnReader = SourceEcosystem(
   addRepoLabel: 'Add repository',
   repoDialogTitle: 'Add LNReader repo',
   repoDialogMessage:
-      'Paste a LNReader repository URL. It is saved locally and is not '
-      'fetched in this build.',
+      'Paste a LNReader repository URL. Its source list is fetched; plugin '
+      'code is not executed.',
   searchHint: 'Search novel sources',
   sourceNoun: 'novel source',
   defaultKind: SourceKind.novel,

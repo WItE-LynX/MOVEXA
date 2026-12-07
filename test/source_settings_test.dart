@@ -5,13 +5,47 @@ import 'package:movexa/features/settings/settings_screen.dart';
 import 'package:movexa/features/sources/ecosystem_sources_screen.dart';
 import 'package:movexa/features/sources/providers_hub_screen.dart';
 import 'package:movexa/features/sources/source_health_screen.dart';
+import 'package:movexa/features/sources/source_network.dart';
 import 'package:movexa/features/sources/source_priority_screen.dart';
 import 'package:movexa/features/sources/sources_screen.dart';
 import 'package:movexa/features/sources/stremio_addons_screen.dart';
 
 import 'test_harness.dart';
 
+const RemoteRepoDraft _fakeRepo = RemoteRepoDraft(
+  name: 'example.com',
+  author: 'Local',
+  sources: <RemoteSourceDraft>[
+    RemoteSourceDraft(
+      name: 'Sample Streaming Source 1',
+      language: 'en',
+      version: 'v1.0.0',
+      description: 'Local preview · no remote code',
+    ),
+    RemoteSourceDraft(
+      name: 'Sample Streaming Source 2',
+      language: 'en',
+      version: 'v1.0.0',
+      description: 'Local preview · no remote code',
+    ),
+    RemoteSourceDraft(
+      name: 'Sample Streaming Source 3',
+      language: 'en',
+      version: 'v1.0.0',
+      description: 'Local preview · no remote code',
+    ),
+  ],
+);
+
 void main() {
+  setUp(() {
+    SourceRepoFetcher.loader = (String url) async => _fakeRepo;
+  });
+
+  tearDown(() {
+    SourceRepoFetcher.loader = fetchRemoteRepo;
+  });
+
   testWidgets('Settings opens Source settings and saves updates and region',
       (WidgetTester tester) async {
     usePhoneSize(tester);
@@ -129,7 +163,8 @@ void main() {
 
     expect(find.text('example.com'), findsOneWidget);
     expect(find.text('Sample Streaming Source 1'), findsOneWidget);
-    expect(settings.getPref<String>('sources.custom.mangayomi', ''), isNotEmpty);
+    expect(
+        settings.getPref<String>('sources.custom.mangayomi', ''), isNotEmpty);
 
     await tester.ensureVisible(find.text('Install').first);
     await tester.tap(find.text('Install').first);
@@ -296,5 +331,107 @@ void main() {
     );
 
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Repository fetch failure is shown and nothing is stored',
+      (WidgetTester tester) async {
+    usePhoneSize(tester);
+    SourceRepoFetcher.loader = (String url) async =>
+        throw const RemoteRepoException('Repository returned HTTP 404.');
+    final AppSettingsController settings = await testSettings();
+    await tester.pumpWidget(testApp(const ProvidersHubScreen(), settings));
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.byKey(const ValueKey<String>('provider-row-mangayomi')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey<String>('source-add-repo')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey<String>('add-repo-kind-streaming')),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('source-repo-url')),
+      'https://example.com/bad.json',
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Could not add repository'), findsOneWidget);
+    expect(find.text('Repository returned HTTP 404.'), findsOneWidget);
+    expect(
+      settings.getPref<String>('sources.custom.mangayomi', ''),
+      isEmpty,
+    );
+
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  test('CloudStream plugin metadata maps to source drafts', () {
+    final RemoteRepoDraft draft = buildRemoteRepoFromPlugins(
+      Uri.parse('https://example.com/repo.json'),
+      <Object?>[
+        <String, Object?>{
+          'name': 'AniKoto',
+          'internalName': 'AniKoto',
+          'version': 7,
+          'language': 'en',
+          'tvTypes': <String>['Anime', 'AnimeMovie'],
+          'iconUrl': 'https://example.com/anikoto.png',
+          'authors': <String>['phisher98'],
+          'status': 1,
+        },
+        <String, Object?>{
+          'name': 'AllMovieLandProvider',
+          'version': 27,
+          'language': 'hi',
+          'tvTypes': <String>['Movie', 'TvSeries', 'Cartoon'],
+          'authors': <String>['Phisher98'],
+          'status': 1,
+        },
+      ],
+      name: 'Phisher Repo',
+    );
+
+    expect(draft.name, 'Phisher Repo');
+    expect(draft.author, 'phisher98');
+    expect(draft.sources.length, 2);
+    expect(draft.sources.first.name, 'AniKoto');
+    expect(draft.sources.first.version, 'v7');
+    expect(draft.sources.first.language, 'en');
+    expect(draft.sources.first.description, 'Anime / AnimeMovie');
+    expect(draft.sources.first.iconUrl, 'https://example.com/anikoto.png');
+    expect(draft.sources.last.version, 'v27');
+  });
+
+  test('Stremio manifest maps to one installable draft', () {
+    final RemoteRepoDraft draft = buildRemoteRepoFromStremio(
+      Uri.parse('https://example.com/manifest.json'),
+      <String, dynamic>{
+        'id': 'com.example.addon',
+        'name': 'Example Addon',
+        'version': '1.2.3',
+        'types': <String>['movie', 'series'],
+        'resources': <Object?>[
+          <String, Object?>{'name': 'catalog'},
+          'stream',
+        ],
+        'logo': 'https://example.com/logo.png',
+      },
+    );
+
+    expect(draft.name, 'Example Addon');
+    expect(draft.sources, hasLength(1));
+    expect(draft.sources.single.version, 'v1.2.3');
+    expect(draft.sources.single.language, 'all');
+    expect(
+        draft.sources.single.description, 'movie / series / catalog / stream');
   });
 }

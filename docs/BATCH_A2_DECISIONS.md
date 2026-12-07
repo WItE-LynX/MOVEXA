@@ -36,7 +36,7 @@ CR-35 says to make the hero taller, extend it down to where the tiles start toda
 
 The S16 route, enum value, root-tab entry and stub screen are gone. The settings section formerly called "Sources & trackers" is now "Services & trackers"; the dead "Providers hub", "Source priority" and "Source health" rows were removed rather than left as links to gated stubs. Tracker, streaming-service, Discord and TV-pairing rows remain because they are clearly gated services, not a source-catalogue mechanism. S15/S27/S28 route stubs still exist for the settings audit (M7) but are no longer reachable from Settings.
 
-> **Superseded 7 December 2026:** CR-72 restored S16, and the owner's source-settings flow now intentionally exposes Settings → Sources and the Sources-tab gear. The UI stays local-only. See `docs/SOURCE_SETTINGS_STATE.md`; the removal above applies only to the pre-CR-72 shell.
+> **Superseded 7 December 2026:** CR-72 restored S16, and the owner's source-settings flow now intentionally exposes Settings → Sources and the Sources-tab gear. Repository **metadata** is now fetched on demand so a real CloudStream repo lists its sources; extension binaries are still never downloaded or executed. See `docs/SOURCE_SETTINGS_STATE.md`; the removal above applies only to the pre-CR-72 shell.
 
 ## D-TOK-71 — Tokens dock icon
 

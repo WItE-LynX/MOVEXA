@@ -2,12 +2,13 @@ import 'dart:convert';
 
 import '../../core/settings/app_settings.dart';
 import 'source_models.dart';
+import 'source_network.dart';
 
 /// Local source-manager state.
 ///
 /// Everything is stored through [AppSettingsController] in SharedPreferences.
-/// The class never opens a socket, never reads a repository and never installs
-/// remote code; it only keeps the preview state the screens render.
+/// Remote repository *metadata* can be imported through [addRemoteRepo], but
+/// this class never downloads, installs or executes extension binaries.
 class SourceLibrary {
   SourceLibrary(this.settings);
 
@@ -151,7 +152,8 @@ class SourceLibrary {
 
   int get readyEcosystemCount {
     return kSourceEcosystems
-        .where((SourceEcosystem ecosystem) => installedSourceCount(ecosystem) > 0)
+        .where(
+            (SourceEcosystem ecosystem) => installedSourceCount(ecosystem) > 0)
         .length;
   }
 
@@ -363,16 +365,47 @@ class SourceLibrary {
     final String id = item['id'] as String? ?? 'custom';
     final String name = item['name'] as String? ?? 'Repository';
     final SourceKind kind = _kindFromName(item['kind'] as String?);
+    final List<SourceEntry> sources = _sourcesFromJson(item['sources'], id);
     return SourceRepo(
       id: id,
       name: name,
       author: item['author'] as String? ?? 'Local',
       url: item['url'] as String?,
-      sources: _previewSources(id, kind),
+      sources: sources.isEmpty ? _previewSources(id, kind) : sources,
       defaultInstalled: false,
       isCustom: true,
       previewKind: kind,
     );
+  }
+
+  List<SourceEntry> _sourcesFromJson(Object? raw, String repoId) {
+    if (raw is! List) return const <SourceEntry>[];
+    final List<SourceEntry> sources = <SourceEntry>[];
+    for (final Object? item in raw) {
+      if (item is! Map<String, dynamic>) continue;
+      final String? name = item['name'] as String?;
+      if (name == null || name.trim().isEmpty) continue;
+      sources.add(
+        SourceEntry(
+          id: item['id'] as String? ?? '$repoId-${sources.length + 1}',
+          name: name,
+          language: item['language'] as String? ?? 'all',
+          version: item['version'] as String? ?? 'v1.0.0',
+          repoId: repoId,
+          kind: _kindFromName(item['kind'] as String?),
+          description: item['description'] as String?,
+          domain: item['domain'] as String?,
+          iconUrl: item['iconUrl'] as String?,
+          nsfw: item['nsfw'] == true,
+          defaultInstalled: item['defaultInstalled'] == true,
+          defaultEnabled: item['defaultEnabled'] != false,
+          latestVersion: item['latestVersion'] as String?,
+          plays: (item['plays'] as num?)?.toInt() ?? 0,
+          preview: item['preview'] == true,
+        ),
+      );
+    }
+    return sources;
   }
 
   SourceKind _kindFromName(String? value) {
@@ -416,7 +449,6 @@ class SourceLibrary {
     required String url,
     required SourceKind kind,
   }) {
-    final List<SourceRepo> current = customRepos(ecosystemId);
     final String name = _repoNameFromUrl(url);
     final String id = 'custom-${DateTime.now().microsecondsSinceEpoch}';
     final SourceRepo repo = SourceRepo(
@@ -429,25 +461,68 @@ class SourceLibrary {
       isCustom: true,
       previewKind: kind,
     );
-    final List<Map<String, Object?>> payload = <Map<String, Object?>>[
-      for (final SourceRepo existing in current)
-        <String, Object?>{
-          'id': existing.id,
-          'name': existing.name,
-          'author': existing.author,
-          'url': existing.url,
-          'kind': existing.previewKind.name,
-        },
-      <String, Object?>{
-        'id': repo.id,
-        'name': repo.name,
-        'author': repo.author,
-        'url': repo.url,
-        'kind': kind.name,
-      },
-    ];
-    settings.setPrefString('sources.custom.$ecosystemId', jsonEncode(payload));
+    _writeCustomRepos(
+      ecosystemId,
+      <SourceRepo>[...customRepos(ecosystemId), repo],
+    );
     return repo;
+  }
+
+  /// Stores a repository whose real source list came from [RemoteRepoDraft].
+  ///
+  /// Only the metadata is kept; no extension binary is downloaded or run.
+  SourceRepo addRemoteRepo(
+    String ecosystemId, {
+    required String url,
+    required SourceKind kind,
+    required RemoteRepoDraft draft,
+  }) {
+    final String id = 'custom-${DateTime.now().microsecondsSinceEpoch}';
+    final List<SourceEntry> sources = <SourceEntry>[
+      for (int index = 0; index < draft.sources.length; index++)
+        _sourceFromDraft(
+          repoId: id,
+          draft: draft.sources[index],
+          index: index,
+          kind: kind,
+        ),
+    ];
+    final SourceRepo repo = SourceRepo(
+      id: id,
+      name: draft.name,
+      author: draft.author,
+      url: url.trim(),
+      sources: sources,
+      defaultInstalled: false,
+      isCustom: true,
+      previewKind: kind,
+    );
+    _writeCustomRepos(
+      ecosystemId,
+      <SourceRepo>[...customRepos(ecosystemId), repo],
+    );
+    return repo;
+  }
+
+  SourceEntry _sourceFromDraft({
+    required String repoId,
+    required RemoteSourceDraft draft,
+    required int index,
+    required SourceKind kind,
+  }) {
+    return SourceEntry(
+      id: '$repoId-${index + 1}',
+      name: draft.name,
+      language: draft.language,
+      version: draft.version,
+      repoId: repoId,
+      kind: kind,
+      description: draft.description,
+      domain: draft.domain,
+      iconUrl: draft.iconUrl,
+      nsfw: draft.nsfw,
+      preview: false,
+    );
   }
 
   void updateCustomRepoUrl(
@@ -522,8 +597,31 @@ class SourceLibrary {
           'author': existing.author,
           'url': existing.url,
           'kind': existing.previewKind.name,
+          'sources': <Map<String, Object?>>[
+            for (final SourceEntry source in existing.sources)
+              _sourceToJson(source),
+          ],
         },
     ];
     settings.setPrefString('sources.custom.$ecosystemId', jsonEncode(payload));
+  }
+
+  Map<String, Object?> _sourceToJson(SourceEntry source) {
+    return <String, Object?>{
+      'id': source.id,
+      'name': source.name,
+      'language': source.language,
+      'version': source.version,
+      'kind': source.kind.name,
+      'nsfw': source.nsfw,
+      'defaultInstalled': source.defaultInstalled,
+      'defaultEnabled': source.defaultEnabled,
+      'plays': source.plays,
+      'preview': source.preview,
+      if (source.description != null) 'description': source.description,
+      if (source.domain != null) 'domain': source.domain,
+      if (source.iconUrl != null) 'iconUrl': source.iconUrl,
+      if (source.latestVersion != null) 'latestVersion': source.latestVersion,
+    };
   }
 }

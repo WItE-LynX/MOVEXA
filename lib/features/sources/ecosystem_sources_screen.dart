@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../core/settings/app_settings.dart';
@@ -7,13 +9,14 @@ import '../../core/ui/app_sheet.dart';
 import '../../core/ui/page_scaffold.dart';
 import 'source_library.dart';
 import 'source_models.dart';
+import 'source_network.dart';
 import 'source_widgets.dart';
 
 /// S17-S22 - one ecosystem source manager.
 ///
-/// The page starts with no repositories. Added repositories are stored in
-/// SharedPreferences and get three local preview sources so the install,
-/// uninstall and health flows can be exercised without a network request.
+/// The page starts with no repositories. Adding one fetches its metadata
+/// manifest so the real source list can be browsed and installed. Extension
+/// binaries are never downloaded or executed.
 class EcosystemSourcesScreen extends StatefulWidget {
   const EcosystemSourcesScreen({super.key, required this.ecosystemId});
 
@@ -154,20 +157,142 @@ class _EcosystemSourcesScreenState extends State<EcosystemSourcesScreen> {
     };
     final String title = _ecosystem.supportsKinds
         ? 'Add $kindLabel repository'
-        : (_ecosystem.repoDialogTitle ??
-            'Add ${_ecosystem.name} repo');
+        : (_ecosystem.repoDialogTitle ?? 'Add ${_ecosystem.name} repo');
     final String? url = await showSourceRepoDialog(
       context,
       title: title,
       message: _ecosystem.repoDialogMessage ??
-          'Paste a repository URL. It is stored on this device only; this '
-              'build does not fetch it.',
+          'Paste a repository URL. Its source list is fetched for this '
+              'device; extension files are not downloaded or executed.',
       hint: _ecosystem.repoHint,
     );
     if (url == null || !mounted) return;
-    _library.addCustomRepo(_ecosystem.id, url: url, kind: kind);
-    setState(() => _installedTab = false);
-    _toast('Repository added locally · no remote fetch');
+    await _importRepository(url: url, kind: kind);
+  }
+
+  Future<void> _importRepository({
+    required String url,
+    required SourceKind kind,
+  }) async {
+    final String normalized = url.trim();
+    final bool duplicate = _library.customRepos(_ecosystem.id).any(
+          (SourceRepo repo) => repo.url?.trim() == normalized,
+        );
+    if (duplicate) {
+      _toast('This repository is already added.');
+      return;
+    }
+    _showImportProgress();
+    try {
+      final RemoteRepoDraft draft = await SourceRepoFetcher.load(normalized);
+      if (!mounted) return;
+      Navigator.of(context, rootNavigator: true).pop();
+      final SourceRepo repo = _library.addRemoteRepo(
+        _ecosystem.id,
+        url: normalized,
+        kind: kind,
+        draft: draft,
+      );
+      setState(() => _installedTab = false);
+      _toast('${repo.name} added · ${repo.sources.length} sources');
+    } on RemoteRepoException catch (error) {
+      if (!mounted) return;
+      Navigator.of(context, rootNavigator: true).pop();
+      await _showImportError(error.message);
+    } catch (_) {
+      if (!mounted) return;
+      Navigator.of(context, rootNavigator: true).pop();
+      await _showImportError(
+        'The repository could not be read. Check the URL and try again.',
+      );
+    }
+  }
+
+  void _showImportProgress() {
+    unawaited(
+      showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (BuildContext dialogContext) {
+          final AppPalette palette = AppPalette.of(dialogContext);
+          return PopScope(
+            canPop: false,
+            child: Dialog(
+              backgroundColor: palette.surface,
+              surfaceTintColor: AppColors.transparent,
+              insetPadding:
+                  const EdgeInsets.symmetric(horizontal: 48, vertical: 36),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppRadius.dialog),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    const SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(strokeWidth: 2.4),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Text(
+                        'Fetching repository sources…',
+                        style: AppText.body.copyWith(
+                          color: palette.textPrimary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _showImportError(String message) {
+    final AppPalette palette = AppPalette.of(context);
+    return showDialog<void>(
+      context: context,
+      builder: (BuildContext dialogContext) => Dialog(
+        backgroundColor: palette.surface,
+        surfaceTintColor: AppColors.transparent,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 32, vertical: 36),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.dialog),
+        ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 24, 24, 18),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text('Could not add repository', style: AppText.title),
+                const SizedBox(height: AppSpacing.x3),
+                Text(
+                  message,
+                  style: AppText.body.copyWith(height: 1.45),
+                ),
+                const SizedBox(height: AppSpacing.x5),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: FilledButton(
+                    onPressed: () => Navigator.of(dialogContext).pop(),
+                    child: const Text('OK'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   void _toast(String message) {
@@ -296,9 +421,8 @@ class _EcosystemSourcesScreenState extends State<EcosystemSourcesScreen> {
     final bool hasAnyRepo = _library.reposFor(_ecosystem).isNotEmpty;
 
     return AppPageScaffold(
-      title: _ecosystem.builtIn
-          ? '${_ecosystem.name} providers'
-          : _ecosystem.name,
+      title:
+          _ecosystem.builtIn ? '${_ecosystem.name} providers' : _ecosystem.name,
       actions: <Widget>[
         if (_ecosystem.showLanguageButton)
           IconButton(
@@ -375,9 +499,8 @@ class _EcosystemSourcesScreenState extends State<EcosystemSourcesScreen> {
           Text(
             _ecosystem.builtIn
                 ? 'MOVEXA providers are built in and use local metadata.'
-                : 'Repositories are stored on this device. This build does not '
-                    'fetch remote source lists; added repositories get local '
-                    'preview sources so the screens stay testable.',
+                : 'Repository metadata is fetched to list sources. Extension '
+                    'binaries are never downloaded or executed.',
             textAlign: TextAlign.center,
             style: AppText.caption.copyWith(
               color: palette.textTertiary,
@@ -429,7 +552,8 @@ class _EcosystemSourcesScreenState extends State<EcosystemSourcesScreen> {
     return SourceEmptyState(
       icon: Icons.inventory_2_outlined,
       title: 'No repositories added yet',
-      message: 'Add one to browse sources. Repositories stay on this device.',
+      message:
+          'Add one to browse its sources. Only repository metadata is fetched.',
       actionLabel: _ecosystem.addRepoLabel ?? 'Add repository',
       onAction: _addRepository,
     );
@@ -673,8 +797,8 @@ class _SourceRow extends StatelessWidget {
     final bool installed = library.sourceInstalled(source);
     final bool hasUpdate = library.sourceHasUpdate(source);
     final String subtitle = installedTab
-        ? '${source.repoId} · $_language'
-        : '$_language · ${source.description ?? source.domain ?? source.kindLabel}';
+        ? '${repo.name} · ${source.version}'
+        : '$_language · ${source.description ?? source.version}';
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.x4,
@@ -688,6 +812,7 @@ class _SourceRow extends StatelessWidget {
             name: source.name,
             size: 38,
             icon: source.preview ? Icons.science_outlined : null,
+            iconUrl: source.iconUrl,
           ),
           const SizedBox(width: AppSpacing.x3),
           Expanded(
@@ -713,7 +838,7 @@ class _SourceRow extends StatelessWidget {
                 const SizedBox(height: 1),
                 Text(
                   subtitle,
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: AppText.caption.copyWith(
                     color: palette.textTertiary,

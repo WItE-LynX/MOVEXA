@@ -131,10 +131,10 @@ class _SourceSettingsScreenState extends State<SourceSettingsScreen> {
           ),
           InfoBanner(
             message: library.autoUpdateExtensions
-                ? 'Auto-update is on. In this build it only remembers the '
-                    'choice; no repository is fetched and no remote code runs.'
-                : 'Repositories and sources stay on this device. This build '
-                    'does not fetch repositories or install remote code.',
+                ? 'Auto-update is on. Repository metadata is refreshed when an '
+                    'ecosystem opens; extension code is never run.'
+                : 'Repository metadata is fetched to list sources. Extension '
+                    'code is never downloaded or executed.',
           ),
           const SizedBox(height: AppSpacing.x2),
           Text(
@@ -195,6 +195,7 @@ class _SourceSettingTile extends StatelessWidget {
       subtitle: subtitle,
       trailing: trailing,
       onTap: onTap,
+      scaleTitleDown: trailing != null,
     );
   }
 }

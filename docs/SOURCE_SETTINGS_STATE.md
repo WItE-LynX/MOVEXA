@@ -5,9 +5,12 @@
 `D:\MOVEXA\Source settings screen shots`, with the reference hierarchy and the
 MOVEXA design system.
 **Base:** `230712a` (AniList connect follow-up).
-**Position:** screens, local state, routing and widget tests are done.
-`flutter analyze` is clean and the full suite passes. Device capture is pending
-because `RZ8N824RNGF` is disconnected. Batch B is not started.
+**Position:** screens, state, routing and widget tests are done. Repository
+metadata fetch was added after the owner asked to add a real CloudStream repo
+(`phisher98/cloudstream-extensions-phisher`) and found the local preview
+sources non-functional. `flutter analyze` is clean and the full suite passes.
+Device verification of the real repo is in progress on `RZ8N824RNGF`. Batch B
+is not started.
 
 ## Scope
 
@@ -31,25 +34,31 @@ Routes now implemented:
 has a gear button with the same destination. The Stremio addon manager is reached
 from the Stremio row in S15.
 
-## Local-only policy
+## Repository metadata policy
 
 - The only pre-installed sources are the built-in MOVEXA metadata providers,
   TMDB and AniList. Every external ecosystem starts with zero repositories and
   zero sources.
-- Adding a repository stores its URL/name/kind in `SharedPreferences` only.
-  Nothing is fetched, parsed or executed. For testability the same local action
-  creates three deterministic `Sample … Source` entries marked
-  `Local preview · no remote code`; install, update, priority, language, health
-  and uninstall operate on that local state.
-- Stremio addon URLs use the same pattern: local record, local preview
-  catalogues and Home rows, no manifest fetch.
+- Adding a CloudStream-style repository fetches **metadata only**:
+  `repo.json` → each `pluginLists` URL → the plugin array. Experiments with
+  bare plugin arrays (Aniyomi/Mihon/Mangayomi shape) and Stremio manifests are
+  parsed by the same loader. The parsed source names, languages, versions,
+  type labels and icon URLs are stored in `SharedPreferences` under
+  `sources.custom.*`, so the list survives a restart without another fetch.
+- Extension binaries (`.cs3`, APK, JS) are never downloaded, installed or
+  executed. Install, enable, priority, language, health and uninstall operate
+  only on the local catalogue record.
+- The Stremio Addons screen still creates local preview catalogues from the
+  entered URL. It is the remaining preview-only surface and is documented as
+  such on-screen.
 - Source health is a local simulation. TMDB/AniList report seeded healthy
   results; other sources get a deterministic healthy/dead/timed-out status.
 - Language filters, per-source preferences, priority order and the 3–20 try
   limit are stored as prefs under `sources.*` and rebuild through
   `AppSettingsController.notifyListeners`.
-- No provider, scraper, extension, repository-fetch, resolver, remote-code or
-  direct-play code was added. The network allowlist is unchanged.
+- Network access is limited to the repository URLs the user enters and the
+  plugin-list URLs inside them; no provider/scraper/resolver/direct-play code
+  was added.
 
 ## Reference parity decisions
 
@@ -70,39 +79,41 @@ from the Stremio row in S15.
 | Gate | Result |
 |---|---|
 | `flutter analyze --no-pub` | 0 issues |
-| `flutter test --no-pub` | **504 passed** |
-| New widget tests | 7 in `test/source_settings_test.dart` |
-| Network scan | no host outside the existing allowlist |
-| Profile APK | 188,745,213 B, SHA-256 `AEC574751A18B797FAC1B5AB328ED3A6BFC094DB3B83597BBA40B2DF1F529E36`; built 7 Dec 2026 14:49 with `--dart-define-from-file=env/dev.json` |
-| Device install | PENDING — `adb devices` empty (`RZ8N824RNGF` disconnected) |
+| `flutter test --no-pub` | **507 passed** |
+| New tests | 10 in `test/source_settings_test.dart` (7 flow tests + fetch error + CloudStream parser + Stremio parser) |
+| Network scan | repository URLs are user-supplied; no hard-coded provider/scraper endpoint |
+| Profile APK | rebuilding after the metadata-fetch change; hash recorded below |
+| Device install | IN PROGRESS — profile build installed on `RZ8N824RNGF` for the source pass |
 
-The seven new tests cover: Settings → S25 with region/update persistence, the
-Sources tab shortcut, provider hub → add repo → install, priority slider and
-reorder, simulated health test, Stremio add/remove, and language/per-source
-preferences.
+The tests cover: Settings → S25 with region/update persistence, the Sources tab
+shortcut, provider hub → add repo → install, priority slider and reorder,
+simulated health test, Stremio add/remove, language/per-source preferences, a
+fetch failure that stores nothing, and pure CloudStream/Stremio manifest
+parsing.
 
 ## Pending device pass
 
-Phone `RZ8N824RNGF` was disconnected at implementation time. When it returns:
+Phone `RZ8N824RNGF` is connected. The installed profile build is being checked:
 
-1. Install the profile APK (`adb install -r -d` if replacing the higher
-   versionCode release). Do not read or print `env/dev.json`.
-2. Settings → Sources: check the five rows, region sheet, both switches.
-3. Providers: confirm MOVEXA shows two enabled sources and every external
-   ecosystem is empty.
-4. Mangayomi: add a repo, confirm the three preview sources, install one,
-   switch to Installed, filter by language and open source preferences.
-5. Source Priority: move a row, change the limit, relaunch and confirm the order.
-6. Source Health: run the test, confirm statuses, uninstall a dead source.
-7. Sources tab: confirm the gear opens S25; capture only under
-   `/sdcard/MOVEXA_TEST/`, pull to `visual_ref/verify/`, then delete from the
-   phone.
-8. Push no commits; Batch B remains not started.
+1. Settings → Sources: five rows, region sheet, both switches (done; the
+   auto-update title was tightened after the 1.1× font-scale capture).
+2. Providers: MOVEXA shows two enabled sources; external ecosystems start empty
+   (done).
+3. CloudStream → Add repo with
+   `https://raw.githubusercontent.com/phisher98/cloudstream-extensions-phisher/refs/heads/builds/repo.json`:
+   confirm the real 19-source list appears, install one, inspect Installed,
+   language/type labels and source preferences.
+4. Reject a bad URL and confirm the error dialog; confirm no repo is stored.
+5. Source Priority and Source Health still reorder/test the installed set.
+6. Sources tab: gear opens S25. Capture only under `/sdcard/MOVEXA_TEST/`,
+   pull to `visual_ref/verify/`, then delete from the phone.
+7. Push no commits; Batch B remains not started.
 
 ## Files
 
 - `lib/features/sources/source_models.dart` — catalogue, built-ins, ecosystem config.
 - `lib/features/sources/source_library.dart` — prefs-backed local state.
+- `lib/features/sources/source_network.dart` — manifest fetch + CloudStream/generic/Stremio parsers.
 - `lib/features/sources/source_widgets.dart` — shared rows, chips, sheets, dialogs.
 - `lib/features/sources/source_settings_screen.dart` — S25.
 - `lib/features/sources/providers_hub_screen.dart` — S15.

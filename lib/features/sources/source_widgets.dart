@@ -12,11 +12,13 @@ class SourceAvatar extends StatelessWidget {
     super.key,
     required this.name,
     this.icon,
+    this.iconUrl,
     this.size = 40,
   });
 
   final String name;
   final IconData? icon;
+  final String? iconUrl;
   final double size;
 
   static const List<Color> _tints = <Color>[
@@ -30,7 +32,8 @@ class SourceAvatar extends StatelessWidget {
 
   Color get _tint {
     if (name.isEmpty) return _tints.first;
-    final int hash = name.codeUnits.fold<int>(0, (int sum, int unit) => sum + unit);
+    final int hash =
+        name.codeUnits.fold<int>(0, (int sum, int unit) => sum + unit);
     return _tints[hash % _tints.length];
   }
 
@@ -46,16 +49,35 @@ class SourceAvatar extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadius.small),
         border: Border.all(color: tint.withValues(alpha: 0.25)),
       ),
+      clipBehavior: Clip.antiAlias,
       alignment: Alignment.center,
       child: icon != null
           ? Icon(icon, size: size * 0.5, color: tint)
-          : Text(
-              name.isEmpty ? '?' : name.characters.first.toUpperCase(),
-              style: AppText.rowTitle.copyWith(
-                color: tint,
-                fontSize: size * 0.42,
-                fontWeight: FontWeight.w700,
-              ),
+          : Stack(
+              fit: StackFit.expand,
+              children: <Widget>[
+                Center(
+                  child: Text(
+                    name.isEmpty ? '?' : name.characters.first.toUpperCase(),
+                    style: AppText.rowTitle.copyWith(
+                      color: tint,
+                      fontSize: size * 0.42,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                if (iconUrl != null && iconUrl!.isNotEmpty)
+                  Image.network(
+                    iconUrl!,
+                    fit: BoxFit.cover,
+                    errorBuilder: (
+                      BuildContext context,
+                      Object error,
+                      StackTrace? stackTrace,
+                    ) =>
+                        const SizedBox.shrink(),
+                  ),
+              ],
             ),
     );
   }
@@ -241,9 +263,7 @@ class _SourceUnderlineTab extends StatelessWidget {
               Text(
                 label,
                 style: AppText.rowTitle.copyWith(
-                  color: selected
-                      ? palette.textPrimary
-                      : palette.textTertiary,
+                  color: selected ? palette.textPrimary : palette.textTertiary,
                   fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                 ),
               ),
@@ -426,7 +446,8 @@ class SourceActionButton extends StatelessWidget {
               BorderSide(color: palette.divider),
             ),
       shape: WidgetStateProperty.all<OutlinedBorder>(
-        RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.small)),
+        RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.small)),
       ),
     );
     final Widget child = icon == null
@@ -734,7 +755,8 @@ Future<void> showSourcePrefsSheet(
             Text(source.name, style: AppText.title),
             const SizedBox(height: AppSpacing.x1),
             Text(
-              '${source.kindLabel} · ${source.repoId}',
+              '${source.kindLabel} · '
+              '${library.repoById(source.repoId)?.name ?? source.version}',
               style: AppText.caption.copyWith(color: palette.textTertiary),
             ),
             const SizedBox(height: AppSpacing.x5),
@@ -874,7 +896,8 @@ Future<void> showSourceDetailsDialog(
                   style: AppText.caption.copyWith(color: palette.textTertiary),
                 ),
                 const SizedBox(height: AppSpacing.x4),
-                _SourceDetailLine(label: 'Repository', value: repo?.name ?? source.repoId),
+                _SourceDetailLine(
+                    label: 'Repository', value: repo?.name ?? source.repoId),
                 _SourceDetailLine(label: 'Version', value: source.version),
                 _SourceDetailLine(label: 'Language', value: source.language),
                 if (source.domain != null)

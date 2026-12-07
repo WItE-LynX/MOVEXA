@@ -109,6 +109,7 @@ class SettingsTile extends StatelessWidget {
     this.subtitle,
     this.trailing,
     this.onTap,
+    this.scaleTitleDown = false,
   });
 
   final IconData? icon;
@@ -117,6 +118,9 @@ class SettingsTile extends StatelessWidget {
   final String? subtitle;
   final Widget? trailing;
   final VoidCallback? onTap;
+
+  /// Shrinks a long title slightly instead of truncating it on narrow phones.
+  final bool scaleTitleDown;
 
   @override
   Widget build(BuildContext context) {
@@ -165,12 +169,23 @@ class SettingsTile extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppText.rowTitle,
-                  ),
+                  if (scaleTitleDown)
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        title,
+                        maxLines: 1,
+                        style: AppText.rowTitle,
+                      ),
+                    )
+                  else
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppText.rowTitle,
+                    ),
                   if (subtitle != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 2),
