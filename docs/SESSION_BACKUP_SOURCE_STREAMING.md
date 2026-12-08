@@ -2,19 +2,21 @@
 
 **Backup created:** 7 December 2026, end of the repository-import session.
 **Project:** `D:\MOVEXA\app` (Flutter, Android, `com.lynxd.movexa`).
-**Checkpoint commit:** `b73341a feat: import real source repositories and add session backup`
+**Checkpoint commit:** `e5229f7 feat: add CloudStream extension host, playback and downloads`
 (local only, **not pushed**). The whole repo is also bundled at
-`D:\MOVEXA\backups\movexa_app_20261207.bundle` (71.7 MB).
-**Phone:** `RZ8N824RNGF` (Samsung SM-A217F) connected; leave it untouched while ADB drives it.
+`D:\MOVEXA\backups\movexa_app_20261207.bundle` (71.7 MB, predates this commit).
+**Phone:** `RZ8N824RNGF` (Samsung SM-A217F) was disconnected at resume time; reconnect
+USB before ADB work.
 **Batch B:** not started. Do not start it in the next session.
 
 **Live status:** this file is updated at every work checkpoint. Check the “Live
 worklog” section at the bottom for the latest state. The checkpoint commit above is
 the last known-good backup; later edits may be uncommitted until the next checkpoint.
 
-**Latest checkpoint (7 Dec 2026):** metadata separation is complete (509 tests);
-the CloudStream `.cs3` native host spike is in progress and the Kotlin/Gradle
-toolchain was bumped to Kotlin 2.4.0. See Section 10.
+**Latest checkpoint (8 Dec 2026):** CloudStream extension host, playback ladder,
+HLS/AES downloads, player controls, metadata separation and title source routing are
+committed; `flutter analyze` clean, **547 tests passed**, fresh profile APK built —
+on-device verification still pending. See Section 10.
 
 > This file is the resume point. Read it first, then
 > `docs/SOURCE_SETTINGS_STATE.md` and `docs/SESSION_HANDOFF.md`.
