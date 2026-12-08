@@ -135,11 +135,17 @@ class AppColors {
   static const Color warning = Color(0xFFFFB020);
   static const Color info = Color(0xFF4D8DFF);
 
-  // Reader preview surfaces. Reader UI arrives in a later phase.
+  // Reader surfaces. Each preset pairs a page background with its ink.
   static const Color readerDarkBg = Color(0xFF0B0B0F);
+  static const Color readerBlackBg = Color(0xFF000000);
   static const Color readerSepiaBg = Color(0xFFF4ECD8);
+  static const Color readerGrayBg = Color(0xFF2E3035);
+  static const Color readerPaperBg = Color(0xFFFAF7F0);
   static const Color readerLightBg = Color(0xFFF7F7FA);
+  static const Color readerBlackText = Color(0xFFE8E8EA);
   static const Color readerSepiaText = Color(0xFF3A2E1F);
+  static const Color readerGrayText = Color(0xFFE6E7E9);
+  static const Color readerPaperText = Color(0xFF26221C);
   static const Color readerLightText = Color(0xFF1B1B1F);
 
   /// CR-41: neutral backings for user-supplied streaming logos. A tile is

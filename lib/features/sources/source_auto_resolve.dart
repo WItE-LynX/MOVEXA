@@ -1,0 +1,561 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+
+import 'extension_host.dart';
+import 'source_library.dart';
+import 'source_models.dart';
+
+typedef SourceSearch = Future<List<ExtensionSearchResult>> Function({
+  required String provider,
+  required String query,
+});
+
+typedef SourceMediaLoader = Future<ExtensionMedia?> Function({
+  required String provider,
+  required String url,
+});
+
+typedef SourceExtensionLoader = Future<List<ExtensionProvider>> Function(
+  String path,
+);
+
+/// One title to look up on the installed sources.
+class SourceResolveRequest {
+  const SourceResolveRequest({
+    required this.title,
+    required this.kind,
+    this.alternativeTitles = const <String>[],
+    this.year,
+  });
+
+  final String title;
+  final SourceKind kind;
+
+  /// English, romaji, native and synonym titles, tried after [title].
+  final List<String> alternativeTitles;
+  final int? year;
+
+  /// Distinct search queries, primary first. Metadata providers often know a
+  /// title by a different name than a source uses.
+  List<String> get queries {
+    final List<String> values = <String>[];
+    final Set<String> seen = <String>{};
+    for (final String candidate in <String>[title, ...alternativeTitles]) {
+      final String trimmed = candidate.trim();
+      final String key = normalizedTitleKey(trimmed);
+      if (trimmed.isEmpty || key.isEmpty || !seen.add(key)) continue;
+      values.add(trimmed);
+      if (values.length == 3) break;
+    }
+    return values;
+  }
+
+  Set<String> get titleKeys {
+    return <String>{
+      for (final String query in queries)
+        if (normalizedTitleKey(query).isNotEmpty) normalizedTitleKey(query),
+    };
+  }
+
+  /// Remembered matches are scoped by kind, title and year so a remake does
+  /// not inherit the original's source.
+  String get cacheKey {
+    final String key = normalizedTitleKey(title);
+    return 'sources.match.${kind.name}.'
+        '${key.isEmpty ? 'unknown' : key}.${year ?? 'any'}';
+  }
+}
+
+/// A source show that matched a metadata title.
+class SourceAutoMatch {
+  const SourceAutoMatch({
+    required this.source,
+    required this.provider,
+    required this.result,
+    required this.query,
+    this.media,
+    this.fromCache = false,
+  });
+
+  final SourceEntry source;
+  final String provider;
+  final ExtensionSearchResult result;
+  final String query;
+
+  /// Loaded episode list. Null only for a cache hit that has not been verified
+  /// yet.
+  final ExtensionMedia? media;
+  final bool fromCache;
+
+  SourceAutoMatch withMedia(ExtensionMedia value) {
+    return SourceAutoMatch(
+      source: source,
+      provider: provider,
+      result: result,
+      query: query,
+      media: value,
+      fromCache: fromCache,
+    );
+  }
+}
+
+class SourceResolveProgress {
+  const SourceResolveProgress({
+    required this.sourceName,
+    required this.current,
+    required this.total,
+  });
+
+  final String sourceName;
+  final int current;
+  final int total;
+}
+
+/// Finds the first installed extension that has [SourceResolveRequest.title].
+///
+/// The sweep follows the user's Source Priority order and stops at the first
+/// provider whose search returns an exact title match with a usable episode
+/// list. Failed and offline sources are skipped; the network is never asked
+/// twice on this screen for a title that already matched.
+class SourceAutoResolver {
+  SourceAutoResolver({
+    required this.library,
+    SourceSearch? search,
+    SourceMediaLoader? mediaLoader,
+    SourceExtensionLoader? extensionLoader,
+  })  : _search = search ?? _hostSearch,
+        _mediaLoader = mediaLoader ?? _hostMedia,
+        _extensionLoader = extensionLoader ??
+            (ExtensionHost.supported ? ExtensionHost.load : _emptyLoader) {
+    _canLoadExtensions = extensionLoader != null || ExtensionHost.supported;
+  }
+
+  final SourceLibrary library;
+  final SourceSearch _search;
+  final SourceMediaLoader _mediaLoader;
+  final SourceExtensionLoader _extensionLoader;
+  late final bool _canLoadExtensions;
+  final Set<String> _ready = <String>{};
+
+  static Future<List<ExtensionProvider>> _emptyLoader(String path) async {
+    return const <ExtensionProvider>[];
+  }
+
+  static Future<List<ExtensionSearchResult>> _hostSearch({
+    required String provider,
+    required String query,
+  }) {
+    return ExtensionHost.search(provider: provider, query: query);
+  }
+
+  static Future<ExtensionMedia?> _hostMedia({
+    required String provider,
+    required String url,
+  }) {
+    return ExtensionHost.loadMedia(provider: provider, url: url);
+  }
+
+  /// Installed extensions that can actually be executed, in priority order.
+  List<SourceEntry> candidates(SourceKind kind) {
+    final List<SourceEntry> result = <SourceEntry>[];
+    for (final SourceEntry source in library.resolveSources) {
+      if (source.kind != kind || source.preview) continue;
+      if (!library.sourceEnabled(source)) continue;
+      if (!isRunnable(source)) continue;
+      result.add(source);
+      if (result.length >= library.priorityLimit) break;
+    }
+    return result;
+  }
+
+  bool isRunnable(SourceEntry source) {
+    if (source.preview) return false;
+    final String? path = library.extensionPath(source);
+    return path != null && path.isNotEmpty;
+  }
+
+  /// Makes sure the `.cs3` behind [source] is loaded in the native host.
+  ///
+  /// The host only keeps loaded plugins in memory, so an installed source is
+  /// not searchable after a process restart until its file is loaded again.
+  /// Returns the provider name to call, or an empty string when the file
+  /// cannot be loaded.
+  Future<String> ensureReady(SourceEntry source) async {
+    final String path = library.extensionPath(source) ?? '';
+    if (path.isEmpty) return '';
+    String provider = library.extensionProvider(source);
+    if (!_canLoadExtensions) return provider;
+    final String key = '${source.id}\u0000$path';
+    if (!_ready.contains(key)) {
+      try {
+        final List<ExtensionProvider> providers = await _extensionLoader(path);
+        if (providers.isNotEmpty) provider = providers.first.name;
+        _ready.add(key);
+      } catch (_) {
+        return '';
+      }
+    }
+    if (provider.isNotEmpty && provider != library.extensionProvider(source)) {
+      library.recordExtensionInstall(source, provider: provider, path: path);
+    }
+    return provider;
+  }
+
+  /// A saved match, when it still points at an installed source. No network.
+  SourceAutoMatch? cached(SourceResolveRequest request) {
+    final String raw = library.settings.getPref<String>(request.cacheKey, '');
+    if (raw.isEmpty) return null;
+    try {
+      final Object? decoded = jsonDecode(raw);
+      if (decoded is! Map) return null;
+      final String? sourceId = decoded['sourceId'] as String?;
+      final String? provider = decoded['provider'] as String?;
+      final String? url = decoded['url'] as String?;
+      final String? name = decoded['name'] as String?;
+      if (sourceId == null ||
+          provider == null ||
+          provider.isEmpty ||
+          url == null ||
+          url.isEmpty ||
+          name == null ||
+          name.isEmpty) {
+        return null;
+      }
+      final SourceEntry? source = library.sourceById(sourceId);
+      if (source == null ||
+          source.kind != request.kind ||
+          !library.sourceEnabled(source) ||
+          !isRunnable(source)) {
+        return null;
+      }
+      return SourceAutoMatch(
+        source: source,
+        provider: provider,
+        result: ExtensionSearchResult(
+          name: name,
+          url: url,
+          apiName: provider,
+          type: decoded['type'] as String?,
+          posterUrl: decoded['posterUrl'] as String?,
+          quality: decoded['quality'] as String?,
+        ),
+        query: decoded['query'] as String? ?? request.title,
+        fromCache: true,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Searches [onlySourceId], or the priority sweep when it is null.
+  ///
+  /// The cached result is verified by loading its episode list before it is
+  /// trusted, so a source that changed its catalogue re-sweeps instead of
+  /// showing a dead match.
+  Future<SourceAutoMatch?> resolve(
+    SourceResolveRequest request, {
+    void Function(SourceResolveProgress progress)? onProgress,
+    bool Function()? abandoned,
+    String? onlySourceId,
+  }) async {
+    final List<SourceEntry> all = candidates(request.kind);
+    final List<SourceEntry> sweep = onlySourceId == null
+        ? all
+        : all
+            .where((SourceEntry source) => source.id == onlySourceId)
+            .toList(growable: false);
+    if (sweep.isEmpty) return null;
+
+    final SourceAutoMatch? saved = cached(request);
+    for (int index = 0; index < sweep.length; index++) {
+      if (abandoned?.call() ?? false) return null;
+      final SourceEntry source = sweep[index];
+      onProgress?.call(
+        SourceResolveProgress(
+          sourceName: source.name,
+          current: index + 1,
+          total: sweep.length,
+        ),
+      );
+      if (saved != null && saved.source.id == source.id) {
+        final String provider = await ensureReady(source);
+        if (abandoned?.call() ?? false) return null;
+        if (provider.isEmpty) {
+          forget(request);
+          continue;
+        }
+        final ExtensionMedia? media = await _loadMedia(
+          provider,
+          saved.result.url,
+        );
+        if (media != null) {
+          library.capabilities.recordMedia(source, media);
+        }
+        if (abandoned?.call() ?? false) return null;
+        if (media != null && _hasEpisodes(media)) {
+          return saved.withMedia(media);
+        }
+        forget(request);
+        continue;
+      }
+      final SourceAutoMatch? match =
+          await _matchSource(source, request, abandoned);
+      if (abandoned?.call() ?? false) return null;
+      if (match == null) continue;
+      _remember(request, match);
+      return match;
+    }
+    return null;
+  }
+
+  Future<SourceAutoMatch?> _matchSource(
+    SourceEntry source,
+    SourceResolveRequest request,
+    bool Function()? abandoned,
+  ) async {
+    final String provider = await ensureReady(source);
+    if (abandoned?.call() ?? false) return null;
+    if (provider.isEmpty) return null;
+    for (final String query in request.queries) {
+      if (abandoned?.call() ?? false) return null;
+      final List<ExtensionSearchResult> results;
+      try {
+        results = await _search(provider: provider, query: query);
+      } catch (_) {
+        // A challenge or a broken provider is not a title miss, but asking it
+        // two more times only makes the sweep slower.
+        return null;
+      }
+      if (abandoned?.call() ?? false) return null;
+      final ExtensionSearchResult? hit = bestSearchMatch(results, request);
+      if (hit == null) continue;
+      final ExtensionMedia? media = await _loadMedia(provider, hit.url);
+      if (media != null) library.capabilities.recordMedia(source, media);
+      if (abandoned?.call() ?? false) return null;
+      if (media == null || !_hasEpisodes(media)) continue;
+      return SourceAutoMatch(
+        source: source,
+        provider: provider,
+        result: hit,
+        query: query,
+        media: media,
+      );
+    }
+    return null;
+  }
+
+  Future<ExtensionMedia?> _loadMedia(String provider, String url) async {
+    try {
+      return await _mediaLoader(provider: provider, url: url);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  bool _hasEpisodes(ExtensionMedia media) => media.episodes.isNotEmpty;
+
+  void _remember(SourceResolveRequest request, SourceAutoMatch match) {
+    final Map<String, Object?> payload = <String, Object?>{
+      'sourceId': match.source.id,
+      'provider': match.provider,
+      'url': match.result.url,
+      'name': match.result.name,
+      'query': match.query,
+      if (match.result.type != null) 'type': match.result.type,
+      if (match.result.posterUrl != null) 'posterUrl': match.result.posterUrl,
+      if (match.result.quality != null) 'quality': match.result.quality,
+    };
+    library.settings.setPrefString(request.cacheKey, jsonEncode(payload));
+  }
+
+  void forget(SourceResolveRequest request) {
+    library.settings.setPrefString(request.cacheKey, '');
+  }
+}
+
+/// Accepts only an exact normalized title match (after decorations such as
+/// "Season 2", "(2024)" or "Hindi dubbed" are removed). A source's first
+/// result is never trusted blindly.
+ExtensionSearchResult? bestSearchMatch(
+  List<ExtensionSearchResult> results,
+  SourceResolveRequest request,
+) {
+  final Set<String> wanted = request.titleKeys;
+  if (wanted.isEmpty) return null;
+  for (final ExtensionSearchResult result in results) {
+    if (wanted.contains(normalizedTitleKey(result.name))) return result;
+  }
+  return null;
+}
+
+final RegExp _titleDecorations = RegExp(
+  r'\b(?:'
+  r'(?:19|20)\d{2}'
+  r'|s\d{1,2}(?:e\d{1,3})?'
+  r'|season\s*\d+|part\s*\d+|episode\s*\d+'
+  r'|watch|online|full\s*movie|free'
+  r'|dual\s*audio|multi\s*audio|dubbed|subbed'
+  r'|\d{3,4}p|4k|uhd|hd|cam|hdrip|webrip|bluray'
+  r')\b',
+  caseSensitive: false,
+);
+
+const Map<String, String> _foldedLetters = <String, String>{
+  'à': 'a',
+  'á': 'a',
+  'â': 'a',
+  'ã': 'a',
+  'ä': 'a',
+  'å': 'a',
+  'ā': 'a',
+  'ç': 'c',
+  'è': 'e',
+  'é': 'e',
+  'ê': 'e',
+  'ë': 'e',
+  'ē': 'e',
+  'ì': 'i',
+  'í': 'i',
+  'î': 'i',
+  'ï': 'i',
+  'ī': 'i',
+  'ñ': 'n',
+  'ò': 'o',
+  'ó': 'o',
+  'ô': 'o',
+  'õ': 'o',
+  'ö': 'o',
+  'ø': 'o',
+  'ō': 'o',
+  'š': 's',
+  'ù': 'u',
+  'ú': 'u',
+  'û': 'u',
+  'ü': 'u',
+  'ū': 'u',
+  'ý': 'y',
+  'ÿ': 'y',
+  'ž': 'z',
+};
+
+/// Lowercase, fold accents, spell out `&`, strip catalogue decorations and
+/// remove punctuation, so "Pokémon: Indigo League (1997)" and "Pokemon Indigo
+/// League" compare equal.
+String normalizedTitleKey(String value) {
+  String out = value.toLowerCase().replaceAll(RegExp('[&＆﹠]'), 'and');
+  _foldedLetters.forEach((String accented, String plain) {
+    if (out.contains(accented)) out = out.replaceAll(accented, plain);
+  });
+  final String stripped = out.replaceAll(_titleDecorations, ' ');
+  final String key =
+      stripped.replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
+  if (key.isNotEmpty) return key;
+  return out.replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
+}
+
+enum SourceAutoResolveStatus { idle, searching, matched, failed }
+
+class SourceAutoResolveState {
+  const SourceAutoResolveState({
+    this.status = SourceAutoResolveStatus.idle,
+    this.progress,
+    this.match,
+    this.candidates = 0,
+  });
+
+  final SourceAutoResolveStatus status;
+  final SourceResolveProgress? progress;
+  final SourceAutoMatch? match;
+  final int candidates;
+
+  bool get isSearching => status == SourceAutoResolveStatus.searching;
+  bool get hasMatch => match != null;
+
+  String get failureMessage {
+    if (candidates == 0) {
+      return 'No installed source can be searched. Add a CloudStream '
+          'extension in Sources.';
+    }
+    return 'No installed source matched this title.';
+  }
+}
+
+/// Drives one title's Auto Resolve sweep for the detail screen.
+class SourceAutoResolveController extends ChangeNotifier {
+  SourceAutoResolveController({
+    required this.resolver,
+    required this.request,
+  });
+
+  final SourceAutoResolver resolver;
+  final SourceResolveRequest request;
+
+  SourceAutoResolveState _state = const SourceAutoResolveState();
+  int _generation = 0;
+  bool _disposed = false;
+
+  SourceAutoResolveState get state => _state;
+
+  Future<void> run({String? onlySourceId}) async {
+    final int generation = ++_generation;
+    final int total = resolver.candidates(request.kind).length;
+    _emit(
+      SourceAutoResolveState(
+        status: SourceAutoResolveStatus.searching,
+        candidates: total,
+      ),
+    );
+    final SourceAutoMatch? match = await resolver.resolve(
+      request,
+      onProgress: (SourceResolveProgress progress) {
+        if (generation != _generation) return;
+        _emit(
+          SourceAutoResolveState(
+            status: SourceAutoResolveStatus.searching,
+            progress: progress,
+            candidates: progress.total,
+          ),
+        );
+      },
+      abandoned: () => generation != _generation,
+      onlySourceId: onlySourceId,
+    );
+    if (generation != _generation) return;
+    _emit(
+      SourceAutoResolveState(
+        status: match == null
+            ? SourceAutoResolveStatus.failed
+            : SourceAutoResolveStatus.matched,
+        match: match,
+        candidates: total,
+      ),
+    );
+  }
+
+  void cancel() {
+    _generation++;
+    _emit(
+      SourceAutoResolveState(
+        status: _state.match == null
+            ? SourceAutoResolveStatus.idle
+            : SourceAutoResolveStatus.matched,
+        match: _state.match,
+        candidates: _state.candidates,
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _generation++;
+    _disposed = true;
+    super.dispose();
+  }
+
+  void _emit(SourceAutoResolveState next) {
+    if (_disposed) return;
+    _state = next;
+    notifyListeners();
+  }
+}

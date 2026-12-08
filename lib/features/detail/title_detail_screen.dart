@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -8,6 +10,7 @@ import '../../core/network/network_allowlist.dart';
 import '../../core/progress/progress_models.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/ui/app_dialog.dart';
 import '../../core/ui/artwork.dart';
 import '../../core/ui/content_widgets.dart';
 import '../../core/ui/page_scaffold.dart';
@@ -29,6 +32,15 @@ import '../reader/manga_reader_screen.dart';
 import '../reader/novel_reader_screen.dart';
 import '../library/downloads_screen.dart';
 import '../player/local_video_player_screen.dart';
+import '../player/playback_source.dart';
+import '../player/player_settings.dart';
+import '../sources/auto_resolve_card.dart';
+import '../sources/extension_host.dart';
+import '../sources/providers_hub_screen.dart';
+import '../sources/source_auto_resolve.dart';
+import '../sources/source_library.dart';
+import '../sources/source_models.dart';
+import '../sources/source_playback.dart';
 import 'person_screen.dart';
 import 'title_hero_trailer.dart';
 import 'trailer_screen.dart';
@@ -36,8 +48,8 @@ import 'trailer_screen.dart';
 /// S29 - Title detail for all four v1 content types.
 ///
 /// AniList titles load the CR-51 metadata bundle through [MetadataService];
-/// the local catalogue still renders every screen offline. Playback stays a
-/// user-picked local file and comments are CR-52.
+/// the local catalogue still renders every screen offline. Playback resolves
+/// the requested episode from installed sources and comments are CR-52.
 class TitleDetailScreen extends StatefulWidget {
   const TitleDetailScreen({
     super.key,
@@ -48,6 +60,7 @@ class TitleDetailScreen extends StatefulWidget {
     this.likeService,
     this.initialTab = 0,
     this.seasonLoader,
+    this.autoResolver,
   });
 
   final CatalogueEntry entry;
@@ -75,6 +88,10 @@ class TitleDetailScreen extends StatefulWidget {
   final Future<TmdbSeasonDetails?> Function(String id, int seasonNumber)?
       seasonLoader;
 
+  /// Test seam for Auto Resolve. Production builds the resolver from saved
+  /// Source Priority and the installed CloudStream extensions.
+  final SourceAutoResolver? autoResolver;
+
   @override
   State<TitleDetailScreen> createState() => _TitleDetailScreenState();
 }
@@ -89,6 +106,13 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
   bool _bundleLoading = false;
   bool _bundleFailed = false;
   bool _loadStarted = false;
+
+  SourceAutoResolveController? _autoResolve;
+  Timer? _autoResolveDelay;
+  bool _sourceOpening = false;
+  bool _playWhenResolved = false;
+  int _pendingUnit = 1;
+  CatalogueEntry? _pendingEntry;
 
   @override
   void initState() {
@@ -108,6 +132,8 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
         (NetworkAllowlist.isAniListId(widget.entry.id) ||
             NetworkAllowlist.isTmdbId(widget.entry.id))) {
       _loadBundle();
+    } else {
+      _startAutoResolve();
     }
   }
 
@@ -139,6 +165,291 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
       _bundleFailed = bundle == null;
       _syncEntryFromBundle();
     });
+    _startAutoResolve();
+  }
+
+  /// Starts the background sweep a moment after the page opens. The delay lets
+  /// the metadata bundle arrive and gives the viewer a chance to back out
+  /// before any provider is contacted; [dispose] cancels a pending sweep.
+  void _startAutoResolve() {
+    if (_autoResolve != null || _autoResolveDelay != null) return;
+    if (isReading) return;
+    final AppSettingsController settings = AppSettingsScope.of(context);
+    final SourceLibrary library = SourceLibrary(settings);
+    if (!library.autoResolveOnOpen) return;
+    final SourceAutoResolveController? controller = _newAutoResolveController();
+    if (controller == null) return;
+    _autoResolve = controller;
+    _autoResolveDelay = Timer(const Duration(milliseconds: 350), () {
+      _autoResolveDelay = null;
+      if (mounted) unawaited(controller.run());
+    });
+  }
+
+  /// Builds a resolver only when at least one installed source can be asked.
+  /// The background sweep and an explicit Play share this, so a title tap and
+  /// the page-open sweep always search the same source list.
+  SourceAutoResolveController? _newAutoResolveController() {
+    final AppSettingsController settings = AppSettingsScope.of(context);
+    final SourceLibrary library = SourceLibrary(settings);
+    final SourceAutoResolver resolver =
+        widget.autoResolver ?? SourceAutoResolver(library: library);
+    final SourceResolveRequest request = _resolveRequest();
+    if (resolver.candidates(request.kind).isEmpty) return null;
+    return SourceAutoResolveController(resolver: resolver, request: request)
+      ..addListener(_onAutoResolveChanged);
+  }
+
+  /// Play is an explicit request: it may search even when the automatic
+  /// on-open sweep is turned off in Settings.
+  SourceAutoResolveController? _resolverForPlay() {
+    final SourceAutoResolveController? existing = _autoResolve;
+    if (existing != null) return existing;
+    final SourceAutoResolveController? created = _newAutoResolveController();
+    if (created == null) return null;
+    setState(() => _autoResolve = created);
+    return created;
+  }
+
+  /// Resolves the requested episode, then opens it once a source matches.
+  /// There is deliberately no local-file fallback here: Play on a catalogue
+  /// title must never open the device picker.
+  void _requestPlay(int unit, CatalogueEntry target) {
+    final SourceAutoResolveController? ready = _autoResolve;
+    if (ready != null && ready.state.hasMatch) {
+      unawaited(_playMatchedSource(unit, target));
+      return;
+    }
+    final SourceAutoResolveController? controller = _resolverForPlay();
+    if (controller == null) {
+      unawaited(_showNoSourcesDialog());
+      return;
+    }
+    _pendingUnit = unit;
+    _pendingEntry = target;
+    _playWhenResolved = true;
+    _autoResolveDelay?.cancel();
+    _autoResolveDelay = null;
+    if (controller.state.isSearching) {
+      _snack('Searching installed sources — playback starts when one matches.');
+      return;
+    }
+    _snack('Searching installed sources for episode $unit…');
+    unawaited(controller.run());
+  }
+
+  /// The episode list only has the resolve callback; returning true keeps its
+  /// rows from falling back to a local file.
+  Future<bool> _requestPlayFromList(int unit, CatalogueEntry target) async {
+    _requestPlay(unit, target);
+    return true;
+  }
+
+  Future<void> _showNoSourcesDialog() async {
+    final SourceLibrary library = SourceLibrary(AppSettingsScope.of(context));
+    final List<SourceEntry> installed = library.installedSources
+        .where(
+          (SourceEntry source) =>
+              source.kind == SourceKind.streaming && !source.preview,
+        )
+        .toList(growable: false);
+    final bool needsDownload = installed.isNotEmpty &&
+        installed.any(
+          (SourceEntry source) =>
+              (library.extensionPath(source) ?? '').isEmpty,
+        );
+    final bool open = await showAppDialog(
+      context,
+      title: installed.isEmpty ? 'No source installed' : 'Source needs setup',
+      message: installed.isEmpty
+          ? 'Play needs a streaming source. Add a CloudStream extension in '
+              'Sources, then press Play again.'
+          : 'Your source is installed, but its extension file is not ready. '
+              'Open Sources and tap the source once to finish the download.',
+      confirmLabel: 'Open Sources',
+      cancelLabel: 'Not now',
+    );
+    if (!mounted || !open) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const ProvidersHubScreen(),
+      ),
+    );
+    if (!mounted || !needsDownload) return;
+    _snack('Tap the installed source in Sources to finish its download.');
+  }
+
+  Future<void> _showNoMatchDialog() async {
+    final bool retry = await showAppDialog(
+      context,
+      title: 'No source matched',
+      message: 'None of the installed sources found this title. Add another '
+          'source or try again.',
+      confirmLabel: 'Try again',
+      cancelLabel: 'Close',
+    );
+    if (!mounted || !retry) return;
+    _playWhenResolved = true;
+    unawaited(_autoResolve?.run() ?? Future<void>.value());
+  }
+
+  void _onAutoResolveChanged() {
+    if (!mounted) return;
+    setState(() {});
+    final SourceAutoResolveController? controller = _autoResolve;
+    if (!_playWhenResolved || controller == null) return;
+    final SourceAutoResolveState state = controller.state;
+    if (state.hasMatch) {
+      _playWhenResolved = false;
+      final int unit = _pendingUnit;
+      final CatalogueEntry target = _pendingEntry ?? entry;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_playMatchedSource(unit, target));
+      });
+    } else if (state.status == SourceAutoResolveStatus.failed) {
+      _playWhenResolved = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_showNoMatchDialog());
+      });
+    }
+  }
+
+  SourceResolveRequest _resolveRequest() {
+    final int? fallbackYear = entry.title.year > 0 ? entry.title.year : null;
+    final TmdbTitleDetails? tmdb = _bundle?.tmdb;
+    if (tmdb != null) {
+      final String date = tmdb.date;
+      final int? year =
+          date.length >= 4 ? int.tryParse(date.substring(0, 4)) : fallbackYear;
+      return SourceResolveRequest(
+        title: tmdb.title,
+        kind: SourceKind.streaming,
+        alternativeTitles: <String>[
+          if (tmdb.originalTitle != null) tmdb.originalTitle!,
+          entry.title.title,
+        ],
+        year: year,
+      );
+    }
+    final AniListMedia? media = _bundle?.media;
+    if (media != null) {
+      final String primary = media.title.preferred.isEmpty
+          ? entry.title.title
+          : media.title.preferred;
+      return SourceResolveRequest(
+        title: primary,
+        kind: SourceKind.streaming,
+        alternativeTitles: <String>[
+          if (media.title.romaji != null) media.title.romaji!,
+          if (media.title.english != null) media.title.english!,
+          if (media.title.native != null) media.title.native!,
+          ...media.synonyms,
+          entry.title.title,
+        ],
+        year: media.seasonYear ?? media.startDate?.year ?? fallbackYear,
+      );
+    }
+    return SourceResolveRequest(
+      title: entry.title.title,
+      kind: SourceKind.streaming,
+      year: fallbackYear,
+    );
+  }
+
+  /// Opens the matching source for [unit]. Returns false only when no match is
+  /// available yet; callers must not substitute a local file.
+  Future<bool> _playMatchedSource(int unit, CatalogueEntry target) async {
+    final SourceAutoMatch? match = _autoResolve?.state.match;
+    final ExtensionMedia? media = match?.media;
+    if (match == null || media == null) return false;
+    if (_sourceOpening) return true;
+    final ExtensionEpisode? episode = _episodeFor(media, unit);
+    if (episode == null) {
+      _snack('${match.result.name} has no episode $unit.');
+      return true;
+    }
+    setState(() => _sourceOpening = true);
+    try {
+      final String provider =
+          await (_autoResolve?.resolver.ensureReady(match.source) ??
+              Future<String>.value(match.provider));
+      if (!mounted) return true;
+      if (provider.isEmpty) {
+        _snack(
+          '${match.source.name} is installed but its extension is not ready. '
+          'Open Sources and tap the source once to finish installing it.',
+        );
+        return true;
+      }
+      final ExtensionLinks links = await ExtensionHost.links(
+        provider: provider,
+        data: episode.data,
+      );
+      if (!mounted) return true;
+      SourceLibrary(AppSettingsScope.of(context)).capabilities.recordLinks(
+            match.source,
+            links.links,
+            links.subtitles,
+          );
+      final List<ExtensionLink> playable = <ExtensionLink>[
+        for (final ExtensionLink link in links.links)
+          if (link.isPlayable) link,
+      ];
+      if (playable.isEmpty) {
+        _snack('No playable link for ${episode.name}.');
+        return true;
+      }
+      final List<PlaybackSource> sources = playbackSourcesFromLinks(playable);
+      final AppSettingsController settings = AppSettingsScope.of(context);
+      final String quality = PlayerSettings.defaultQuality(settings);
+      final String audio = PlayerSettings.defaultAudio(settings);
+      final int initial = PlaybackSource.bestMatchIndex(
+        sources,
+        quality: quality == 'Auto' ? null : quality,
+        audio: audio == 'Auto' ? null : audio,
+      );
+      final String title = media.episodes.length == 1
+          ? media.name
+          : '${episode.name} · ${media.name}';
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => LocalVideoPlayerScreen(
+            entry: target,
+            title: title,
+            sources: sources,
+            initialSourceIndex: initial < 0 ? 0 : initial,
+            subtitles: playbackSubtitlesFromLinks(links.subtitles),
+          ),
+        ),
+      );
+      return true;
+    } catch (error) {
+      if (mounted) {
+        _snack(
+          'Could not open ${match.source.name}: '
+          '${error.toString().replaceFirst('Exception: ', '')}',
+        );
+      }
+      return true;
+    } finally {
+      if (mounted) setState(() => _sourceOpening = false);
+    }
+  }
+
+  ExtensionEpisode? _episodeFor(ExtensionMedia media, int unit) {
+    for (final ExtensionEpisode episode in media.episodes) {
+      if (episode.episode == unit) return episode;
+    }
+    if (unit >= 1 && unit <= media.episodes.length) {
+      return media.episodes[unit - 1];
+    }
+    return media.episodes.length == 1 ? media.episodes.first : null;
+  }
+
+  int _resumeUnit(ProgressEntry? progress) {
+    final RegExpMatch? match =
+        RegExp(r'(\d+)\s*$').firstMatch(progress?.unit ?? '');
+    return int.tryParse(match?.group(1) ?? '') ?? 1;
   }
 
   void _onScroll() {
@@ -155,6 +466,10 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
 
   @override
   void dispose() {
+    _autoResolveDelay?.cancel();
+    _autoResolve
+      ?..removeListener(_onAutoResolveChanged)
+      ..dispose();
     _scroll
       ..removeListener(_onScroll)
       ..dispose();
@@ -204,14 +519,7 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
       );
       return;
     }
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => LocalVideoPlayerScreen(
-          entry: entry,
-          title: entry.title.title,
-        ),
-      ),
-    );
+    _requestPlay(_resumeUnit(resume), entry);
   }
 
   void _openDownload() {
@@ -385,6 +693,7 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
                     primaryIcon: isReading
                         ? Icons.menu_book_rounded
                         : Icons.play_arrow_rounded,
+                    primaryLoading: _playWhenResolved || _sourceOpening,
                     saved: saved,
                     onPrimary: _openPrimary,
                     onList: _toggleList,
@@ -400,6 +709,19 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
                       'Saved position: ${widget.resumeProgress!.unit} · '
                       '${(widget.resumeProgress!.percent * 100).round()}%',
                       style: AppText.caption.copyWith(color: palette.accent),
+                    ),
+                  ],
+                  if (!isReading && _autoResolve != null) ...<Widget>[
+                    const SizedBox(height: AppSpacing.x3),
+                    AnimatedBuilder(
+                      animation: _autoResolve!,
+                      builder: (BuildContext context, Widget? child) {
+                        return SourceAutoResolveCard(
+                          state: _autoResolve!.state,
+                          onRetry: () => unawaited(_autoResolve!.run()),
+                          onCancel: _autoResolve!.cancel,
+                        );
+                      },
                     ),
                   ],
                   if (!isReading) ...<Widget>[
@@ -504,6 +826,7 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
                       );
                     },
                     seasonLoader: widget.seasonLoader,
+                    onPlayMatched: _requestPlayFromList,
                   ),
                   const SizedBox(height: AppSpacing.x6),
                 ],
@@ -520,6 +843,7 @@ class _Actions extends StatelessWidget {
   const _Actions({
     required this.primaryLabel,
     required this.primaryIcon,
+    required this.primaryLoading,
     required this.saved,
     required this.onPrimary,
     required this.onList,
@@ -529,6 +853,7 @@ class _Actions extends StatelessWidget {
 
   final String primaryLabel;
   final IconData primaryIcon;
+  final bool primaryLoading;
   final bool saved;
   final VoidCallback onPrimary;
   final VoidCallback onList;
@@ -542,12 +867,18 @@ class _Actions extends StatelessWidget {
         Expanded(
           child: FilledButton.icon(
             key: const ValueKey<String>('detail-primary'),
-            onPressed: onPrimary,
+            onPressed: primaryLoading ? null : onPrimary,
             style: FilledButton.styleFrom(
               minimumSize: const Size(0, AppSizes.detailAction),
             ),
-            icon: Icon(primaryIcon, size: AppSizes.iconMedium),
-            label: Text(primaryLabel),
+            icon: primaryLoading
+                ? const SizedBox(
+                    width: AppSizes.iconMedium,
+                    height: AppSizes.iconMedium,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Icon(primaryIcon, size: AppSizes.iconMedium),
+            label: Text(primaryLoading ? 'Searching…' : primaryLabel),
           ),
         ),
         const SizedBox(width: AppSpacing.x2),
@@ -802,6 +1133,7 @@ class _TabBody extends StatelessWidget {
     required this.onPerson,
     required this.onRelated,
     this.seasonLoader,
+    this.onPlayMatched,
   });
 
   final int tab;
@@ -813,6 +1145,9 @@ class _TabBody extends StatelessWidget {
   final Future<TmdbSeasonDetails?> Function(String id, int seasonNumber)?
       seasonLoader;
 
+  /// Returns true when Auto Resolve opened the title from an installed source.
+  final Future<bool> Function(int unit, CatalogueEntry entry)? onPlayMatched;
+
   @override
   Widget build(BuildContext context) {
     switch (tab) {
@@ -823,6 +1158,7 @@ class _TabBody extends StatelessWidget {
           progress: progress,
           onRelated: onRelated,
           seasonLoader: seasonLoader,
+          onPlayMatched: onPlayMatched,
         );
       case 1:
         return _Cast(bundle: bundle, onPerson: onPerson);
@@ -895,6 +1231,7 @@ class _Episodes extends StatefulWidget {
     required this.progress,
     required this.onRelated,
     this.seasonLoader,
+    this.onPlayMatched,
   });
 
   final CatalogueEntry entry;
@@ -903,6 +1240,7 @@ class _Episodes extends StatefulWidget {
   final ValueChanged<CatalogueEntry> onRelated;
   final Future<TmdbSeasonDetails?> Function(String id, int seasonNumber)?
       seasonLoader;
+  final Future<bool> Function(int unit, CatalogueEntry entry)? onPlayMatched;
 
   @override
   State<_Episodes> createState() => _EpisodesState();
@@ -973,8 +1311,7 @@ class _EpisodesState extends State<_Episodes> {
     });
     final Future<TmdbSeasonDetails?> Function(String, int) loader =
         widget.seasonLoader ?? MetadataService.instance.tmdbSeason;
-    final TmdbSeasonDetails? season =
-        await loader(widget.entry.id, number);
+    final TmdbSeasonDetails? season = await loader(widget.entry.id, number);
     if (!mounted || _tmdbSeasonNumber != number) return;
     setState(() {
       _tmdbSeason = season;
@@ -1125,8 +1462,8 @@ class _EpisodesState extends State<_Episodes> {
               child: Text(
                 derived
                     ? 'Numbered from the known $label count (derived).'
-                    : 'Official episode listings from AniList. Playback stays a '
-                        'user-picked local file.',
+                    : 'Official episode listings from AniList. Play opens your '
+                        'installed sources.',
                 style: AppText.caption.copyWith(color: palette.textTertiary),
               ),
             ),
@@ -1148,7 +1485,7 @@ class _EpisodesState extends State<_Episodes> {
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
               key: const ValueKey<String>('detail-episodes-next'),
-              onPressed: () => _openUnit(widget.entry, nextUnwatched, label),
+              onPressed: () => _openUnit(widget.entry, nextUnwatched),
               icon: const Icon(Icons.play_circle_outline_rounded, size: 18),
               label: Text('Next unwatched · $label $nextUnwatched'),
             ),
@@ -1192,9 +1529,7 @@ class _EpisodesState extends State<_Episodes> {
             onExpand: () => setState(
               () => _expanded = _expanded == index + 1 ? null : index + 1,
             ),
-            onTap: derived
-                ? () => _openUnit(widget.entry, index + 1, label)
-                : null,
+            onTap: () => _openUnit(widget.entry, index + 1),
           ),
         if (count > _visible)
           Center(
@@ -1221,40 +1556,18 @@ class _EpisodesState extends State<_Episodes> {
     );
   }
 
-  /// CR-75: Movies & Series get metadata only from TMDB. A movie keeps one
-  /// explicit local-file entry; there is no stream, resolver or provider list.
+  /// CR-75: Movies & Series get metadata only from TMDB, while Play resolves
+  /// the title through the installed source list. There is no local-file entry.
   Widget _buildTmdbMovie(TmdbTitleDetails tmdb, AppPalette palette) {
-    final String? poster =
-        NetworkAllowlist.tmdbImage(tmdb.posterPath, size: 'w185')?.toString();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         Text('Movie', style: AppText.railTitle),
         const SizedBox(height: AppSpacing.x1),
         Text(
-          'TMDB supplies metadata and artwork only. Playback stays a video '
-          'file you already own.',
+          'Play asks your installed sources for this movie. TMDB supplies '
+          'metadata and artwork only; it never streams.',
           style: AppText.caption.copyWith(color: palette.textTertiary),
-        ),
-        const SizedBox(height: AppSpacing.x3),
-        _UnitCard(
-          key: const ValueKey<String>('detail-play-own-file'),
-          index: 1,
-          label: 'Movie',
-          title: 'Play your own file',
-          subtitle: 'Opens the local media picker',
-          imageUrl: poster,
-          progress: _progressFor('Movie', 1),
-          expanded: _expanded == 1,
-          description: 'Choose a video stored on this device. MOVEXA never '
-              'downloads or streams from TMDB.',
-          details: const <String>[
-            'Supported container and codec support depends on the device.',
-            'No direct-play repository, scraper or source catalogue is used.',
-          ],
-          onExpand: () =>
-              setState(() => _expanded = _expanded == 1 ? null : 1),
-          onTap: _openOwnFile,
         ),
       ],
     );
@@ -1392,8 +1705,8 @@ class _EpisodesState extends State<_Episodes> {
             ],
           ),
           Text(
-            'Official episode listings from TMDB. Playback stays a '
-            'user-picked local file.',
+            'Official episode listings from TMDB. Play asks your installed '
+            'sources.',
             style: AppText.caption.copyWith(color: palette.textTertiary),
           ),
           const SizedBox(height: AppSpacing.x2),
@@ -1425,13 +1738,12 @@ class _EpisodesState extends State<_Episodes> {
                   '${episodes[index].runtimeMinutes} min',
               ],
               onExpand: () => setState(
-                () => _expanded =
-                    _expanded == episodes[index].episodeNumber
-                        ? null
-                        : episodes[index].episodeNumber,
+                () => _expanded = _expanded == episodes[index].episodeNumber
+                    ? null
+                    : episodes[index].episodeNumber,
               ),
-              onTap: () =>
-                  _openUnit(widget.entry, episodes[index].episodeNumber, 'Episode'),
+              onTap: () => _openUnit(
+                  widget.entry, episodes[index].episodeNumber),
             ),
           if (episodes.length > _visible)
             Center(
@@ -1465,17 +1777,6 @@ class _EpisodesState extends State<_Episodes> {
         '${episode.voteAverage!.toStringAsFixed(1)} / 10',
     ];
     return parts.join(' · ');
-  }
-
-  void _openOwnFile() {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => LocalVideoPlayerScreen(
-          entry: widget.entry,
-          title: widget.entry.title.title,
-        ),
-      ),
-    );
   }
 
   String _subtitleFor({
@@ -1524,14 +1825,14 @@ class _EpisodesState extends State<_Episodes> {
       rows.add(
         reading
             ? 'Opens the local sample reader for chapter $unit.'
-            : 'Opens the local-file player for episode $unit.',
+            : 'Asks your installed sources for episode $unit.',
       );
     } else {
       final AniListStreamingEpisode episode = streaming[index];
       if (episode.site != null) rows.add('Listed on ${episode.site}');
       if (episode.title != null) rows.add(episode.title!);
       rows.add('AniList provides no per-episode synopsis for this listing.');
-      rows.add('MOVEXA opens the official page in your browser only.');
+      rows.add('Play asks your installed sources for episode $unit.');
     }
     return rows;
   }
@@ -1556,7 +1857,10 @@ class _EpisodesState extends State<_Episodes> {
     return progress.unit.startsWith('$label $index') ? progress : null;
   }
 
-  void _openUnit(CatalogueEntry entry, int unit, String label) {
+  Future<void> _openUnit(
+    CatalogueEntry entry,
+    int unit,
+  ) async {
     if (entry.contentType.isReading) {
       Navigator.of(context).push(
         MaterialPageRoute<void>(
@@ -1567,14 +1871,16 @@ class _EpisodesState extends State<_Episodes> {
       );
       return;
     }
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => LocalVideoPlayerScreen(
-          entry: entry,
-          title: '$label $unit · ${entry.title.title}',
-        ),
-      ),
-    );
+    if (widget.onPlayMatched != null) {
+      await widget.onPlayMatched!(unit, entry);
+      return;
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(content: Text('No source installed for this episode.')),
+      );
   }
 }
 
@@ -1713,7 +2019,9 @@ class _UnitCard extends StatelessWidget {
                     ),
                     if (onTap != null)
                       Icon(
-                        Icons.chevron_right_rounded,
+                        label == 'Episode'
+                            ? Icons.play_circle_outline_rounded
+                            : Icons.chevron_right_rounded,
                         color: palette.textTertiary,
                       ),
                   ],
@@ -2528,8 +2836,7 @@ class _DetailsState extends State<_Details> {
               .where((String value) => value.isNotEmpty)
               .join(' · '),
         ],
-      if (language.isNotEmpty)
-        <String>['Original language', language],
+      if (language.isNotEmpty) <String>['Original language', language],
       if (spoken.isNotEmpty) <String>['Languages', spoken.join(' · ')],
       if ((tmdb.certification ?? '').trim().isNotEmpty)
         <String>['Certification', tmdb.certification!],
@@ -2538,8 +2845,7 @@ class _DetailsState extends State<_Details> {
           'Score',
           '${tmdb.voteAverage!.toStringAsFixed(1)} / 10 · $votes votes',
         ],
-      if (tmdb.popularity != null)
-        <String>['Popularity', '${tmdb.popularity}'],
+      if (tmdb.popularity != null) <String>['Popularity', '${tmdb.popularity}'],
       <String>['Metadata', 'TMDB · cached on this device'],
     ];
   }
@@ -2553,82 +2859,87 @@ class _DetailsState extends State<_Details> {
     final List<List<String>> rows = tmdb != null
         ? _tmdbRows(tmdb)
         : <List<String>>[
-      <String>['Canonical ID', widget.entry.id],
-      <String>['Type', widget.entry.contentType.label],
-      <String>['Format', media?.format ?? widget.entry.title.type],
-      <String>[
-        'Year',
-        '${media?.seasonYear ?? media?.startDate?.year ?? widget.entry.title.year}'
-      ],
-      <String>[
-        'Status',
-        media?.status?.replaceAll('_', ' ').toLowerCase() ??
-            widget.entry.title.status,
-      ],
-      if (media?.episodes != null) <String>['Episodes', '${media!.episodes}'],
-      if (media?.chapters != null) <String>['Chapters', '${media!.chapters}'],
-      if (media?.volumes != null) <String>['Volumes', '${media!.volumes}'],
-      if (media?.duration != null)
-        <String>['Duration', '${media!.duration} min'],
-      if (media?.startDate?.label.isNotEmpty ?? false)
-        <String>[
-          'Aired',
-          <String>[
-            media!.startDate!.label,
-            if (media.endDate?.label.isNotEmpty ?? false) media.endDate!.label,
-          ].join(' – '),
-        ],
-      if (media?.season != null)
-        <String>[
-          'Season',
-          '${media!.season!.toLowerCase()} ${media.seasonYear ?? ''}'.trim(),
-        ],
-      if (media?.studios.isNotEmpty ?? false)
-        <String>[
-          'Studio',
-          media!.studios.map((AniListStudio s) => s.name).join(', '),
-        ],
-      if ((media?.source ?? widget.entry.title.source).isNotEmpty)
-        <String>[
-          'Source',
-          (media?.source ?? widget.entry.title.source)
-              .replaceAll('_', ' ')
-              .toLowerCase(),
-        ],
-      if (media?.countryOfOrigin != null)
-        <String>['Country', media!.countryOfOrigin!],
-      if ((media?.genres.isNotEmpty ?? false) ||
-          widget.entry.title.genres.isNotEmpty)
-        <String>[
-          'Genres',
-          (media?.genres.isNotEmpty ?? false
-                  ? media!.genres
-                  : widget.entry.title.genres)
-              .join(' · '),
-        ],
-      if (widget.entry.title.audio.isNotEmpty)
-        <String>['Audio', widget.entry.title.audio],
-      if (widget.entry.title.subtitles.isNotEmpty)
-        <String>['Subtitles', widget.entry.title.subtitles],
-      if (media?.rank != null) <String>['Rank', '#${media!.rank}'],
-      if (media?.averageScore != null)
-        <String>[
-          'Score',
-          '${(media!.averageScore! / 10).toStringAsFixed(1)} / 10',
-        ],
-      if (media?.popularity != null)
-        <String>['Popularity', '${media!.popularity}'],
-      if (media?.favourites != null)
-        <String>['Favourites', '${media!.favourites}'],
-      if (media?.synonyms.isNotEmpty ?? false)
-        <String>['Synonyms', media!.synonyms.join(' · ')],
-      <String>[
-        'Metadata',
-        NetworkAllowlist.isAniListId(widget.entry.id)
-            ? 'AniList · cached on this device'
-            : 'Local fixture · updated this session',
-      ],
-    ];
+            <String>['Canonical ID', widget.entry.id],
+            <String>['Type', widget.entry.contentType.label],
+            <String>['Format', media?.format ?? widget.entry.title.type],
+            <String>[
+              'Year',
+              '${media?.seasonYear ?? media?.startDate?.year ?? widget.entry.title.year}'
+            ],
+            <String>[
+              'Status',
+              media?.status?.replaceAll('_', ' ').toLowerCase() ??
+                  widget.entry.title.status,
+            ],
+            if (media?.episodes != null)
+              <String>['Episodes', '${media!.episodes}'],
+            if (media?.chapters != null)
+              <String>['Chapters', '${media!.chapters}'],
+            if (media?.volumes != null)
+              <String>['Volumes', '${media!.volumes}'],
+            if (media?.duration != null)
+              <String>['Duration', '${media!.duration} min'],
+            if (media?.startDate?.label.isNotEmpty ?? false)
+              <String>[
+                'Aired',
+                <String>[
+                  media!.startDate!.label,
+                  if (media.endDate?.label.isNotEmpty ?? false)
+                    media.endDate!.label,
+                ].join(' – '),
+              ],
+            if (media?.season != null)
+              <String>[
+                'Season',
+                '${media!.season!.toLowerCase()} ${media.seasonYear ?? ''}'
+                    .trim(),
+              ],
+            if (media?.studios.isNotEmpty ?? false)
+              <String>[
+                'Studio',
+                media!.studios.map((AniListStudio s) => s.name).join(', '),
+              ],
+            if ((media?.source ?? widget.entry.title.source).isNotEmpty)
+              <String>[
+                'Source',
+                (media?.source ?? widget.entry.title.source)
+                    .replaceAll('_', ' ')
+                    .toLowerCase(),
+              ],
+            if (media?.countryOfOrigin != null)
+              <String>['Country', media!.countryOfOrigin!],
+            if ((media?.genres.isNotEmpty ?? false) ||
+                widget.entry.title.genres.isNotEmpty)
+              <String>[
+                'Genres',
+                (media?.genres.isNotEmpty ?? false
+                        ? media!.genres
+                        : widget.entry.title.genres)
+                    .join(' · '),
+              ],
+            if (widget.entry.title.audio.isNotEmpty)
+              <String>['Audio', widget.entry.title.audio],
+            if (widget.entry.title.subtitles.isNotEmpty)
+              <String>['Subtitles', widget.entry.title.subtitles],
+            if (media?.rank != null) <String>['Rank', '#${media!.rank}'],
+            if (media?.averageScore != null)
+              <String>[
+                'Score',
+                '${(media!.averageScore! / 10).toStringAsFixed(1)} / 10',
+              ],
+            if (media?.popularity != null)
+              <String>['Popularity', '${media!.popularity}'],
+            if (media?.favourites != null)
+              <String>['Favourites', '${media!.favourites}'],
+            if (media?.synonyms.isNotEmpty ?? false)
+              <String>['Synonyms', media!.synonyms.join(' · ')],
+            <String>[
+              'Metadata',
+              NetworkAllowlist.isAniListId(widget.entry.id)
+                  ? 'AniList · cached on this device'
+                  : 'Local fixture · updated this session',
+            ],
+          ];
     final List<AniListTag> tags = media?.tags ?? const <AniListTag>[];
     final List<AniListTag> generalTags = tags
         .where((AniListTag tag) => !tag.isMediaSpoiler && !tag.isGeneralSpoiler)

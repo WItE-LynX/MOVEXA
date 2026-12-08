@@ -8,18 +8,79 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.os.BatteryManager
+import android.os.Bundle
+import android.util.Log
 import android.view.KeyEvent
 import android.view.WindowManager
-import io.flutter.embedding.android.FlutterActivity
+import androidx.appcompat.app.AppCompatActivity
+import com.lagradost.cloudstream3.CommonActivity
+import com.lynxd.movexa.extensions.CloudStreamHost
+import com.lynxd.movexa.extensions.CloudStreamSettingsActivity
+import io.flutter.embedding.android.FlutterEngineConfigurator
+import io.flutter.embedding.android.FlutterFragment
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.embedding.engine.plugins.util.GeneratedPluginRegister
 import io.flutter.plugin.common.MethodChannel
 
-class MainActivity : FlutterActivity() {
+/**
+ * Hosts Flutter in a [FlutterFragment] so this activity can be an
+ * [AppCompatActivity]. CloudStream plugins cast their load context to
+ * AppCompatActivity and keep it for later dialogs/settings; FlutterActivity
+ * cannot satisfy that cast, which is what blocked sources such as AnimePahe
+ * from running their Cloudflare flow.
+ */
+class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
     private var playerChannel: MethodChannel? = null
     private var volumeKeysEnabled = false
+    private lateinit var flutterFragment: FlutterFragment
+
+    private companion object {
+        private const val TAG = "MainActivity"
+        private const val TAG_FLUTTER = "flutter_fragment"
+        private const val NORMAL_THEME_META_DATA_KEY =
+            "io.flutter.embedding.android.NormalTheme"
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        switchLaunchThemeForNormalTheme()
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_main)
+
+        val existing =
+            supportFragmentManager.findFragmentByTag(TAG_FLUTTER) as? FlutterFragment
+        flutterFragment = existing ?: FlutterFragment.withNewEngine()
+            .shouldAttachEngineToActivity(true)
+            .shouldAutomaticallyHandleOnBackPressed(true)
+            .build<FlutterFragment>()
+            .also {
+                supportFragmentManager.beginTransaction()
+                    .add(R.id.flutter_container, it, TAG_FLUTTER)
+                    .commit()
+            }
+    }
+
+    /** Mirrors FlutterActivity's launch -> normal theme swap. */
+    private fun switchLaunchThemeForNormalTheme() {
+        try {
+            val activityInfo = packageManager.getActivityInfo(
+                componentName,
+                PackageManager.GET_META_DATA,
+            )
+            val normalThemeRID =
+                activityInfo.metaData?.getInt(NORMAL_THEME_META_DATA_KEY, -1) ?: -1
+            if (normalThemeRID != -1) setTheme(normalThemeRID)
+        } catch (error: Exception) {
+            Log.w(TAG, "Could not read NormalTheme meta-data", error)
+        }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
-        super.configureFlutterEngine(flutterEngine)
+        // FlutterFragment does not register generated plugins itself (that was
+        // FlutterActivity's job), so shared_preferences/path_provider and every
+        // other Flutter plugin would be missing without this call.
+        GeneratedPluginRegister.registerGeneratedPlugins(flutterEngine)
+        CloudStreamHost.init(applicationContext)
+        CommonActivity.setActivityInstance(this)
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "com.lynxd.movexa/device",
@@ -150,6 +211,222 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "com.lynxd.movexa/extensions",
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "install" -> {
+                    val url = call.argument<String>("url")
+                    if (url.isNullOrBlank()) {
+                        result.error("bad_arguments", "Missing extension URL", null)
+                        return@setMethodCallHandler
+                    }
+                    runExtension(result) {
+                        CloudStreamHost.install(
+                            url,
+                            call.argument<String>("sha256"),
+                            call.argument<String>("name"),
+                        )
+                    }
+                }
+                "load" -> {
+                    val path = call.argument<String>("path")
+                    if (path.isNullOrBlank()) {
+                        result.error("bad_arguments", "Missing extension path", null)
+                        return@setMethodCallHandler
+                    }
+                    runExtension(result) { CloudStreamHost.load(path) }
+                }
+                "providers" -> runExtension(result) { CloudStreamHost.providers() }
+                "search" -> {
+                    val provider = call.argument<String>("provider")
+                    val query = call.argument<String>("query")
+                    if (provider.isNullOrBlank() || query.isNullOrBlank()) {
+                        result.error("bad_arguments", "Missing provider or query", null)
+                        return@setMethodCallHandler
+                    }
+                    runExtension(result) { CloudStreamHost.search(provider, query) }
+                }
+                "searchStatus" -> {
+                    val provider = call.argument<String>("provider")
+                    val query = call.argument<String>("query")
+                    if (provider.isNullOrBlank() || query.isNullOrBlank()) {
+                        result.error("bad_arguments", "Missing provider or query", null)
+                        return@setMethodCallHandler
+                    }
+                    runExtension(result) {
+                        CloudStreamHost.searchWithStatus(provider, query)
+                    }
+                }
+                "hasPluginSettings" -> {
+                    val provider = call.argument<String>("provider")
+                    if (provider.isNullOrBlank()) {
+                        result.error("bad_arguments", "Missing provider", null)
+                        return@setMethodCallHandler
+                    }
+                    runExtension(result) { CloudStreamHost.hasSettings(provider) }
+                }
+                "openPluginSettings" -> {
+                    val provider = call.argument<String>("provider")
+                    if (provider.isNullOrBlank()) {
+                        result.error("bad_arguments", "Missing provider", null)
+                        return@setMethodCallHandler
+                    }
+                    runOnUiThread {
+                        try {
+                            startActivity(
+                                CloudStreamSettingsActivity.intent(this, provider),
+                            )
+                            result.success(true)
+                        } catch (error: Throwable) {
+                            result.error(
+                                "extension_error",
+                                error.message ?: error.javaClass.simpleName,
+                                null,
+                            )
+                        }
+                    }
+                }
+                "liveMainUrl" -> {
+                    val provider = call.argument<String>("provider")
+                    if (provider.isNullOrBlank()) {
+                        result.error("bad_arguments", "Missing provider", null)
+                        return@setMethodCallHandler
+                    }
+                    runExtension(result) { CloudStreamHost.liveMainUrl(provider) }
+                }
+                "resetPluginData" -> {
+                    val provider = call.argument<String>("provider")
+                    if (provider.isNullOrBlank()) {
+                        result.error("bad_arguments", "Missing provider", null)
+                        return@setMethodCallHandler
+                    }
+                    runExtension(result) { CloudStreamHost.resetPluginData(provider) }
+                }
+                "loadMedia" -> {
+                    val provider = call.argument<String>("provider")
+                    val url = call.argument<String>("url")
+                    if (provider.isNullOrBlank() || url.isNullOrBlank()) {
+                        result.error("bad_arguments", "Missing provider or title URL", null)
+                        return@setMethodCallHandler
+                    }
+                    runExtension(result) { CloudStreamHost.loadMedia(provider, url) }
+                }
+                "links" -> {
+                    val provider = call.argument<String>("provider")
+                    val data = call.argument<String>("data")
+                    if (provider.isNullOrBlank() || data.isNullOrBlank()) {
+                        result.error("bad_arguments", "Missing provider or episode data", null)
+                        return@setMethodCallHandler
+                    }
+                    val fast = call.argument<Boolean>("fast") == true
+                    runExtension(result) {
+                        CloudStreamHost.links(provider, data, fast)
+                    }
+                }
+                "pollLinks" -> {
+                    val provider = call.argument<String>("provider")
+                    val data = call.argument<String>("data")
+                    if (provider.isNullOrBlank() || data.isNullOrBlank()) {
+                        result.error("bad_arguments", "Missing provider or episode data", null)
+                        return@setMethodCallHandler
+                    }
+                    runExtension(result) { CloudStreamHost.pollLinks(provider, data) }
+                }
+                "cancelLinks" -> {
+                    val provider = call.argument<String>("provider")
+                    val data = call.argument<String>("data")
+                    if (provider.isNullOrBlank() || data.isNullOrBlank()) {
+                        result.error("bad_arguments", "Missing provider or episode data", null)
+                        return@setMethodCallHandler
+                    }
+                    runExtension(result) {
+                        CloudStreamHost.cancelLinks(provider, data)
+                        true
+                    }
+                }
+                "uninstall" -> {
+                    val path = call.argument<String>("path")
+                    if (path.isNullOrBlank()) {
+                        result.error("bad_arguments", "Missing extension path", null)
+                        return@setMethodCallHandler
+                    }
+                    runExtension(result) { CloudStreamHost.uninstall(path) }
+                }
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    private fun runExtension(result: MethodChannel.Result, block: () -> Any?) {
+        Thread {
+            try {
+                val value = block()
+                runOnUiThread { result.success(value) }
+            } catch (error: Throwable) {
+                runOnUiThread {
+                    result.error(
+                        "extension_error",
+                        error.message ?: error.javaClass.simpleName,
+                        null,
+                    )
+                }
+            }
+        }.start()
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        // The engine dies with this activity; channels are re-created by the
+        // next configureFlutterEngine call.
+    }
+
+    // FlutterActivity forwarded these callbacks internally. With a fragment
+    // host we must pass them down or Flutter misses lifecycle/permission/
+    // activity-result events.
+    override fun onPostResume() {
+        super.onPostResume()
+        flutterFragment.onPostResume()
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        flutterFragment.onRequestPermissionsResult(requestCode, permissions, grantResults)
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        flutterFragment.onTrimMemory(level)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        flutterFragment.onNewIntent(intent)
+        setIntent(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        CommonActivity.setActivityInstance(this)
+        CloudStreamHost.setActivity(this)
+    }
+
+    override fun onPause() {
+        CloudStreamHost.setActivity(null)
+        CommonActivity.setActivityInstance(null)
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        CloudStreamHost.setActivity(null)
+        if (CommonActivity.getActivity() === this) {
+            CommonActivity.setActivityInstance(null)
+        }
+        super.onDestroy()
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {

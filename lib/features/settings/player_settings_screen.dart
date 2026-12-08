@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../core/navigation/app_navigator.dart';
+import '../../core/navigation/app_route.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/page_scaffold.dart';
@@ -8,9 +10,10 @@ import '../player/player_settings.dart';
 
 /// S41 - Local video player settings (CR-43).
 ///
-/// Every row here is read by the local player. Picture-in-picture, background
-/// play, stream quality, data saver and language tracks are removed because a
-/// user-picked local file cannot provide them; they are not stored dead flags.
+/// Every row here is read by the local player. The player also opens resolved
+/// extension links, so the quality ladder, audio preference, MegaSkip and
+/// close confirmation are real controls. Picture-in-picture, background play
+/// and libass styling remain absent because this build cannot provide them.
 class PlayerSettingsScreen extends StatelessWidget {
   const PlayerSettingsScreen({super.key});
 
@@ -21,6 +24,11 @@ class PlayerSettingsScreen extends StatelessWidget {
     'player.seekStep',
     'player.defaultSpeed',
     'player.speedList',
+    'player.quality',
+    'player.audioLanguage',
+    'player.autoplayNext',
+    'player.closeConfirmation',
+    'player.megaSkip',
     'player.resumePrompt',
     'player.subtitleSize',
     'player.subtitleColour',
@@ -34,8 +42,23 @@ class PlayerSettingsScreen extends StatelessWidget {
     'player.showBattery',
     'player.showRemaining',
     'player.keepScreenOn',
+    'player.swipeSeek',
+    'player.hold2x',
+    'player.showQualityLabel',
+    'player.infoOverlay',
     'player.brightnessSensitivity',
     'player.volumeSensitivity',
+    'player.controlsTop',
+    'player.controlsLeft',
+    'player.controlsRight',
+    'player.seekButtons',
+    'player.seekbarStyle',
+    'player.nextEpisodePopup',
+    'player.nextEpisodeCountdown',
+    'player.info.source',
+    'player.info.format',
+    'player.info.speed',
+    'player.info.sleep',
   ];
 
   @override
@@ -59,8 +82,9 @@ class PlayerSettingsScreen extends StatelessWidget {
         ),
         children: <Widget>[
           const InfoBanner(
-            message: 'These values apply to the local player. Play opens the '
-                'Android system picker; only the file you choose is played.',
+            message: 'These values apply to the player: local files you pick '
+                'with the Android picker, and stream links resolved by an '
+                'installed extension.',
           ),
           const SettingsSectionLabel('Playback'),
           SettingsCard(
@@ -130,6 +154,91 @@ class PlayerSettingsScreen extends StatelessWidget {
                 value: pref('player.speedList', 'Standard'),
                 onChanged: (String value) =>
                     settings.setPrefString('player.speedList', value),
+              ),
+              _SegmentedPref(
+                keyName: 'player-quality',
+                title: 'Default quality',
+                subtitle: 'Auto-resolve and “Play best source” target',
+                options: const <String>[
+                  'Auto',
+                  '1080p',
+                  '720p',
+                  '480p',
+                  '360p',
+                ],
+                value: pref('player.quality', 'Auto'),
+                onChanged: (String value) =>
+                    settings.setPrefString('player.quality', value),
+              ),
+              _SegmentedPref(
+                keyName: 'player-audio-language',
+                title: 'Default audio',
+                subtitle: 'Preferred language for extension sources',
+                options: const <String>[
+                  'Auto',
+                  'Original',
+                  'English',
+                  'Hindi',
+                  'Japanese',
+                ],
+                value: pref('player.audioLanguage', 'Auto'),
+                onChanged: (String value) =>
+                    settings.setPrefString('player.audioLanguage', value),
+              ),
+              SettingsSwitchTile(
+                key: const ValueKey<String>('player-autoplay-next'),
+                icon: Icons.skip_next_rounded,
+                title: 'Autoplay next episode',
+                subtitle: 'Start the next episode when one is available',
+                value: flag('player.autoplayNext', true),
+                onChanged: (bool value) =>
+                    settings.setPrefBool('player.autoplayNext', value),
+              ),
+              SettingsSwitchTile(
+                key: const ValueKey<String>('player-next-popup'),
+                icon: Icons.upcoming_outlined,
+                title: 'Up Next countdown',
+                subtitle: 'Show the next episode card before it starts',
+                value: flag('player.nextEpisodePopup', true),
+                onChanged: (bool value) =>
+                    settings.setPrefBool('player.nextEpisodePopup', value),
+              ),
+              _SliderPref(
+                keyName: 'player-next-countdown',
+                title: 'Up Next wait',
+                subtitle: 'Seconds before the next episode starts',
+                value: settings
+                    .getPref<double>('player.nextEpisodeCountdown', 6)
+                    .clamp(3, 30),
+                min: 3,
+                max: 30,
+                divisions: 27,
+                label: (double value) => '${value.round()} s',
+                onChanged: (double value) => settings.setPrefDouble(
+                  'player.nextEpisodeCountdown',
+                  value,
+                ),
+              ),
+              SettingsSwitchTile(
+                key: const ValueKey<String>('player-close-confirmation'),
+                icon: Icons.exit_to_app_rounded,
+                title: 'Close confirmation',
+                subtitle: 'Press back twice to leave the player',
+                value: flag('player.closeConfirmation', true),
+                onChanged: (bool value) =>
+                    settings.setPrefBool('player.closeConfirmation', value),
+              ),
+              _SliderPref(
+                keyName: 'player-mega-skip',
+                title: 'MegaSkip duration',
+                subtitle: 'Jump distance of the + button in the player',
+                value: settings.getPref<double>('player.megaSkip', 90),
+                min: 5,
+                max: 180,
+                divisions: 35,
+                label: (double value) => '+${value.round()} s',
+                onChanged: (double value) =>
+                    settings.setPrefDouble('player.megaSkip', value),
               ),
               SettingsSwitchTile(
                 key: const ValueKey<String>('player-resume-prompt'),
@@ -208,6 +317,32 @@ class PlayerSettingsScreen extends StatelessWidget {
           const SettingsSectionLabel('Picture & controls'),
           SettingsCard(
             children: <Widget>[
+              SettingsTile(
+                key: const ValueKey<String>('player-controls-editor'),
+                icon: Icons.tune_rounded,
+                title: 'Player controls',
+                subtitle: 'Arrange the top, left and right buttons',
+                onTap: () =>
+                    AppNavigator.push(context, AppRoute.s46PlayerControls),
+              ),
+              _SegmentedPref(
+                keyName: 'player-seekbar-style',
+                title: 'Seek bar style',
+                subtitle: 'Normal slider or the three-ribbon wavy bar',
+                options: const <String>['Normal', 'Wavy'],
+                value: pref('player.seekbarStyle', 'Normal'),
+                onChanged: (String value) =>
+                    settings.setPrefString('player.seekbarStyle', value),
+              ),
+              SettingsSwitchTile(
+                key: const ValueKey<String>('player-seek-buttons'),
+                icon: Icons.replay_10_rounded,
+                title: 'Skip buttons',
+                subtitle: '10-second back and forward around Play',
+                value: flag('player.seekButtons', true),
+                onChanged: (bool value) =>
+                    settings.setPrefBool('player.seekButtons', value),
+              ),
               _SegmentedPref(
                 keyName: 'player-aspect',
                 title: 'Aspect mode',
@@ -260,6 +395,60 @@ class PlayerSettingsScreen extends StatelessWidget {
                     settings.setPrefBool('player.showRemaining', value),
               ),
               SettingsSwitchTile(
+                key: const ValueKey<String>('player-show-quality-label'),
+                icon: Icons.hd_outlined,
+                title: 'Show quality label',
+                subtitle: '1080p · HLS chip on the picture',
+                value: flag('player.showQualityLabel', true),
+                onChanged: (bool value) =>
+                    settings.setPrefBool('player.showQualityLabel', value),
+              ),
+              SettingsSwitchTile(
+                key: const ValueKey<String>('player-info-overlay'),
+                icon: Icons.info_outline_rounded,
+                title: 'Player info overlay',
+                subtitle: 'Source, format, audio and speed while playing',
+                value: flag('player.infoOverlay', false),
+                onChanged: (bool value) =>
+                    settings.setPrefBool('player.infoOverlay', value),
+              ),
+              SettingsSwitchTile(
+                key: const ValueKey<String>('player-info-source'),
+                icon: Icons.dns_outlined,
+                title: 'Overlay · source name',
+                subtitle: 'Which mirror is playing',
+                value: flag('player.info.source', true),
+                onChanged: (bool value) =>
+                    settings.setPrefBool('player.info.source', value),
+              ),
+              SettingsSwitchTile(
+                key: const ValueKey<String>('player-info-format'),
+                icon: Icons.memory_rounded,
+                title: 'Overlay · format & audio',
+                subtitle: 'Container, quality and audio track',
+                value: flag('player.info.format', true),
+                onChanged: (bool value) =>
+                    settings.setPrefBool('player.info.format', value),
+              ),
+              SettingsSwitchTile(
+                key: const ValueKey<String>('player-info-speed'),
+                icon: Icons.speed_rounded,
+                title: 'Overlay · speed',
+                subtitle: 'Current playback speed',
+                value: flag('player.info.speed', true),
+                onChanged: (bool value) =>
+                    settings.setPrefBool('player.info.speed', value),
+              ),
+              SettingsSwitchTile(
+                key: const ValueKey<String>('player-info-sleep'),
+                icon: Icons.bedtime_outlined,
+                title: 'Overlay · sleep timer',
+                subtitle: 'Remaining sleep time while armed',
+                value: flag('player.info.sleep', true),
+                onChanged: (bool value) =>
+                    settings.setPrefBool('player.info.sleep', value),
+              ),
+              SettingsSwitchTile(
                 key: const ValueKey<String>('player-keep-screen-on'),
                 icon: Icons.light_mode_outlined,
                 title: 'Keep screen on',
@@ -267,6 +456,29 @@ class PlayerSettingsScreen extends StatelessWidget {
                 value: flag('player.keepScreenOn', true),
                 onChanged: (bool value) =>
                     settings.setPrefBool('player.keepScreenOn', value),
+              ),
+            ],
+          ),
+          const SettingsSectionLabel('Gestures'),
+          SettingsCard(
+            children: <Widget>[
+              SettingsSwitchTile(
+                key: const ValueKey<String>('player-swipe-seek'),
+                icon: Icons.swap_horiz_rounded,
+                title: 'Swipe to seek',
+                subtitle: 'Drag sideways to scrub through the video',
+                value: flag('player.swipeSeek', true),
+                onChanged: (bool value) =>
+                    settings.setPrefBool('player.swipeSeek', value),
+              ),
+              SettingsSwitchTile(
+                key: const ValueKey<String>('player-hold-2x'),
+                icon: Icons.fast_forward_rounded,
+                title: 'Hold for 2× speed',
+                subtitle: 'Keep a finger on the picture to speed up',
+                value: flag('player.hold2x', true),
+                onChanged: (bool value) =>
+                    settings.setPrefBool('player.hold2x', value),
               ),
             ],
           ),
@@ -310,9 +522,10 @@ class PlayerSettingsScreen extends StatelessWidget {
             message: 'Video player settings return to their defaults.',
           ),
           Text(
-            'Local files have no source quality ladder, picture-in-picture, '
-            'background audio or alternate language tracks, so those rows are '
-            'not part of this build.',
+            'Picture-in-picture, background audio, decoder overrides and '
+            'styled ASS subtitles are not part of this build. Extension links '
+            'add the Sources, Quality, Audio and Subtitle sheets inside the '
+            'player.',
             style: AppText.caption.copyWith(color: palette.textTertiary),
           ),
         ],
@@ -347,8 +560,7 @@ class _SubtitlePreview extends StatelessWidget {
       alignment: PlayerSettings.subtitlePosition(settings) ==
               SubtitlePosition.top
           ? Alignment.topCenter
-          : PlayerSettings.subtitlePosition(settings) ==
-                  SubtitlePosition.lower
+          : PlayerSettings.subtitlePosition(settings) == SubtitlePosition.lower
               ? Alignment.bottomCenter
               : Alignment.center,
       padding: const EdgeInsets.all(AppSpacing.x4),

@@ -11,7 +11,7 @@ import 'metadata_provider.dart';
 import 'tmdb_models.dart';
 
 /// AniList implementation of [MetadataProvider]. Only metadata is fetched;
-/// playback remains a user-picked local file.
+/// playback resolves through the installed source list.
 class AniListProvider implements MetadataProvider {
   AniListProvider(this.client);
 

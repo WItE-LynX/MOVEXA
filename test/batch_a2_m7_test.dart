@@ -51,6 +51,15 @@ void main() {
       expect(PlayerSettings.keepScreenOn(settings), isTrue);
       expect(PlayerSettings.brightnessSensitivity(settings), 0.5);
       expect(PlayerSettings.volumeSensitivity(settings), 0.5);
+      expect(PlayerSettings.swipeSeek(settings), isTrue);
+      expect(PlayerSettings.holdSpeed(settings), isTrue);
+      expect(PlayerSettings.defaultQuality(settings), 'Auto');
+      expect(PlayerSettings.defaultAudio(settings), 'Auto');
+      expect(PlayerSettings.autoplayNext(settings), isTrue);
+      expect(PlayerSettings.closeConfirmation(settings), isTrue);
+      expect(PlayerSettings.megaSkipSeconds(settings), 90);
+      expect(PlayerSettings.showQualityLabel(settings), isTrue);
+      expect(PlayerSettings.infoOverlay(settings), isFalse);
     });
 
     test('every stored player value reaches its typed consumer', () async {
@@ -270,7 +279,7 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
-    testWidgets('the local player starts at the system picker scaffold',
+    testWidgets('the player without a source never opens a file picker',
         (WidgetTester tester) async {
       usePhoneSize(tester);
       final AppSettingsController settings = await testSettings();
@@ -280,13 +289,13 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.byKey(const ValueKey<String>('local-player-picker')),
+        find.byKey(const ValueKey<String>('local-player-no-source')),
         findsOneWidget,
       );
-      expect(find.text('Play a local video'), findsOneWidget);
-      expect(find.text('Choose video file'), findsOneWidget);
-      expect(find.textContaining('Nothing is uploaded'), findsOneWidget);
-      expect(find.textContaining('provider'), findsNothing);
+      expect(find.text('No video source'), findsOneWidget);
+      expect(find.text('Choose video file'), findsNothing);
+      expect(find.byKey(const ValueKey<String>('local-player-picker')),
+          findsNothing);
 
       await tester.pumpWidget(const SizedBox.shrink());
     });

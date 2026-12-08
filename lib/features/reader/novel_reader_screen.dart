@@ -195,18 +195,36 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
   }
 
   void _cycleTheme(AppSettingsController settings) {
-    final ReaderTheme next = switch (settings.novelTheme) {
-      ReaderTheme.dark => ReaderTheme.sepia,
-      ReaderTheme.sepia => ReaderTheme.light,
-      ReaderTheme.light => ReaderTheme.dark,
-    };
-    settings.setNovelTheme(next);
+    final List<ReaderTheme> themes = ReaderTheme.values;
+    final int next = (themes.indexOf(settings.novelTheme) + 1) % themes.length;
+    settings.setNovelTheme(themes[next]);
     setState(() {});
   }
 
   String _chapterTitle(int chapter) {
     return MockReader
         .chapterTitles[(chapter - 1) % MockReader.chapterTitles.length];
+  }
+
+  static final RegExp _rtlCharacters = RegExp(
+    r'[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]',
+  );
+
+  TextDirection _textDirection(AppSettingsController settings) {
+    final String preference = settings.getPref<String>(
+      'reader.novel.textDirection',
+      'Auto',
+    );
+    if (preference == 'Right to left') return TextDirection.rtl;
+    if (preference == 'Left to right') return TextDirection.ltr;
+    final String text = <String>[
+      for (int index = 0; index < 7; index++)
+        MockReader.novelParagraphs[
+            (index + _chapter - 1) % MockReader.novelParagraphs.length],
+    ].join(' ');
+    return _rtlCharacters.hasMatch(text)
+        ? TextDirection.rtl
+        : TextDirection.ltr;
   }
 
   TextStyle _bodyStyle(
@@ -232,6 +250,7 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
     AppSettingsController settings,
     Color ink,
     String text,
+    TextDirection direction,
   ) {
     final bool indent =
         settings.getPref<bool>('reader.novel.firstLineIndent', false);
@@ -240,8 +259,9 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
     return TextParagraph(
       text: indent ? '\u3000\u3000$text' : text,
       style: _bodyStyle(settings, ink),
-      align: justify ? TextAlign.justify : TextAlign.left,
+      align: justify ? TextAlign.justify : TextAlign.start,
       spacing: settings.getPref<double>('reader.novel.paragraphSpacing', 0.8),
+      direction: direction,
     );
   }
 
@@ -250,25 +270,20 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
     final AppSettingsController settings = AppSettingsScope.of(context);
     _settings = settings;
     final ReaderTheme theme = settings.novelTheme;
-    final Color surface = switch (theme) {
-      ReaderTheme.dark => AppColors.readerDarkBg,
-      ReaderTheme.sepia => AppColors.readerSepiaBg,
-      ReaderTheme.light => AppColors.readerLightBg,
-    };
-    final Color ink = switch (theme) {
-      ReaderTheme.dark => AppColors.textPrimary,
-      ReaderTheme.sepia => AppColors.readerSepiaText,
-      ReaderTheme.light => AppColors.readerLightText,
-    };
+    final Color surface = theme.background;
+    final Color ink = theme.foreground;
     final double fontSize = settings.novelFontSize;
-    final double margins =
-        settings.getPref<double>('reader.novel.margins', 28);
+    final double margins = settings.getPref<double>('reader.novel.margins', 28);
     final String orientation =
         settings.getPref<String>('reader.novel.orientation', 'Landscape');
+    final bool fullscreen =
+        settings.getPref<bool>('reader.novel.fullscreen', true);
+    final TextDirection direction = _textDirection(settings);
     final bool paged = _pagedMode;
 
     return FullscreenLandscape(
       mode: orientation,
+      fullscreen: fullscreen,
       child: Scaffold(
         key: const ValueKey<String>('novel-reader'),
         backgroundColor: surface,
@@ -280,8 +295,20 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
                   behavior: HitTestBehavior.translucent,
                   onTap: () => setState(() => _chrome = !_chrome),
                   child: paged
-                      ? _pagedBody(settings, ink, margins, fontSize)
-                      : _scrollBody(settings, ink, margins, fontSize),
+                      ? _pagedBody(
+                          settings,
+                          ink,
+                          margins,
+                          fontSize,
+                          direction,
+                        )
+                      : _scrollBody(
+                          settings,
+                          ink,
+                          margins,
+                          fontSize,
+                          direction,
+                        ),
                 ),
               ),
               _NovelChrome(
@@ -301,7 +328,10 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
                   onTheme: () => _cycleTheme(settings),
                   themeLabel: switch (theme) {
                     ReaderTheme.dark => 'Dark',
+                    ReaderTheme.black => 'Black',
                     ReaderTheme.sepia => 'Sepia',
+                    ReaderTheme.gray => 'Gray',
+                    ReaderTheme.paper => 'Paper',
                     ReaderTheme.light => 'Light',
                   },
                 ),
@@ -318,6 +348,7 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
     Color ink,
     double margins,
     double fontSize,
+    TextDirection direction,
   ) {
     return NotificationListener<ScrollNotification>(
       onNotification: (ScrollNotification notification) {
@@ -344,7 +375,7 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
             constraints: const BoxConstraints(
               maxWidth: AppSizes.readerMaxWidth,
             ),
-            child: _chapterColumn(settings, ink, fontSize),
+            child: _chapterColumn(settings, ink, fontSize, direction),
           ),
         ),
       ),
@@ -356,6 +387,7 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
     Color ink,
     double margins,
     double fontSize,
+    TextDirection direction,
   ) {
     final int pages = (7 / _paragraphsPerPage).ceil();
     return PageView.builder(
@@ -372,7 +404,7 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
       itemBuilder: (BuildContext context, int page) {
         final int start = page * _paragraphsPerPage;
         final int end = (start + _paragraphsPerPage).clamp(0, 7);
-        return SingleChildScrollView(
+        final Widget content = SingleChildScrollView(
           padding: EdgeInsets.fromLTRB(
             margins,
             AppSpacing.x8,
@@ -390,6 +422,7 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
                   if (page == 0) ...<Widget>[
                     Text(
                       'CHAPTER $_chapter',
+                      textDirection: direction,
                       style: AppText.readerChapter.copyWith(
                         color: ink.withValues(alpha: 0.60),
                       ),
@@ -397,6 +430,7 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
                     const SizedBox(height: AppSpacing.x2),
                     Text(
                       _chapterTitle(_chapter),
+                      textDirection: direction,
                       style: _bodyStyle(settings, ink, heading: true),
                     ),
                     const SizedBox(height: AppSpacing.x5),
@@ -407,11 +441,55 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
                       ink,
                       MockReader.novelParagraphs[
                           index % MockReader.novelParagraphs.length],
+                      direction,
                     ).build(fontSize),
                   if (page == pages - 1) _endCard(ink),
                 ],
               ),
             ),
+          ),
+        );
+        return _paperPageTurn(page, content);
+      },
+    );
+  }
+
+  /// A light page-fold effect while dragging between novel pages. Off keeps
+  /// the plain PageView slide; on tilts the incoming page around its spine.
+  Widget _paperPageTurn(int page, Widget child) {
+    final bool enabled =
+        _settings?.getPref<bool>('reader.novel.pageTurn', true) ?? true;
+    if (!enabled) return child;
+    return AnimatedBuilder(
+      animation: _paged,
+      child: child,
+      builder: (BuildContext context, Widget? child) {
+        if (!_paged.hasClients) return child!;
+        final double current = _paged.page ?? _pageIndex.toDouble();
+        final double delta = (page - current).clamp(-1.0, 1.0);
+        if (delta.abs() < 0.001) return child!;
+        final double angle = -delta * 0.32;
+        final Alignment alignment =
+            delta > 0 ? Alignment.centerLeft : Alignment.centerRight;
+        return Transform(
+          alignment: alignment,
+          transform: Matrix4.identity()
+            ..setEntry(3, 2, 0.0012)
+            ..rotateY(angle),
+          child: Stack(
+            fit: StackFit.passthrough,
+            children: <Widget>[
+              child!,
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: ColoredBox(
+                    color: Colors.black.withValues(
+                      alpha: 0.18 * delta.abs(),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         );
       },
@@ -422,12 +500,14 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
     AppSettingsController settings,
     Color ink,
     double fontSize,
+    TextDirection direction,
   ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         Text(
           'CHAPTER $_chapter',
+          textDirection: direction,
           style: AppText.readerChapter.copyWith(
             color: ink.withValues(alpha: 0.60),
           ),
@@ -435,6 +515,7 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
         const SizedBox(height: AppSpacing.x2),
         Text(
           _chapterTitle(_chapter),
+          textDirection: direction,
           style: _bodyStyle(settings, ink, heading: true),
         ),
         const SizedBox(height: AppSpacing.x5),
@@ -444,6 +525,7 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
             ink,
             MockReader.novelParagraphs[
                 (index + _chapter - 1) % MockReader.novelParagraphs.length],
+            direction,
           ).build(fontSize),
         const SizedBox(height: AppSpacing.x4),
         _endCard(ink),
@@ -495,17 +577,24 @@ class TextParagraph {
     required this.style,
     required this.align,
     required this.spacing,
+    this.direction = TextDirection.ltr,
   });
 
   final String text;
   final TextStyle style;
   final TextAlign align;
   final double spacing;
+  final TextDirection direction;
 
   Widget build(double fontSize) {
     return Padding(
       padding: EdgeInsets.only(bottom: fontSize * spacing),
-      child: Text(text, textAlign: align, style: style),
+      child: Text(
+        text,
+        textAlign: align,
+        textDirection: direction,
+        style: style,
+      ),
     );
   }
 }

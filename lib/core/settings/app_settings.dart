@@ -97,9 +97,16 @@ enum MangaDirection { vertical, leftToRight, rightToLeft }
 
 enum ReaderFit { width, height, original }
 
-enum ReaderTheme { dark, sepia, light }
+enum ReaderTheme { dark, black, sepia, gray, paper, light }
 
-enum TapAction { previousPage, nextPage, toggleControls }
+enum TapAction {
+  previousPage,
+  nextPage,
+  previousChapter,
+  nextChapter,
+  toggleControls,
+  none,
+}
 
 /// CR-13 motion presets. The system reduce-motion setting still wins.
 enum AppAnimationStyle {
@@ -1223,6 +1230,26 @@ class AppSettingsController extends ChangeNotifier {
       'player.keepScreenOn',
       'player.brightnessSensitivity',
       'player.volumeSensitivity',
+      'player.swipeSeek',
+      'player.hold2x',
+      'player.quality',
+      'player.audioLanguage',
+      'player.autoplayNext',
+      'player.closeConfirmation',
+      'player.megaSkip',
+      'player.showQualityLabel',
+      'player.infoOverlay',
+      'player.info.source',
+      'player.info.format',
+      'player.info.speed',
+      'player.info.sleep',
+      'player.nextEpisodePopup',
+      'player.nextEpisodeCountdown',
+      'player.seekButtons',
+      'player.seekbarStyle',
+      'player.controlsTop',
+      'player.controlsLeft',
+      'player.controlsRight',
       'app.startupType',
       'app.startTab',
       'app.startTab.last',
@@ -2992,8 +3019,14 @@ extension ReaderThemeColors on ReaderTheme {
     switch (this) {
       case ReaderTheme.dark:
         return AppColors.readerDarkBg;
+      case ReaderTheme.black:
+        return AppColors.readerBlackBg;
       case ReaderTheme.sepia:
         return AppColors.readerSepiaBg;
+      case ReaderTheme.gray:
+        return AppColors.readerGrayBg;
+      case ReaderTheme.paper:
+        return AppColors.readerPaperBg;
       case ReaderTheme.light:
         return AppColors.readerLightBg;
     }
@@ -3003,8 +3036,14 @@ extension ReaderThemeColors on ReaderTheme {
     switch (this) {
       case ReaderTheme.dark:
         return AppColors.textPrimary;
+      case ReaderTheme.black:
+        return AppColors.readerBlackText;
       case ReaderTheme.sepia:
         return AppColors.readerSepiaText;
+      case ReaderTheme.gray:
+        return AppColors.readerGrayText;
+      case ReaderTheme.paper:
+        return AppColors.readerPaperText;
       case ReaderTheme.light:
         return AppColors.readerLightText;
     }

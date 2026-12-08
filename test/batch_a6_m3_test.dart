@@ -451,7 +451,7 @@ void main() {
   });
 
   group('CR-75 title page sections', () {
-    testWidgets('movie shows one local-file entry and the TMDB footer',
+    testWidgets('movie uses installed sources and keeps the TMDB footer',
         (WidgetTester tester) async {
       usePhoneSize(tester);
       final AppSettingsController settings = await testSettings();
@@ -469,9 +469,13 @@ void main() {
 
       expect(
         find.byKey(const ValueKey<String>('detail-play-own-file')),
+        findsNothing,
+      );
+      expect(find.text('Play your own file'), findsNothing);
+      expect(
+        find.textContaining('Play asks your installed sources'),
         findsOneWidget,
       );
-      expect(find.text('Play your own file'), findsOneWidget);
       expect(find.text('Official trailer available'), findsOneWidget);
       expect(
         find.byKey(const ValueKey<String>('hero-trailer-play')),

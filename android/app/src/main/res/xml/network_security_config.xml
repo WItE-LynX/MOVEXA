@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  CloudStream extensions are third-party sources. Many still publish plain
+  HTTP media URLs, so cleartext is permitted for extension playback and
+  downloads. All MOVEXA-owned endpoints (metadata, repositories, DoH) use
+  HTTPS and are unaffected.
+-->
 <network-security-config>
-    <base-config cleartextTrafficPermitted="false" />
+    <base-config cleartextTrafficPermitted="true" />
 </network-security-config>

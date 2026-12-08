@@ -2,6 +2,9 @@ allprojects {
     repositories {
         google()
         mavenCentral()
+        // CloudStream's extension API is published on JitPack. The host
+        // consumes the GPL-3.0 library AAR; see docs/EXTENSION_HOST.md.
+        maven { url "https://jitpack.io" }
     }
 }
 

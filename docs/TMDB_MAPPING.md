@@ -174,9 +174,10 @@ Unknown or missing certification is hidden rather than assumed safe.
   `GET /3/tv/{id}/season/{season_number}`; each episode shows its still,
   number, name, air date, runtime and overview. Episode stills use the same
   `image.tmdb.org` allowlist. Missing episode fields stay hidden.
-- A movie shows one `Play your own file` entry that opens the local media
-  picker. There is no stream, resolver, scraper, provider list or direct-play
-  repository for either movies or series.
+- A movie uses the same Play action as a series: the requested title is
+  resolved through installed sources. TMDB itself never streams, scrapes or
+  provides a direct-play repository. There is no local media picker entry on
+  the title page.
 - Cast comes from `credits.cast`: actor name plus the character they play.
   TMDB has no dub track data, so no voice/language selector is shown for these
   titles.

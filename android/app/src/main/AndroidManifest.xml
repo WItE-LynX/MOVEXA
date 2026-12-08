@@ -36,6 +36,11 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".extensions.CloudStreamSettingsActivity"
+            android:exported="false"
+            android:theme="@style/Theme.MovexaPluginSettings" />
+
         <activity-alias
             android:name=".LauncherX"
             android:enabled="true"

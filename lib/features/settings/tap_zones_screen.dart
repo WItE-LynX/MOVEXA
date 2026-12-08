@@ -10,7 +10,10 @@ class TapZonesScreen extends StatelessWidget {
   static const Map<TapAction, String> _labels = <TapAction, String>{
     TapAction.previousPage: 'Previous page',
     TapAction.nextPage: 'Next page',
+    TapAction.previousChapter: 'Previous chapter',
+    TapAction.nextChapter: 'Next chapter',
     TapAction.toggleControls: 'Toggle controls',
+    TapAction.none: 'Do nothing',
   };
 
   static String labelFor(TapAction action) => _labels[action]!;
@@ -30,8 +33,8 @@ class TapZonesScreen extends StatelessWidget {
           'to next page.',
       children: <Widget>[
         const InfoBanner(
-          message: 'Choose what a tap does in each third of the reader. The '
-              'diagram is a preview; the reader arrives in a later phase.',
+          message: 'Choose what a tap does in each third of the manga reader. '
+              'The diagram shows the current layout.',
         ),
         if (conflict)
           const InfoBanner(
@@ -93,8 +96,8 @@ class TapZonesScreen extends StatelessWidget {
           onChanged: settings.setTapAction,
         ),
         Text(
-          'Tap zones swap under right-to-left reading in the later reader '
-          'phase. No page is turned in this build.',
+          'Zones swap under right-to-left reading. A tap in the manga reader '
+          'runs the action shown above.',
           style: AppText.caption.copyWith(color: palette.textTertiary),
         ),
       ],

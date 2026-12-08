@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:movexa/core/settings/app_settings.dart';
+import 'package:movexa/features/settings/metadata_settings_screen.dart';
 import 'package:movexa/features/settings/settings_screen.dart';
 import 'package:movexa/features/sources/ecosystem_sources_screen.dart';
 import 'package:movexa/features/sources/providers_hub_screen.dart';
 import 'package:movexa/features/sources/source_health_screen.dart';
+import 'package:movexa/features/sources/source_library.dart';
+import 'package:movexa/features/sources/source_models.dart';
 import 'package:movexa/features/sources/source_network.dart';
 import 'package:movexa/features/sources/source_priority_screen.dart';
 import 'package:movexa/features/sources/sources_screen.dart';
@@ -62,7 +65,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Providers'), findsOneWidget);
-    expect(find.text('2 enabled'), findsOneWidget);
+    expect(find.text('0 enabled'), findsOneWidget);
     expect(find.text('Source Priority'), findsOneWidget);
     expect(find.text('Source health'), findsOneWidget);
 
@@ -120,7 +123,7 @@ void main() {
     await tester.pumpWidget(testApp(const ProvidersHubScreen(), settings));
     await tester.pumpAndSettle();
 
-    expect(find.text('2 sources ready'), findsOneWidget);
+    expect(find.text('0 sources ready'), findsOneWidget);
     expect(find.text('MOVEXA'), findsOneWidget);
     expect(find.text('Mangayomi'), findsOneWidget);
 
@@ -184,12 +187,29 @@ void main() {
       (WidgetTester tester) async {
     usePhoneSize(tester);
     final AppSettingsController settings = await testSettings();
+    final SourceLibrary library = SourceLibrary(settings);
+    final SourceRepo repo = library.addRemoteRepo(
+      'mangayomi',
+      url: 'https://example.com/index.json',
+      kind: SourceKind.streaming,
+      draft: _fakeRepo,
+    );
+    for (final SourceEntry source in repo.sources) {
+      library.setSourceInstalled(source, true);
+    }
+
     await tester.pumpWidget(testApp(const SourcePriorityScreen(), settings));
     await tester.pumpAndSettle();
 
     expect(find.text('Try the top 10 sources'), findsOneWidget);
-    expect(find.text('TMDB'), findsOneWidget);
-    expect(find.text('AniList'), findsOneWidget);
+    expect(find.text('Sample Streaming Source 1'), findsOneWidget);
+    expect(find.text('Sample Streaming Source 2'), findsOneWidget);
+
+    // Smart priority is on by default and disables manual drag handles.
+    await tester.tap(
+      find.byKey(const ValueKey<String>('priority-smart-switch')),
+    );
+    await tester.pumpAndSettle();
 
     final Rect slider = tester.getRect(
       find.byKey(const ValueKey<String>('priority-slider')),
@@ -212,31 +232,95 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       settings.getPref<String>('sources.priority', ''),
-      startsWith('movexa-anilist'),
+      startsWith(repo.sources[1].id),
     );
 
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('Source health simulates a test and uninstalls dead sources',
+  testWidgets('Source health tests only installed repo sources',
       (WidgetTester tester) async {
     usePhoneSize(tester);
     final AppSettingsController settings = await testSettings();
+    final SourceLibrary library = SourceLibrary(settings);
+    final SourceRepo repo = library.addRemoteRepo(
+      'mangayomi',
+      url: 'https://example.com/index.json',
+      kind: SourceKind.streaming,
+      draft: _fakeRepo,
+    );
+    for (final SourceEntry source in repo.sources) {
+      library.setSourceInstalled(source, true);
+    }
+
     await tester.pumpWidget(testApp(const SourceHealthScreen(), settings));
     await tester.pumpAndSettle();
 
-    expect(find.text('TMDB'), findsOneWidget);
-    expect(find.text('AniList'), findsOneWidget);
-    expect(find.textContaining('2 sources tested'), findsOneWidget);
-    expect(find.textContaining('2 healthy'), findsOneWidget);
+    expect(find.text('Sample Streaming Source 1'), findsOneWidget);
+    expect(find.text('Sample Streaming Source 2'), findsOneWidget);
+    expect(find.textContaining('3 sources tested'), findsOneWidget);
+    expect(find.text('TMDB'), findsNothing);
+    expect(find.text('AniList'), findsNothing);
 
     await tester.tap(
       find.byKey(const ValueKey<String>('source-health-run')),
     );
     await tester.pump();
-    expect(find.textContaining('Testing 2 sources'), findsOneWidget);
+    expect(find.textContaining('Testing 3 sources'), findsOneWidget);
     await tester.pumpAndSettle();
-    expect(find.textContaining('2 sources tested'), findsOneWidget);
+    expect(find.textContaining('3 sources tested'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Metadata settings are separate from source providers',
+      (WidgetTester tester) async {
+    usePhoneSize(tester);
+    final AppSettingsController settings = await testSettings();
+    await tester.pumpWidget(testApp(const MetadataSettingsScreen(), settings));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey<String>('metadata-settings-screen')),
+      findsOneWidget,
+    );
+    expect(find.text('MOVIE & TV'), findsOneWidget);
+    expect(find.text('ANIME, MANGA & NOVEL'), findsOneWidget);
+    expect(find.text('TMDB'), findsOneWidget);
+    expect(find.text('AniList'), findsOneWidget);
+    await tester.dragUntilVisible(
+      find.textContaining('never supplies playback links'),
+      find.byType(ListView),
+      const Offset(0, -200),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('never supplies playback links'),
+      findsOneWidget,
+    );
+    expect(find.text('Providers'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Settings opens Metadata and Sources as separate surfaces',
+      (WidgetTester tester) async {
+    usePhoneSize(tester);
+    final AppSettingsController settings = await testSettings();
+    await tester.pumpWidget(testApp(const SettingsScreen(), settings));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('settings-search')),
+      'metadata',
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Metadata').first);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey<String>('metadata-settings-screen')),
+      findsOneWidget,
+    );
 
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -277,6 +361,14 @@ void main() {
       (WidgetTester tester) async {
     usePhoneSize(tester);
     final AppSettingsController settings = await testSettings();
+    final SourceLibrary library = SourceLibrary(settings);
+    final SourceRepo repo = library.addRemoteRepo(
+      'movexa',
+      url: 'https://example.com/index.json',
+      kind: SourceKind.streaming,
+      draft: _fakeRepo,
+    );
+    library.setSourceInstalled(repo.sources.first, true);
     await tester.pumpWidget(
       testApp(
         const EcosystemSourcesScreen(ecosystemId: 'mangayomi'),
@@ -308,7 +400,9 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.tap(
-      find.byKey(const ValueKey<String>('source-filter-movexa-tmdb')),
+      find.byKey(
+        ValueKey<String>('source-filter-${repo.sources.first.id}'),
+      ),
     );
     await tester.pumpAndSettle();
     expect(find.text('Source preferences'), findsOneWidget);
@@ -319,14 +413,20 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(
-      settings.getPref<String>('sources.pref.movexa-tmdb.quality', ''),
+      settings.getPref<String>(
+        'sources.pref.${repo.sources.first.id}.quality',
+        '',
+      ),
       '720p',
     );
 
     await tester.tap(find.byKey(const ValueKey<String>('source-pref-reset')));
     await tester.pumpAndSettle();
     expect(
-      settings.getPref<String>('sources.pref.movexa-tmdb.quality', 'Auto'),
+      settings.getPref<String>(
+        'sources.pref.${repo.sources.first.id}.quality',
+        'Auto',
+      ),
       'Auto',
     );
 

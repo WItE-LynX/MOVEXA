@@ -4,8 +4,8 @@ import 'dart:io';
 
 /// A source entry read from a remote repository manifest.
 ///
-/// Only metadata is read. Extension binaries (`.cs3`, APK, JS) are never
-/// downloaded, installed or executed by this app.
+/// The repository's extension URL and checksum are recorded, but nothing is
+/// downloaded or executed until the user installs that source.
 class RemoteSourceDraft {
   const RemoteSourceDraft({
     required this.name,
@@ -14,6 +14,9 @@ class RemoteSourceDraft {
     this.description,
     this.domain,
     this.iconUrl,
+    this.pluginUrl,
+    this.fileHash,
+    this.internalName,
     this.nsfw = false,
   });
 
@@ -23,6 +26,14 @@ class RemoteSourceDraft {
   final String? description;
   final String? domain;
   final String? iconUrl;
+
+  /// Direct extension binary listed by the repository (for CloudStream this
+  /// is the `.cs3` URL). Null for manifest-only repositories.
+  final String? pluginUrl;
+
+  /// Optional `sha256-...` checksum published by the repository.
+  final String? fileHash;
+  final String? internalName;
   final bool nsfw;
 }
 
@@ -146,6 +157,9 @@ RemoteRepoDraft buildRemoteRepoFromPlugins(
         description: description,
         domain: sourceUrl == null ? null : Uri.tryParse(sourceUrl)?.host,
         iconUrl: iconUrl,
+        pluginUrl: sourceUrl,
+        fileHash: _text(raw['fileHash']),
+        internalName: _text(raw['internalName']),
         nsfw: raw['nsfw'] == true,
       ),
     );

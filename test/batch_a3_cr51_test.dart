@@ -406,6 +406,37 @@ void main() {
       );
     });
 
+    testWidgets('official AniList episode rows start source playback',
+        (WidgetTester tester) async {
+      usePhoneSize(tester);
+      final AppSettingsController settings = await testSettings();
+      final AniListMedia primary = media(episodes: 2);
+      await tester.pumpWidget(
+        testApp(
+          TitleDetailScreen(
+            entry: entryFor(primary),
+            metadataBundle: bundle(primary),
+          ),
+          settings,
+        ),
+      );
+      await tester.pumpAndSettle();
+      final Finder row = find.byKey(
+        const ValueKey<String>('detail-unit-1'),
+      );
+      await tester.scrollUntilVisible(
+        row,
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+
+      expect(find.text('No source installed'), findsOneWidget);
+      expect(find.textContaining('browser only'), findsNothing);
+    });
+
     testWidgets('local languages and chapter rows come from catalogue data',
         (WidgetTester tester) async {
       usePhoneSize(tester);

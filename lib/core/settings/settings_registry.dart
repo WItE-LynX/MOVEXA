@@ -76,6 +76,51 @@ class SettingsRegistry {
     SettingSpec(
         'player.volumeSensitivity', 'Volume sensitivity', SettingStatus.wired,
         surface: 'Local player'),
+    SettingSpec('player.swipeSeek', 'Swipe to seek', SettingStatus.wired,
+        surface: 'Extension player'),
+    SettingSpec('player.hold2x', 'Hold for 2× speed', SettingStatus.wired,
+        surface: 'Extension player'),
+    SettingSpec('player.quality', 'Default quality', SettingStatus.wired,
+        surface: 'Extension player'),
+    SettingSpec('player.audioLanguage', 'Default audio', SettingStatus.wired,
+        surface: 'Extension player'),
+    SettingSpec('player.autoplayNext', 'Autoplay next', SettingStatus.wired,
+        surface: 'Extension player'),
+    SettingSpec(
+        'player.closeConfirmation', 'Close confirmation', SettingStatus.wired,
+        surface: 'Extension player'),
+    SettingSpec('player.megaSkip', 'MegaSkip duration', SettingStatus.wired,
+        surface: 'Extension player'),
+    SettingSpec(
+        'player.showQualityLabel', 'Show quality label', SettingStatus.wired,
+        surface: 'Extension player'),
+    SettingSpec(
+        'player.infoOverlay', 'Player info overlay', SettingStatus.wired,
+        surface: 'Extension player'),
+    SettingSpec('player.info.source', 'Overlay source', SettingStatus.wired,
+        surface: 'Extension player'),
+    SettingSpec('player.info.format', 'Overlay format', SettingStatus.wired,
+        surface: 'Extension player'),
+    SettingSpec('player.info.speed', 'Overlay speed', SettingStatus.wired,
+        surface: 'Extension player'),
+    SettingSpec('player.info.sleep', 'Overlay sleep', SettingStatus.wired,
+        surface: 'Extension player'),
+    SettingSpec(
+        'player.nextEpisodePopup', 'Up Next countdown', SettingStatus.wired,
+        surface: 'Extension player'),
+    SettingSpec(
+        'player.nextEpisodeCountdown', 'Up Next wait', SettingStatus.wired,
+        surface: 'Extension player'),
+    SettingSpec('player.seekButtons', 'Skip buttons', SettingStatus.wired,
+        surface: 'Local player'),
+    SettingSpec('player.seekbarStyle', 'Seek bar style', SettingStatus.wired,
+        surface: 'Local player'),
+    SettingSpec('player.controlsTop', 'Top bar controls', SettingStatus.wired,
+        surface: 'Local player'),
+    SettingSpec('player.controlsLeft', 'Left controls', SettingStatus.wired,
+        surface: 'Local player'),
+    SettingSpec('player.controlsRight', 'Right controls', SettingStatus.wired,
+        surface: 'Local player'),
     SettingSpec('player.skipIntro', 'Skip intro', SettingStatus.removed,
         surface: 'Not shipped', note: 'A local file has no intro markers.'),
     SettingSpec(
@@ -86,12 +131,6 @@ class SettingsRegistry {
     SettingSpec(
         'player.skipOutroSeconds', 'Outro length', SettingStatus.removed,
         surface: 'Not shipped'),
-    SettingSpec('player.autoplayNext', 'Autoplay next', SettingStatus.removed,
-        surface: 'Not shipped',
-        note: 'The next file is not known until the user picks it.'),
-    SettingSpec('player.audioLanguage', 'Default audio', SettingStatus.removed,
-        surface: 'Not shipped',
-        note: 'video_player exposes no local track selection.'),
     SettingSpec(
         'player.subtitleLanguage', 'Default subtitles', SettingStatus.removed,
         surface: 'Not shipped'),
@@ -101,8 +140,6 @@ class SettingsRegistry {
     SettingSpec(
         'player.backgroundPlay', 'Background play', SettingStatus.removed,
         surface: 'Not shipped'),
-    SettingSpec('player.quality', 'Stream quality', SettingStatus.removed,
-        surface: 'Not shipped', note: 'There is no stream or provider source.'),
     SettingSpec('player.dataSaver', 'Data saver', SettingStatus.removed,
         surface: 'Not shipped', note: 'Local playback never uses mobile data.'),
 
@@ -130,10 +167,10 @@ class SettingsRegistry {
     SettingSpec(
         'reader.manga.brightness', 'Brightness override', SettingStatus.wired,
         surface: 'Manga reader'),
-    SettingSpec('reader.manga.grayscale', 'Grayscale', SettingStatus.wired,
-        surface: 'Manga reader'),
-    SettingSpec('reader.manga.invert', 'Invert colours', SettingStatus.wired,
-        surface: 'Manga reader'),
+    SettingSpec('reader.manga.grayscale', 'Grayscale', SettingStatus.removed,
+        surface: 'Not shipped', note: 'Replaced by the Colour filter preset.'),
+    SettingSpec('reader.manga.invert', 'Invert colours', SettingStatus.removed,
+        surface: 'Not shipped', note: 'Replaced by the Colour filter preset.'),
     SettingSpec(
         'reader.manga.doubleTapZoom', 'Double-tap zoom', SettingStatus.wired,
         surface: 'Manga reader'),
@@ -146,20 +183,27 @@ class SettingsRegistry {
         note: 'PageView supplies one slide transition.'),
     SettingSpec('reader.manga.layout', 'Page layout', SettingStatus.removed,
         surface: 'Not shipped',
-        note: 'The local sample reader is single-page only.'),
+        note: 'Replaced by the Double-page landscape switch.'),
     SettingSpec('reader.manga.zoomStart', 'Zoom start', SettingStatus.removed,
         surface: 'Not shipped'),
+    SettingSpec('reader.manga.cropBorders', 'Crop borders', SettingStatus.wired,
+        surface: 'Manga reader', note: 'Zooms in to trim narrow page margins.'),
     SettingSpec(
-        'reader.manga.cropBorders', 'Crop borders', SettingStatus.removed,
-        surface: 'Not shipped'),
+        'reader.manga.colourFilter', 'Colour filter', SettingStatus.wired,
+        surface: 'Manga reader'),
+    SettingSpec('reader.manga.doublePageLandscape', 'Double-page landscape',
+        SettingStatus.wired,
+        surface: 'Manga reader'),
     SettingSpec(
-        'reader.manga.colourFilter', 'Colour filter', SettingStatus.removed,
-        surface: 'Not shipped'),
+        'reader.manga.fullscreen', 'Manga fullscreen', SettingStatus.wired,
+        surface: 'Manga reader'),
     SettingSpec('reader.manga.systemBars', 'System bars', SettingStatus.removed,
-        surface: 'Not shipped', note: 'Readers use immersive sticky chrome.'),
+        surface: 'Not shipped', note: 'Replaced by the Fullscreen switch.'),
     SettingSpec(
         'reader.manga.preloadCount', 'Preload pages', SettingStatus.removed,
-        surface: 'Not shipped', note: 'Pages are bundled local samples.'),
+        surface: 'Not shipped',
+        note: 'Pages are generated local samples; there is no network '
+            'pipeline to warm.'),
     SettingSpec('reader.manga.dataSaver', 'Data saver', SettingStatus.removed,
         surface: 'Not shipped'),
     SettingSpec('reader.manga.autoScrollSpeed', 'Manga auto-scroll',
@@ -208,9 +252,23 @@ class SettingsRegistry {
         SettingStatus.wired,
         surface: 'Novel reader'),
     SettingSpec(
-        'reader.novel.pageTurn', 'Page-turn animation', SettingStatus.removed,
-        surface: 'Not shipped',
-        note: 'PageView supplies one slide transition.'),
+        'reader.novel.textDirection', 'Text direction', SettingStatus.wired,
+        surface: 'Novel reader'),
+    SettingSpec(
+        'reader.novel.fullscreen', 'Novel fullscreen', SettingStatus.wired,
+        surface: 'Novel reader'),
+    SettingSpec(
+        'reader.novel.pageTurn', 'Page-turn animation', SettingStatus.wired,
+        surface: 'Novel reader',
+        note: 'Folds the incoming page in paged mode.'),
+
+    // Sources ----------------------------------------------------------------
+    SettingSpec('sources.autoResolveOnOpen', 'Auto Resolve on open',
+        SettingStatus.wired,
+        surface: 'Title detail'),
+    SettingSpec(
+        'sources.smartPriority', 'Smart source priority', SettingStatus.wired,
+        surface: 'Source Priority'),
 
     // App --------------------------------------------------------------------
     SettingSpec('app.startupType', 'Default content type', SettingStatus.wired,

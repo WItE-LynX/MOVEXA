@@ -105,8 +105,36 @@ android {
             )
         }
     }
+
+    packaging {
+        resources {
+            excludes += [
+                "META-INF/versions/9/OSGI-INF/MANIFEST.MF",
+                "META-INF/versions/**/OSGI-INF/MANIFEST.MF",
+            ]
+        }
+    }
 }
 
 flutter {
     source "../.."
+}
+
+dependencies {
+    // AppCompat + Material are required at runtime because CloudStream plugins
+    // cast the Context they are loaded with to AppCompatActivity and show
+    // Material dialogs/settings fragments on it.
+    implementation("androidx.appcompat:appcompat:1.7.0")
+    implementation("com.google.android.material:material:1.12.0")
+    // CloudStream 3 extension API (GPL-3.0). The JVM variant is used because
+    // the Android AAR currently requires compileSdk 37; the JVM jar carries the
+    // same common API classes and runs on Android's ART runtime.
+    implementation("com.github.recloudstream.cloudstream:library-jvm:master-SNAPSHOT")
+    // Jackson is on the runtime classpath transitively (CloudStream's settings
+    // mapper), but with runtime scope only — compileOnly exposes it so our
+    // DataStore shim can use the same mapper without packaging a duplicate.
+    compileOnly("com.fasterxml.jackson.module:jackson-module-kotlin:2.13.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
+    implementation("com.squareup.okhttp3:okhttp-dnsoverhttps:5.3.2")
+    implementation("com.github.Blatzar:NiceHttp:0.4.18")
 }

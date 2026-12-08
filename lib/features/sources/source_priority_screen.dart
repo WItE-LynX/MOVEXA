@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/page_scaffold.dart';
+import 'source_capabilities.dart';
 import 'source_library.dart';
 import 'source_models.dart';
 import 'source_widgets.dart';
@@ -26,7 +27,7 @@ class _SourcePriorityScreenState extends State<SourcePriorityScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _library = SourceLibrary(AppSettingsScope.of(context));
-    final List<SourceEntry> next = _library.prioritySources;
+    final List<SourceEntry> next = _library.resolveSources;
     final List<String> currentIds =
         _sources.map((SourceEntry source) => source.id).toList();
     final List<String> nextIds =
@@ -37,6 +38,7 @@ class _SourcePriorityScreenState extends State<SourcePriorityScreen> {
   }
 
   void _reorder(int oldIndex, int newIndex) {
+    if (_library.smartPriority) return;
     setState(() {
       final SourceEntry source = _sources.removeAt(oldIndex);
       _sources.insert(newIndex, source);
@@ -59,6 +61,7 @@ class _SourcePriorityScreenState extends State<SourcePriorityScreen> {
       );
     }
     final int limit = _library.priorityLimit;
+    final bool smart = _library.smartPriority;
     return AppPageScaffold(
       title: 'Source Priority',
       bodyKey: const ValueKey<String>('source-priority-scroll'),
@@ -75,6 +78,16 @@ class _SourcePriorityScreenState extends State<SourcePriorityScreen> {
         header: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
+            _SmartPriorityCard(
+              smart: smart,
+              onChanged: (bool value) {
+                setState(() {
+                  _library.setSmartPriority(value);
+                  _sources = _library.resolveSources;
+                });
+              },
+            ),
+            const SizedBox(height: AppSpacing.x3),
             _PriorityLimitCard(
               limit: limit,
               onChanged: (int value) {
@@ -87,8 +100,13 @@ class _SourcePriorityScreenState extends State<SourcePriorityScreen> {
         footer: Padding(
           padding: const EdgeInsets.only(top: AppSpacing.x4),
           child: Text(
-            'Auto Resolve tries them in order and stops at the first one that '
-            'has the title. Fewer means Play starts sooner when nothing has it.',
+            smart
+                ? 'Smart priority puts the source with the most observed audio '
+                    'and subtitle languages first. Play a source once so '
+                    'MOVEXA can measure it.'
+                : 'Auto Resolve tries them in order and stops at the first one '
+                    'that has the title. Fewer means Play starts sooner when '
+                    'nothing has it.',
             textAlign: TextAlign.center,
             style: AppText.caption.copyWith(
               color: palette.textTertiary,
@@ -108,14 +126,78 @@ class _SourcePriorityScreenState extends State<SourcePriorityScreen> {
                 index: index,
                 library: _library,
                 dimmed: belowLimit,
+                smart: smart,
               ),
               if (index == limit - 1 && _sources.length > limit)
                 _ThresholdLine(
                   key: const ValueKey<String>('priority-threshold'),
+                  smart: smart,
                 ),
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+class _SmartPriorityCard extends StatelessWidget {
+  const _SmartPriorityCard({required this.smart, required this.onChanged});
+
+  final bool smart;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    return Container(
+      key: const ValueKey<String>('priority-smart-card'),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.x4,
+        AppSpacing.x4,
+        AppSpacing.x4,
+        AppSpacing.x3,
+      ),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(
+          color:
+              smart ? palette.accent.withValues(alpha: 0.35) : palette.divider,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Icon(
+                Icons.auto_awesome_rounded,
+                size: 20,
+                color: smart ? palette.accent : palette.textSecondary,
+              ),
+              const SizedBox(width: AppSpacing.x2),
+              Expanded(
+                child: Text('Smart priority', style: AppText.rowTitle),
+              ),
+              Switch(
+                key: const ValueKey<String>('priority-smart-switch'),
+                value: smart,
+                onChanged: onChanged,
+              ),
+            ],
+          ),
+          Text(
+            'Rank installed sources by the audio and subtitle languages they '
+            'were seen offering. Sources with the most language choices move '
+            'to the top and Auto Resolve tries them first. Unmeasured sources '
+            'keep their manual position.',
+            style: AppText.caption.copyWith(
+              color: palette.textSecondary,
+              height: 1.45,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -214,18 +296,22 @@ class _PriorityRow extends StatelessWidget {
     required this.index,
     required this.library,
     required this.dimmed,
+    required this.smart,
   });
 
   final SourceEntry source;
   final int index;
   final SourceLibrary library;
   final bool dimmed;
+  final bool smart;
 
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
     final SourceRepo? repo = library.repoById(source.repoId);
     final String repoName = repo?.name ?? source.repoId;
+    final SourceCapability capability = library.capabilities.read(source);
+    final bool best = smart && index == 0 && capability.measured;
     return Opacity(
       opacity: dimmed ? 0.55 : 1,
       child: Container(
@@ -239,7 +325,10 @@ class _PriorityRow extends StatelessWidget {
         decoration: BoxDecoration(
           color: palette.surface,
           borderRadius: BorderRadius.circular(AppRadius.card),
-          border: Border.all(color: palette.divider),
+          border: Border.all(
+            color:
+                best ? palette.accent.withValues(alpha: 0.45) : palette.divider,
+          ),
         ),
         child: Row(
           children: <Widget>[
@@ -249,35 +338,76 @@ class _PriorityRow extends StatelessWidget {
                 '${index + 1}',
                 textAlign: TextAlign.center,
                 style: AppText.rowTitle.copyWith(
-                  color: palette.textSecondary,
+                  color: best ? palette.accent : palette.textSecondary,
                   fontWeight: FontWeight.w600,
                 ),
               ),
             ),
-            ReorderableDragStartListener(
-              index: index,
-              child: Padding(
+            if (smart)
+              Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: AppSpacing.x1,
                   vertical: AppSpacing.x2,
                 ),
                 child: Icon(
-                  Icons.drag_indicator_rounded,
+                  best
+                      ? Icons.workspace_premium_rounded
+                      : Icons.auto_awesome_rounded,
                   size: 20,
-                  color: palette.textTertiary,
+                  color: best ? palette.accent : palette.textTertiary,
+                ),
+              )
+            else
+              ReorderableDragStartListener(
+                index: index,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.x1,
+                    vertical: AppSpacing.x2,
+                  ),
+                  child: Icon(
+                    Icons.drag_indicator_rounded,
+                    size: 20,
+                    color: palette.textTertiary,
+                  ),
                 ),
               ),
-            ),
             const SizedBox(width: AppSpacing.x2),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Text(
-                    source.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppText.rowTitle,
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Text(
+                          source.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.rowTitle,
+                        ),
+                      ),
+                      if (best) ...<Widget>[
+                        const SizedBox(width: AppSpacing.x2),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: palette.accent.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            'Best languages',
+                            style: AppText.caption.copyWith(
+                              color: palette.accent,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                   const SizedBox(height: 1),
                   Text(
@@ -286,6 +416,17 @@ class _PriorityRow extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: AppText.caption.copyWith(
                       color: palette.textTertiary,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    _capabilityLine(capability),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.caption.copyWith(
+                      color: capability.measured
+                          ? palette.textSecondary
+                          : palette.textTertiary,
                     ),
                   ),
                   if (source.plays > 0) ...<Widget>[
@@ -305,10 +446,25 @@ class _PriorityRow extends StatelessWidget {
       ),
     );
   }
+
+  static String _capabilityLine(SourceCapability capability) {
+    if (!capability.measured) return 'Not measured yet · play once to rank';
+    final List<String> parts = <String>[
+      if (capability.audioLanguages.isNotEmpty)
+        '${capability.audioLanguages.length} audio',
+      if (capability.subtitleLanguages.isNotEmpty)
+        '${capability.subtitleLanguages.length} subtitle',
+      if (capability.dubEpisodes > 0) 'dub',
+      if (capability.subEpisodes > 0) '${capability.subEpisodes} sub eps',
+    ];
+    return parts.isEmpty ? 'Measured' : parts.join(' · ');
+  }
 }
 
 class _ThresholdLine extends StatelessWidget {
-  const _ThresholdLine({super.key});
+  const _ThresholdLine({super.key, required this.smart});
+
+  final bool smart;
 
   @override
   Widget build(BuildContext context) {
@@ -329,7 +485,9 @@ class _ThresholdLine extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x2),
             child: Text(
-              'Auto Resolve stops here · drag one up to use it',
+              smart
+                  ? 'Auto Resolve stops here · turn Smart priority off to drag'
+                  : 'Auto Resolve stops here · drag one up to use it',
               textAlign: TextAlign.center,
               style: AppText.caption.copyWith(
                 color: palette.accent,

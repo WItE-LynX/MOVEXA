@@ -1,21 +1,22 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../core/content/content_type.dart';
-import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/app_dialog.dart';
 import '../../core/ui/content_widgets.dart';
 import '../../core/ui/page_scaffold.dart';
 import '../../core/ui/settings_widgets.dart';
 import '../../core/ui/state_views.dart';
-import '../catalogue/data/mock_catalogue.dart';
-import '../catalogue/data/mock_library.dart';
+import '../downloads/download_service.dart';
+import '../player/local_video_player_screen.dart';
 
 /// S07 - Downloads.
 ///
-/// Local shell only: no network download starts and no file is written. The
-/// offline video pipeline is a later phase, so the gate is explained rather
-/// than faked.
+/// Shows real HTTP downloads started from an installed extension. Files are
+/// written to the app's private documents directory, so no storage permission
+/// is needed and removing the app removes its downloads.
 class DownloadsScreen extends StatefulWidget {
   const DownloadsScreen({super.key, this.initialType});
 
@@ -27,10 +28,6 @@ class DownloadsScreen extends StatefulWidget {
 
 class _DownloadsScreenState extends State<DownloadsScreen> {
   late _DownloadTab _tab = _tabFor(widget.initialType);
-  late final List<_DownloadItem> _items = <_DownloadItem>[
-    for (final MockDownload download in MockLibrary.downloads)
-      _DownloadItem(download),
-  ];
 
   static _DownloadTab _tabFor(ContentType? type) {
     if (type == ContentType.manga) return _DownloadTab.manga;
@@ -38,129 +35,129 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
     return _DownloadTab.video;
   }
 
-  List<_DownloadItem> _visible(
-    AppSettingsController settings, {
-    bool allTabs = false,
-  }) {
-    return _items.where((item) {
-      if (!allTabs && item.tab != _tab) return false;
-      if (!settings.profileKidsMode) return true;
-      final entry = MockCatalogue.entryFor(item.id);
-      return entry == null || !entry.title.adultRated;
-    }).toList(growable: false);
+  @override
+  void initState() {
+    super.initState();
+    unawaited(DownloadService.instance.load());
   }
 
-  void _toggle(_DownloadItem item) {
-    setState(() {
-      switch (item.state) {
-        case DownloadState.downloading:
-          item.state = DownloadState.paused;
-          break;
-        case DownloadState.paused:
-          item.state = DownloadState.downloading;
-          break;
-        case DownloadState.failed:
-          item.state = DownloadState.downloading;
-          item.progress = 0.08;
-          break;
-        case DownloadState.complete:
-          break;
-      }
-    });
-  }
-
-  Future<void> _remove(_DownloadItem item) async {
+  Future<void> _remove(DownloadTask item) async {
     final bool confirmed = await showAppDialog(
       context,
       title: 'Remove download?',
-      message: 'The local entry and any partial data are removed. This does '
-          'not affect My List.',
+      message: 'The saved file and its entry are removed. This does not '
+          'affect My List.',
       confirmLabel: 'Remove',
       destructive: true,
     );
     if (!confirmed || !mounted) return;
-    setState(() => _items.remove(item));
+    await DownloadService.instance.remove(item);
+  }
+
+  void _open(DownloadTask item) {
+    final String? path = item.filePath;
+    if (path == null || item.status != DownloadStatus.completed) return;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => LocalVideoPlayerScreen(
+          title: item.name,
+          filePath: path,
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
-    final AppSettingsController settings = AppSettingsScope.of(context);
-    final List<_DownloadItem> visible = _visible(settings);
-    final int visibleCount = _visible(settings, allTabs: true).length;
+    final DownloadService service = DownloadService.instance;
     return AppPageScaffold(
       key: const ValueKey<String>('downloads-screen'),
       title: 'Downloads',
-      body: Column(
-        children: <Widget>[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.pageInset,
-              AppSpacing.x2,
-              AppSpacing.pageInset,
-              AppSpacing.x3,
-            ),
-            child: Row(
-              children: <Widget>[
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text('Local storage', style: AppText.title),
-                      Text(
-                        '1.3 GB used · 12.4 GB free · no network downloads',
-                        style: AppText.listSubtitle,
-                      ),
-                    ],
-                  ),
+      body: AnimatedBuilder(
+        animation: service,
+        builder: (BuildContext context, Widget? _) {
+          final List<DownloadTask> tasks = service.tasks;
+          final List<DownloadTask> visible = _tab == _DownloadTab.video
+              ? tasks
+              : const <DownloadTask>[];
+          return Column(
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.pageInset,
+                  AppSpacing.x2,
+                  AppSpacing.pageInset,
+                  AppSpacing.x3,
                 ),
-                MetaPill(
-                  label: '$visibleCount',
-                  icon: Icons.download_done_rounded,
-                  color: palette.accent,
-                ),
-              ],
-            ),
-          ),
-          _DownloadTabs(
-            selected: _tab,
-            onSelected: (_DownloadTab tab) => setState(() => _tab = tab),
-          ),
-          const SizedBox(height: AppSpacing.x3),
-          Expanded(
-            child: LocalLoader(
-              child: visible.isEmpty
-                  ? AppEmptyView(
-                      icon: Icons.download_for_offline_outlined,
-                      title: 'No ${_tab.label.toLowerCase()} downloads',
-                      message: 'Downloads created from a title detail page '
-                          'appear here. Phase 3 keeps everything local.',
-                    )
-                  : ListView(
-                      padding: const EdgeInsets.fromLTRB(
-                        AppSpacing.pageInset,
-                        0,
-                        AppSpacing.pageInset,
-                        AppSpacing.x8,
-                      ),
-                      children: <Widget>[
-                        InfoBanner(
-                          message: 'Local download fixtures only. No network '
-                              'request, storage permission or purchase is made '
-                              'in this build.',
-                        ),
-                        for (final _DownloadItem item in visible)
-                          _DownloadRow(
-                            key: ValueKey<String>('download-${item.id}'),
-                            item: item,
-                            onToggle: () => _toggle(item),
-                            onRemove: () => _remove(item),
+                child: Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text('Local storage', style: AppText.title),
+                          Text(
+                            '${tasks.length} download'
+                            '${tasks.length == 1 ? '' : 's'} · saved in app '
+                            'storage',
+                            style: AppText.listSubtitle,
                           ),
-                      ],
+                        ],
+                      ),
                     ),
-            ),
-          ),
-        ],
+                    MetaPill(
+                      label: '${visible.length}',
+                      icon: Icons.download_done_rounded,
+                      color: palette.accent,
+                    ),
+                  ],
+                ),
+              ),
+              _DownloadTabs(
+                selected: _tab,
+                onSelected: (_DownloadTab tab) => setState(() => _tab = tab),
+              ),
+              const SizedBox(height: AppSpacing.x3),
+              Expanded(
+                child: LocalLoader(
+                  child: visible.isEmpty
+                      ? AppEmptyView(
+                          icon: Icons.download_for_offline_outlined,
+                          title: 'No ${_tab.label.toLowerCase()} downloads',
+                          message: _tab == _DownloadTab.video
+                              ? 'Open an installed source, choose an episode '
+                                  'link and tap Download.'
+                              : 'Manga and novel downloads are not supported '
+                                  'by CloudStream video extensions.',
+                        )
+                      : ListView(
+                          padding: const EdgeInsets.fromLTRB(
+                            AppSpacing.pageInset,
+                            0,
+                            AppSpacing.pageInset,
+                            AppSpacing.x8,
+                          ),
+                          children: <Widget>[
+                            const InfoBanner(
+                              message: 'Downloads use the same extension links '
+                                  'as playback. HLS streams are saved as .ts '
+                                  'segments; encrypted HLS must be streamed.',
+                            ),
+                            for (final DownloadTask item in visible)
+                              _DownloadRow(
+                                key: ValueKey<String>('download-${item.id}'),
+                                item: item,
+                                onOpen: () => _open(item),
+                                onRemove: () => _remove(item),
+                              ),
+                          ],
+                        ),
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -228,163 +225,131 @@ class _DownloadTabs extends StatelessWidget {
   }
 }
 
-class _DownloadItem {
-  _DownloadItem(MockDownload download)
-      : id = download.id,
-        label = download.label,
-        detail = download.detail,
-        size = download.size,
-        type = download.type,
-        tab = download.type == ContentType.manga
-            ? _DownloadTab.manga
-            : download.type == ContentType.novel
-                ? _DownloadTab.novel
-                : _DownloadTab.video,
-        state = download.state,
-        progress = download.progress;
-
-  final String id;
-  final String label;
-  final String detail;
-  final String size;
-  final ContentType type;
-  final _DownloadTab tab;
-  DownloadState state;
-  double progress;
-
-  String get title {
-    final entry = MockLibrary.downloads
-        .where((download) => download.id == id)
-        .first
-        .entry;
-    return entry?.title.title ?? id;
-  }
-}
-
 class _DownloadRow extends StatelessWidget {
   const _DownloadRow({
     super.key,
     required this.item,
-    required this.onToggle,
+    required this.onOpen,
     required this.onRemove,
   });
 
-  final _DownloadItem item;
-  final VoidCallback onToggle;
+  final DownloadTask item;
+  final VoidCallback onOpen;
   final VoidCallback onRemove;
 
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
-    final Color tone = switch (item.state) {
-      DownloadState.complete => palette.success,
-      DownloadState.failed => palette.danger,
-      DownloadState.paused => palette.warning,
-      DownloadState.downloading => palette.accent,
+    final Color tone = switch (item.status) {
+      DownloadStatus.completed => palette.success,
+      DownloadStatus.failed => palette.danger,
+      DownloadStatus.cancelled => palette.warning,
+      DownloadStatus.queued => palette.textTertiary,
+      DownloadStatus.downloading => palette.accent,
     };
-    return Container(
-      margin: const EdgeInsets.only(bottom: AppSpacing.x2),
-      padding: const EdgeInsets.all(AppSpacing.x3),
-      decoration: BoxDecoration(
-        color: palette.surface,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(color: palette.divider),
-      ),
-      child: Row(
-        children: <Widget>[
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: palette.surface2,
-              borderRadius: BorderRadius.circular(AppRadius.small),
-            ),
-            child: Icon(
-              item.tab == _DownloadTab.video
-                  ? Icons.movie_outlined
-                  : Icons.menu_book_outlined,
-              size: AppSizes.iconMedium,
-              color: palette.textSecondary,
-            ),
-          ),
-          const SizedBox(width: AppSpacing.x3),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Text(
-                        item.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppText.rowLabel,
-                      ),
-                    ),
-                    MetaPill(
-                      label: _label(item.state),
-                      color: tone,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  '${item.label} · ${item.detail} · ${item.size}',
-                  style: AppText.listSubtitle,
-                ),
-                const SizedBox(height: AppSpacing.x2),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(AppRadius.pill),
-                  child: LinearProgressIndicator(
-                    value: item.progress,
-                    minHeight: AppSizes.progressTrack,
-                    backgroundColor: palette.surface2,
-                    color: tone,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: AppSpacing.x2),
-          if (item.state != DownloadState.complete)
-            IconButton(
-              tooltip: item.state == DownloadState.downloading
-                  ? 'Pause'
-                  : item.state == DownloadState.failed
-                      ? 'Retry'
-                      : 'Resume',
-              onPressed: onToggle,
-              icon: Icon(
-                item.state == DownloadState.downloading
-                    ? Icons.pause_rounded
-                    : item.state == DownloadState.failed
-                        ? Icons.refresh_rounded
-                        : Icons.play_arrow_rounded,
+    final bool complete = item.status == DownloadStatus.completed;
+    return InkWell(
+      borderRadius: BorderRadius.circular(AppRadius.card),
+      onTap: complete ? onOpen : null,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: AppSpacing.x2),
+        padding: const EdgeInsets.all(AppSpacing.x3),
+        decoration: BoxDecoration(
+          color: palette.surface,
+          borderRadius: BorderRadius.circular(AppRadius.card),
+          border: Border.all(color: palette.divider),
+        ),
+        child: Row(
+          children: <Widget>[
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: palette.surface2,
+                borderRadius: BorderRadius.circular(AppRadius.small),
+              ),
+              child: Icon(
+                complete
+                    ? Icons.play_circle_outline_rounded
+                    : Icons.movie_outlined,
+                size: AppSizes.iconMedium,
+                color: complete ? palette.accent : palette.textSecondary,
               ),
             ),
-          IconButton(
-            tooltip: 'Remove',
-            onPressed: onRemove,
-            icon: Icon(
-              Icons.close_rounded,
-              color: palette.textTertiary,
+            const SizedBox(width: AppSpacing.x3),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Text(
+                          item.name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.rowLabel,
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.x2),
+                      MetaPill(
+                        label: _label(item),
+                        color: tone,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    <String>[
+                      if (item.quality != null) item.quality!,
+                      item.provider,
+                      item.sizeLabel,
+                    ].join(' · '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.listSubtitle,
+                  ),
+                  const SizedBox(height: AppSpacing.x2),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                    child: LinearProgressIndicator(
+                      value: item.progress,
+                      minHeight: AppSizes.progressTrack,
+                      backgroundColor: palette.surface2,
+                      color: tone,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+            const SizedBox(width: AppSpacing.x1),
+            IconButton(
+              tooltip: complete ? 'Remove' : 'Cancel download',
+              onPressed: onRemove,
+              icon: Icon(
+                Icons.close_rounded,
+                color: palette.textTertiary,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  String _label(DownloadState state) {
-    switch (state) {
-      case DownloadState.downloading:
-        return '${(item.progress * 100).round()}%';
-      case DownloadState.paused:
-        return 'Paused';
-      case DownloadState.complete:
+  String _label(DownloadTask task) {
+    switch (task.status) {
+      case DownloadStatus.downloading:
+        return task.isHls
+            ? '${task.receivedBytes}/${task.totalBytes ?? '?'}'
+            : '${(task.progress * 100).round()}%';
+      case DownloadStatus.queued:
+        return 'Queued';
+      case DownloadStatus.completed:
         return 'Downloaded';
-      case DownloadState.failed:
+      case DownloadStatus.cancelled:
+        return 'Cancelled';
+      case DownloadStatus.failed:
         return 'Failed';
     }
   }

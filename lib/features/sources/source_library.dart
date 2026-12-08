@@ -1,18 +1,21 @@
 import 'dart:convert';
 
 import '../../core/settings/app_settings.dart';
+import 'source_capabilities.dart';
 import 'source_models.dart';
 import 'source_network.dart';
 
 /// Local source-manager state.
 ///
 /// Everything is stored through [AppSettingsController] in SharedPreferences.
-/// Remote repository *metadata* can be imported through [addRemoteRepo], but
-/// this class never downloads, installs or executes extension binaries.
+/// Remote repository *metadata* can be imported through [addRemoteRepo].
+/// Installed CloudStream `.cs3` extensions are executed by the native
+/// extension host; this class only keeps their provider/path bookkeeping.
 class SourceLibrary {
-  SourceLibrary(this.settings);
+  SourceLibrary(this.settings) : capabilities = SourceCapabilityStore(settings);
 
   final AppSettingsController settings;
+  final SourceCapabilityStore capabilities;
 
   List<SourceEcosystem> get ecosystems => kSourceEcosystems;
 
@@ -91,6 +94,41 @@ class SourceLibrary {
       settings.setPrefBool('sources.source.${source.id}.installed', value);
       settings.setPrefBool('sources.source.${source.id}.enabled', value);
     }
+  }
+
+  // -------------------------------------------------------------------------
+  // Loaded extension binaries (CloudStream .cs3)
+  // -------------------------------------------------------------------------
+
+  /// Records which native provider an installed extension registered and where
+  /// its `.cs3` file lives, so scraping can reload it on demand.
+  void recordExtensionInstall(
+    SourceEntry source, {
+    required String provider,
+    required String path,
+  }) {
+    settings.setPrefString('sources.ext.${source.id}.provider', provider);
+    settings.setPrefString('sources.ext.${source.id}.path', path);
+  }
+
+  String extensionProvider(SourceEntry source) {
+    return settings.getPref<String>(
+      'sources.ext.${source.id}.provider',
+      source.internalName ?? source.name,
+    );
+  }
+
+  String? extensionPath(SourceEntry source) {
+    final String path = settings.getPref<String>(
+      'sources.ext.${source.id}.path',
+      '',
+    );
+    return path.isEmpty ? null : path;
+  }
+
+  void clearExtensionInstall(SourceEntry source) {
+    settings.setPrefString('sources.ext.${source.id}.provider', '');
+    settings.setPrefString('sources.ext.${source.id}.path', '');
   }
 
   String sourceVersion(SourceEntry source) {
@@ -207,6 +245,40 @@ class SourceLibrary {
     );
   }
 
+  /// Put the source that was observed offering the most audio and subtitle
+  /// languages first. Ties keep the user's manual order.
+  bool get smartPriority =>
+      settings.getPref<bool>('sources.smartPriority', true);
+
+  void setSmartPriority(bool value) {
+    settings.setPrefBool('sources.smartPriority', value);
+  }
+
+  /// Manual order, then observed language richness. Unmeasured sources keep
+  /// their manual position; no counts are invented for them.
+  List<SourceEntry> get rankedSources {
+    final List<SourceEntry> manual = prioritySources;
+    if (!smartPriority) return manual;
+    final Map<String, int> manualIndex = <String, int>{
+      for (int index = 0; index < manual.length; index++)
+        manual[index].id: index,
+    };
+    final Map<String, int> score = <String, int>{
+      for (final SourceEntry source in manual)
+        source.id: capabilities.read(source).score,
+    };
+    final List<SourceEntry> ranked = manual.toList();
+    ranked.sort((SourceEntry a, SourceEntry b) {
+      final int byScore = score[b.id]!.compareTo(score[a.id]!);
+      if (byScore != 0) return byScore;
+      return manualIndex[a.id]!.compareTo(manualIndex[b.id]!);
+    });
+    return ranked;
+  }
+
+  /// The order Auto Resolve and the Priority screen use.
+  List<SourceEntry> get resolveSources => rankedSources;
+
   int get priorityLimit {
     return settings.getPref<int>('sources.priorityLimit', 10).clamp(3, 20);
   }
@@ -230,6 +302,16 @@ class SourceLibrary {
 
   void setAutoUpdateExtensions(bool value) {
     settings.setPrefBool('sources.autoUpdate', value);
+  }
+
+  /// Search installed sources as soon as a title page opens. On by default;
+  /// the per-source enabled switches and Source Priority still decide which
+  /// providers are asked.
+  bool get autoResolveOnOpen =>
+      settings.getPref<bool>('sources.autoResolveOnOpen', true);
+
+  void setAutoResolveOnOpen(bool value) {
+    settings.setPrefBool('sources.autoResolveOnOpen', value);
   }
 
   String get region => settings.metadataRegion;
@@ -322,8 +404,6 @@ class SourceLibrary {
   // -------------------------------------------------------------------------
 
   SourceHealthStatus healthFor(SourceEntry source) {
-    final SourceHealthStatus? seeded = kSourceHealthSeed[source.id];
-    if (seeded != null) return seeded;
     final int hash = source.id.codeUnits.fold<int>(
       0,
       (int sum, int unit) => sum + unit,
@@ -396,6 +476,9 @@ class SourceLibrary {
           description: item['description'] as String?,
           domain: item['domain'] as String?,
           iconUrl: item['iconUrl'] as String?,
+          pluginUrl: item['pluginUrl'] as String?,
+          fileHash: item['fileHash'] as String?,
+          internalName: item['internalName'] as String?,
           nsfw: item['nsfw'] == true,
           defaultInstalled: item['defaultInstalled'] == true,
           defaultEnabled: item['defaultEnabled'] != false,
@@ -470,7 +553,8 @@ class SourceLibrary {
 
   /// Stores a repository whose real source list came from [RemoteRepoDraft].
   ///
-  /// Only the metadata is kept; no extension binary is downloaded or run.
+  /// The extension URL/checksum are kept with each source. The binary itself
+  /// is downloaded only when the user installs that source.
   SourceRepo addRemoteRepo(
     String ecosystemId, {
     required String url,
@@ -520,6 +604,9 @@ class SourceLibrary {
       description: draft.description,
       domain: draft.domain,
       iconUrl: draft.iconUrl,
+      pluginUrl: draft.pluginUrl,
+      fileHash: draft.fileHash,
+      internalName: draft.internalName,
       nsfw: draft.nsfw,
       preview: false,
     );
@@ -621,6 +708,9 @@ class SourceLibrary {
       if (source.description != null) 'description': source.description,
       if (source.domain != null) 'domain': source.domain,
       if (source.iconUrl != null) 'iconUrl': source.iconUrl,
+      if (source.pluginUrl != null) 'pluginUrl': source.pluginUrl,
+      if (source.fileHash != null) 'fileHash': source.fileHash,
+      if (source.internalName != null) 'internalName': source.internalName,
       if (source.latestVersion != null) 'latestVersion': source.latestVersion,
     };
   }

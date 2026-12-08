@@ -1,0 +1,877 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../core/settings/app_settings.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/ui/app_sheet.dart';
+import '../../core/ui/page_scaffold.dart';
+import '../../core/ui/state_views.dart';
+import '../downloads/download_service.dart';
+import '../player/local_video_player_screen.dart';
+import '../player/playback_source.dart';
+import '../player/player_settings.dart';
+import 'extension_host.dart';
+import 'source_library.dart';
+import 'source_models.dart';
+import 'source_network.dart';
+import 'source_playback.dart';
+import 'source_widgets.dart';
+
+/// Searches one installed extension and plays or downloads its links.
+class SourceBrowseScreen extends StatefulWidget {
+  const SourceBrowseScreen({super.key, required this.source});
+
+  final SourceEntry source;
+
+  @override
+  State<SourceBrowseScreen> createState() => _SourceBrowseScreenState();
+}
+
+class _SourceBrowseScreenState extends State<SourceBrowseScreen> {
+  final TextEditingController _query = TextEditingController();
+  late SourceLibrary _library;
+  bool _bootstrapped = false;
+  String? _provider;
+  String? _error;
+  bool _preparing = true;
+  bool _searching = false;
+  bool _hasSettings = false;
+  String? _busyMessage;
+  List<ExtensionSearchResult> _results = const <ExtensionSearchResult>[];
+
+  SourceEntry get _source => widget.source;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _library = SourceLibrary(AppSettingsScope.of(context));
+    if (!_bootstrapped) {
+      _bootstrapped = true;
+      unawaited(_prepare());
+    }
+  }
+
+  @override
+  void dispose() {
+    _query.dispose();
+    super.dispose();
+  }
+
+  Future<void> _prepare() async {
+    if (!ExtensionHost.supported) {
+      setState(() {
+        _preparing = false;
+        _error = 'Extensions run inside the Android app only.';
+      });
+      return;
+    }
+    setState(() {
+      _preparing = true;
+      _error = null;
+    });
+    try {
+      List<ExtensionProvider> providers;
+      final String? path = _library.extensionPath(_source);
+      if (path != null && path.isNotEmpty) {
+        try {
+          providers = await ExtensionHost.load(path);
+        } catch (_) {
+          providers = const <ExtensionProvider>[];
+        }
+      } else {
+        providers = const <ExtensionProvider>[];
+      }
+      if (providers.isEmpty) {
+        String? url = _source.pluginUrl;
+        if (url == null || url.isEmpty) {
+          // Repositories added before pluginUrl was persisted can be refreshed
+          // lazily so old installs keep working.
+          final SourceRepo? repo = _library.repoById(_source.repoId);
+          final String? repoUrl = repo?.url;
+          if (repoUrl != null && repoUrl.isNotEmpty) {
+            final RemoteRepoDraft draft = await SourceRepoFetcher.load(repoUrl);
+            for (final RemoteSourceDraft candidate in draft.sources) {
+              final bool matches = candidate.name == _source.name ||
+                  (_source.internalName != null &&
+                      candidate.internalName == _source.internalName);
+              if (matches) {
+                url = candidate.pluginUrl;
+                break;
+              }
+            }
+          }
+        }
+        if (url == null || url.isEmpty) {
+          throw const FormatException(
+            'This repository did not publish an extension file. Remove and '
+            're-add the repository to refresh its source list.',
+          );
+        }
+        providers = await ExtensionHost.install(
+          url: url,
+          sha256: _source.fileHash,
+          name: _source.internalName ?? _source.name,
+        );
+      }
+      if (!mounted) return;
+      if (providers.isEmpty) {
+        throw const FormatException('The extension registered no provider.');
+      }
+      final ExtensionProvider provider = providers.first;
+      _library
+        ..recordExtensionInstall(
+          _source,
+          provider: provider.name,
+          path: provider.pluginPath,
+        )
+        ..setSourceInstalled(_source, true);
+      bool hasSettings = false;
+      try {
+        hasSettings = await ExtensionHost.hasSettings(provider: provider.name);
+      } catch (_) {
+        // A source without a native settings screen is still usable.
+      }
+      if (!mounted) return;
+      setState(() {
+        _preparing = false;
+        _provider = provider.name;
+        _hasSettings = hasSettings;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _preparing = false;
+        _error = _clean(error);
+      });
+    }
+  }
+
+  Future<void> _openSettings() async {
+    final String? provider = _provider;
+    if (provider == null) return;
+    final bool opened = await ExtensionHost.openSettings(provider: provider);
+    if (!mounted) return;
+    if (!opened) {
+      _toast('This source has no settings screen.');
+    }
+  }
+
+  Future<void> _search() async {
+    final String query = _query.text.trim();
+    final String? provider = _provider;
+    if (query.isEmpty || provider == null || _searching) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _searching = true;
+      _error = null;
+    });
+    try {
+      final List<ExtensionSearchResult> results = await ExtensionHost.search(
+        provider: provider,
+        query: query,
+      );
+      if (!mounted) return;
+      setState(() {
+        _searching = false;
+        _results = results;
+      });
+      if (results.isEmpty) {
+        _toast('No results for "$query"');
+      }
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _searching = false;
+        _error = _clean(error);
+      });
+    }
+  }
+
+  Future<void> _openResult(ExtensionSearchResult result) async {
+    final ExtensionMedia? media = await _busy<ExtensionMedia?>(
+      () => ExtensionHost.loadMedia(
+        provider: result.apiName.isEmpty ? _provider! : result.apiName,
+        url: result.url,
+      ),
+      message: 'Loading episodes…',
+    );
+    if (!mounted || media == null) return;
+    _library.capabilities.recordMedia(_source, media);
+    await _showEpisodes(media);
+  }
+
+  Future<void> _showEpisodes(ExtensionMedia media) async {
+    await showAppSheet<void>(
+      context,
+      title: media.name,
+      child: Builder(
+        builder: (BuildContext sheetContext) {
+          final List<ExtensionEpisode> episodes = media.episodes;
+          if (episodes.isEmpty) {
+            return const Padding(
+              padding: EdgeInsets.fromLTRB(20, 8, 20, 32),
+              child: Text(
+                'This title has no episodes or links. It may be a movie whose '
+                'stream opens directly from the detail page.',
+              ),
+            );
+          }
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              for (int index = 0; index < episodes.length; index++)
+                Builder(
+                  builder: (BuildContext rowContext) {
+                    final ExtensionEpisode episode = episodes[index];
+                    final String season =
+                        episode.season == null ? '' : 'S${episode.season} · ';
+                    return ListTile(
+                      key: ValueKey<String>('source-episode-$index'),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                      title: Text(
+                        '$season${episode.name}',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppText.rowTitle,
+                      ),
+                      subtitle: Text(
+                        episode.dub ?? episode.description ?? 'Tap for links',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppText.rowSubtitle,
+                      ),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () async {
+                        Navigator.of(sheetContext).pop();
+                        await _openLinks(media, episode);
+                      },
+                    );
+                  },
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _openLinks(
+    ExtensionMedia media,
+    ExtensionEpisode episode,
+  ) async {
+    final String provider = media.apiName.isEmpty ? _provider! : media.apiName;
+    final ExtensionLinks? links = await _busy<ExtensionLinks?>(
+      () => ExtensionHost.links(
+        provider: provider,
+        data: episode.data,
+        fast: true,
+      ),
+      message: 'Finding streams…',
+    );
+    if (!mounted || links == null) {
+      unawaited(
+        ExtensionHost.cancelLinks(provider: provider, data: episode.data),
+      );
+      return;
+    }
+    _library.capabilities.recordLinks(
+      _source,
+      links.links,
+      links.subtitles,
+    );
+    if (links.links.isEmpty && links.done) {
+      unawaited(
+        ExtensionHost.cancelLinks(provider: provider, data: episode.data),
+      );
+      _toast('This episode returned no playable links.');
+      return;
+    }
+    final int episodeIndex = media.episodes.indexOf(episode);
+    final int? nextIndex =
+        episodeIndex >= 0 && episodeIndex + 1 < media.episodes.length
+            ? episodeIndex + 1
+            : null;
+    final VoidCallback? onNextEpisode =
+        nextIndex == null ? null : () => _playNext(media, nextIndex);
+    final String? nextEpisodeTitle =
+        nextIndex == null ? null : media.episodes[nextIndex].name;
+    await showAppSheet<void>(
+      context,
+      title: '${media.name} · ${episode.name}',
+      child: _SourceLinksSheet(
+        provider: provider,
+        data: episode.data,
+        initial: links,
+        onPlay: (
+          ExtensionLink link,
+          String? subtitleUrl,
+          List<ExtensionLink> allLinks,
+          List<ExtensionSubtitle> allSubtitles,
+        ) {
+          unawaited(
+            _play(
+              title: '${media.name} · ${episode.name}',
+              link: link,
+              links: allLinks,
+              subtitles: allSubtitles,
+              subtitleUrl: subtitleUrl,
+              onNextEpisode: onNextEpisode,
+              nextEpisodeTitle: nextEpisodeTitle,
+            ),
+          );
+        },
+        onPlayBest: (
+          List<ExtensionLink> allLinks,
+          List<ExtensionSubtitle> allSubtitles,
+        ) {
+          final int best = _bestSourceIndex(allLinks);
+          if (best < 0) return;
+          unawaited(
+            _play(
+              title: '${media.name} · ${episode.name}',
+              link: allLinks[best],
+              links: allLinks,
+              subtitles: allSubtitles,
+              subtitleUrl: allSubtitles.isEmpty ? null : allSubtitles.first.url,
+              onNextEpisode: onNextEpisode,
+              nextEpisodeTitle: nextEpisodeTitle,
+            ),
+          );
+        },
+        onDownload: (ExtensionLink link) {
+          unawaited(
+            _download(
+              title: '${media.name} · ${episode.name}',
+              link: link,
+            ),
+          );
+        },
+      ),
+    );
+    // The resolve may still be gathering mirrors after the sheet closes;
+    // playback and downloads only need the link that was picked.
+    unawaited(
+        ExtensionHost.cancelLinks(provider: provider, data: episode.data));
+  }
+
+  int _bestSourceIndex(List<ExtensionLink> links) {
+    final List<int> indices = <int>[];
+    final List<PlaybackSource> sources = <PlaybackSource>[];
+    for (int index = 0; index < links.length; index++) {
+      if (!links[index].isPlayable) continue;
+      indices.add(index);
+      sources.add(playbackSourceFromLink(links[index]));
+    }
+    if (sources.isEmpty) return -1;
+    final AppSettingsController settings = AppSettingsScope.of(context);
+    final String quality = PlayerSettings.defaultQuality(settings);
+    final String audio = PlayerSettings.defaultAudio(settings);
+    final int best = PlaybackSource.bestMatchIndex(
+      sources,
+      quality: quality == 'Auto' ? null : quality,
+      audio: audio == 'Auto' ? null : audio,
+    );
+    return indices[best];
+  }
+
+  Future<void> _play({
+    required String title,
+    required ExtensionLink link,
+    required List<ExtensionLink> links,
+    required List<ExtensionSubtitle> subtitles,
+    String? subtitleUrl,
+    bool replace = false,
+    VoidCallback? onNextEpisode,
+    String? nextEpisodeTitle,
+  }) async {
+    final List<PlaybackSource> sources = playbackSourcesFromLinks(links);
+    int initial = sources.indexWhere(
+      (PlaybackSource source) => source.url == link.url,
+    );
+    if (initial < 0) initial = 0;
+    final Route<void> route = MaterialPageRoute<void>(
+      builder: (_) => LocalVideoPlayerScreen(
+        title: title,
+        sources: sources,
+        initialSourceIndex: initial,
+        subtitles: playbackSubtitlesFromLinks(subtitles),
+        onNextEpisode: onNextEpisode,
+        nextEpisodeTitle: nextEpisodeTitle,
+        // A junk or unsupported address still falls back to the single-link
+        // path so the player can explain the failure.
+        networkUrl: sources.isEmpty ? link.url : null,
+        httpHeaders: <String, String>{
+          ...link.headers,
+          if (link.referer != null && link.referer!.isNotEmpty)
+            'Referer': link.referer!,
+        },
+        subtitleUrl: subtitleUrl,
+      ),
+    );
+    final NavigatorState navigator = Navigator.of(context);
+    if (replace) {
+      await navigator.pushReplacement(route);
+    } else {
+      await navigator.push(route);
+    }
+  }
+
+  /// Resolves one episode silently and replaces the finished player. Used by
+  /// Autoplay next; the same preference-driven quality/audio match picks the
+  /// stream.
+  Future<void> _playNext(ExtensionMedia media, int index) async {
+    if (!mounted || index < 0 || index >= media.episodes.length) return;
+    final ExtensionEpisode episode = media.episodes[index];
+    final String provider = media.apiName.isEmpty ? _provider! : media.apiName;
+    try {
+      final ExtensionLinks links = await ExtensionHost.links(
+        provider: provider,
+        data: episode.data,
+        fast: true,
+      );
+      if (!mounted) return;
+      final List<ExtensionLink> playable = <ExtensionLink>[
+        for (final ExtensionLink link in links.links)
+          if (link.isPlayable) link,
+      ];
+      _library.capabilities.recordLinks(
+        _source,
+        playable,
+        links.subtitles,
+      );
+      if (playable.isEmpty) {
+        _toast('No playable link for ${episode.name}');
+        return;
+      }
+      final int best = _bestSourceIndex(playable);
+      if (best < 0) return;
+      final int? nextIndex =
+          index + 1 < media.episodes.length ? index + 1 : null;
+      await _play(
+        title: '${media.name} · ${episode.name}',
+        link: playable[best],
+        links: playable,
+        subtitles: links.subtitles,
+        subtitleUrl: links.subtitles.isEmpty ? null : links.subtitles.first.url,
+        replace: true,
+        onNextEpisode:
+            nextIndex == null ? null : () => _playNext(media, nextIndex),
+        nextEpisodeTitle:
+            nextIndex == null ? null : media.episodes[nextIndex].name,
+      );
+    } catch (error) {
+      if (mounted) _toast(_clean(error));
+    }
+  }
+
+  Future<void> _download({
+    required String title,
+    required ExtensionLink link,
+  }) async {
+    try {
+      await DownloadService.instance.start(
+        url: link.url,
+        name: <String>[
+          title,
+          if (link.quality != null) link.quality!,
+        ].join(' · '),
+        provider: _provider ?? _source.name,
+        quality: link.quality,
+        isHls: link.isM3u8,
+        headers: <String, String>{
+          ...link.headers,
+          if (link.referer != null && link.referer!.isNotEmpty)
+            'Referer': link.referer!,
+        },
+      );
+      if (!mounted) return;
+      _toast('Download started · ${link.quality ?? link.name}');
+    } catch (error) {
+      if (!mounted) return;
+      _toast('Could not start download: ${_clean(error)}');
+    }
+  }
+
+  Future<T?> _busy<T>(
+    Future<T> Function() action, {
+    required String message,
+  }) async {
+    setState(() => _busyMessage = message);
+    try {
+      return await action();
+    } catch (error) {
+      if (mounted) _toast(_clean(error));
+      return null;
+    } finally {
+      if (mounted) setState(() => _busyMessage = null);
+    }
+  }
+
+  void _toast(String message) {
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  static String _clean(Object error) {
+    if (error is PlatformException) {
+      return error.message ?? 'The extension failed.';
+    }
+    if (error is FormatException) return error.message;
+    return error.toString().replaceFirst('Exception: ', '');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    final Widget body;
+    if (_preparing) {
+      body = const Center(
+        child: CircularProgressIndicator(strokeWidth: 2.4),
+      );
+    } else if (_error != null) {
+      body = AppEmptyView(
+        icon: Icons.extension_off_rounded,
+        title: 'Extension unavailable',
+        message: _error!,
+      );
+    } else {
+      body = Column(
+        children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.pageInset,
+              AppSpacing.x2,
+              AppSpacing.pageInset,
+              AppSpacing.x2,
+            ),
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: SourceSearchField(
+                    controller: _query,
+                    hint: 'Search ${_source.name}',
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.x2),
+                FilledButton(
+                  key: const ValueKey<String>('source-browse-search'),
+                  onPressed: _searching ? null : _search,
+                  child: _searching
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Text('Search'),
+                ),
+              ],
+            ),
+          ),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.pageInset,
+              ),
+              child: Text(
+                _error!,
+                style: AppText.caption.copyWith(color: palette.danger),
+              ),
+            ),
+          Expanded(
+            child: _results.isEmpty
+                ? AppEmptyView(
+                    icon: Icons.search_rounded,
+                    title: 'Search ${_source.name}',
+                    message: 'Results come directly from the installed '
+                        'CloudStream extension.',
+                  )
+                : ListView.builder(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.pageInset,
+                      AppSpacing.x2,
+                      AppSpacing.pageInset,
+                      AppSpacing.x8,
+                    ),
+                    itemCount: _results.length,
+                    itemBuilder: (BuildContext context, int index) {
+                      final ExtensionSearchResult result = _results[index];
+                      return ListTile(
+                        key: ValueKey<String>('source-result-$index'),
+                        contentPadding:
+                            const EdgeInsets.symmetric(horizontal: 4),
+                        leading: SizedBox(
+                          width: 42,
+                          height: 60,
+                          child: result.posterUrl == null
+                              ? const Icon(Icons.movie_outlined)
+                              : ClipRRect(
+                                  borderRadius: BorderRadius.circular(6),
+                                  child: Image.network(
+                                    result.posterUrl!,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, __, ___) =>
+                                        const Icon(Icons.movie_outlined),
+                                  ),
+                                ),
+                        ),
+                        title: Text(
+                          result.name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.rowTitle,
+                        ),
+                        subtitle: Text(
+                          <String>[
+                            if (result.type != null) result.type!,
+                            if (result.quality != null) result.quality!,
+                            if (result.score != null) result.score!,
+                          ].join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.rowSubtitle,
+                        ),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () => _openResult(result),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      );
+    }
+
+    return AppPageScaffold(
+      key: const ValueKey<String>('source-browse-screen'),
+      title: _source.name,
+      subtitle: 'Installed extension',
+      actions: <Widget>[
+        if (_hasSettings && _provider != null)
+          IconButton(
+            key: const ValueKey<String>('source-plugin-settings'),
+            tooltip: 'Plugin settings',
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: _openSettings,
+          ),
+      ],
+      body: Stack(
+        children: <Widget>[
+          Positioned.fill(child: body),
+          if (_busyMessage != null)
+            Positioned.fill(
+              child: ColoredBox(
+                color: palette.bg.withValues(alpha: 0.78),
+                child: Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      const CircularProgressIndicator(strokeWidth: 2.4),
+                      const SizedBox(height: AppSpacing.x3),
+                      Text(_busyMessage!, style: AppText.body),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Live list of stream links for one episode.
+///
+/// The native host returns as soon as the first link lands and keeps resolving
+/// in the background; this sheet polls it so higher-quality mirrors appear a
+/// few seconds later without making the viewer wait for the whole provider.
+class _SourceLinksSheet extends StatefulWidget {
+  const _SourceLinksSheet({
+    required this.provider,
+    required this.data,
+    required this.initial,
+    required this.onPlay,
+    required this.onPlayBest,
+    required this.onDownload,
+  });
+
+  final String provider;
+  final String data;
+  final ExtensionLinks initial;
+  final void Function(
+    ExtensionLink link,
+    String? subtitleUrl,
+    List<ExtensionLink> links,
+    List<ExtensionSubtitle> subtitles,
+  ) onPlay;
+  final void Function(
+    List<ExtensionLink> links,
+    List<ExtensionSubtitle> subtitles,
+  ) onPlayBest;
+  final void Function(ExtensionLink link) onDownload;
+
+  @override
+  State<_SourceLinksSheet> createState() => _SourceLinksSheetState();
+}
+
+class _SourceLinksSheetState extends State<_SourceLinksSheet> {
+  static const Duration _pollInterval = Duration(milliseconds: 700);
+
+  late ExtensionLinks _links = widget.initial;
+  Timer? _timer;
+  bool _polling = false;
+  int _failures = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!_links.done) _schedulePoll();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  void _schedulePoll() {
+    _timer?.cancel();
+    _timer = Timer(_pollInterval, _poll);
+  }
+
+  Future<void> _poll() async {
+    if (!mounted || _polling) return;
+    _polling = true;
+    try {
+      final ExtensionLinks next = await ExtensionHost.pollLinks(
+        provider: widget.provider,
+        data: widget.data,
+      );
+      if (!mounted) return;
+      _failures = 0;
+      setState(() => _links = next);
+      if (!next.done) _schedulePoll();
+    } catch (_) {
+      if (!mounted) return;
+      // A transient channel error should not stop the list from updating;
+      // give up only after several consecutive failures.
+      _failures += 1;
+      if (_failures < 5 && !_links.done) _schedulePoll();
+    } finally {
+      _polling = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final List<ExtensionLink> links = _links.links;
+    final String? subtitleUrl =
+        _links.subtitles.isEmpty ? null : _links.subtitles.first.url;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        if (links.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
+            child: SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                key: const ValueKey<String>('source-play-best'),
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  widget.onPlayBest(links, _links.subtitles);
+                },
+                icon: const Icon(Icons.auto_awesome_rounded),
+                label: const Text('Play best source'),
+              ),
+            ),
+          ),
+        for (int index = 0; index < links.length; index++)
+          Builder(
+            builder: (BuildContext rowContext) {
+              final ExtensionLink link = links[index];
+              final String detail = <String>[
+                if (link.quality != null) link.quality!,
+                link.isM3u8 ? 'HLS' : 'MP4',
+                if (link.name.isNotEmpty) link.name,
+              ].join(' · ');
+              return ListTile(
+                key: ValueKey<String>('source-link-$index'),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                title: Text(
+                  detail,
+                  style: AppText.rowTitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: Text(
+                  link.source ?? link.url,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.rowSubtitle,
+                ),
+                trailing: Wrap(
+                  spacing: 2,
+                  children: <Widget>[
+                    IconButton(
+                      tooltip: 'Play',
+                      icon: const Icon(Icons.play_arrow_rounded),
+                      onPressed: () {
+                        Navigator.of(rowContext).pop();
+                        widget.onPlay(
+                          link,
+                          subtitleUrl,
+                          links,
+                          _links.subtitles,
+                        );
+                      },
+                    ),
+                    IconButton(
+                      tooltip: 'Download',
+                      icon: const Icon(Icons.download_rounded),
+                      onPressed: () {
+                        Navigator.of(rowContext).pop();
+                        widget.onDownload(link);
+                      },
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        if (!_links.done)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.x4),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+                const SizedBox(width: AppSpacing.x3),
+                Flexible(
+                  child: Text(
+                    'Looking for more sources…',
+                    style: AppText.rowSubtitle,
+                  ),
+                ),
+              ],
+            ),
+          )
+        else if (links.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.x4),
+            child: Text(
+              'No playable links were returned for this episode.',
+              style: AppText.body,
+            ),
+          ),
+      ],
+    );
+  }
+}

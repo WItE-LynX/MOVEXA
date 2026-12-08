@@ -11,6 +11,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/ui/app_dialog.dart';
 import '../../core/ui/page_scaffold.dart';
 import '../../core/ui/settings_widgets.dart';
+import '../metadata/data/metadata_service.dart';
 import '../profiles/profile_picker_screen.dart';
 import 'accessibility_screen.dart';
 import 'app_face_screen.dart';
@@ -23,6 +24,7 @@ import 'contributors_screen.dart';
 import 'customise_home_screen.dart';
 import 'discord_settings_screen.dart';
 import 'download_location_screen.dart';
+import 'metadata_settings_screen.dart';
 import 'navigation_bar_screen.dart';
 import 'notification_settings_screen.dart';
 import 'pair_tv_screen.dart';
@@ -107,8 +109,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
     switch (theme) {
       case ReaderTheme.dark:
         return 'dark';
+      case ReaderTheme.black:
+        return 'black';
       case ReaderTheme.sepia:
         return 'sepia';
+      case ReaderTheme.gray:
+        return 'gray';
+      case ReaderTheme.paper:
+        return 'paper';
       case ReaderTheme.light:
         return 'light';
     }
@@ -382,7 +390,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _SettingsEntry(
         section: 'Playback & downloads',
         title: 'Player controls',
-        subtitle: 'Fixed transport controls and optional tracks',
+        subtitle: 'Arrange the top bar and both button groups',
         icon: Icons.tune_rounded,
         onTap: () => _open(context, const PlayerControlsScreen()),
       ),
@@ -449,6 +457,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
         icon: Icons.block_outlined,
         trailing: const StatusPill(label: 'Later', configured: false),
         onTap: () => _openRoute(context, AppRoute.s80PrivacyCentre),
+      ),
+      _SettingsEntry(
+        section: 'Services & trackers',
+        title: 'Metadata',
+        subtitle: MetadataService.instance.isConfigured
+            ? 'TMDB for Movies & TV · AniList for Anime'
+            : 'SAMPLE catalogue · no online provider configured',
+        icon: Icons.auto_awesome_outlined,
+        onTap: () => _open(context, const MetadataSettingsScreen()),
       ),
       _SettingsEntry(
         section: 'Services & trackers',

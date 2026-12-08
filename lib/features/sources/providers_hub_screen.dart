@@ -75,8 +75,8 @@ class ProvidersHubScreen extends StatelessWidget {
           ],
           const SizedBox(height: AppSpacing.x2),
           Text(
-            'External repositories are added by you. This build stores the '
-            'URL locally and never fetches or installs remote code.',
+            'Repository manifests are fetched to list sources. Metadata and '
+            'repo management are separate settings.',
             textAlign: TextAlign.center,
             style: AppText.caption.copyWith(
               color: palette.textTertiary,

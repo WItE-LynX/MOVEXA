@@ -2,10 +2,19 @@
 
 **Backup created:** 7 December 2026, end of the repository-import session.
 **Project:** `D:\MOVEXA\app` (Flutter, Android, `com.lynxd.movexa`).
-**Git HEAD at backup:** `39856c4 feat: add local source management and settings flow`
-plus the working-tree changes listed below (committed locally as the backup commit; **not pushed**).
+**Checkpoint commit:** `b73341a feat: import real source repositories and add session backup`
+(local only, **not pushed**). The whole repo is also bundled at
+`D:\MOVEXA\backups\movexa_app_20261207.bundle` (71.7 MB).
 **Phone:** `RZ8N824RNGF` (Samsung SM-A217F) connected; leave it untouched while ADB drives it.
 **Batch B:** not started. Do not start it in the next session.
+
+**Live status:** this file is updated at every work checkpoint. Check the “Live
+worklog” section at the bottom for the latest state. The checkpoint commit above is
+the last known-good backup; later edits may be uncommitted until the next checkpoint.
+
+**Latest checkpoint (7 Dec 2026):** metadata separation is complete (509 tests);
+the CloudStream `.cs3` native host spike is in progress and the Kotlin/Gradle
+toolchain was bumped to Kotlin 2.4.0. See Section 10.
 
 > This file is the resume point. Read it first, then
 > `docs/SOURCE_SETTINGS_STATE.md` and `docs/SESSION_HANDOFF.md`.
@@ -295,8 +304,9 @@ adb -s RZ8N824RNGF install -r -d build\app\outputs\flutter-apk\app-profile.apk
   uninstall as needed.
 - `source_network.dart` uses `dart:io HttpClient`, so web builds would need a
   separate transport.
-- CloudStream `.cs3` execution is **not implemented**. Do not tell the owner
-  streaming works until it does.
+- CloudStream `.cs3` loading/playback is implemented in the working tree but
+  **not yet device-verified**. Do not tell the owner streaming works until a
+  real AnimePahe play + download passes.
 
 ## 9. Copy-paste prompt for the next session
 
@@ -311,3 +321,369 @@ adb -s RZ8N824RNGF install -r -d build\app\outputs\flutter-apk\app-profile.apk
 > confirm licensing/security before adding it, then build the player/download
 > foundation and a plugin-host spike. Do not push, do not start Batch B, never
 > print `env/dev.json`.
+
+---
+
+## 10. Live worklog
+
+### 7 Dec 2026 — metadata separation done, CloudStream host spike started
+
+**Backup doc path:** `D:\MOVEXA\app\docs\SESSION_BACKUP_SOURCE_STREAMING.md`
+(inside `D:\MOVEXA`; tracked by git).
+
+**Metadata separation (complete, uncommitted):**
+
+- New `lib/features/settings/metadata_settings_screen.dart` with separate
+  Movie & TV (TMDB) and Anime/Manga/Novel (AniList/MAL) surfaces; online-metadata
+  switch, language and region rows. It never mounts a repository source.
+- `lib/features/sources/source_models.dart`: MOVEXA ecosystem kept but now
+  `repos: []`, `active: false`; built-in TMDB/AniList entries and
+  `kSourceHealthSeed` removed.
+- `lib/features/sources/source_library.dart`: health no longer seeds metadata.
+- `Settings` now lists **Metadata** above **Sources**; stale copy in S15/S25
+  updated. Source health lists only installable repo sources.
+- `test/source_settings_test.dart`: updated expectations for `0 sources ready`,
+  empty MOVEXA and real repo sources; metadata-separation tests added.
+- `flutter analyze --no-pub`: clean. `flutter test --no-pub`: **509 passed**.
+- These edits are **not committed** and the installed APK predates them.
+
+**CloudStream `.cs3` host spike (in progress, uncommitted):**
+
+- Confirmed `com.github.recloudstream.cloudstream:library-jvm:master-SNAPSHOT`
+  is on JitPack and contains `APIHolder`, `BasePlugin`, `MainAPI`,
+  `ExtractorLink`, `app` (`MainActivityKt`) and extractors.
+- Kotlin bumped to `2.4.0` in `android/settings.gradle` because the library is
+  compiled with Kotlin 2.4 metadata.
+- Added JitPack to `android/build.gradle` and the `library-jvm` dependency to
+  `android/app/build.gradle`.
+- Added a binary-compatible `com.lagradost.cloudstream3.plugins.Plugin` shim at
+  `android/app/src/main/kotlin/com/lagradost/cloudstream3/plugins/Plugin.kt`
+  with `load(context)`, `resources` and `openSettings`.
+- Added `android/app/src/main/kotlin/com/lynxd/movexa/extensions/CloudStreamHost.kt`
+  as a placeholder that proves the API classes resolve.
+- Kotlin 2.4 incremental caches fail on this Windows checkout
+  (`Could not close incremental caches`); `kotlin.incremental=false` was added to
+  `android/gradle.properties`. Native compile retry is in progress.
+- Decompiled `AnimePahe.cs3`: manifest is
+  `{pluginClassName: com.phisher98.AnimePaheProviderPlugin, name: AnimePahe,
+  version: 64, requiresResources: false}` and the class extends
+  `com.lagradost.cloudstream3.plugins.Plugin`.
+- AnimePahe also references app-only classes `CloudStreamApp`
+  (`getContext`, `setKey`) and `CommonActivity` (`getActivity`, `showToast`);
+  minimal shims are required before it will run.
+- **Implemented and compiled (uncommitted):**
+  - `CloudStreamHost`: download + optional SHA-256 check, `PathClassLoader`,
+    manifest read, `Plugin.load(context)`, provider registration,
+    `search` / `load` / `loadLinks`, uninstall and cleanup.
+  - App-class shims: `CloudStreamApp`, `CommonActivity`, `utils/DataStore`.
+  - `MainActivity`: `com.lynxd.movexa/extensions` MethodChannel with
+    install/load/providers/search/loadMedia/links/uninstall.
+  - Dart bridge `lib/features/sources/extension_host.dart`.
+  - `SourceBrowseScreen`: extension search → episodes → links → Play/Download.
+  - `LocalVideoPlayerScreen`: network HLS/MP4 + headers + extension subtitles.
+  - Real downloader (`lib/features/downloads/download_service.dart`) and a
+    Downloads screen backed by it.
+  - Repo metadata now carries `pluginUrl`, `fileHash` and `internalName`, with
+    lazy re-fetch for repositories added by older builds.
+  - CloudStream's `app`/`insecureApp` OkHttp clients are switched to
+    `DnsOverHttps` (`https://1.1.1.1/dns-query`) so provider scraping bypasses a
+    blocked ISP resolver.
+  - Packaging excludes duplicate `META-INF/.../OSGI-INF/MANIFEST.MF`; R8 keep
+    rules preserve `com.lagradost.**`, the host and the shims; the network
+    security config permits cleartext for third-party HTTP media only.
+- **First device run (8 Dec 2026, build 00:44):** opening the installed
+  AniVortex source failed with
+  `No field $stable of type I in class ...plugins.Plugin`. Extensions compiled
+  with the Compose compiler read `Plugin.$stable` in their class initializer;
+  the shim now declares `@JvmField val `$stable`: Int = 0` (verified with
+  `javap` as `public static final int $stable`).
+- Also fixed before that run: `ExtensionHost.supported` was inverted
+  (`!Platform.isAndroid`), so Android skipped every real `.cs3` install; it is
+  now `Platform.isAndroid`. Native `uninstall` now deletes an on-disk `.cs3`
+  even if the plugin is not loaded in memory.
+- **Verification done:** `:app:compileDebugKotlin` and `:app:compileProfileKotlin`
+  succeed; `flutter analyze --no-pub` clean; `flutter test --no-pub` = **509
+  passed**.
+- **Profile APK (built 8 Dec 2026 00:44):**
+  `build\app\outputs\flutter-apk\app-profile.apk`, 193,532,172 B (184.6 MB),
+  SHA-256 `0D5AA2C678389FF6BB12190859D02826718812E5447C417C212906EA42302AC5`.
+  Dex check confirms `CloudStreamHost`, `Plugin`, `CloudStreamApp`,
+  `CommonActivity`, `DataStore` and `APIHolder` are packaged; the manifest
+  permits cleartext for third-party HTTP media.
+- **Verification pending:** device install on `RZ8N824RNGF` (ADB currently shows
+  no device), real AnimePahe search/play/download, DoH log check, Downloads
+  screen.
+- **GPL-3.0:** `library-jvm` is GPL-3.0. This spike is local and uncommitted;
+  do not distribute a build with it until the owner confirms MOVEXA's
+  GPL-3.0 compliance plan. Do not claim streaming works until a real play +
+  download passes on the phone.
+
+### 8 Dec 2026 — Zangetsu 2.3.6 parity: real link sessions, CF solver, HLS filter, encrypted downloads
+
+**Reference:** Zangetsu 2.3.6 APK was decoded and its source cloned to
+`D:\MOVEXA\zangetsu_src` (commit `8c93e46`, MPL-2.0, reference only — outside
+the app repo). The native `.cs3` host, Cloudflare handling, HLS normalization
+and download flow were studied and re-implemented for MOVEXA.
+
+**Native host (uncommitted):**
+
+- Added `com.lagradost.cloudstream3.utils.DataStore` with the Jackson
+  `mapper` + `getSharedPrefs(Context)` surface old (inlined) plugins need, plus
+  the newer `Context.getKey/setKey/removeKey/containsKey/getKeys` extensions.
+- `CloudStreamApp` now delegates settings through `DataStore` (JSON), so reads
+  and writes round-trip with plugin bytecode.
+- Added app-class shims: `Event`/`EmptyEvent`, `AcraApplication`,
+  `MainActivity` lifecycle events, `DataStoreHelper`, `HomeViewModel` and
+  `PluginManager`/`PluginData`.
+- Added binary-compatible `com.lagradost.cloudstream3.network.CloudflareKiller`
+  with `getCookieHeaders`; its WebView solver is active in MOVEXA (Zangetsu's
+  own solver is currently disabled) and is suppressed during provider search
+  via `CfClearance.searchDepth`. The shared client also wires the WebView
+  cookie jar and the `cf_clearance` UA interceptor.
+- `CloudStreamHost.load()` now fires `mainPluginsLoadedEvent`,
+  `afterPluginsLoadedEvent` and `afterRepositoryLoadedEvent` after each plugin
+  load (MOVEXA loads one extension at a time) and de-duplicates providers the
+  callbacks re-register.
+- Link resolution moved to sessions ported from Zangetsu:
+  `links(fast=true)` returns on the first link plus a short grace window, the
+  resolve keeps running in the background, `pollLinks` reads the growing set,
+  and `cancelLinks` stops it. Sessions cap at 60 s and reuse a running resolve
+  for 30 s.
+- Added `CloudStreamHlsFilter`: captures masters fetched by plugins, collapses
+  variant links back to the master when they belong to it, restores a master
+  when a variant has external audio, and probes uncached candidates once. This
+  keeps demuxed-audio HLS streams playable.
+
+**Dart/UI:**
+
+- `ExtensionHost` gained `links(fast:)`, `pollLinks` and `cancelLinks`;
+  `ExtensionLinks` carries a `done` flag plus per-link DASH/DRM fields.
+- `SourceBrowseScreen` opens the links sheet as soon as the first link lands
+  and polls every 700 ms while the native resolve keeps gathering mirrors;
+  closing the sheet cancels the resolve. The sheet shows a live "Looking for
+  more sources…" row until the resolve finishes.
+
+**Downloads (`lib/features/downloads/download_service.dart`):**
+
+- HLS master playlists are followed up to 3 levels and the variant closest to
+  the requested quality is chosen (highest bandwidth when unknown).
+- AES-128-CBC segments are decrypted with PKCS7 unpadding, including rotated
+  keys (per-segment `EXT-X-KEY` state) and explicit/media-sequence IVs.
+- fMP4 downloads keep the `EXT-X-MAP` init segment, are saved as `.mp4`, and
+  MPEG-TS downloads save as `.ts` with decoy-prefix stripping.
+- Segment/key fetches retry transient failures (3 attempts, no 4xx retries);
+  cancellation still deletes the partial file.
+- Added `pointycastle: ^3.9.1` (used only for AES-CBC). `flutter pub get` ran.
+
+**Verification this session:**
+
+- `flutter analyze --no-pub`: clean.
+- `flutter test --no-pub`: **518 passed** (9 new HLS crypto/IV/TS-sync tests in
+  `test/hls_download_test.dart`).
+- `:app:compileProfileKotlin`: BUILD SUCCESSFUL.
+- Phone `RZ8N824RNGF` is connected again (`adb devices -l` shows it).
+- Profile APK rebuild is running; install + real AnimePahe play/download is
+  still **pending**. Do not claim streaming works until that passes.
+- GPL-3.0 distribution warning is unchanged.
+
+### 8 Dec 2026 — first on-device runs (progress + remaining blocker)
+
+**Build/install (15:08 and 15:20 builds):**
+
+- New profile APK: `build\app\outputs\flutter-apk\app-profile.apk`,
+  193,779,756 B, SHA-256
+  `64541AFCAFF64D28CA759DA879CE1F6E22891C85E846865B39C1640DBAB2D086`.
+  Installed with `adb install -r -d`; app launches with no fatal error.
+- First launch crashed with `IllegalStateException: You need to use a
+  Theme.AppCompat theme ... with this activity`; `MainActivity` is an
+  `AppCompatActivity`. Fixed by switching `LaunchTheme`/`NormalTheme` in
+  `values-night/styles.xml`, `values-v31/styles.xml` and
+  `values-night-v31/styles.xml` to `Theme.AppCompat.NoActionBar` (the default
+  `values/styles.xml` already used it). Rebuilt and verified launch.
+- Opening the CloudStream provider → AnimePahe → source browse screen crashed
+  the process with:
+  `IllegalStateException: network interceptor CloudflareKiller must call
+  proceed() exactly once`. The killer retries after solving a challenge, so it
+  cannot be a **network** interceptor. `CloudStreamNetwork` now adds it with
+  `addInterceptor(...)` (application chain); rebuilt, installed and verified:
+  no crash, browse/search screen opens.
+- Confirmed installed extensions load: `Loaded AnimePahe with 1 provider(s)`
+  and `Loaded AniVortex` logs. The CloudStream screen lists both (Phisher Repo,
+  2 installed) and the Native install path works.
+
+**Remaining blocker — AnimePahe search:**
+
+- Search `Naruto` returns no results. Logcat shows AnimePahe's own CF flow:
+  `CfWebFetch: opening hidden browser page https://animepahe.pw/`,
+  `the browser itself is being challenged (needs a click)`,
+  `CF challenge persists on .../api?m=search... – showing WebView dialog`,
+  `CfWebViewDialog: AnimePahe: loading .../api?m=search...`, then
+  `IOException: Canceled` from `com.phisher98.CFBypassInterceptor`.
+- The plugin's `CfWebViewDialog` (a Material `BottomSheetDialogFragment`) is
+  added through the activity's support FragmentManager, but it never becomes
+  visible on screen; the search times out / is cancelled with no results.
+  Chromium console shows Turnstile `postMessage` origin errors from
+  `challenges.cloudflare.com`, i.e. the challenge is interactive.
+- Not yet diagnosed: whether the fragment fails to show because of the app
+  theme (Material attributes), because it is added off the main thread, or
+  because AnimePahe's shared CF code dismisses itself. Next step is to log the
+  `runCatching` failure around `commitAllowingStateLoss` (the plugin hides it
+  behind `com.lagradost.api.Log.e`) and try the MaterialComponents theme on
+  `MainActivity` if the dialog still does not render.
+- Device `RZ8N824RNGF` disconnected again at ~16:25 while retrying the
+  AniVortex source; install/launch state above is preserved, but no play or
+  download has been verified. Do **not** claim streaming works.
+
+### 8 Dec 2026 — Auto Resolve on open + smart language ranking (uncommitted)
+
+**Auto Resolve on open:**
+
+- New `lib/features/sources/source_auto_resolve.dart` and
+  `auto_resolve_card.dart`. Opening a title waits for metadata, then sweeps
+  installed streaming sources for an exact normalized-title match with a
+  non-empty episode list (max 3 queries per source). Leaving the screen
+  cancels the sweep; successes are cached and re-validated on the next open.
+- `SourceLibrary.autoResolveOnOpen` + Settings → Sources switch
+  (`source-settings-auto-resolve`), registry entry
+  `sources.autoResolveOnOpen`.
+- `TitleDetailScreen` routes Play/Resume/episode/movie TMDB playback through
+  the matched source, with local-file fallback when no source matches.
+
+**Smart language ranking:**
+
+- New `lib/features/sources/source_capabilities.dart`: per-source observed
+  audio languages, subtitle languages and sub/dub episode counts, stored as
+  JSON in SharedPreferences (`sources.capability.<id>`). ISO codes fold to
+  names; voices/subtitles are deduplicated.
+- Score: 4 × audio languages + 3 × subtitle languages + 2 if dubs exist + 1
+  if subs exist. Ties keep the manual order; unmeasured sources are not
+  invented.
+- `SourceLibrary.rankedSources`/`resolveSources` + `sources.smartPriority`
+  (default on) + Settings → Sources switch and the Source Priority screen
+  (top source gets a **Best languages** badge, each row shows its observed
+  counts, manual drag only when smart priority is off).
+- Auto Resolve's candidate list now uses `resolveSources`, so the richest
+  installed source is tried and selected first. A cached match from a
+  lower-ranked source no longer bypasses a richer one.
+- `CloudStreamHost.loadMedia` now reports `subCount`/`dubCount` from
+  `DubStatus` groups; `ExtensionMedia` parses them. Capabilities are recorded
+  by Auto Resolve, `SourceBrowseScreen` and detail playback.
+- New `test/source_capability_test.dart` (serialization/merge, language
+  folding, score ordering, smart on/off, cached-match bypass, detail card).
+  `test/source_settings_test.dart` updated for the smart switch.
+- `flutter analyze --no-pub` clean; targeted tests pass. Full suite and
+  profile APK rebuild running; device verification still blocked until ADB
+  sees `RZ8N824RNGF`.
+
+### 8 Dec 2026 — Advanced player controls and look (uncommitted)
+
+- New `lib/features/player/player_controls_config.dart`: a stable control
+  registry (speed, tracks, quality, sources, more, rotate, fit, info, sleep,
+  next) plus a `PlayerControlsConfig` saved as JSON in
+  `player.controlsTop/Left/Right`. `sanitised()` drops unknown/duplicate ids,
+  caps the top bar at five, and forces the pinned More button back onto a bar.
+- `PlayerControlsScreen` (S46) is now a real arrangement editor: live preview,
+  slot cards with drag reorder, a Move menu, pinned/always-on rows, subtitle
+  fallback, reset, and the `settings-page-Player controls` key kept. Defaults
+  are top `info`; left `speed, tracks, quality, sources, more`; right
+  `rotate, fit` — the Zangetsu shape, minus controls this engine cannot honor.
+- `LocalVideoPlayerScreen` renders the top bar and both bottom clusters from
+  that config with Zangetsu-style pill chips. Hidden controls are listed in
+  the More sheet and remain actionable; Next only appears when a next episode
+  exists. Fixed play/pause, seek bar, MegaSkip, back and lock stay put.
+- New advanced settings wired end to end:
+  - `player.seekbarStyle` Normal/Wavy, with a clean-room three-ribbon
+    `WavySeekBar` painter (`lib/features/player/wavy_seekbar.dart`);
+  - `player.seekButtons` hides the 10-second transport buttons;
+  - `player.nextEpisodePopup` + `player.nextEpisodeCountdown` (3–30 s,
+    default 6) show an Up Next card with Cancel / Play now before autoplay;
+  - `player.info.source/format/speed/sleep` choose the info-overlay lines.
+- Tests: new `test/player_controls_test.dart` (defaults, sanitising, moves,
+  reorder, save/load + corrupt fallback, editor widget, new prefs) and
+  `test/wavy_seekbar_test.dart` (tap seek, empty/full paint). Settings and
+  registry tests updated for the living-room editor.
+- Docs: `docs/ZANGETSU_RESEARCH.md` §4 records the arrangement editor, wavy
+  bar, Up Next card and selectable overlay fields.
+- Verification: `flutter analyze --no-pub` clean; targeted tests pass. Full
+  suite + profile APK rebuild + on-device `RZ8N824RNGF` check in progress.
+
+### 8 Dec 2026 — Title Play no longer falls back to a local file (uncommitted)
+
+- Root cause: with no installed source (or before the sweep matched), Play,
+  episode rows and the TMDB movie card built `LocalVideoPlayerScreen` with no
+  media; its `initState` immediately opened the Android video picker. Pressing
+  Play on a metadata title therefore showed “Play a local video”.
+- `TitleDetailScreen` now resolves Play and episode taps from installed
+  sources. An explicit Play may search even when the on-open sweep is off, and
+  a match auto-opens the requested episode. No match shows a retry dialog; no
+  installed source shows “No source installed” with `Open Sources` →
+  `ProvidersHubScreen`.
+- Removed the TMDB “Play your own file” card and every local-file fallback from
+  the title page. TMDB play also goes through installed sources; TMDB remains
+  metadata/artwork only.
+- `LocalVideoPlayerScreen` no longer auto-opens a picker and the picker
+  scaffold is gone. Constructing it without a source or file shows
+  “No video source”. Download playback (`filePath`) and resolved stream
+  ladders are unchanged.
+- Tests: `batch_a2_m7_test` now asserts the no-source state,
+  `batch_a6_m3_test` asserts the movie page has no local card, and
+  `source_capability_test` adds “detail Play never falls back to the local
+  picker”. Analyzer clean; the three affected files pass (30 tests).
+- Verification: full suite, rebuilt profile APK and on-device Play check in
+  progress.
+
+### 8 Dec 2026 — Installed sources now resolve and play (uncommitted)
+
+- Live-device prefs showed the real reason Play said “No source installed”:
+  AnimePahe, AniVortex and MovieBoxProvider each had a downloaded `.cs3` path
+  and provider name, but the older repository entries had no `pluginUrl`.
+  `SourceAutoResolver.isRunnable` required `pluginUrl`, so all three installed
+  sources were filtered out before any search.
+- `isRunnable` now treats a saved extension path as the only requirement.
+  `SourceAutoResolver.ensureReady` loads the `.cs3` in the native host before
+  searching, because the host keeps plugins in memory only and a process
+  restart otherwise left an installed source unsearchable. The provider name
+  returned by the load is written back to the source prefs.
+- `TitleDetailScreen` calls `ensureReady` again before resolving links, so a
+  cached match still works after a restart. The no-source dialog now says
+  “Source needs setup” when sources are installed but their extension file is
+  missing, instead of claiming nothing is installed.
+- Installing a CloudStream source with an old, URL-less repository entry now
+  re-reads the repository manifest once and downloads the real `.cs3`. A failed
+  install no longer silently marks the source installed. Installed entries
+  without a binary show a “Setup” pill in Sources.
+- Every episode row now plays: AniList official listings previously had no tap
+  handler and their detail text said “browser only”. Rows now call the same
+  source/ episode playback path as derived rows, and use a play icon.
+- Play shows “Searching…” with a spinner while the sweep/links are in flight.
+- On-device: after a real process restart, pressing Play on Overgeared loaded
+  the saved AniVortex `.cs3`, found the title, and opened the in-app player with
+  an AniVortex 1080p stream; ExoPlayer initialized the H.264/AAC decoders and
+  audio started. A later attempt returned HTTP 400 from that mirror, so the
+  player now auto-tries the next link in the resolved ladder before showing an
+  error. The detail card read “Found “Overgeared” on AniVortex / 12 episodes
+  ready”.
+- `PlaybackSource.firstUntriedIndex` plus `_failCurrentSource` move past a dead
+  mirror without opening Sources; the error page only appears once the whole
+  ladder failed. Covered by a unit test in `player_controls_test`.
+- Verification pending: full suite, rebuilt profile APK, sustained Play/episode
+  tap on `RZ8N824RNGF` (the first run was interrupted by stray taps).
+
+### 8 Dec 2026 — verification checkpoint (analyze + full suite + profile APK)
+
+- `flutter analyze --no-pub`: clean (0 issues, 111.2 s).
+- `flutter test --no-pub`: **547 passed** (suite grew from 518 with the
+  capability/player/HLS/reader tests).
+- Profile APK rebuilt with `--dart-define-from-file=env/dev.json` at 22:55:
+  `build\app\outputs\flutter-apk\app-profile.apk`, 194,369,580 B (185.4 MB),
+  SHA-256 `5156EBFC19249E3CEA3A60F290E5677829E0B09214B8C84CAA87853367319196`.
+  This build contains every uncommitted change, including the final
+  `source_widgets.dart` prefs-subtitle edit.
+- `adb devices -l`: empty — `RZ8N824RNGF` is disconnected, so install and the
+  on-device checks below are still pending. Do not claim device verification yet.
+- Pending on reconnect: install `app-profile.apk` with `-r -d`; metadata
+  separation (MOVEXA empty, Metadata row, Source Health without TMDB/AniList);
+  sustained Play/episode tap from a cold process; Downloads screen with a real
+  extension download; DoH log check; `/sdcard/MOVEXA_TEST/` cleanup.
+
+

@@ -332,18 +332,17 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('player editor wires the subtitle button and hides dead rows',
+  testWidgets('player editor arranges controls and keeps the subtitle toggle',
       (WidgetTester tester) async {
     usePhoneSize(tester);
     final AppSettingsController settings = await testSettings();
     await tester.pumpWidget(testApp(const PlayerControlsScreen(), settings));
     await tester.pumpAndSettle();
 
-    expect(find.text('Play / pause'), findsOneWidget);
-    expect(find.text('Seek bar'), findsOneWidget);
-    expect(find.text('Back'), findsOneWidget);
-    expect(find.text('Quality'), findsNothing);
-    expect(find.text('Sleep timer'), findsNothing);
+    expect(
+      find.byKey(const ValueKey<String>('player-controls-preview')),
+      findsOneWidget,
+    );
     expect(find.text('Cast'), findsNothing);
     expect(
       find.byKey(const ValueKey<String>('control-audio')),

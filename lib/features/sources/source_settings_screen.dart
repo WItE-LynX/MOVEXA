@@ -79,6 +79,39 @@ class _SourceSettingsScreenState extends State<SourceSettingsScreen> {
                     AppNavigator.push(context, AppRoute.s27SourcePriority),
               ),
               _SourceSettingTile(
+                key: const ValueKey<String>('source-settings-smart-priority'),
+                icon: Icons.auto_awesome_rounded,
+                title: 'Smart priority',
+                subtitle: 'Put the source with the most audio and subs first',
+                trailing: Switch(
+                  key: const ValueKey<String>('source-smart-priority-switch'),
+                  value: library.smartPriority,
+                  onChanged: (bool value) => setState(
+                    () => library.setSmartPriority(value),
+                  ),
+                ),
+                onTap: () => setState(
+                  () => library.setSmartPriority(!library.smartPriority),
+                ),
+              ),
+              _SourceSettingTile(
+                key: const ValueKey<String>('source-settings-auto-resolve'),
+                icon: Icons.travel_explore_rounded,
+                title: 'Auto Resolve on open',
+                subtitle: 'Search installed sources when a title page opens',
+                trailing: Switch(
+                  key: const ValueKey<String>('source-auto-resolve-switch'),
+                  value: library.autoResolveOnOpen,
+                  onChanged: (bool value) => setState(
+                    () => library.setAutoResolveOnOpen(value),
+                  ),
+                ),
+                onTap: () => setState(
+                  () =>
+                      library.setAutoResolveOnOpen(!library.autoResolveOnOpen),
+                ),
+              ),
+              _SourceSettingTile(
                 key: const ValueKey<String>('source-settings-region'),
                 icon: Icons.public_rounded,
                 title: 'Streaming region',
@@ -131,10 +164,12 @@ class _SourceSettingsScreenState extends State<SourceSettingsScreen> {
           ),
           InfoBanner(
             message: library.autoUpdateExtensions
-                ? 'Auto-update is on. Repository metadata is refreshed when an '
-                    'ecosystem opens; extension code is never run.'
-                : 'Repository metadata is fetched to list sources. Extension '
-                    'code is never downloaded or executed.',
+                ? 'Auto-update is on. Repository manifests are refreshed when '
+                    'an ecosystem opens. Installed CloudStream extensions run '
+                    'locally inside MOVEXA.'
+                : 'Repository manifests are fetched to list sources. A '
+                    'CloudStream extension is downloaded and run locally only '
+                    'after you install it.',
           ),
           const SizedBox(height: AppSpacing.x2),
           Text(

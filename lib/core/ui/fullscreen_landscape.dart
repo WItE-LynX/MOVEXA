@@ -5,16 +5,20 @@ import 'package:flutter/services.dart';
 ///
 /// [mode] accepts the reader/player preference labels. `Auto` allows both
 /// directions, `Portrait` and `Landscape` lock one axis, and `System` leaves the
-/// device decision alone. Disposing restores portrait plus edge-to-edge chrome.
+/// device decision alone. [fullscreen] hides the status and navigation bars;
+/// turning it off keeps edge-to-edge chrome visible. Disposing restores portrait
+/// plus edge-to-edge chrome.
 class FullscreenLandscape extends StatefulWidget {
   const FullscreenLandscape({
     super.key,
     required this.child,
     this.mode = 'Landscape',
+    this.fullscreen = true,
   });
 
   final Widget child;
   final String mode;
+  final bool fullscreen;
 
   /// The orientations the player and readers may use. Kept public so tests and
   /// future surfaces share one list instead of copying device values.
@@ -62,7 +66,11 @@ class _FullscreenLandscapeState extends State<FullscreenLandscape> {
     await SystemChrome.setPreferredOrientations(
       FullscreenLandscape.orientationsFor(widget.mode),
     );
-    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    await SystemChrome.setEnabledSystemUIMode(
+      widget.fullscreen
+          ? SystemUiMode.immersiveSticky
+          : SystemUiMode.edgeToEdge,
+    );
   }
 
   @override

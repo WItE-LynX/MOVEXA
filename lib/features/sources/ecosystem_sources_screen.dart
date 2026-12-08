@@ -7,6 +7,8 @@ import '../../core/theme/app_theme.dart';
 import '../../core/ui/app_dialog.dart';
 import '../../core/ui/app_sheet.dart';
 import '../../core/ui/page_scaffold.dart';
+import 'extension_host.dart';
+import 'source_browse_screen.dart';
 import 'source_library.dart';
 import 'source_models.dart';
 import 'source_network.dart';
@@ -15,8 +17,8 @@ import 'source_widgets.dart';
 /// S17-S22 - one ecosystem source manager.
 ///
 /// The page starts with no repositories. Adding one fetches its metadata
-/// manifest so the real source list can be browsed and installed. Extension
-/// binaries are never downloaded or executed.
+/// manifest so the real source list can be browsed and installed. A CloudStream
+/// source with a `.cs3` URL is downloaded and loaded by the native host.
 class EcosystemSourcesScreen extends StatefulWidget {
   const EcosystemSourcesScreen({super.key, required this.ecosystemId});
 
@@ -302,23 +304,124 @@ class _EcosystemSourcesScreenState extends State<EcosystemSourcesScreen> {
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
-  void _install(SourceEntry source) {
-    _library.setSourceInstalled(source, true);
-    _toast(
-      source.preview
-          ? 'Installed ${source.name} · local preview'
-          : 'Installed ${source.name}',
-    );
+  Future<void> _install(SourceEntry source) async {
+    String? pluginUrl = source.pluginUrl;
+    if (widget.ecosystemId == 'cloudstream' &&
+        (pluginUrl == null || pluginUrl.isEmpty) &&
+        !source.preview) {
+      _toast('Looking up ${source.name} in its repository…');
+      pluginUrl = await _pluginUrlFor(source);
+    }
+    if (!mounted) return;
+    final bool executable = widget.ecosystemId == 'cloudstream' &&
+        pluginUrl != null &&
+        pluginUrl.isNotEmpty &&
+        ExtensionHost.supported;
+    if (!executable) {
+      if (widget.ecosystemId == 'cloudstream' && !source.preview) {
+        _toast(
+          'Could not install ${source.name}: its repository did not publish '
+          'an extension file. Refresh the repository and try again.',
+        );
+        return;
+      }
+      _library.setSourceInstalled(source, true);
+      _toast(
+        source.preview
+            ? 'Installed ${source.name} · local preview'
+            : 'Installed ${source.name}',
+      );
+      return;
+    }
+    _toast('Downloading ${source.name}…');
+    try {
+      final List<ExtensionProvider> providers = await ExtensionHost.install(
+        url: pluginUrl,
+        sha256: source.fileHash,
+        name: source.internalName ?? source.name,
+      );
+      if (!mounted) return;
+      if (providers.isEmpty) {
+        _toast('${source.name} did not register a provider');
+        return;
+      }
+      final ExtensionProvider provider = providers.first;
+      _library
+        ..recordExtensionInstall(
+          source,
+          provider: provider.name,
+          path: provider.pluginPath,
+        )
+        ..setSourceInstalled(source, true);
+      setState(() {});
+      _toast(
+        'Installed ${source.name} · ${providers.length} provider'
+        '${providers.length == 1 ? '' : 's'}',
+      );
+    } catch (error) {
+      if (!mounted) return;
+      _toast('Could not install ${source.name}: $error');
+    }
   }
 
-  void _uninstall(SourceEntry source) {
-    _library.setSourceInstalled(source, false);
+  /// Older repositories were saved before their `.cs3` URL was persisted.
+  /// Re-read the manifest once so Install still downloads the real extension.
+  Future<String?> _pluginUrlFor(SourceEntry source) async {
+    final SourceRepo? repo = _library.repoById(source.repoId);
+    final String? repoUrl = repo?.url;
+    if (repoUrl == null || repoUrl.isEmpty) return null;
+    try {
+      final RemoteRepoDraft draft = await SourceRepoFetcher.load(repoUrl);
+      for (final RemoteSourceDraft candidate in draft.sources) {
+        final bool matches = candidate.name == source.name ||
+            (source.internalName != null &&
+                candidate.internalName == source.internalName);
+        if (matches && (candidate.pluginUrl ?? '').isNotEmpty) {
+          return candidate.pluginUrl;
+        }
+      }
+    } catch (_) {
+      // The toast below explains the actionable failure.
+    }
+    return null;
+  }
+
+  Future<void> _uninstall(SourceEntry source) async {
+    final String? path = _library.extensionPath(source);
+    if (path != null && ExtensionHost.supported) {
+      try {
+        await ExtensionHost.uninstall(path);
+      } catch (_) {
+        // The file may already be gone; clearing local state is enough.
+      }
+    }
+    if (!mounted) return;
+    _library
+      ..clearExtensionInstall(source)
+      ..setSourceInstalled(source, false);
+    setState(() {});
     _toast('Uninstalled ${source.name}');
   }
 
   void _update(SourceEntry source) {
     _library.updateSource(source);
     _toast('Updated ${source.name} to ${source.latestVersion}');
+  }
+
+  void _openSource(SourceEntry source, SourceRepo repo) {
+    if (_ecosystem.id == 'cloudstream' && _library.sourceInstalled(source)) {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => SourceBrowseScreen(source: source),
+        ),
+      );
+      return;
+    }
+    showSourceDetailsDialog(
+      context,
+      source: source,
+      repo: repo,
+    );
   }
 
   Future<void> _showRepoInfo(SourceRepo repo) {
@@ -487,11 +590,7 @@ class _EcosystemSourcesScreenState extends State<EcosystemSourcesScreen> {
                   library: _library,
                   source: source,
                 ),
-                onOpen: (SourceEntry source) => showSourceDetailsDialog(
-                  context,
-                  source: source,
-                  repo: group.repo,
-                ),
+                onOpen: (SourceEntry source) => _openSource(source, group.repo),
               ),
               const SizedBox(height: AppSpacing.x2),
             ],
@@ -499,8 +598,10 @@ class _EcosystemSourcesScreenState extends State<EcosystemSourcesScreen> {
           Text(
             _ecosystem.builtIn
                 ? 'MOVEXA providers are built in and use local metadata.'
-                : 'Repository metadata is fetched to list sources. Extension '
-                    'binaries are never downloaded or executed.',
+                : _ecosystem.id == 'cloudstream'
+                    ? 'CloudStream extensions are downloaded and run locally '
+                        'inside MOVEXA when you install a source.'
+                    : 'Repository metadata is fetched to list sources.',
             textAlign: TextAlign.center,
             style: AppText.caption.copyWith(
               color: palette.textTertiary,
@@ -832,6 +933,12 @@ class _SourceRow extends StatelessWidget {
                     if (source.nsfw) ...<Widget>[
                       const SizedBox(width: AppSpacing.x2),
                       SourcePill(label: 'NSFW', color: palette.danger),
+                    ],
+                    if (installed &&
+                        ecosystem.id == 'cloudstream' &&
+                        (library.extensionPath(source) ?? '').isEmpty) ...<Widget>[
+                      const SizedBox(width: AppSpacing.x2),
+                      SourcePill(label: 'Setup', color: palette.warning),
                     ],
                   ],
                 ),

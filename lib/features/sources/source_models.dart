@@ -21,6 +21,9 @@ class SourceEntry {
     this.description,
     this.domain,
     this.iconUrl,
+    this.pluginUrl,
+    this.fileHash,
+    this.internalName,
     this.nsfw = false,
     this.defaultInstalled = false,
     this.defaultEnabled = true,
@@ -38,6 +41,13 @@ class SourceEntry {
   final String? description;
   final String? domain;
   final String? iconUrl;
+
+  /// Extension binary URL from the repository manifest (CloudStream `.cs3`).
+  final String? pluginUrl;
+
+  /// Optional repository checksum, e.g. `sha256-...`.
+  final String? fileHash;
+  final String? internalName;
   final bool nsfw;
   final bool defaultInstalled;
   final bool defaultEnabled;
@@ -149,64 +159,21 @@ class SourceHealthStatus {
   final int results;
 }
 
-const Map<String, SourceHealthStatus> kSourceHealthSeed =
-    <String, SourceHealthStatus>{
-  'movexa-tmdb': SourceHealthStatus(
-    state: SourceHealthState.healthy,
-    results: 30,
-  ),
-  'movexa-anilist': SourceHealthStatus(
-    state: SourceHealthState.healthy,
-    results: 20,
-  ),
-};
-
 // ---------------------------------------------------------------------------
-// Built-in MOVEXA metadata providers
+// MOVEXA provider ecosystem (intentionally empty)
 // ---------------------------------------------------------------------------
 
-const SourceRepo _movexaRepo = SourceRepo(
-  id: 'movexa',
-  name: 'MOVEXA Providers',
-  author: 'MOVEXA',
-  defaultInstalled: true,
-  sources: <SourceEntry>[
-    SourceEntry(
-      id: 'movexa-tmdb',
-      name: 'TMDB',
-      language: 'en',
-      version: 'v1.0.0',
-      repoId: 'movexa',
-      kind: SourceKind.streaming,
-      description: 'Movies & Series metadata',
-      domain: 'themoviedb.org',
-      defaultInstalled: true,
-      plays: 9,
-    ),
-    SourceEntry(
-      id: 'movexa-anilist',
-      name: 'AniList',
-      language: 'en',
-      version: 'v1.0.0',
-      repoId: 'movexa',
-      kind: SourceKind.manga,
-      description: 'Anime, Manga & Novel metadata',
-      domain: 'anilist.co',
-      defaultInstalled: true,
-      plays: 11,
-    ),
-  ],
-);
-
+// Metadata providers (TMDB/AniList) are not source repositories. They live in
+// Settings > Metadata. The MOVEXA row stays here so the owner can add a MOVEXA
+// repository later, but it ships with no built-in sources.
 const SourceEcosystem _movexa = SourceEcosystem(
   id: 'movexa',
   name: 'MOVEXA',
-  description: 'Built-in metadata providers',
+  description: 'Add a MOVEXA provider repository',
   icon: Icons.hub_rounded,
   group: EcosystemGroup.streaming,
-  repos: <SourceRepo>[_movexaRepo],
-  builtIn: true,
-  active: true,
+  repos: <SourceRepo>[],
+  active: false,
   showOpen: false,
   canUninstall: false,
   addRepoLabel: 'Add MOVEXA repo',
@@ -254,13 +221,14 @@ const SourceEcosystem _cloudStream = SourceEcosystem(
   icon: Icons.extension_rounded,
   group: EcosystemGroup.streaming,
   repos: <SourceRepo>[],
-  showOpen: false,
+  showOpen: true,
   showLanguageButton: false,
   addRepoLabel: 'Add CloudStream repo',
   repoDialogTitle: 'Add CS repo',
   repoDialogMessage:
-      "Paste a CloudStream repo.json URL. Its source list is fetched; .cs3 "
-      'extension files are never downloaded or executed.',
+      'Paste a CloudStream repo.json URL. Its source list is fetched from the '
+      'repository; .cs3 extensions are downloaded and run locally when you '
+      'install a source.',
   searchHint: 'Search extensions',
 );
 
