@@ -245,16 +245,36 @@ remains an explicit, default-off setting.
 - Profile APK rebuilt from this tree; hash recorded in
   `docs/SESSION_BACKUP_SOURCE_STREAMING.md`.
 
-## Remaining hardware pass
+## Device pass (11 Dec 2026)
 
-The phone (`RZ8N824RNGF`) reappeared briefly during this audit but stayed
-`offline` in `adb` and dropped again after `adb reconnect`, so these two items
-keep their device-re-check status from the earlier worklog. They are not missing
-code:
+The phone (`RZ8N824RNGF`, SM-A217F) came back online and the profile APK was
+installed. Checked on the phone:
 
-1. Open a completed DASH download offline and confirm local playback.
-2. Re-check the downloading row's MB / time-left labels and the new exit popup
-   on the phone.
+1. **Exit popup:** first back showed `Press back again to exit`; the second back
+   returned to the launcher (`dumpsys` reported `com.sec.android.app.launcher`).
+2. **DASH offline:** the downloaded `Fool Night · Red Spider Lily` task is
+   `isDash: true` with a `manifest.mpd` and 581 segments (91,283,020 B). With
+   Wi-Fi and mobile data off, the episode row opened the player and Resume
+   rendered the episode. The local download was removed after the check.
+3. **Download row:** poster, `1080p · Subbed · MovieBox · 87.1 MB`, green tick
+   and Play/Remove menu all rendered. The MB label is confirmed on device; the
+   in-progress time-left caption was not caught before the 88 MB episode
+   completed, and stays covered by `test/hls_download_test.dart`.
+4. **Downloads layout:** Movies & Series, Anime, Manga and Novels sections,
+   title folders and episode rows all render; removal deleted the files.
+5. **Detail and sheet:** art title, Play/Download, source bar, TMDB episode
+   thumbnails, session/language pills, the language menu, the download sheet's
+   Batch/One by one, quality, audio, Language (`Any language`) and subtitles
+   controls, and Wrong title search/pin all worked.
+6. **Sources:** 64 installed sources listed; Mangayomi group, its search/filters
+   and source preferences (language, quality, dubbed audio, adult filter,
+   reset) opened.
+7. **Home:** the launch content type is Movies & Series (Avengers hero and
+   streaming services), with `Original KDrama` and `Original CDrama` rails after
+   Trending TV Series.
+
+Captures were pulled to `visual_ref/verify/` (gitignored) and the phone folder
+`/sdcard/MOVEXA_TEST` was deleted.
 
 Everything else in this checklist is implemented and covered by the automated
 suite.

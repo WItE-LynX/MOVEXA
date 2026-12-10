@@ -1182,13 +1182,53 @@ and download flow were studied and re-implemented for MOVEXA.
   `build\app\outputs\flutter-apk\app-profile.apk`, 181,395,479 B (173.0 MB),
   built 11 Dec 2026 02:05, SHA-256
   `BDB555662E129D364B99A78187D93CE615807CBD3D0A024E7339E903C81DBE2E`.
-- **Device gate:** the phone briefly appeared in `adb` during this pass but
-  stayed `offline` with no serial and dropped after `adb reconnect`, so the two
-  hardware re-checks remain outstanding — offline DASH playback and the
-  MB/time row/exit popup visuals on the phone.
+- **Device gate:** the phone later reconnected and the hardware pass is done;
+  see the new 11 Dec on-device section below. Offline DASH playback, the MB row
+  and the exit-popup visuals are confirmed. Only the in-progress time-left
+  caption was not caught before the 88 MB episode finished (covered by
+  `test/hls_download_test.dart`).
 - **Known limit (unchanged):** `ChapterDownloadsScreen` for Manga/Novel is still
   the local sample (no files, no network). Streaming episode downloads remain
   real. This is documented under “Known limits beyond the checklist” in the
   owner checklist and is not part of the 20 audited UI checks.
 - **Docs:** checklist is `docs/OWNER_REQUIREMENTS_20261211.md`; no push, Batch B
   not started, `env/dev.json` never read or printed.
+
+## 11 Dec 2026 - On-device gate pass (RZ8N824RNGF)
+
+- **Install:** the phone returned as `RZ8N824RNGF` (Samsung SM-A217F) and the
+  profile APK was updated with `adb install -r -d`. Captures were staged only in
+  `/sdcard/MOVEXA_TEST`, pulled to gitignored `visual_ref/verify/`, then removed
+  from the phone.
+- **Back:** the first Android back showed the floating glass
+  `Press back again to exit` popup; the second back moved to
+  `com.sec.android.app.launcher` (`dumpsys activity activities`). No stray popup
+  after the tab change.
+- **Offline DASH:** downloaded `Fool Night · Red Spider Lily` from the download
+  sheet. The persisted task is `isDash: true`, `filePath
+  .../manifest.mpd`, 91,283,020 B, with 581 `.m4s` segments on disk. Wi-Fi and
+  mobile data were disabled, the completed row opened the player and Resume
+  rendered the episode while still offline. The test download was removed after
+  the check (files and tasks gone).
+- **Downloads:** the four sections render. The folder shows the poster and
+  `1/1 episodes · 87.1 MB`; the episode row shows its poster,
+  `1080p · Subbed · MovieBox · 87.1 MB`, the green tick and the
+  Play/Remove menu. The MB label is device-confirmed. The in-progress
+  time-left caption was not caught because the 88 MB DASH episode completed
+  before the next capture; `test/hls_download_test.dart` covers that caption.
+- **Detail / Wrong title:** the detail hero art title, Play/Download, source
+  bar, TMDB episode thumbnails, session and language pills render. The language
+  menu opens; Fool Night only knows `Original`, so no false Hindi option is
+  offered. Wrong title searched the installed source, pinned the pick and showed
+  the confirmation toast.
+- **Download sheet:** Batch/One by one, quality, audio, Language
+  (`Any language`), subtitles and the episode list render; the language selector
+  is reachable in portrait.
+- **Sources:** Sources lists 64 installed sources. The Mangayomi group opens its
+  search/filters and source list; source preferences expose language, quality,
+  dubbed-audio, adult-filter and reset controls.
+- **Home / launch:** the launch content type is Movies & Series (Avengers hero,
+  Streaming services). `Original KDrama` and `Original CDrama` rails appear after
+  Trending TV Series with real drama content.
+- **Cleanup:** `/sdcard/MOVEXA_TEST` deleted; the test download removed; no push
+  and no Batch B work.
