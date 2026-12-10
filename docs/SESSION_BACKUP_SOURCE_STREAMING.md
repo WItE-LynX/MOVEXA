@@ -983,6 +983,8 @@ and download flow were studied and re-implemented for MOVEXA.
   builds keep a three-colour gradient `PosterTitleText` fallback. The old
   provider/meta line is gone; the rating is retained as a chip beside the type
   and genre pills. `detail-title-art` / `detail-title-logo` are the new keys.
+  The trailer hero no longer draws `Metadata provided by TMDB/AniList` at its
+  bottom edge either; attribution stays in the details/About surfaces.
 - **Downloaded episodes:** completed `downloads.tasks.v1` rows mark their detail
   episode row with `detail-unit-<index>-downloaded`. `_openUnit` plays a
   completed local file through `LocalVideoPlayerScreen` before asking a source;
@@ -991,8 +993,9 @@ and download flow were studied and re-implemented for MOVEXA.
   fallback.
 - **Session and audio pills:** the episodes header always shows the session
   dropdown (`detail-session` / `detail-seasons`, labels `Session 1`, `Session N`)
-  and the audio dropdown (`detail-language`). Audio offers `Original` plus the
-  title's dub/subtitle/translation languages, persists to
+  and the language dropdown (`detail-language`, labelled `Language` for titles
+  and `Translation` in the readers). It offers `Original` plus the title's
+  dub/subtitle/translation languages, persists to
   `detail.audio.<title-id>`, and `_playMatchedSource` prefers that value over
   `PlayerSettings.defaultAudio` so next-episode playback keeps the choice.
 - **Download metadata:** the detail download sheet now receives the title id
@@ -1031,7 +1034,13 @@ and download flow were studied and re-implemented for MOVEXA.
 - **Manga reader:** paged mode now defaults to `Fit screen` (`BoxFit.contain`)
   in both the reader and Settings, so a tall page is fully visible without
   zooming. Long-strip keeps intrinsic height and fill-width. Crop borders
-  remains an explicit setting (default off).
+  remains an explicit setting (default off). A one-time migration moves installs
+  that still store the old `Fit width`/`Original` scale to `Fit screen`; a
+  choice made after that migration is honoured.
+- **Home rail migration:** a saved pre-Original nine-row order now gains
+  `Original KDrama` and `Original CDrama` directly after `Trending TV Series`
+  instead of being appended at the bottom; a saved order that already contains
+  them is untouched.
 - **Hero pill:** the `View Details` pill no longer stretches. Removing the
   `Container` alignment (its inner `Align` used to fill the hero column) lets
   the stadium hug its label at the 112 dp minimum, vertically centred in the
@@ -1043,3 +1052,65 @@ and download flow were studied and re-implemented for MOVEXA.
   on-device pass are the remaining step in this batch.
 - **Still open:** real installed-source play/download verification on the phone,
   and any visual tuning found during that device pass.
+
+## 10 Dec 2026 - Download repair: DASH is downloaded, not saved as a file
+
+- **Root cause:** MovieBox returns both HLS and DASH links. The old download
+  path took the first playable link, selected a static `.mpd`, and streamed the
+  manifest text into `Fool Night · Red Spider Lily.mpd` (10,661 bytes). The
+  task was then marked `completed`, and tapping it asked the player to open an
+  XML file as video.
+- **One shared picker:** `download_link_picker.dart` picks the quality first and
+  only then the format (progressive MP4 → HLS → DASH). DRM links, magnets and
+  torrents are excluded. The detail download sheet uses it for every episode;
+  the source browser marks the link the viewer actually chose as DASH/HLS so a
+  mixed link list can no longer silently save a manifest.
+- **Real DASH downloads:** `dash_download.dart` parses a static MPD, keeps one
+  video and one audio representation (quality and language aware), resolves
+  `BaseURL` levels and `SegmentTemplate` / `SegmentTimeline` / `$Number$` /
+  `$Time$` / `$RepresentationID$` / `$Bandwidth$`, and rewrites the manifest to
+  local paths. `DownloadService` then downloads the init section and every media
+  segment into a per-episode folder, reports segment progress, and deletes the
+  whole folder on cancel/remove. Live and DRM manifests fail with a clear
+  message instead of producing a file.
+- **Manifest guard:** saved tasks whose `filePath` ends in `.mpd` but lack the
+  new `isDashDownload` flag are deleted on load together with the tiny file,
+  so an old 10 KB entry can never sit next to a real download or open as a
+  “downloaded” video.
+- **One row per episode:** every task has a `downloadKey` built from content
+  type plus title and episode. Starting an episode again replaces its older
+  failed or in-flight entry, while a real completed file is reused instead of
+  duplicated. The Downloads screen therefore shows one row per episode.
+- **Interrupted downloads:** active tasks are now persisted when they start and
+  are marked failed with “Download was interrupted” on the next launch, instead
+  of vanishing. Startup also deletes orphaned DASH folders, stale `.part` files
+  and root-level `.mpd` leftovers that no saved task points at.
+- **Download rows:** while an HLS/DASH episode downloads, the row shows the
+  real megabytes received (not the internal segment count) and an estimated
+  time left based on the speed so far. Completed rows keep their full folder
+  size. The internal “segments” wording is no longer shown to the viewer.
+- **Faster DASH fetch:** the init section and media segments are fetched four at
+  a time. A full 26-minute episode is 581 small requests, so sequential
+  downloading took too long and let Android kill the app before it finished.
+- **Offline playback:** `LocalDashServer` serves the rewritten manifest and its
+  segments to ExoPlayer over a tokenised loopback HTTP server (with Range
+  support). Downloads and Detail both open completed episodes through
+  `openDownloadedEpisode`, which routes DASH folders to that server and keeps
+  the plain-file path for MP4/TS. Remote DASH playback now passes
+  `VideoFormat.dash` to `video_player`; HLS gets the matching hint only for a
+  real `.m3u8` address.
+- **Tests:** `dash_download_test` covers track selection, local rewriting,
+  timeline/`$Time$` expansion, `BaseURL`, live and DRM rejection;
+  `download_link_picker_test` covers format/quality priority, DRM and torrent
+  exclusion; `download_recovery_test` covers interrupted-task marking, legacy
+  manifest removal, duplicate identity and orphan cleanup. The DASH service
+  tests also cover segment-count labels, real byte sizes and remaining time.
+  Full `flutter test --no-pub` passes **604 tests** and
+  `flutter analyze --no-pub` is clean.
+- **Device pass:** the old 10 KB entry disappeared, and a fresh MovieBox
+  download of Fool Night Episode 1 completed on the phone at **87.1 MB** with
+  a single Red Spider Lily row and a green tick. The phone's USB connection
+  then dropped before the local DASH playback screen could be captured, so
+  offline playback and the new MB/time labels still need a device re-check.
+  Manga/novel chapter downloads remain the local sample screen, not real
+  files, and novels have no network text source wired yet.

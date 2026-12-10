@@ -696,6 +696,7 @@ class _SourceBrowseScreenState extends State<SourceBrowseScreen> {
         provider: _provider ?? _source.name,
         quality: link.quality,
         isHls: link.isM3u8,
+        isDash: link.isDash || link.url.toLowerCase().contains('.mpd'),
         contentType: contentType,
         titleName: titleName,
         episodeLabel: episodeLabel,

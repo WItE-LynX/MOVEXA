@@ -229,7 +229,7 @@ void main() {
         find.byKey(const ValueKey<String>('hero-trailer-fullscreen')),
         findsOneWidget,
       );
-      expect(find.text('Metadata provided by AniList'), findsOneWidget);
+      expect(find.text('Metadata provided by AniList'), findsNothing);
       expect(HeroTrailerSession.audioEnabled, isFalse);
       await tester.tap(
         find.byKey(const ValueKey<String>('hero-trailer-audio')),
@@ -254,7 +254,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey<String>('trailer-screen')), findsOneWidget);
+      expect(
+          find.byKey(const ValueKey<String>('trailer-screen')), findsOneWidget);
       expect(find.text('No official trailer for this title'), findsOneWidget);
       expect(
         find.byKey(const ValueKey<String>('trailer-audio')),

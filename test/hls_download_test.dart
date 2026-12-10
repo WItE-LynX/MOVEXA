@@ -6,7 +6,8 @@ import 'package:movexa/features/downloads/download_service.dart';
 Uint8List _hex(String value) {
   final Uint8List out = Uint8List(value.length ~/ 2);
   for (int index = 0; index < out.length; index++) {
-    out[index] = int.parse(value.substring(index * 2, index * 2 + 2), radix: 16);
+    out[index] =
+        int.parse(value.substring(index * 2, index * 2 + 2), radix: 16);
   }
   return out;
 }
@@ -82,6 +83,63 @@ void main() {
     test('does not touch very short data', () {
       final Uint8List tiny = Uint8List.fromList(<int>[0x47, 0x00]);
       expect(hlsStripToTsSync(tiny), same(tiny));
+    });
+  });
+
+  group('DownloadTask labels', () {
+    DownloadTask task({required bool hls, required bool dash}) {
+      return DownloadTask(
+        id: 'task-1',
+        name: 'Show · Episode 1',
+        url: 'https://cdn.example.com/index.mpd',
+        provider: 'MovieBox',
+        isHls: hls,
+        isDash: dash,
+      );
+    }
+
+    test('downloading HLS/DASH shows real MB and remaining time', () {
+      DateTime twoMinutesAgo() =>
+          DateTime.now().subtract(const Duration(minutes: 2));
+      final DownloadTask hls = task(hls: true, dash: false)
+        ..status = DownloadStatus.downloading
+        ..receivedBytes = 25
+        ..downloadedBytes = 5 * 1024 * 1024
+        ..totalBytes = 581
+        ..startedAt = twoMinutesAgo();
+      final DownloadTask dash = task(hls: false, dash: true)
+        ..status = DownloadStatus.downloading
+        ..receivedBytes = 25
+        ..downloadedBytes = 5 * 1024 * 1024
+        ..totalBytes = 581
+        ..startedAt = twoMinutesAgo();
+      expect(hls.sizeLabel, '5.0 MB');
+      expect(dash.sizeLabel, '5.0 MB');
+      for (final DownloadTask task in <DownloadTask>[hls, dash]) {
+        expect(task.statusLabel, startsWith('Downloading'));
+        expect(task.statusLabel, contains('min left'));
+        expect(task.statusLabel, isNot(contains('segments')));
+        expect(task.remainingTime, isNotNull);
+      }
+    });
+
+    test('no fake size or time before the first segment', () {
+      final DownloadTask dash = task(hls: false, dash: true)
+        ..status = DownloadStatus.downloading
+        ..receivedBytes = 0
+        ..totalBytes = 581;
+      expect(dash.sizeLabel, '—');
+      expect(dash.statusLabel, 'Downloading');
+      expect(dash.remainingTime, isNull);
+    });
+
+    test('a completed folder reports its real byte size', () {
+      final DownloadTask dash = task(hls: false, dash: true)
+        ..status = DownloadStatus.completed
+        ..receivedBytes = 76 * 1024 * 1024
+        ..totalBytes = 76 * 1024 * 1024;
+      expect(dash.sizeLabel, '76.0 MB');
+      expect(dash.statusLabel, 'Downloaded · 76.0 MB');
     });
   });
 }

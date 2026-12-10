@@ -262,6 +262,13 @@ class _LocalVideoPlayerScreenState extends State<LocalVideoPlayerScreen> {
     );
   }
 
+  VideoFormat? _formatHint(PlaybackSource source) {
+    final String lower = source.url.toLowerCase();
+    if (source.isDash || lower.contains('.mpd')) return VideoFormat.dash;
+    if (lower.contains('.m3u8')) return VideoFormat.hls;
+    return null;
+  }
+
   Future<void> _openResolvedSource(
     int index, {
     bool keepPosition = false,
@@ -289,6 +296,10 @@ class _LocalVideoPlayerScreenState extends State<LocalVideoPlayerScreen> {
       controller: () => VideoPlayerController.networkUrl(
         uri,
         httpHeaders: source.requestHeaders,
+        // DASH needs an explicit hint: Android's player does not sniff a
+        // manifest URL the way it detects HLS. HLS is hinted only when the
+        // address really is a playlist so a mislabelled MP4 still plays.
+        formatHint: _formatHint(source),
       ),
       startAt: position,
       keepSubtitles: keepPosition,

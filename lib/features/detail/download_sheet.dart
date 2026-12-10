@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../core/content/content_type.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
+import '../downloads/download_link_picker.dart';
 import '../downloads/download_service.dart';
 import '../sources/extension_host.dart';
 import '../sources/source_auto_resolve.dart';
@@ -676,14 +677,21 @@ class _DownloadSheetState extends State<_DownloadSheet> {
             if (link.isPlayable) link,
         ];
         if (playable.isEmpty) continue;
-        final ExtensionLink link = _pickLink(playable, choice.quality);
+        final DownloadLinkChoice? picked = pickDownloadLink(
+          playable,
+          quality: choice.quality,
+          audio: choice.language ?? choice.audio,
+        );
+        if (picked == null) continue;
+        final ExtensionLink link = picked.link;
         await DownloadService.instance.start(
           url: link.url,
           name: '${widget.title} · ${episode.name}',
           provider: provider,
           quality: link.quality ??
               (choice.quality == 'auto' ? null : choice.quality),
-          isHls: link.isM3u8,
+          isHls: picked.isHls,
+          isDash: picked.isDash,
           contentType: widget.contentType,
           titleName: widget.title,
           episodeLabel: episode.name,
@@ -720,16 +728,6 @@ class _DownloadSheetState extends State<_DownloadSheet> {
       );
   }
 
-  ExtensionLink _pickLink(List<ExtensionLink> links, String quality) {
-    if (quality != 'auto') {
-      for (final ExtensionLink link in links) {
-        if ((link.quality ?? '').toLowerCase().contains(quality)) {
-          return link;
-        }
-      }
-    }
-    return links.first;
-  }
 }
 
 class _SheetPill extends StatelessWidget {

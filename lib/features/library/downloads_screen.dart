@@ -8,8 +8,8 @@ import '../../core/ui/app_dialog.dart';
 import '../../core/ui/content_widgets.dart';
 import '../../core/ui/page_scaffold.dart';
 import '../../core/ui/state_views.dart';
+import '../downloads/download_playback.dart';
 import '../downloads/download_service.dart';
-import '../player/local_video_player_screen.dart';
 
 /// S07 - Downloads.
 ///
@@ -52,16 +52,7 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
   }
 
   void _open(DownloadTask item) {
-    final String? path = item.filePath;
-    if (path == null || item.status != DownloadStatus.completed) return;
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => LocalVideoPlayerScreen(
-          title: item.name,
-          filePath: path,
-        ),
-      ),
-    );
+    unawaited(openDownloadedEpisode(context, item));
   }
 
   @override

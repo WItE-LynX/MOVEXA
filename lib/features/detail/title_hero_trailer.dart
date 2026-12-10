@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../core/network/hero_artwork.dart';
-import '../../core/network/network_allowlist.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/artwork.dart';
@@ -406,28 +405,6 @@ class _TitleHeroTrailerState extends State<TitleHeroTrailer>
               'Trailer unavailable. The poster stays.',
               key: const ValueKey<String>('hero-trailer-error'),
               style: AppText.caption.copyWith(color: AppColors.textTertiary),
-            ),
-          ),
-        if (NetworkAllowlist.isAniListId(widget.entry.id))
-          Positioned(
-            left: AppSpacing.pageInset,
-            bottom: AppSpacing.x1,
-            child: Text(
-              'Metadata provided by AniList',
-              style: AppText.overline.copyWith(
-                color: AppColors.textTertiary,
-              ),
-            ),
-          ),
-        if (NetworkAllowlist.isTmdbId(widget.entry.id))
-          Positioned(
-            left: AppSpacing.pageInset,
-            bottom: AppSpacing.x1,
-            child: Text(
-              'Metadata provided by TMDB',
-              style: AppText.overline.copyWith(
-                color: AppColors.textTertiary,
-              ),
             ),
           ),
       ],

@@ -11,6 +11,7 @@ import 'package:pointycastle/export.dart'
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/content/content_type.dart';
+import 'dash_download.dart';
 
 enum DownloadStatus { queued, downloading, completed, failed, cancelled }
 
@@ -24,8 +25,12 @@ class DownloadTask {
     this.quality,
     this.headers = const <String, String>{},
     this.isHls = false,
+    this.isDash = false,
+    this.isDashDownload = false,
     this.status = DownloadStatus.queued,
     this.receivedBytes = 0,
+    this.downloadedBytes = 0,
+    this.startedAt,
     this.totalBytes,
     this.filePath,
     this.error,
@@ -44,6 +49,7 @@ class DownloadTask {
   final String? quality;
   final Map<String, String> headers;
   final bool isHls;
+  final bool isDash;
   final ContentType contentType;
   final String titleName;
   final String episodeLabel;
@@ -53,10 +59,19 @@ class DownloadTask {
 
   DownloadStatus status;
   int receivedBytes;
+
+  /// Real bytes written so far. HLS/DASH count segments in [receivedBytes], so
+  /// this is what the UI shows in MB while those downloads run.
+  int downloadedBytes;
+  DateTime? startedAt;
   int? totalBytes;
   String? filePath;
   String? error;
   bool cancelRequested = false;
+
+  /// Completed DASH downloads keep a rewritten manifest plus segment files in
+  /// the manifest's folder. [filePath] points at the manifest.
+  bool isDashDownload;
 
   double get progress {
     if (status == DownloadStatus.completed) return 1;
@@ -81,7 +96,19 @@ class DownloadTask {
     return name.substring(cut + 3).trim();
   }
 
+  /// The episode identity used to keep one row per download. Two links for the
+  /// same title/episode (even from different sources) must replace each other
+  /// instead of stacking up duplicate rows.
+  String get downloadKey => '${contentType.name}|$titleKey|$episodeKey';
+
   String get sizeLabel {
+    // HLS and DASH count segments while downloading; show the real bytes
+    // received instead so the row reads "52.3 MB", never a fake "581 B".
+    if ((isHls || isDash) && status == DownloadStatus.downloading) {
+      return downloadedBytes > 0 ? _bytes(downloadedBytes) : '—';
+    }
+    // A failed/cancelled stream has had its partial output deleted.
+    if ((isHls || isDash) && status != DownloadStatus.completed) return '—';
     final int? total = totalBytes;
     if (total == null || total <= 0) {
       if (receivedBytes <= 0) return '—';
@@ -90,13 +117,38 @@ class DownloadTask {
     return _bytes(total);
   }
 
+  /// Time left based on the speed so far. Segment counts and byte counts both
+  /// work because the ratio uses whatever unit [receivedBytes] holds.
+  Duration? get remainingTime {
+    if (status != DownloadStatus.downloading) return null;
+    final int? total = totalBytes;
+    if (total == null || total <= 0 || receivedBytes <= 0) return null;
+    final DateTime start = startedAt ?? createdAt;
+    final int elapsed = DateTime.now().difference(start).inMilliseconds;
+    if (elapsed < 2000) return null;
+    final int remaining =
+        ((total - receivedBytes) * (elapsed / receivedBytes)).round();
+    return Duration(milliseconds: math.max(0, remaining));
+  }
+
+  String get _timeLeftLabel {
+    final Duration? left = remainingTime;
+    if (left == null) return '';
+    if (left.inSeconds < 45) return 'less than a minute left';
+    if (left.inMinutes < 60) return '~${left.inMinutes} min left';
+    final int hours = left.inHours;
+    final int minutes = left.inMinutes.remainder(60);
+    return minutes == 0 ? '~$hours h left' : '~$hours h $minutes min left';
+  }
+
   String get statusLabel {
     switch (status) {
       case DownloadStatus.queued:
         return 'Queued';
       case DownloadStatus.downloading:
-        if (isHls && totalBytes != null) {
-          return 'Downloading · $receivedBytes/$totalBytes segments';
+        if ((isHls || isDash) && totalBytes != null) {
+          final String left = _timeLeftLabel;
+          return left.isEmpty ? 'Downloading' : 'Downloading · $left';
         }
         return totalBytes == null
             ? 'Downloading · ${_bytes(receivedBytes)}'
@@ -119,6 +171,8 @@ class DownloadTask {
       'quality': quality,
       'headers': headers,
       'isHls': isHls,
+      'isDash': isDash,
+      'isDashDownload': isDashDownload,
       'contentType': contentType.name,
       'titleName': titleName,
       'episodeLabel': episodeLabel,
@@ -126,6 +180,8 @@ class DownloadTask {
       'language': language,
       'status': status.name,
       'receivedBytes': receivedBytes,
+      'downloadedBytes': downloadedBytes,
+      'startedAt': startedAt?.toIso8601String(),
       'totalBytes': totalBytes,
       'filePath': filePath,
       'error': error,
@@ -153,6 +209,8 @@ class DownloadTask {
             )
           : const <String, String>{},
       isHls: json['isHls'] == true,
+      isDash: json['isDash'] == true,
+      isDashDownload: json['isDashDownload'] == true,
       contentType: ContentTypeInfo.fromStorage(json['contentType'] as String?),
       titleName: '${json['titleName'] ?? ''}',
       episodeLabel: '${json['episodeLabel'] ?? ''}',
@@ -163,6 +221,10 @@ class DownloadTask {
         orElse: () => DownloadStatus.cancelled,
       ),
       receivedBytes: _int(json['receivedBytes']),
+      downloadedBytes: _int(json['downloadedBytes']),
+      startedAt: json['startedAt'] is String
+          ? DateTime.tryParse(json['startedAt'] as String)
+          : null,
       totalBytes: json['totalBytes'] == null ? null : _int(json['totalBytes']),
       filePath: json['filePath'] as String?,
       error: json['error'] as String?,
@@ -192,6 +254,77 @@ class DownloadTask {
   static String bytes(int value) => _bytes(value);
 }
 
+/// A task left queued/downloading by a previous app process cannot resume.
+/// Marks it failed so the download stays visible and can be retried instead of
+/// silently disappearing from the list.
+bool markInterruptedDownloads(List<DownloadTask> tasks) {
+  bool changed = false;
+  for (final DownloadTask task in tasks) {
+    if (task.status == DownloadStatus.queued ||
+        task.status == DownloadStatus.downloading) {
+      task.status = DownloadStatus.failed;
+      task.error = 'Download was interrupted. Start it again.';
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+/// Removes entries produced by the old bug that saved only a `.mpd` manifest
+/// as the episode. They are a few kilobytes, never play, and must not appear
+/// next to the real download. The orphan file is deleted as well.
+Future<bool> removeLegacyManifestTasks(List<DownloadTask> tasks) async {
+  final List<DownloadTask> legacy = <DownloadTask>[
+    for (final DownloadTask task in tasks)
+      if (!task.isDashDownload &&
+          (task.filePath ?? '').toLowerCase().endsWith('.mpd') &&
+          (task.status == DownloadStatus.completed ||
+              (task.status == DownloadStatus.failed &&
+                  (task.error ?? '').contains('Only the DASH playlist'))))
+        task,
+  ];
+  for (final DownloadTask task in legacy) {
+    tasks.remove(task);
+    final String? path = task.filePath;
+    if (path == null) continue;
+    try {
+      final File file = File(path);
+      if (await file.exists()) await file.delete();
+    } catch (_) {
+      // The file may already be gone; removing the task is what matters.
+    }
+  }
+  return legacy.isNotEmpty;
+}
+
+/// Deletes half-written output that no saved task points at any more: DASH
+/// folders that are not in [keep], and stale `.part` files from direct
+/// downloads. Runs on startup so a killed process cannot leak storage.
+Future<void> removeOrphanDownloadOutputs(
+  Directory root,
+  Set<String> keep,
+) async {
+  if (!await root.exists()) return;
+  final List<FileSystemEntity> entries = await root.list().toList();
+  for (final FileSystemEntity entity in entries) {
+    if (entity is Directory) {
+      if (keep.contains(entity.path)) continue;
+      try {
+        await entity.delete(recursive: true);
+      } catch (_) {
+        // A file inside may still be open; try again next launch.
+      }
+    } else if (entity is File &&
+        (entity.path.endsWith('.part') || entity.path.endsWith('.mpd'))) {
+      try {
+        await entity.delete();
+      } catch (_) {
+        // Best-effort cleanup; the next launch retries.
+      }
+    }
+  }
+}
+
 /// Real HTTP downloader used by the source browser and Downloads screen.
 ///
 /// Direct files stream to a `.part` file. HLS playlists are resolved to the
@@ -219,19 +352,49 @@ class DownloadService extends ChangeNotifier {
     try {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
       final String? raw = prefs.getString(_prefsKey);
-      if (raw == null || raw.isEmpty) return;
-      final Object? decoded = jsonDecode(raw);
-      if (decoded is! List) return;
-      for (final Object? item in decoded) {
-        if (item is! Map) continue;
-        final DownloadTask? task = DownloadTask.fromJson(
-          item.map((Object? key, Object? value) => MapEntry('$key', value)),
-        );
-        if (task != null) _tasks.add(task);
+      final Object? decoded =
+          raw == null || raw.isEmpty ? null : jsonDecode(raw);
+      if (decoded is List) {
+        for (final Object? item in decoded) {
+          if (item is! Map) continue;
+          final DownloadTask? task = DownloadTask.fromJson(
+            item.map((Object? key, Object? value) => MapEntry('$key', value)),
+          );
+          if (task != null) _tasks.add(task);
+        }
+        // Older builds saved a DASH manifest as if it were the episode. Those
+        // entries are a few kilobytes and cannot play, so remove them entirely
+        // instead of leaving a bogus second row for the same episode.
+        final bool removedLegacy = await removeLegacyManifestTasks(_tasks);
+        final bool interrupted = markInterruptedDownloads(_tasks);
+        if (removedLegacy || interrupted) await _persist();
       }
+      await _removeOrphanOutputs();
       notifyListeners();
     } catch (_) {
       // No preferences plugin (tests) or a corrupt list: start empty.
+    }
+  }
+
+  /// Deletes partial output that no saved task points at any more. Android can
+  /// kill the app while an episode is downloading, which leaves a half-filled
+  /// DASH folder behind; it must not waste storage forever.
+  Future<void> _removeOrphanOutputs() async {
+    try {
+      final Directory root = await getApplicationDocumentsDirectory();
+      final Directory dir = Directory(
+        '${root.path}${Platform.pathSeparator}downloads',
+      );
+      final Set<String> keep = <String>{
+        for (final DownloadTask task in _tasks)
+          if (task.status == DownloadStatus.completed &&
+              task.isDashDownload &&
+              task.filePath != null)
+            File(task.filePath!).parent.path,
+      };
+      await removeOrphanDownloadOutputs(dir, keep);
+    } catch (_) {
+      // Path provider is unavailable in tests, and cleanup is best-effort.
     }
   }
 
@@ -242,6 +405,7 @@ class DownloadService extends ChangeNotifier {
     String? quality,
     Map<String, String> headers = const <String, String>{},
     bool isHls = false,
+    bool isDash = false,
     ContentType contentType = ContentType.movieTv,
     String? titleName,
     String? episodeLabel,
@@ -257,6 +421,7 @@ class DownloadService extends ChangeNotifier {
       quality: quality,
       headers: headers,
       isHls: isHls || url.split('?').first.toLowerCase().endsWith('.m3u8'),
+      isDash: isDash || url.split('?').first.toLowerCase().endsWith('.mpd'),
       contentType: contentType,
       titleName: titleName ?? '',
       episodeLabel: episodeLabel ?? '',
@@ -264,7 +429,25 @@ class DownloadService extends ChangeNotifier {
       language: language,
       createdAt: DateTime.now(),
     );
+    // One row per episode: a real completed file wins, and any older failed or
+    // in-flight attempt for the same title/episode is replaced. This is what
+    // stops the old 10 KB manifest entry sitting next to a fresh download.
+    final List<DownloadTask> duplicates = _tasks
+        .where((DownloadTask item) => item.downloadKey == task.downloadKey)
+        .toList();
+    DownloadTask? finished;
+    for (final DownloadTask existing in duplicates) {
+      if (existing.status == DownloadStatus.completed) {
+        finished = existing;
+        break;
+      }
+    }
+    for (final DownloadTask existing in duplicates) {
+      if (!identical(existing, finished)) await remove(existing);
+    }
+    if (finished != null) return finished;
     _tasks.insert(0, task);
+    await _persist();
     notifyListeners();
     unawaited(_run(task));
     return task;
@@ -284,7 +467,17 @@ class DownloadService extends ChangeNotifier {
     final String? path = task.filePath;
     if (path != null) {
       final File file = File(path);
-      if (await file.exists()) {
+      if (task.isDashDownload) {
+        final Directory folder = file.parent;
+        if (await folder.exists()) {
+          try {
+            await folder.delete(recursive: true);
+          } catch (_) {
+            // The folder may be in use by the player; the task is still
+            // removed from the list.
+          }
+        }
+      } else if (await file.exists()) {
         try {
           await file.delete();
         } catch (_) {
@@ -298,6 +491,7 @@ class DownloadService extends ChangeNotifier {
 
   Future<void> _run(DownloadTask task) async {
     task.status = DownloadStatus.downloading;
+    task.startedAt = DateTime.now();
     notifyListeners();
     try {
       final Directory root = await getApplicationDocumentsDirectory();
@@ -307,7 +501,9 @@ class DownloadService extends ChangeNotifier {
       if (!await dir.exists()) await dir.create(recursive: true);
       final String safe = _safeName(task.name);
       final File target;
-      if (task.isHls) {
+      if (task.isDash) {
+        target = await _downloadDash(task, dir, safe);
+      } else if (task.isHls) {
         target = await _downloadHls(task, dir, safe);
       } else {
         target = File(
@@ -317,11 +513,19 @@ class DownloadService extends ChangeNotifier {
         await _downloadFile(task, target);
       }
       if (task.cancelRequested) {
-        if (await target.exists()) await target.delete();
+        if (task.isDashDownload) {
+          final Directory folder = target.parent;
+          if (await folder.exists()) await folder.delete(recursive: true);
+        } else if (await target.exists()) {
+          await target.delete();
+        }
         return;
       }
       task.status = DownloadStatus.completed;
-      task.receivedBytes = await target.length();
+      task.receivedBytes = task.isDashDownload
+          ? await _directorySize(target.parent)
+          : await target.length();
+      task.downloadedBytes = task.receivedBytes;
       task.totalBytes = task.receivedBytes;
       task.error = null;
     } catch (error) {
@@ -370,6 +574,143 @@ class DownloadService extends ChangeNotifier {
     }
   }
 
+  /// Downloads one DASH episode as a folder: a rewritten manifest plus the
+  /// init section and every media segment of one video and one audio track.
+  /// The folder is played through a tiny loopback HTTP server so ExoPlayer can
+  /// use its DASH media source without any network access.
+  Future<File> _downloadDash(
+    DownloadTask task,
+    Directory dir,
+    String safe,
+  ) async {
+    final String suffix =
+        task.id.length > 6 ? task.id.substring(task.id.length - 6) : task.id;
+    final Directory folder = Directory(
+      '${dir.path}${Platform.pathSeparator}$safe-$suffix',
+    );
+    if (await folder.exists()) await folder.delete(recursive: true);
+    await folder.create(recursive: true);
+    final HttpClient client = HttpClient();
+    try {
+      final ({String text, Uri url}) manifest = await _getDocument(
+        client,
+        Uri.parse(task.url),
+        task,
+      );
+      final DashPlan plan = buildDashPlan(
+        manifestText: manifest.text,
+        manifestUrl: manifest.url,
+        quality: task.quality,
+        audio: task.language,
+      );
+      final File target = File(
+        '${folder.path}${Platform.pathSeparator}manifest.mpd',
+      );
+      await target.writeAsString(plan.manifest, flush: true);
+      task.filePath = target.path;
+      task.isDashDownload = true;
+      task.totalBytes = plan.resources.length;
+      task.receivedBytes = 0;
+      // Create every output folder up front so concurrent workers never race
+      // each other while writing the first file of a track.
+      final Set<String> parents = <String>{
+        for (final DashResource resource in plan.resources)
+          File(
+            '${folder.path}${Platform.pathSeparator}'
+            '${resource.relativePath.replaceAll('/', Platform.pathSeparator)}',
+          ).parent.path,
+      };
+      for (final String parent in parents) {
+        await Directory(parent).create(recursive: true);
+      }
+      // A long episode is hundreds of small segment requests; four at a time
+      // cuts the wall-clock time without overwhelming the CDN.
+      int nextIndex = 0;
+      Object? failure;
+      Future<void> worker() async {
+        while (!task.cancelRequested && failure == null) {
+          final int index = nextIndex++;
+          if (index >= plan.resources.length) return;
+          final DashResource resource = plan.resources[index];
+          final Uint8List? bytes = await _fetchBytes(
+            client,
+            resource.url.toString(),
+            task,
+          );
+          if (bytes == null) {
+            if (task.cancelRequested) return;
+            failure = HttpException(
+              'Could not download ${resource.relativePath} '
+              '(${task.receivedBytes} of ${plan.resources.length} finished).',
+            );
+            return;
+          }
+          final File file = File(
+            '${folder.path}${Platform.pathSeparator}'
+            '${resource.relativePath.replaceAll('/', Platform.pathSeparator)}',
+          );
+          await file.writeAsBytes(bytes, flush: false);
+          task.downloadedBytes += bytes.length;
+          task.receivedBytes++;
+          if (task.receivedBytes % 4 == 0) notifyListeners();
+        }
+      }
+
+      final int workers = math.min(4, plan.resources.length);
+      await Future.wait(<Future<void>>[
+        for (int index = 0; index < workers; index++) worker(),
+      ]);
+      if (failure != null) throw failure!;
+      notifyListeners();
+      if (task.cancelRequested) {
+        await folder.delete(recursive: true);
+        return target;
+      }
+      return target;
+    } catch (_) {
+      task.isDashDownload = false;
+      task.filePath = null;
+      try {
+        if (await folder.exists()) await folder.delete(recursive: true);
+      } catch (_) {
+        // Cleanup is best-effort; the original error is more useful.
+      }
+      rethrow;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  Future<({String text, Uri url})> _getDocument(
+    HttpClient client,
+    Uri uri,
+    DownloadTask task,
+  ) async {
+    final HttpClientRequest request = await client.getUrl(uri);
+    _headers(task).forEach(request.headers.set);
+    final HttpClientResponse response = await request.close();
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw HttpException('HTTP ${response.statusCode}');
+    }
+    Uri finalUri = uri;
+    for (final RedirectInfo redirect in response.redirects) {
+      finalUri = finalUri.resolveUri(redirect.location);
+    }
+    final String text = await response.transform(utf8.decoder).join();
+    return (text: text, url: finalUri);
+  }
+
+  Future<int> _directorySize(Directory dir) async {
+    int total = 0;
+    await for (final FileSystemEntity entity in dir.list(
+      recursive: true,
+      followLinks: false,
+    )) {
+      if (entity is File) total += await entity.length();
+    }
+    return total;
+  }
+
   Future<File> _downloadHls(
     DownloadTask task,
     Directory dir,
@@ -393,6 +734,7 @@ class DownloadService extends ChangeNotifier {
       final File partial = File('${target.path}.part');
       task.totalBytes = playlist.segments.length;
       task.receivedBytes = 0;
+      task.downloadedBytes = 0;
 
       final Map<String, Uint8List?> keys = <String, Uint8List?>{};
       final Set<String> writtenMaps = <String>{};
@@ -410,6 +752,7 @@ class DownloadService extends ChangeNotifier {
               );
             }
             sink.add(init);
+            task.downloadedBytes += init.length;
           }
           Uint8List? data = await _fetchBytes(client, segment.url, task);
           if (data == null) {
@@ -439,6 +782,7 @@ class DownloadService extends ChangeNotifier {
           }
           if (!fmp4) data = hlsStripToTsSync(data);
           sink.add(data);
+          task.downloadedBytes += data.length;
           task.receivedBytes = index + 1;
           notifyListeners();
         }
@@ -557,9 +901,7 @@ class DownloadService extends ChangeNotifier {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
       final List<Map<String, Object?>> payload = <Map<String, Object?>>[
         for (final DownloadTask task in _tasks)
-          if (task.status == DownloadStatus.completed ||
-              task.status == DownloadStatus.failed)
-            task.toJson(),
+          if (task.status != DownloadStatus.cancelled) task.toJson(),
       ];
       await prefs.setString(_prefsKey, jsonEncode(payload));
     } catch (_) {

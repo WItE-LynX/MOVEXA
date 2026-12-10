@@ -591,6 +591,22 @@ class AppSettingsController extends ChangeNotifier {
     _decorativeArtwork =
         _prefs.getBool('home_prefs.artwork') ?? _decorativeArtwork;
 
+    // Paged manga used to open at Fit width (and later Original), which clipped
+    // the bottom/sides of tall source pages. Move existing installs to the
+    // full-page default once. A choice made after this flag still persists.
+    if (_prefs.getBool('settings_prefs.reader.manga.fitScreenMigrated') !=
+        true) {
+      final String? scale =
+          _prefs.getString('settings_prefs.reader.manga.imageScale');
+      if (scale == 'Fit width' || scale == 'Original') {
+        _writeString(
+          'settings_prefs.reader.manga.imageScale',
+          'Fit screen',
+        );
+      }
+      _writeBool('settings_prefs.reader.manga.fitScreenMigrated', true);
+    }
+
     for (final NotificationCategory category in NotificationCategory.values) {
       _notifications[category] = _prefs.getBool(
             'notification_prefs.${category.name}',
@@ -2597,17 +2613,44 @@ class AppSettingsController extends ChangeNotifier {
 
   void _normalizeHomeRowsFor(ContentType type) {
     final List<String> defaults = defaultRailIdsFor(type);
+    final List<String> stored = List<String>.of(
+      _homeRowsOrderByType[type] ?? const <String>[],
+    );
     final Set<String> seen = <String>{};
     final List<String> normalized = <String>[];
     final Map<String, String> legacy =
         _legacyRailIds[type] ?? <String, String>{};
     for (final String id in <String>[
-      ...?_homeRowsOrderByType[type],
+      ...stored,
       ...defaults,
     ]) {
       final String mapped = legacy[id] ?? id;
       if (defaults.contains(mapped) && seen.add(mapped)) {
         normalized.add(mapped);
+      }
+    }
+    // A saved order from before the Original rows existed would otherwise push
+    // them to the very bottom. Put the missing rails back in their intended
+    // slot directly after Trending TV Series; an order that already contains
+    // them is left exactly as the viewer arranged it.
+    if (type == ContentType.movieTv) {
+      const List<String> originals = <String>[
+        'originalKdrama',
+        'originalCdrama',
+      ];
+      final bool missing = originals.any((String id) => !stored.contains(id));
+      if (missing) {
+        final List<String> present = <String>[
+          for (final String id in originals)
+            if (normalized.contains(id)) id,
+        ];
+        final int anchor = normalized.indexOf('trendingSeries');
+        normalized.removeWhere(originals.contains);
+        if (anchor >= 0) {
+          normalized.insertAll(anchor + 1, present);
+        } else {
+          normalized.addAll(present);
+        }
       }
     }
     _homeRowsOrderByType[type] = normalized;

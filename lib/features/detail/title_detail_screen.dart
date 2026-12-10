@@ -22,6 +22,7 @@ import '../../core/ui/state_views.dart';
 import '../catalogue/data/mock_catalogue.dart';
 import '../catalogue/data/mock_library.dart';
 import '../comments/comments_section.dart';
+import '../downloads/download_playback.dart';
 import '../downloads/download_service.dart';
 import '../home/models/home_models.dart';
 import '../library/save_to_list_sheet.dart';
@@ -2032,7 +2033,7 @@ class _EpisodesState extends State<_Episodes> {
             Expanded(
               child: _MenuPill<String>(
                 key: const ValueKey<String>('detail-language'),
-                label: reading ? 'Translation' : 'Audio',
+                label: reading ? 'Translation' : 'Language',
                 value: selectedAudio,
                 items: audioOptions,
                 display: (String value) => value,
@@ -2200,7 +2201,7 @@ class _EpisodesState extends State<_Episodes> {
           width: 220,
           child: _MenuPill<String>(
             key: const ValueKey<String>('detail-language'),
-            label: 'Audio',
+            label: 'Language',
             value: audio.value,
             items: audio.items,
             display: (String value) => value,
@@ -2333,7 +2334,7 @@ class _EpisodesState extends State<_Episodes> {
             Expanded(
               child: _MenuPill<String>(
                 key: const ValueKey<String>('detail-language'),
-                label: 'Audio',
+                label: 'Language',
                 value: audio.value,
                 items: audio.items,
                 display: (String value) => value,
@@ -2617,16 +2618,13 @@ class _EpisodesState extends State<_Episodes> {
     // locally instead of asking the source for links again.
     final DownloadTask? downloaded = _completedDownloadFor(entry, unit);
     if (downloaded != null) {
-      await Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => LocalVideoPlayerScreen(
-            entry: entry,
-            title: downloaded.episodeKey.isEmpty
-                ? downloaded.name
-                : downloaded.episodeKey,
-            filePath: downloaded.filePath,
-          ),
-        ),
+      await openDownloadedEpisode(
+        context,
+        downloaded,
+        entry: entry,
+        title: downloaded.episodeKey.isEmpty
+            ? downloaded.name
+            : downloaded.episodeKey,
       );
       return;
     }

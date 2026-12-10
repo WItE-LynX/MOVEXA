@@ -115,6 +115,57 @@ void main() {
     expect(settings.homeRowsHidden, isEmpty);
   });
 
+  test('an old nine-row order gains Original rows in the middle', () async {
+    final AppSettingsController settings = await testSettings(
+      <String, Object>{
+        'home_rows_prefs.movieTv.order': <String>[
+          'nowPlaying',
+          'recentlyReleased',
+          'airingNow',
+          'trendingNow',
+          'trendingMovies',
+          'trendingSeries',
+          'topRated',
+          'upcoming',
+          'recommended',
+        ],
+      },
+    );
+    final List<String> order = settings.homeRowsOrderFor(ContentType.movieTv);
+    expect(order.length, 11);
+    expect(
+      order.sublist(order.indexOf('trendingSeries'), order.indexOf('topRated')),
+      <String>[
+        'trendingSeries',
+        'originalKdrama',
+        'originalCdrama',
+      ],
+    );
+  });
+
+  test('a legacy manga image scale migrates to Fit screen once', () async {
+    final AppSettingsController migrated = await testSettings(
+      <String, Object>{
+        'settings_prefs.reader.manga.imageScale': 'Original',
+      },
+    );
+    expect(
+      migrated.getPref<String>('reader.manga.imageScale', 'Fit screen'),
+      'Fit screen',
+    );
+
+    final AppSettingsController restored = await testSettings(
+      <String, Object>{
+        'settings_prefs.reader.manga.imageScale': 'Fit width',
+        'settings_prefs.reader.manga.fitScreenMigrated': true,
+      },
+    );
+    expect(
+      restored.getPref<String>('reader.manga.imageScale', 'Fit screen'),
+      'Fit width',
+    );
+  });
+
   test('player subtitle button hides and resets', () async {
     final AppSettingsController settings = await testSettings();
     settings.setShowSubtitlesControl(false);
