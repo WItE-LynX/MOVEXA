@@ -1,10 +1,10 @@
 # MOVEXA — session handoff
 
-> **Latest backup:** `docs/SESSION_BACKUP_SOURCE_STREAMING.md` (7 December 2026).
-> Read that first for the repository-import state and the next streaming/metadata
-> work. This file keeps the wider project history.
+> **Latest backup:** `docs/SESSION_BACKUP_SOURCE_STREAMING.md` (updated 10 December 2026).
+> Read that first for the current Mihon/source state and next steps. This file
+> keeps the wider project history.
 
-**Updated:** 7 December 2026
+**Updated:** 7 December 2026; current state 10 December 2026.
 **Task:** Batch A6 brief (`D:\MOVEXA\prompts\BATCH_A6_ TMDB . md\batch a6.txt`)
 plus the owner's decisions, then the AniList connect follow-up.
 **Project:** `D:\MOVEXA\app` (Flutter, Android, package `com.lynxd.movexa`)
@@ -15,6 +15,13 @@ and live-checked against the API. **Batch B is not started.**
 The TMDB live device pass is complete; the AniList device pass is pending
 because the phone is disconnected. The public release still needs the owner's
 signing configuration and backend proxy.
+
+> **Current state (10 Dec 2026):** the metadata-only baseline below is
+> historical. The app now hosts CloudStream `.cs3` and Mihon/Keiyoushi APK
+> extensions; Mihon manga sources resolve search/details/chapters and the reader
+> renders real pages. Device-verified on MangaDex (chapter 1 page 1 of 29,
+> chapter 2 page 9 of 25); full suite 575 passed. Commit `7c7669e`, local only.
+> See `docs/SESSION_BACKUP_SOURCE_STREAMING.md` §10.
 
 ## Position
 
@@ -29,6 +36,7 @@ signing configuration and backend proxy.
 | STEP 3 device/perf/release/docs | DONE — SAMPLE pass 23 PASS / 1 PARTIAL / 8 NEEDS-FILE; profile + split release APKs; trace/report/device checks written; close-out commit |
 | AniList connect follow-up | CODE/TESTS DONE — dual-provider routing, live API checks, restored Home chips, profile APK installed; Anime/Manga chip device checks pass. Novel chip check, Kids Mode and phone cleanup remain pending. |
 | Source settings follow-up | CODE/TESTS DONE - S15/S17-S22/S25/S27/S28 plus the S16 shortcut; real CloudStream/generic repository metadata fetch added after device feedback, 10 source tests. Device verification in progress. See `docs/SOURCE_SETTINGS_STATE.md`. |
+| Mihon manga host and reader | DONE — commit `7c7669e`; device-verified MangaDex search → details → 29-page chapter; full suite 575 passed. See `docs/SESSION_BACKUP_SOURCE_STREAMING.md` §10. |
 | Batch B | **NOT STARTED** |
 
 ## What is in the build
@@ -60,21 +68,29 @@ ask for `format: NOVEL`; manga queries exclude `NOVEL`; AniList cache keys are n
 hits, 19 genres, 24 novel browse results and Cowboy Bebop details with 5 relations and
 12 cast. See `docs/ANILIST_CONNECT_STATE.md`.
 
-The product remains fully free: no tokens, Premium, ads, payments or analytics.
-No provider, extension, repository, scraper, resolver, content-detector, source
-catalogue, remote code or direct-play repository was added; the only trailer is the
-official YouTube embed and the only local playback is the existing user-picked file
-entry.
+**7 Dec baseline (historical):** the product remains fully free: no tokens,
+Premium, ads, payments or analytics. At that checkpoint no provider, extension,
+repository, scraper, resolver, content-detector, source catalogue, remote code or
+direct-play repository was present; the only trailer was the official YouTube
+embed and the only local playback was the existing user-picked file entry.
 
-The source-management UI is now present but stays local: Settings → Sources opens
-S25, the Sources tab has the same gear shortcut, and S15/S17–S22/S25/S27/S28 render
-the reference hierarchy with MOVEXA tokens. Only the built-in TMDB and AniList
-metadata providers are pre-installed; every external ecosystem starts empty.
-Adding a repo/addon saves a local URL and three deterministic preview sources;
-nothing is fetched, parsed or executed, and source health is simulated. See
-`docs/SOURCE_SETTINGS_STATE.md`.
+**10 Dec update:** CloudStream `.cs3` and Mihon/Keiyoushi extension hosts now
+provide real source search, details, chapters and direct playback/reader pages.
+See `docs/SESSION_BACKUP_SOURCE_STREAMING.md` §10.
 
-## Verification
+**7 Dec baseline (historical):** the source-management UI was local: Settings →
+Sources opens S25, the Sources tab has the same gear shortcut, and
+S15/S17–S22/S25/S27/S28 render the reference hierarchy with MOVEXA tokens. Only
+the built-in TMDB and AniList metadata providers are pre-installed; every
+external ecosystem starts empty. Adding a repo/addon saved a local URL and three
+deterministic preview sources; nothing was fetched, parsed or executed, and
+source health was simulated. See `docs/SOURCE_SETTINGS_STATE.md`.
+
+**10 Dec update:** repositories and plugin lists are fetched, Mihon APKs and
+CloudStream `.cs3` files are downloaded/executed, and Mihon manga pages render;
+source health remains a local simulation.
+
+## Verification (7 Dec baseline)
 
 | Gate | Result |
 |---|---|

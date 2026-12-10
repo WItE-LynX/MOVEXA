@@ -2,28 +2,29 @@
 
 **Backup created:** 7 December 2026, end of the repository-import session.
 **Project:** `D:\MOVEXA\app` (Flutter, Android, `com.lynxd.movexa`).
-**Checkpoint commit:** `e5229f7 feat: add CloudStream extension host, playback and downloads`
-(local only, **not pushed**). The whole repo is also bundled at
-`D:\MOVEXA\backups\movexa_app_20261207.bundle` (71.7 MB, predates this commit).
-**Phone:** `RZ8N824RNGF` (Samsung SM-A217F) was disconnected at resume time; reconnect
-USB before ADB work.
+**Checkpoint commit:** `7c7669e feat: run Mihon manga sources and finish reader parity`
+(local only, **not pushed**). The working tree is clean at this checkpoint. The older
+bundle at `D:\MOVEXA\backups\movexa_app_20261207.bundle` (71.7 MB) predates it.
+**Phone:** `RZ8N824RNGF` (Samsung SM-A217F) was connected for the 10 Dec checks;
+reconnect it if `adb devices -l` does not list it.
 **Batch B:** not started. Do not start it in the next session.
 
-**Live status:** this file is updated at every work checkpoint. Check the “Live
-worklog” section at the bottom for the latest state. The checkpoint commit above is
-the last known-good backup; later edits may be uncommitted until the next checkpoint.
+**Live status:** this file is updated at every work checkpoint. The latest entry is
+Section 10 at the bottom. The checkpoint commit above is the last known-good backup.
 
-**Checkpoint (8 Dec 2026):** CloudStream extension host, playback ladder,
-HLS/AES downloads, player controls, metadata separation and title source routing are
-committed; `flutter analyze` clean, **547 tests passed**, fresh profile APK built —
-on-device verification was still pending at that point. See Section 10.
+**Checkpoint (10 Dec 2026):** native Mihon manga extension host, resolver/detail
+chapters and real source reading are committed. Device-verified on `RZ8N824RNGF`:
+MangaDex search → details (11 chapters) → chapter 1 page 1 of 29 and chapter 2
+page 9 of 25 rendered. Full suite **575 passed**; `flutter analyze` was clean for
+the Dart tree (edits after that run were Kotlin-only). Profile APK
+167,650,940 B (159.9 MB), SHA-256
+`5A81F5913BEA08C1B0A39AA684F2A2E4C90D2572E83EBB72CCF0C8BEA8D04534`.
+See Section 10.
 
-**Latest verification (9 Dec 2026):** Home hero artwork + official title logo,
-profile avatar picker + dock avatar, the Sources installed shelf, Downloads,
-the startup DoH log and cold-process 1080p playback were verified on
-`RZ8N824RNGF`. Current profile APK: 194,500,652 B (185.5 MB), SHA-256
-`04174F84E855361FBBD9BA9B4041DF436FAD00BC5B3A81D8C615040A3FF2F4AC`.
-Full suite **561 passed**. See the 9 Dec worklog entries at the end.
+**Earlier checkpoint (9 Dec 2026):** Home hero artwork, profile avatar picker,
+Sources installed shelf, Downloads, startup DoH log and cold-process 1080p playback
+were device-verified; 561 tests passed. Profile APK then: 194,500,652 B
+(185.5 MB), SHA-256 `04174F84E855361FBBD9BA9B4041DF436FAD00BC5B3A81D8C615040A3FF2F4AC`.
 
 > This file is the resume point. Read it first, then
 > `docs/SOURCE_SETTINGS_STATE.md` and `docs/SESSION_HANDOFF.md`.
@@ -263,19 +264,16 @@ phone.
 
 1. Read this file; run `git status` and `git log -1` in `D:\MOVEXA\app`.
 2. Reconnect `RZ8N824RNGF`; confirm `adb devices -l`.
-3. Run `flutter analyze --no-pub` and `flutter test --no-pub` after the final
-   `source_widgets.dart` edit (it was not re-run).
-4. Decide the streaming path (Section 4.3). Get explicit GPL/security approval if
-   choosing CloudStream `.cs3`.
-5. Implement metadata separation (Section 5) and update tests.
-6. Build/install a fresh profile APK, verify:
-   - MOVEXA provider is empty; metadata only in Settings.
-   - Source Health shows no TMDB/AniList.
-   - Existing Phisher Repo still loads and installs.
-7. If approved, build the player/download foundation and the `.cs3` host spike.
-8. Test playback and download on the phone with a real source; record evidence.
-9. Clean `/sdcard/MOVEXA_TEST/`, keep captures only under `visual_ref/`.
-10. Commit locally; **do not push**. Do not start Batch B.
+3. Run `flutter analyze --no-pub` and `flutter test --no-pub`.
+4. Rebuild/install a profile APK after any Dart/Kotlin change:
+   `flutter build apk --profile --target-platform android-arm64
+   --dart-define-from-file=env/dev.json`.
+5. Recheck one Mihon source end to end (search → details → chapter → reader
+   page); check a second source if the bridge or shims changed.
+6. Capture only under `/sdcard/MOVEXA_TEST/`, pull to `visual_ref/verify/`, then
+   delete from the phone.
+7. Commit locally; **do not push**. Do not start Batch B.
+8. The GPL-3.0 (`library-jvm`) distribution decision remains with the owner.
 
 ---
 
@@ -964,8 +962,16 @@ and download flow were studied and re-implemented for MOVEXA.
   chapter 1 shows 29 pages with page 1 rendering, chapter 2 shows 25 pages,
   and jumping to page 9 renders a real manga page with no `MOVEXA:E` output.
 - **Verification:** Kotlin `:app:compileProfileKotlin` green; full
-  `flutter test --no-pub` passed (575 tests); `flutter analyze` clean on the
-  changed screens. The 159.9 MB profile APK contains the kept
-  `HttpSource.toImageRequest` bridge and kept `headers$delegate` field.
-  On-device MangaDex search -> details (11 chapters) -> reader pages works;
-  all 12 extension APKs and path/provider prefs are recorded. No push.
+  `flutter test --no-pub` passed (575 tests); `flutter analyze` was clean for the
+  Dart tree (all later edits were Kotlin/docs). The profile APK is
+  167,650,940 B (159.9 MB), SHA-256
+  `5A81F5913BEA08C1B0A39AA684F2A2E4C90D2572E83EBB72CCF0C8BEA8D04534`, and
+  contains the kept `HttpSource.toImageRequest` bridge and kept
+  `headers$delegate` field. On-device MangaDex search -> details (11 chapters)
+  -> reader pages works; all 12 extension APKs and path/provider prefs are
+  recorded.
+- **Checkpoint:** committed locally as
+  `7c7669e feat: run Mihon manga sources and finish reader parity`; working tree
+  clean, **not pushed**. Device captures were pulled to
+  `visual_ref/verify/mihon/archive_20261210/` and `/sdcard/MOVEXA_TEST/` was
+  emptied.

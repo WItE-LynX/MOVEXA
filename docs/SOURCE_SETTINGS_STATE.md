@@ -1,6 +1,6 @@
 # Source settings — state
 
-**Updated:** 7 December 2026
+**Updated:** 7 December 2026 (repository/UI phase); current-state note 10 Dec 2026.
 **Task:** implement the owner's source-management flow from
 `D:\MOVEXA\Source settings screen shots`, with the reference hierarchy and the
 MOVEXA design system.
@@ -12,6 +12,12 @@ sources non-functional. `flutter analyze` is clean and the full suite passes.
 Device verification of the real repo is in progress on `RZ8N824RNGF`. Batch B
 is not started.
 
+> **Current state (10 Dec 2026):** the “metadata only” policy below describes the
+> 7 Dec repository-import phase and is historical. CloudStream `.cs3` and
+> Mihon/Keiyoushi APK extensions are now downloaded and executed, Mihon manga
+> sources resolve search/details/chapters, and the reader renders real pages.
+> See `docs/SESSION_BACKUP_SOURCE_STREAMING.md` §10 and commit `7c7669e`.
+
 ## Scope
 
 Routes now implemented:
@@ -21,9 +27,9 @@ Routes now implemented:
 | S15 | Providers hub | Seven ecosystem rows, MOVEXA active, summary counts |
 | S16 | Sources | Existing shell plus a top-right Source settings shortcut |
 | S17 | Built-in sources | MOVEXA metadata providers (TMDB + AniList) |
-| S18 | CloudStream sources | local manager |
+| S18 | CloudStream sources | native `.cs3` host; playback and Downloads |
 | S19 | Aniyomi sources | local manager |
-| S20 | Mihon sources | local manager |
+| S20 | Mihon sources | native APK host; real search/details/reader |
 | S21 | Mangayomi sources | kind chips, language filter, repo groups |
 | S22 | LNReader sources | novel manager |
 | S25 | Source settings | Providers, Source Priority, Streaming region, Source health, updates |
@@ -34,7 +40,7 @@ Routes now implemented:
 has a gear button with the same destination. The Stremio addon manager is reached
 from the Stremio row in S15.
 
-## Repository metadata policy
+## Repository metadata policy (7 Dec 2026 — superseded for CloudStream/Mihon)
 
 - The only pre-installed sources are the built-in MOVEXA metadata providers,
   TMDB and AniList. Every external ecosystem starts with zero repositories and
@@ -45,9 +51,9 @@ from the Stremio row in S15.
   parsed by the same loader. The parsed source names, languages, versions,
   type labels and icon URLs are stored in `SharedPreferences` under
   `sources.custom.*`, so the list survives a restart without another fetch.
-- Extension binaries (`.cs3`, APK, JS) are never downloaded, installed or
-  executed. Install, enable, priority, language, health and uninstall operate
-  only on the local catalogue record.
+- Extension binaries: the 7 Dec phase only stored catalogue records.
+  CloudStream `.cs3` and Mihon/Keiyoushi APKs are now downloaded and executed
+  by native hosts; LNReader JavaScript is still not executed.
 - The Stremio Addons screen still creates local preview catalogues from the
   entered URL. It is the remaining preview-only surface and is documented as
   such on-screen.
@@ -56,9 +62,9 @@ from the Stremio row in S15.
 - Language filters, per-source preferences, priority order and the 3–20 try
   limit are stored as prefs under `sources.*` and rebuild through
   `AppSettingsController.notifyListeners`.
-- Network access is limited to the repository URLs the user enters and the
-  plugin-list URLs inside them; no provider/scraper/resolver/direct-play code
-  was added.
+- Network access is no longer limited to repository/plugin-list URLs: the
+  extension hosts also load source pages, images and playback streams.
+  LNReader network behaviour is still not executed.
 
 ## Reference parity decisions
 
