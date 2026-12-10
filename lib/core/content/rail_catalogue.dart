@@ -146,7 +146,7 @@ class RailChip {
       DateTime(value.year, value.month, value.day);
 }
 
-enum RailSort { featured, recent, rating, upcoming }
+enum RailSort { featured, recent, rating, upcoming, alphabetical }
 
 /// One configurable Home rail.
 class RailDefinition {
@@ -158,6 +158,7 @@ class RailDefinition {
     required this.base,
     this.chips = const <RailChip>[],
     this.sort = RailSort.featured,
+    this.centered = false,
   });
 
   final String id;
@@ -167,6 +168,10 @@ class RailDefinition {
   final RailChip base;
   final List<RailChip> chips;
   final RailSort sort;
+
+  /// Centres the header, chips and a short poster row. Used by the two
+  /// "Original" drama rails so their names read as a titled collection.
+  final bool centered;
 
   bool get hasChips => chips.length > 1;
 }
@@ -695,6 +700,36 @@ const Map<ContentType, List<RailDefinition>> _catalogue =
       chips: _trendingSeriesChips,
     ),
     RailDefinition(
+      id: 'originalKdrama',
+      title: 'Original KDrama',
+      subtitle: 'Korean series, A to Z',
+      icon: Icons.theater_comedy_outlined,
+      base: RailChip(
+        id: 'original-kdrama',
+        label: 'Original KDrama',
+        origins: <String>{'South Korea'},
+        formats: _seriesFormats,
+        genres: _dramaGenres,
+      ),
+      sort: RailSort.alphabetical,
+      centered: true,
+    ),
+    RailDefinition(
+      id: 'originalCdrama',
+      title: 'Original CDrama',
+      subtitle: 'Chinese series, A to Z',
+      icon: Icons.theater_comedy_outlined,
+      base: RailChip(
+        id: 'original-cdrama',
+        label: 'Original CDrama',
+        origins: <String>{'China'},
+        formats: _seriesFormats,
+        genres: _dramaGenres,
+      ),
+      sort: RailSort.alphabetical,
+      centered: true,
+    ),
+    RailDefinition(
       id: 'topRated',
       title: 'Top Rated',
       subtitle: 'Highest-rated titles',
@@ -1200,6 +1235,11 @@ List<MediaTitle> sortRailTitles(List<MediaTitle> titles, RailSort sort) {
         if (left != null && right != null) return left.compareTo(right);
         return a.year.compareTo(b.year);
       });
+    case RailSort.alphabetical:
+      sorted.sort(
+        (MediaTitle a, MediaTitle b) =>
+            a.title.toLowerCase().compareTo(b.title.toLowerCase()),
+      );
   }
   return sorted;
 }

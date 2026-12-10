@@ -845,6 +845,7 @@ class HomeScreenState extends State<HomeScreen> {
       loading: loading,
       error: chipError ?? rowError,
       applySegmentFilter: !remote,
+      centered: railById(_activeType, row.id)?.centered ?? false,
       onRetry: () {
         if (!remote) {
           _load();

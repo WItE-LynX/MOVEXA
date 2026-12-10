@@ -975,3 +975,71 @@ and download flow were studied and re-implemented for MOVEXA.
   clean, **not pushed**. Device captures were pulled to
   `visual_ref/verify/mihon/archive_20261210/` and `/sdcard/MOVEXA_TEST/` was
   emptied.
+
+## 10 Dec 2026 - Detail polish, download grouping, language detection (in progress)
+
+- **Detail title art:** the hero title now resolves TMDB's title logo through
+  `MetadataService.titleArtwork` and draws it under the trailer hero. Offline
+  builds keep a three-colour gradient `PosterTitleText` fallback. The old
+  provider/meta line is gone; the rating is retained as a chip beside the type
+  and genre pills. `detail-title-art` / `detail-title-logo` are the new keys.
+- **Downloaded episodes:** completed `downloads.tasks.v1` rows mark their detail
+  episode row with `detail-unit-<index>-downloaded`. `_openUnit` plays a
+  completed local file through `LocalVideoPlayerScreen` before asking a source;
+  the source path is unchanged when no file exists. Episode numbers are parsed
+  from `titleName`/`episodeLabel` metadata with the old `name` format as a
+  fallback.
+- **Session and audio pills:** the episodes header always shows the session
+  dropdown (`detail-session` / `detail-seasons`, labels `Session 1`, `Session N`)
+  and the audio dropdown (`detail-language`). Audio offers `Original` plus the
+  title's dub/subtitle/translation languages, persists to
+  `detail.audio.<title-id>`, and `_playMatchedSource` prefers that value over
+  `PlayerSettings.defaultAudio` so next-episode playback keeps the choice.
+- **Download metadata:** the detail download sheet now receives the title id
+  and metadata languages; its Language dropdown combines episode dub labels,
+  title languages and installed-source observations. Unlabelled episodes remain
+  selectable when a language is chosen. `source_browse_screen` downloads now
+  persist `contentType`, `titleName`, `episodeLabel`, `posterUrl` and language so
+  the four download sections group source downloads correctly.
+- **HINDI / DUB detection:** `SourceCapabilityStore` keeps per-title audio
+  observations under `sources.title.audio.<key>` when links are resolved.
+  `posterLanguageBadge` now accepts those observations, returns the chosen
+  language in capitals (`HINDI`, `JAPANESE`) when the title or an installed
+  source really provides it, and otherwise keeps `DUB` / `SUB`. English is the
+  fallback dub language, so an English-only claim now reads `DUB` instead of
+  `ENGLISH`. Observations are matched by metadata id **and** by the extension's
+  own title name, so a source browse and a detail-page play both feed the same
+  poster badge. The first-launch content-language sheet already marks itself
+  answered on Skip.
+- **Audio choice semantics:** `Original` is persisted as a real choice instead
+  of `''`. `_playMatchedSource` only filters by audio for a named non-original
+  track, so the title keeps Original across episodes until the viewer changes
+  the pill; the default is saved choice → content language → Original. The
+  TMDB movie and series sections now carry the same Audio pill as the anime
+  episode header.
+- **Downloads screen:** each type section still groups by title folder with its
+  poster. Episode rows now repeat a small folder poster, show name plus
+  quality/language/provider/size, and place the completed tick at the trailing
+  edge before the row menu. Progressive rows keep the cancel action.
+- **Wrong title?:** the correction sheet lists every enabled, runnable installed
+  source for the content kind — not just the Auto Resolve priority top ten and
+  not just CloudStream — via `SourceAutoResolver.wrongTitleCandidates`. The
+  priority cap is intentionally bypassed only for this manual search.
+- **Universal glass:** dock pill, round menu button, four-section switcher and
+  My List all read the single `AppShapes.glassTint` fed from
+  `settings.glassTintColor`; no per-content-type tint exists.
+- **Manga reader:** paged mode now defaults to `Fit screen` (`BoxFit.contain`)
+  in both the reader and Settings, so a tall page is fully visible without
+  zooming. Long-strip keeps intrinsic height and fill-width. Crop borders
+  remains an explicit setting (default off).
+- **Hero pill:** the `View Details` pill no longer stretches. Removing the
+  `Container` alignment (its inner `Align` used to fill the hero column) lets
+  the stadium hug its label at the 112 dp minimum, vertically centred in the
+  hero. `home_screen_test` now pins the pill width and centre.
+- **Playback lag:** the player's controller listener rebuilds position UI at
+  most once per 220 ms instead of on every video frame tick.
+- **Verification:** `flutter analyze --no-pub` is clean and the full
+  `flutter test --no-pub` suite passes (578 tests). Profile APK rebuild and the
+  on-device pass are the remaining step in this batch.
+- **Still open:** real installed-source play/download verification on the phone,
+  and any visual tuning found during that device pass.

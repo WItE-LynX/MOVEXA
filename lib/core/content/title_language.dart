@@ -11,12 +11,14 @@ bool languageBadgesSupported(ContentType type) => !type.isReading;
 bool languageAvailableFor(
   MediaTitle title,
   ContentType type,
-  String language,
-) {
+  String language, {
+  Iterable<String> observedAudio = const <String>[],
+}) {
   if (!languageBadgesSupported(type)) return false;
   final String needle = language.toLowerCase();
   return title.dubLanguages
-      .any((String value) => value.toLowerCase() == needle);
+          .any((String value) => value.toLowerCase() == needle) ||
+      observedAudio.any((String value) => value.toLowerCase() == needle);
 }
 
 /// Languages a watching filter may match. Subtitle tracks are not audio and
@@ -30,15 +32,27 @@ List<String> languagesFor(MediaTitle title, ContentType type) {
 String? posterLanguageBadge(
   MediaTitle title,
   ContentType type,
-  String? chosenLanguage,
-) {
+  String? chosenLanguage, {
+  Iterable<String> observedAudio = const <String>[],
+}) {
   if (!languageBadgesSupported(type)) return null;
   if (chosenLanguage != null &&
       chosenLanguage.isNotEmpty &&
-      languageAvailableFor(title, type, chosenLanguage)) {
-    return chosenLanguage;
+      languageAvailableFor(
+        title,
+        type,
+        chosenLanguage,
+        observedAudio: observedAudio,
+      )) {
+    // The chosen audio is the poster claim: true Hindi reads HINDI, a source
+    // observation reads the same way, and an English-only title stays DUB.
+    // English is the app's fallback dub language, so it uses the DUB badge
+    // rather than claiming an English original.
+    return chosenLanguage.trim().toLowerCase() == 'english'
+        ? 'DUB'
+        : chosenLanguage.toUpperCase();
   }
-  if (title.dubLanguages.isNotEmpty) return 'DUB';
+  if (title.dubLanguages.isNotEmpty || observedAudio.isNotEmpty) return 'DUB';
   if (title.subtitleLanguages.isNotEmpty) return 'SUB';
   return null;
 }

@@ -537,7 +537,10 @@ void main() {
     usePhoneSize(tester);
     await tester.pumpWidget(const SizedBox.shrink());
     final AppSettingsController settings = await testSettings(
-      <String, Object>{'content_prefs.type': 'anime'},
+      <String, Object>{
+        'content_prefs.type': 'anime',
+        'app.startupType': 'Anime',
+      },
     );
     final MediaTitle chipTitle = MockCatalogue.forType(ContentType.anime)[1];
     final _FakeMetadataProvider movies =
@@ -601,7 +604,10 @@ void main() {
     usePhoneSize(tester);
     await tester.pumpWidget(const SizedBox.shrink());
     final AppSettingsController settings = await testSettings(
-      <String, Object>{'content_prefs.type': 'anime'},
+      <String, Object>{
+        'content_prefs.type': 'anime',
+        'app.startupType': 'Anime',
+      },
     );
     final _FakeMetadataProvider movies =
         _FakeMetadataProvider('tmdb', supportsMoviesAndSeries: true);

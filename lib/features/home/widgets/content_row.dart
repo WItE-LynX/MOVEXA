@@ -34,6 +34,7 @@ class ContentRow extends StatelessWidget {
     this.error,
     this.onRetry,
     this.applySegmentFilter = true,
+    this.centered = false,
   });
 
   final HomeRow row;
@@ -58,6 +59,9 @@ class ContentRow extends StatelessWidget {
   /// filtered items against an empty segment would empty the rail; Home turns
   /// this off for live results and keeps it on for the local catalogue.
   final bool applySegmentFilter;
+
+  /// Centres the header, chips and posters of this rail.
+  final bool centered;
 
   double get _railHeight {
     final double title = showTitle
@@ -91,6 +95,7 @@ class ContentRow extends StatelessWidget {
             title: row.title,
             onSeeAll: onSeeAll,
             seeAllKey: ValueKey<String>('see-all-${row.id}'),
+            centered: centered,
           ),
           if (segments.length > 1) ...<Widget>[
             const SizedBox(height: 6),
@@ -99,6 +104,7 @@ class ContentRow extends StatelessWidget {
               selectedId: segment.id,
               onSelected: onSegmentChanged,
               keyPrefix: 'rail-segment-${row.id}',
+              centered: centered,
             ),
           ],
           const SizedBox(height: 10),
@@ -142,31 +148,49 @@ class ContentRow extends StatelessWidget {
                               cacheHeight: imageCacheHeight,
                               signature: '${row.id}-${segment.id}',
                               batch: 6,
-                              child: ListView.separated(
-                                scrollDirection: Axis.horizontal,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: AppSpacing.pageInset,
-                                ),
-                                itemCount: items.length,
-                                separatorBuilder:
-                                    (BuildContext context, int index) =>
-                                        const SizedBox(
-                                  width: AppSizes.posterGap,
-                                ),
-                                itemBuilder:
-                                    (BuildContext context, int index) {
-                                  final HomeRowItem item = items[index];
-                                  return _PosterTile(
-                                    key: ValueKey<String>(
-                                      '${row.id}-poster-$index',
+                              child: LayoutBuilder(
+                                builder: (
+                                  BuildContext context,
+                                  BoxConstraints constraints,
+                                ) {
+                                  final double contentWidth =
+                                      items.length * AppSizes.posterWidth +
+                                          (items.length - 1) *
+                                              AppSizes.posterGap;
+                                  final double side = centered &&
+                                          contentWidth < constraints.maxWidth
+                                      ? (constraints.maxWidth - contentWidth) /
+                                          2
+                                      : AppSpacing.pageInset;
+                                  return ListView.separated(
+                                    scrollDirection: Axis.horizontal,
+                                    padding: EdgeInsets.symmetric(
+                                      horizontal: side,
                                     ),
-                                    title: item.title,
-                                    type: type,
-                                    showTitle: showTitle,
-                                    showRating: showRating,
-                                    imageCacheWidth: imageCacheWidth,
-                                    imageCacheHeight: imageCacheHeight,
-                                    onTap: () => onOpen(item.title),
+                                    itemCount: items.length,
+                                    separatorBuilder: (
+                                      BuildContext context,
+                                      int index,
+                                    ) =>
+                                        const SizedBox(
+                                      width: AppSizes.posterGap,
+                                    ),
+                                    itemBuilder:
+                                        (BuildContext context, int index) {
+                                      final HomeRowItem item = items[index];
+                                      return _PosterTile(
+                                        key: ValueKey<String>(
+                                          '${row.id}-poster-$index',
+                                        ),
+                                        title: item.title,
+                                        type: type,
+                                        showTitle: showTitle || centered,
+                                        showRating: showRating,
+                                        imageCacheWidth: imageCacheWidth,
+                                        imageCacheHeight: imageCacheHeight,
+                                        onTap: () => onOpen(item.title),
+                                      );
+                                    },
                                   );
                                 },
                               ),

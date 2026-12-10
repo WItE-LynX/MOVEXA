@@ -133,9 +133,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
 
   void _openSource(SourceEntry source) {
     final String? path = _library.extensionPath(source);
-    if (source.kind == SourceKind.streaming &&
-        path != null &&
-        path.isNotEmpty) {
+    if (path != null && path.isNotEmpty) {
       Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) => SourceBrowseScreen(source: source),
@@ -148,6 +146,21 @@ class _SourcesScreenState extends State<SourcesScreen> {
 
   void _toggleSource(SourceEntry source, bool value) {
     setState(() => _library.setSourceEnabled(source, value));
+  }
+
+  void _togglePin(SourceEntry source) {
+    final bool pinned = !_library.sourcePinned(source);
+    setState(() => _library.setSourcePinned(source, pinned));
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            pinned ? 'Pinned ${source.name}' : 'Unpinned ${source.name}',
+          ),
+          duration: const Duration(milliseconds: 1200),
+        ),
+      );
   }
 
   @override
@@ -358,6 +371,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
                       onOpenProvider: () => _openProvider(group),
                       onOpenSource: _openSource,
                       onToggle: _toggleSource,
+                      onPin: _togglePin,
                     );
                   },
                 ),
@@ -395,6 +409,7 @@ class _ProviderGroupCard extends StatelessWidget {
     required this.onOpenProvider,
     required this.onOpenSource,
     required this.onToggle,
+    required this.onPin,
   });
 
   final _ProviderGroup group;
@@ -402,6 +417,7 @@ class _ProviderGroupCard extends StatelessWidget {
   final VoidCallback onOpenProvider;
   final ValueChanged<SourceEntry> onOpenSource;
   final void Function(SourceEntry source, bool value) onToggle;
+  final ValueChanged<SourceEntry> onPin;
 
   @override
   Widget build(BuildContext context) {
@@ -494,6 +510,7 @@ class _ProviderGroupCard extends StatelessWidget {
               onOpen: () => onOpenSource(group.sources[index].source),
               onToggle: (bool value) =>
                   onToggle(group.sources[index].source, value),
+              onPin: () => onPin(group.sources[index].source),
             ),
           ],
         ],
@@ -508,18 +525,21 @@ class _InstalledSourceRow extends StatelessWidget {
     required this.library,
     required this.onOpen,
     required this.onToggle,
+    required this.onPin,
   });
 
   final _InstalledSource installed;
   final SourceLibrary library;
   final VoidCallback onOpen;
   final ValueChanged<bool> onToggle;
+  final VoidCallback onPin;
 
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
     final SourceEntry source = installed.source;
     final bool enabled = library.sourceEnabled(source);
+    final bool pinned = library.sourcePinned(source);
     final String provider = library.extensionProvider(source);
     final bool needsSetup = source.kind == SourceKind.streaming &&
         (library.extensionPath(source) ?? '').isEmpty;
@@ -535,6 +555,7 @@ class _InstalledSourceRow extends StatelessWidget {
     return InkWell(
       key: ValueKey<String>('sources-installed-${source.id}'),
       onTap: onOpen,
+      onLongPress: onPin,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(
           AppSpacing.x4,
@@ -572,6 +593,14 @@ class _InstalledSourceRow extends StatelessWidget {
                         const SizedBox(width: AppSpacing.x2),
                         SourcePill(label: 'Off', color: palette.textTertiary),
                       ],
+                      if (pinned) ...<Widget>[
+                        const SizedBox(width: AppSpacing.x1),
+                        Icon(
+                          Icons.push_pin_rounded,
+                          size: 14,
+                          color: palette.accent,
+                        ),
+                      ],
                     ],
                   ),
                   const SizedBox(height: 1),
@@ -587,6 +616,19 @@ class _InstalledSourceRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: AppSpacing.x1),
+            IconButton(
+              key: ValueKey<String>('sources-installed-pin-${source.id}'),
+              tooltip: pinned ? 'Unpin source' : 'Pin source',
+              visualDensity: VisualDensity.compact,
+              onPressed: onPin,
+              icon: Icon(
+                pinned
+                    ? Icons.push_pin_rounded
+                    : Icons.push_pin_outlined,
+                size: 19,
+                color: pinned ? palette.accent : palette.textTertiary,
+              ),
+            ),
             Transform.scale(
               scale: 0.76,
               child: Switch(

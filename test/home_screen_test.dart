@@ -86,6 +86,15 @@ void main() {
 
     expect(find.text('The Last Cartographer'), findsWidgets);
     expect(find.text('View Details'), findsWidgets);
+    final Finder heroPill =
+        find.byKey(const ValueKey<String>('hero-view-details'));
+    expect(heroPill, findsOneWidget);
+    // The pill hugs its label instead of stretching across the hero (the old
+    // full-width pill was 744 in the 800 px test surface; Ahem glyphs make the
+    // hugged label ~214 here, against ~116 with Inter on a real device). The
+    // harness emulates a 390 dp phone, so the hero's centre is 195.
+    expect(tester.getSize(heroPill).width, lessThan(300));
+    expect(tester.getCenter(heroPill).dx, closeTo(195, 1));
     expect(
         find.byKey(const ValueKey<String>('quick-schedule')), findsOneWidget);
     expect(find.byKey(const ValueKey<String>('quick-genres')), findsOneWidget);

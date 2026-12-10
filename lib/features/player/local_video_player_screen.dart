@@ -98,8 +98,11 @@ class _LocalVideoPlayerScreenState extends State<LocalVideoPlayerScreen> {
   String? _hud;
   Duration? _dragTarget;
   double? _preLongSpeed;
-  DateTime _lastFrame = DateTime.fromMillisecondsSinceEpoch(0);
   DateTime _lastSave = DateTime.fromMillisecondsSinceEpoch(0);
+  // Playback position ticks arrive many times per second. Rebuilding the whole
+  // player at that rate causes visible stutter on mid-range devices, so the
+  // progress UI refreshes at most five times a second.
+  DateTime _lastFrame = DateTime.fromMillisecondsSinceEpoch(0);
   bool _resumeChecked = false;
   AppSettingsController? _settingsCache;
 

@@ -525,6 +525,15 @@ class AppSettingsController extends ChangeNotifier {
     _contentType = ContentTypeInfo.fromStorage(
       _prefs.getString('content_prefs.type'),
     );
+    // The app always opens on Movies & Series unless the user explicitly
+    // chose another default content type in App preferences. "Remember last"
+    // no longer restores whatever section was open at the previous shutdown.
+    _contentType = switch (_prefs.getString('app.startupType')) {
+      'Anime' => ContentType.anime,
+      'Manga' => ContentType.manga,
+      'Novels' => ContentType.novel,
+      _ => ContentType.movieTv,
+    };
     _contentLanguage =
         _prefs.getString('content_prefs.language') ?? _contentLanguage;
     _contentLanguageChosen = _prefs.getBool('content_prefs.languageChosen') ??

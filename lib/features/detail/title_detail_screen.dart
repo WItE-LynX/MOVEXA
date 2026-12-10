@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/content/content_type.dart';
 import '../../core/library/library_models.dart';
+import '../../core/network/artwork_cache.dart';
 import '../../core/network/network_allowlist.dart';
 import '../../core/progress/progress_models.dart';
 import '../../core/settings/app_settings.dart';
@@ -21,11 +22,14 @@ import '../../core/ui/state_views.dart';
 import '../catalogue/data/mock_catalogue.dart';
 import '../catalogue/data/mock_library.dart';
 import '../comments/comments_section.dart';
+import '../downloads/download_service.dart';
+import '../home/models/home_models.dart';
 import '../library/save_to_list_sheet.dart';
 import '../likes/like_service.dart';
 import '../metadata/data/anilist_models.dart';
 import '../metadata/data/metadata_mapping.dart';
 import '../metadata/data/metadata_service.dart';
+import '../metadata/data/title_artwork.dart';
 import '../metadata/data/tmdb_mapping.dart';
 import '../metadata/data/tmdb_models.dart';
 import '../reader/chapter_downloads_screen.dart';
@@ -37,6 +41,7 @@ import '../player/player_settings.dart';
 import '../sources/extension_host.dart';
 import '../sources/providers_hub_screen.dart';
 import '../sources/source_auto_resolve.dart';
+import '../sources/source_capabilities.dart';
 import '../sources/source_host.dart';
 import '../sources/source_library.dart';
 import '../sources/source_match_line.dart';
@@ -121,6 +126,10 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
   bool _synopsisExpanded = false;
   bool _notifyOn = false;
 
+  /// Zangetsu-style title art. TMDB's logo is the colourful name that belongs
+  /// to the artwork; the gradient text title is the offline fallback.
+  String? _titleLogo;
+
   @override
   void initState() {
     super.initState();
@@ -128,10 +137,30 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
     _scroll.addListener(_onScroll);
     _bundle = widget.metadataBundle;
     _syncEntryFromBundle();
+    unawaited(_loadTitleLogo());
     TitleAlertStore.instance.load().then((_) {
       if (!mounted) return;
       setState(() => _notifyOn = TitleAlertStore.instance.isOn(entry.id));
     });
+  }
+
+  @override
+  void didUpdateWidget(TitleDetailScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.entry.title.id != oldWidget.entry.title.id) {
+      _titleLogo = null;
+      unawaited(_loadTitleLogo());
+    }
+  }
+
+  Future<void> _loadTitleLogo() async {
+    final String id = entry.title.id;
+    final TitleArtwork? artwork =
+        await MetadataService.instance.titleArtwork(entry.title);
+    if (!mounted || entry.title.id != id) return;
+    final String? logo = artwork?.logoUrl;
+    if (logo == null || logo.isEmpty || logo == _titleLogo) return;
+    setState(() => _titleLogo = logo);
   }
 
   @override
@@ -176,6 +205,7 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
       _bundleFailed = bundle == null;
       _syncEntryFromBundle();
     });
+    unawaited(_loadTitleLogo());
     _startAutoResolve();
   }
 
@@ -267,15 +297,22 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
   /// keep the result the viewer picks as this title's pinned match.
   Future<void> _openWrongTitle() async {
     final SourceAutoResolveController? controller = _autoResolve;
-    final SourceAutoMatch? match = controller?.state.match;
-    if (controller == null || match == null) return;
+    if (controller == null) return;
+    final SourceAutoMatch? match = controller.state.match;
     final SourceAutoMatch? pinned =
         controller.resolver.pinnedMatch(controller.request);
+    final List<SourceEntry> sources =
+        controller.resolver.wrongTitleCandidates(controller.request.kind);
+    if (sources.isEmpty) {
+      _snack('No installed source can be searched for this title yet.');
+      return;
+    }
+    final SourceEntry source = match?.source ?? pinned?.source ?? sources.first;
     final SourceAutoMatch? corrected = await showWrongTitleSheet(
       context,
       resolver: controller.resolver,
       request: controller.request,
-      source: match.source,
+      source: source,
       // Start from the corrected name when one is already pinned so the
       // CURRENT result is visible in the grid.
       initialQuery: pinned?.result.name,
@@ -552,6 +589,7 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
             match.source,
             links.links,
             links.subtitles,
+            titleId: widget.entry.title.id,
           );
       final List<ExtensionLink> playable = <ExtensionLink>[
         for (final ExtensionLink link in links.links)
@@ -564,11 +602,22 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
       final List<PlaybackSource> sources = playbackSourcesFromLinks(playable);
       final AppSettingsController settings = AppSettingsScope.of(context);
       final String quality = PlayerSettings.defaultQuality(settings);
-      final String audio = PlayerSettings.defaultAudio(settings);
+      // The audio pill stores the viewer's explicit choice for this title.
+      // `Original` is a real choice, so it must not fall back to the app-wide
+      // default dub preference on the next episode.
+      final String pinnedLanguage =
+          settings.getPref<String>('detail.audio.${entry.title.id}', '').trim();
+      final String audio = pinnedLanguage.isNotEmpty
+          ? pinnedLanguage
+          : PlayerSettings.defaultAudio(settings);
+      final String? audioFilter =
+          audio.isEmpty || audio == 'Auto' || audio == 'Original'
+              ? null
+              : audio;
       final int initial = PlaybackSource.bestMatchIndex(
         sources,
         quality: quality == 'Auto' ? null : quality,
-        audio: audio == 'Auto' ? null : audio,
+        audio: audioFilter,
       );
       final String title = media.episodes.length == 1
           ? media.name
@@ -661,52 +710,6 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
     final TmdbTitleDetails? tmdb = _bundle?.tmdb;
     if (tmdb != null) return tmdb.isMovie;
     return entry.title.format == 'Movie';
-  }
-
-  List<String> get _metaParts {
-    final List<String> parts = <String>[];
-    final TmdbTitleDetails? tmdb = _bundle?.tmdb;
-    if (entry.title.year > 0) parts.add('${entry.title.year}');
-    if (tmdb != null) {
-      parts.add(tmdb.isMovie ? 'Movie' : 'Series');
-      if (!tmdb.isMovie) {
-        final int seasons = tmdb.numberOfSeasons ?? tmdb.seasons.length;
-        if (seasons > 0) {
-          parts.add('$seasons season${seasons == 1 ? '' : 's'}');
-        }
-        final int episodes = tmdb.numberOfEpisodes ?? entry.title.episodes;
-        if (episodes > 0) {
-          parts.add('$episodes episode${episodes == 1 ? '' : 's'}');
-        }
-      }
-      final String status = (tmdb.status ?? '').trim();
-      if (status.isNotEmpty) parts.add(status);
-    } else {
-      final String format = entry.title.format.trim();
-      if (format.isNotEmpty) parts.add(format);
-      final AniListMedia? media = _bundle?.media;
-      final String season = (media?.season ?? '').trim();
-      final int? seasonYear = media?.seasonYear;
-      if (season.isNotEmpty) {
-        final String label = '${season[0]}${season.substring(1).toLowerCase()}';
-        parts.add(seasonYear == null ? label : '$label $seasonYear');
-      }
-      if (entry.title.episodes > 0) {
-        parts.add(
-          isReading
-              ? '${entry.title.episodes} '
-                  'chapter${entry.title.episodes == 1 ? '' : 's'}'
-              : entry.title.episodeLabel,
-        );
-      }
-      final String status = (media?.status ?? entry.title.status).trim();
-      if (status.isNotEmpty) {
-        parts.add(
-          '${status[0]}${status.substring(1).toLowerCase()}',
-        );
-      }
-    }
-    return parts;
   }
 
   Future<void> _toggleList() async {
@@ -803,6 +806,10 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
         title: entry.title.title,
         controller: _autoResolve!,
         initialEpisode: unit,
+        contentType: entry.contentType,
+        posterUrl: entry.title.posterUrl,
+        titleId: entry.title.id,
+        languages: entry.title.dubLanguages,
       ),
     );
   }
@@ -926,62 +933,11 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  PosterTitleText(
+                  _DetailTitleArt(
+                    key: const ValueKey<String>('detail-title-art'),
                     mediaTitle: entry.title,
                     type: type,
-                    maxLines: 2,
-                    style: AppText.detailTitle,
-                  ),
-                  const SizedBox(height: AppSpacing.x2),
-                  Wrap(
-                    spacing: AppSpacing.x2,
-                    runSpacing: AppSpacing.x1,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: <Widget>[
-                      for (int index = 0;
-                          index < _metaParts.length;
-                          index++) ...<Widget>[
-                        if (index > 0)
-                          Text(
-                            '·',
-                            style: AppText.detailMeta.copyWith(
-                              color: palette.textTertiary,
-                            ),
-                          ),
-                        Text(
-                          _metaParts[index],
-                          style: AppText.detailMeta,
-                        ),
-                      ],
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.x2,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: palette.surface2,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            const Icon(
-                              Icons.star_rounded,
-                              size: 13,
-                              color: AppColors.rating,
-                            ),
-                            const SizedBox(width: 3),
-                            Text(
-                              entry.title.ratingLabel,
-                              style: AppText.detailMeta.copyWith(
-                                color: palette.textPrimary,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
+                    logoUrl: _titleLogo,
                   ),
                   const SizedBox(height: AppSpacing.x3),
                   Wrap(
@@ -989,6 +945,12 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
                     runSpacing: AppSpacing.x2,
                     children: <Widget>[
                       MetaPill(label: type.label, color: palette.accent),
+                      if (entry.title.rating > 0)
+                        MetaPill(
+                          label: entry.title.ratingLabel,
+                          icon: Icons.star_rounded,
+                          color: AppColors.rating,
+                        ),
                       for (final String genre in entry.title.genres)
                         MetaPill(label: genre),
                     ],
@@ -1671,6 +1633,72 @@ String _humanRole(String value) {
   }
 }
 
+/// Every audio/translation language this title is actually known to carry,
+/// including what installed sources returned for it. Shared by the episode
+/// header and the TMDB season/movie pages so one detector feeds every picker.
+List<String> _detailAudioLanguages(
+  MediaTitle title,
+  AppSettingsController? settings,
+) {
+  final Set<String> values = <String>{
+    ...title.dubLanguages,
+    ...title.subtitleLanguages,
+    ...title.translationLanguages,
+  };
+  if (settings != null) {
+    final SourceCapabilityStore store = SourceCapabilityStore(settings);
+    // Match observations recorded by metadata id and by the extension title a
+    // source browse returned for the same show.
+    values
+      ..addAll(store.audioForTitle(title.id))
+      ..addAll(store.audioForTitle(title.title));
+  }
+  // Metadata and source observations differ in case ("Hindi" vs "hindi");
+  // keep one display spelling per language.
+  final Map<String, String> unique = <String, String>{};
+  for (final String value in values) {
+    final String trimmed = value.trim();
+    if (trimmed.isEmpty) continue;
+    unique.putIfAbsent(trimmed.toLowerCase(), () => trimmed);
+  }
+  final List<String> list = unique.values.toList()
+    ..sort(
+      (String a, String b) => a.toLowerCase().compareTo(b.toLowerCase()),
+    );
+  return list;
+}
+
+/// The current audio pill state. [localChoice] wins while this page is open;
+/// then the title's saved choice; then the content-language setting; finally
+/// `Original`, which is a real choice and never falls back to a dub.
+({List<String> items, String value}) _detailAudioChoice({
+  required MediaTitle title,
+  required AppSettingsController? settings,
+  String? localChoice,
+}) {
+  final List<String> languages = _detailAudioLanguages(title, settings);
+  final List<String> items = <String>['Original', ...languages];
+  final String saved =
+      (settings?.getPref<String>('detail.audio.${title.id}', '') ?? '').trim();
+  final String? settingsLanguage = settings?.contentLanguage;
+
+  String? match(String? value) {
+    if (value == null) return null;
+    final String needle = value.trim().toLowerCase();
+    if (needle.isEmpty) return null;
+    for (final String item in items) {
+      if (item.toLowerCase() == needle) return item;
+    }
+    return null;
+  }
+
+  final String value = match(localChoice) ??
+      match(saved) ??
+      match(settingsLanguage) ??
+      'Original';
+  return (items: items, value: value);
+}
+
 /// Zangetsu-style compact dropdown used for the Audio and Seasons pickers
 /// above the episode list. The label sits above a rounded surface pill so
 /// both controls line up on one row.
@@ -1765,6 +1793,7 @@ class _EpisodesState extends State<_Episodes> {
   static const int _pageSize = 12;
   int _visible = _pageSize;
   String? _language;
+  String _sessionId = 'current';
   bool _ascending = true;
   int? _expanded;
 
@@ -1776,6 +1805,8 @@ class _EpisodesState extends State<_Episodes> {
   @override
   void initState() {
     super.initState();
+    DownloadService.instance.addListener(_onDownloadsChanged);
+    unawaited(DownloadService.instance.load());
     final TmdbTitleDetails? tmdb = widget.bundle?.tmdb;
     if (tmdb == null || tmdb.isMovie || tmdb.seasons.isEmpty) return;
     final List<TmdbSeasonSummary> seasons = tmdb.seasons
@@ -1793,6 +1824,10 @@ class _EpisodesState extends State<_Episodes> {
   @override
   void didUpdateWidget(_Episodes oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.entry.id != oldWidget.entry.id) {
+      _language = null;
+      _sessionId = 'current';
+    }
     // CR-75: when the page was opened from a sparse list entry, the details
     // bundle arrives after this tab was built. Start the first season then,
     // without waiting for the user to reselect the tab.
@@ -1814,6 +1849,52 @@ class _EpisodesState extends State<_Episodes> {
       orElse: () => seasons.first,
     );
     _loadTmdbSeason(first.seasonNumber);
+  }
+
+  void _onDownloadsChanged() {
+    if (mounted) setState(() {});
+  }
+
+  /// Unit numbers that already have a completed download for this title.
+  Set<int> get _downloadedUnits {
+    final Set<int> units = <int>{};
+    for (final DownloadTask task in DownloadService.instance.tasks) {
+      if (task.status != DownloadStatus.completed) continue;
+      if (task.titleKey != widget.entry.title.title) continue;
+      final int? unit = _unitForTask(task);
+      if (unit != null) units.add(unit);
+    }
+    return units;
+  }
+
+  /// The saved episode line of [task], e.g. `Episode 3` or `Chapter 12`.
+  static int? _unitForTask(DownloadTask task) {
+    final String label =
+        task.episodeKey.trim().isEmpty ? task.name : task.episodeKey.trim();
+    final RegExpMatch? match = RegExp(
+          r'(?:Episode|Chapter|EP|E)\s*(\d+)',
+          caseSensitive: false,
+        ).firstMatch(label) ??
+        RegExp(r'^\s*(\d+)\b').firstMatch(label) ??
+        RegExp(r'(\d+)\s*$').firstMatch(label);
+    return int.tryParse(match?.group(1) ?? '');
+  }
+
+  DownloadTask? _completedDownloadFor(CatalogueEntry entry, int unit) {
+    for (final DownloadTask task in DownloadService.instance.tasks) {
+      if (task.status != DownloadStatus.completed) continue;
+      final String? path = task.filePath;
+      if (path == null || path.isEmpty) continue;
+      if (task.titleKey != entry.title.title) continue;
+      if (_unitForTask(task) == unit) return task;
+    }
+    return null;
+  }
+
+  @override
+  void dispose() {
+    DownloadService.instance.removeListener(_onDownloadsChanged);
+    super.dispose();
   }
 
   Future<void> _loadTmdbSeason(int number) async {
@@ -1863,17 +1944,16 @@ class _EpisodesState extends State<_Episodes> {
             ? widget.entry.title.durationMinutes
             : null);
     final int? volumes = widget.bundle?.media.volumes;
-    final List<String> languages = <String>{
-      ...widget.entry.title.dubLanguages,
-      ...widget.entry.title.subtitleLanguages,
-      ...widget.entry.title.translationLanguages,
-    }.toList()
-      ..sort();
-    final String? settingsLanguage =
-        AppSettingsScope.maybeOf(context)?.contentLanguage;
-    final String? selectedLanguage = languages.contains(_language)
-        ? _language
-        : (languages.contains(settingsLanguage) ? settingsLanguage : null);
+    final AppSettingsController? settings = AppSettingsScope.maybeOf(context);
+    final ({List<String> items, String value}) audio = _detailAudioChoice(
+      title: widget.entry.title,
+      settings: settings,
+      localChoice: _language,
+    );
+    final List<String> audioOptions = audio.items;
+    final String selectedAudio = audio.value;
+    final String? selectedLanguage =
+        selectedAudio == 'Original' ? null : selectedAudio;
     final List<AniListRelation> seasons =
         (widget.bundle?.relations ?? const <AniListRelation>[])
             .where(
@@ -1911,59 +1991,67 @@ class _EpisodesState extends State<_Episodes> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        if (seasons.isNotEmpty || languages.isNotEmpty) ...<Widget>[
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: <Widget>[
-              if (languages.isNotEmpty)
-                Expanded(
-                  child: _MenuPill<String>(
-                    key: const ValueKey<String>('detail-language'),
-                    label: reading ? 'Translation' : 'Audio',
-                    value: selectedLanguage ?? languages.first,
-                    items: languages,
-                    display: (String value) => value,
-                    onChanged: (String? value) =>
-                        setState(() => _language = value),
-                  ),
-                ),
-              if (languages.isNotEmpty && seasons.isNotEmpty)
-                const SizedBox(width: AppSpacing.x3),
-              if (seasons.isNotEmpty)
-                Expanded(
-                  child: _MenuPill<String>(
-                    key: const ValueKey<String>('detail-seasons'),
-                    label: 'Seasons',
-                    value: 'current',
-                    items: <String>[
-                      'current',
-                      for (final AniListRelation relation in seasons)
-                        relation.media.id.toString(),
-                    ],
-                    display: (String value) {
-                      if (value == 'current') return 'Current';
-                      for (final AniListRelation relation in seasons) {
-                        if (relation.media.id.toString() == value) {
-                          return _relationLabel(relation.relationType);
-                        }
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: <Widget>[
+            Expanded(
+              child: KeyedSubtree(
+                key: const ValueKey<String>('detail-session'),
+                child: _MenuPill<String>(
+                  key: const ValueKey<String>('detail-seasons'),
+                  label: 'Session',
+                  value: _sessionId,
+                  items: <String>[
+                    'current',
+                    for (final AniListRelation relation in seasons)
+                      relation.media.id.toString(),
+                  ],
+                  display: (String value) {
+                    if (value == 'current') return 'Session 1';
+                    final int index = seasons.indexWhere(
+                      (AniListRelation relation) =>
+                          relation.media.id.toString() == value,
+                    );
+                    return index < 0 ? 'Session 2' : 'Session ${index + 2}';
+                  },
+                  onChanged: (String? value) {
+                    if (value == null) return;
+                    setState(() => _sessionId = value);
+                    if (value == 'current') return;
+                    for (final AniListRelation relation in seasons) {
+                      if (relation.media.id.toString() == value) {
+                        widget.onRelated(_entryForAniList(relation.media));
+                        return;
                       }
-                      return value;
-                    },
-                    onChanged: (String? value) {
-                      if (value == null || value == 'current') return;
-                      for (final AniListRelation relation in seasons) {
-                        if (relation.media.id.toString() == value) {
-                          widget.onRelated(_entryForAniList(relation.media));
-                          return;
-                        }
-                      }
-                    },
-                  ),
+                    }
+                  },
                 ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.x3),
-        ],
+              ),
+            ),
+            const SizedBox(width: AppSpacing.x3),
+            Expanded(
+              child: _MenuPill<String>(
+                key: const ValueKey<String>('detail-language'),
+                label: reading ? 'Translation' : 'Audio',
+                value: selectedAudio,
+                items: audioOptions,
+                display: (String value) => value,
+                onChanged: (String? value) {
+                  if (value == null) return;
+                  setState(() => _language = value);
+                  // Remember the choice for every episode of this title.
+                  // `Original` stays explicit instead of falling back to the
+                  // app-wide default dub on the next play.
+                  settings?.setPrefString(
+                    'detail.audio.${widget.entry.title.id}',
+                    value,
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.x3),
         Row(
           children: <Widget>[
             Expanded(
@@ -2056,6 +2144,7 @@ class _EpisodesState extends State<_Episodes> {
             onDownload: widget.onDownloadUnit == null
                 ? null
                 : () => widget.onDownloadUnit!(index + 1),
+            downloaded: _downloadedUnits.contains(index + 1),
           ),
         if (count > _visible)
           Center(
@@ -2085,6 +2174,11 @@ class _EpisodesState extends State<_Episodes> {
   /// CR-75: Movies & Series get metadata only from TMDB, while Play resolves
   /// the title through the installed source list. There is no local-file entry.
   Widget _buildTmdbMovie(TmdbTitleDetails tmdb, AppPalette palette) {
+    final AppSettingsController? settings = AppSettingsScope.maybeOf(context);
+    final ({List<String> items, String value}) audio = _detailAudioChoice(
+      title: widget.entry.title,
+      settings: settings,
+    );
     final List<String> meta = <String>[
       if (tmdb.runtimeMinutes != null) '${tmdb.runtimeMinutes} min',
       if ((tmdb.releaseDate ?? '').isNotEmpty) 'Released ${tmdb.releaseDate}',
@@ -2100,6 +2194,25 @@ class _EpisodesState extends State<_Episodes> {
             if ((tmdb.mediaType ?? '').isNotEmpty)
               MetaPill(label: tmdb.mediaType!, color: palette.accent),
           ],
+        ),
+        const SizedBox(height: AppSpacing.x2),
+        SizedBox(
+          width: 220,
+          child: _MenuPill<String>(
+            key: const ValueKey<String>('detail-language'),
+            label: 'Audio',
+            value: audio.value,
+            items: audio.items,
+            display: (String value) => value,
+            onChanged: (String? value) {
+              if (value == null) return;
+              setState(() {});
+              settings?.setPrefString(
+                'detail.audio.${widget.entry.title.id}',
+                value,
+              );
+            },
+          ),
         ),
         if ((tmdb.tagline ?? '').trim().isNotEmpty) ...<Widget>[
           const SizedBox(height: AppSpacing.x1),
@@ -2139,6 +2252,11 @@ class _EpisodesState extends State<_Episodes> {
   }
 
   Widget _buildTmdbSeries(TmdbTitleDetails tmdb, AppPalette palette) {
+    final AppSettingsController? settings = AppSettingsScope.maybeOf(context);
+    final ({List<String> items, String value}) audio = _detailAudioChoice(
+      title: widget.entry.title,
+      settings: settings,
+    );
     final List<TmdbSeasonSummary> seasons = tmdb.seasons
         .where((TmdbSeasonSummary season) => (season.episodeCount ?? 1) > 0)
         .toList(growable: false);
@@ -2179,6 +2297,56 @@ class _EpisodesState extends State<_Episodes> {
                 '${tmdb.numberOfEpisodes} episodes',
                 style: AppText.caption.copyWith(color: palette.textTertiary),
               ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.x2),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: <Widget>[
+            Expanded(
+              child: _MenuPill<String>(
+                key: const ValueKey<String>('detail-session'),
+                label: 'Session',
+                value: selected.seasonNumber.toString(),
+                items: <String>[
+                  for (final TmdbSeasonSummary season in seasons)
+                    season.seasonNumber.toString(),
+                ],
+                display: (String value) {
+                  final int? number = int.tryParse(value);
+                  final TmdbSeasonSummary season = seasons.firstWhere(
+                    (TmdbSeasonSummary item) => item.seasonNumber == number,
+                    orElse: () => seasons.first,
+                  );
+                  if (number == null) return season.name;
+                  return number == 0 ? season.name : 'Session $number';
+                },
+                onChanged: (String? value) {
+                  final int? number = int.tryParse(value ?? '');
+                  if (number != null && number != selected.seasonNumber) {
+                    _loadTmdbSeason(number);
+                  }
+                },
+              ),
+            ),
+            const SizedBox(width: AppSpacing.x3),
+            Expanded(
+              child: _MenuPill<String>(
+                key: const ValueKey<String>('detail-language'),
+                label: 'Audio',
+                value: audio.value,
+                items: audio.items,
+                display: (String value) => value,
+                onChanged: (String? value) {
+                  if (value == null) return;
+                  setState(() {});
+                  settings?.setPrefString(
+                    'detail.audio.${widget.entry.title.id}',
+                    value,
+                  );
+                },
+              ),
+            ),
           ],
         ),
         const SizedBox(height: AppSpacing.x2),
@@ -2312,6 +2480,8 @@ class _EpisodesState extends State<_Episodes> {
               onDownload: widget.onDownloadUnit == null
                   ? null
                   : () => widget.onDownloadUnit!(episodes[index].episodeNumber),
+              downloaded:
+                  _downloadedUnits.contains(episodes[index].episodeNumber),
             ),
           if (episodes.length > _visible)
             Center(
@@ -2443,6 +2613,23 @@ class _EpisodesState extends State<_Episodes> {
       );
       return;
     }
+    // A finished download is the fastest and most reliable copy: play it
+    // locally instead of asking the source for links again.
+    final DownloadTask? downloaded = _completedDownloadFor(entry, unit);
+    if (downloaded != null) {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => LocalVideoPlayerScreen(
+            entry: entry,
+            title: downloaded.episodeKey.isEmpty
+                ? downloaded.name
+                : downloaded.episodeKey,
+            filePath: downloaded.filePath,
+          ),
+        ),
+      );
+      return;
+    }
     if (widget.onPlayMatched != null) {
       await widget.onPlayMatched!(unit, entry);
       return;
@@ -2453,6 +2640,70 @@ class _EpisodesState extends State<_Episodes> {
       ..showSnackBar(
         const SnackBar(content: Text('No source installed for this episode.')),
       );
+  }
+}
+
+/// Zangetsu-style detail title. TMDB's logo is the colourful art that belongs
+/// to the backdrop; when it is unavailable (offline, images off, no logo) the
+/// title falls back to a colourful gradient of the same text.
+class _DetailTitleArt extends StatelessWidget {
+  const _DetailTitleArt({
+    super.key,
+    required this.mediaTitle,
+    required this.type,
+    this.logoUrl,
+  });
+
+  final MediaTitle mediaTitle;
+  final ContentType type;
+  final String? logoUrl;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    final ImageProvider<Object>? logo = ArtworkCache.providerFor(
+      logoUrl,
+      width: ArtworkCache.decodeWidth(context, 320, max: 640),
+    );
+    if (logo != null) {
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: SizedBox(
+          key: const ValueKey<String>('detail-title-logo'),
+          height: 72,
+          child: Image(
+            image: logo,
+            fit: BoxFit.contain,
+            alignment: Alignment.centerLeft,
+            gaplessPlayback: true,
+            errorBuilder: (BuildContext context, Object error, StackTrace? _) =>
+                _fallback(palette),
+          ),
+        ),
+      );
+    }
+    return _fallback(palette);
+  }
+
+  Widget _fallback(AppPalette palette) {
+    return ShaderMask(
+      blendMode: BlendMode.srcIn,
+      shaderCallback: (Rect bounds) => LinearGradient(
+        begin: Alignment.centerLeft,
+        end: Alignment.centerRight,
+        colors: <Color>[
+          palette.accent,
+          const Color(0xFFFFC857),
+          const Color(0xFFFF5D8F),
+        ],
+      ).createShader(bounds),
+      child: PosterTitleText(
+        mediaTitle: mediaTitle,
+        type: type,
+        maxLines: 2,
+        style: AppText.detailTitle.copyWith(color: Colors.white),
+      ),
+    );
   }
 }
 
@@ -2470,6 +2721,7 @@ class _UnitCard extends StatelessWidget {
     required this.onExpand,
     required this.onTap,
     this.onDownload,
+    this.downloaded = false,
     this.description,
   });
 
@@ -2484,6 +2736,7 @@ class _UnitCard extends StatelessWidget {
   final VoidCallback onExpand;
   final VoidCallback? onTap;
   final VoidCallback? onDownload;
+  final bool downloaded;
 
   /// CR-75: an always-visible synopsis for TMDB episodes. Existing AniList
   /// cards leave it null and keep their current layout.
@@ -2591,6 +2844,17 @@ class _UnitCard extends StatelessWidget {
                         color: palette.textTertiary,
                       ),
                     ),
+                    if (downloaded)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 2),
+                        child: Icon(
+                          Icons.check_circle_rounded,
+                          key:
+                              ValueKey<String>('detail-unit-$index-downloaded'),
+                          size: AppSizes.iconSmall,
+                          color: palette.success,
+                        ),
+                      ),
                     if (onDownload != null)
                       IconButton(
                         key: ValueKey<String>('detail-unit-$index-download'),

@@ -10,6 +10,8 @@ import 'package:pointycastle/export.dart'
     show AESEngine, CBCBlockCipher, KeyParameter, ParametersWithIV;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/content/content_type.dart';
+
 enum DownloadStatus { queued, downloading, completed, failed, cancelled }
 
 /// One real download started from an extension link.
@@ -27,6 +29,11 @@ class DownloadTask {
     this.totalBytes,
     this.filePath,
     this.error,
+    this.contentType = ContentType.movieTv,
+    this.titleName = '',
+    this.episodeLabel = '',
+    this.posterUrl,
+    this.language,
     DateTime? createdAt,
   }) : createdAt = createdAt ?? DateTime.now();
 
@@ -37,6 +44,11 @@ class DownloadTask {
   final String? quality;
   final Map<String, String> headers;
   final bool isHls;
+  final ContentType contentType;
+  final String titleName;
+  final String episodeLabel;
+  final String? posterUrl;
+  final String? language;
   final DateTime createdAt;
 
   DownloadStatus status;
@@ -51,6 +63,22 @@ class DownloadTask {
     final int? total = totalBytes;
     if (total == null || total <= 0) return 0;
     return (receivedBytes / total).clamp(0.0, 1.0);
+  }
+
+  /// Groups episodes under the title they were downloaded from. Older saved
+  /// tasks only have [name]; the fallback keeps them in a sensible folder.
+  String get titleKey {
+    if (titleName.trim().isNotEmpty) return titleName.trim();
+    final int cut = name.indexOf(' · ');
+    return cut <= 0 ? name : name.substring(0, cut).trim();
+  }
+
+  /// The episode/chapter line inside a title folder.
+  String get episodeKey {
+    if (episodeLabel.trim().isNotEmpty) return episodeLabel.trim();
+    final int cut = name.indexOf(' · ');
+    if (cut < 0 || cut + 3 >= name.length) return name;
+    return name.substring(cut + 3).trim();
   }
 
   String get sizeLabel {
@@ -91,6 +119,11 @@ class DownloadTask {
       'quality': quality,
       'headers': headers,
       'isHls': isHls,
+      'contentType': contentType.name,
+      'titleName': titleName,
+      'episodeLabel': episodeLabel,
+      'posterUrl': posterUrl,
+      'language': language,
       'status': status.name,
       'receivedBytes': receivedBytes,
       'totalBytes': totalBytes,
@@ -120,6 +153,11 @@ class DownloadTask {
             )
           : const <String, String>{},
       isHls: json['isHls'] == true,
+      contentType: ContentTypeInfo.fromStorage(json['contentType'] as String?),
+      titleName: '${json['titleName'] ?? ''}',
+      episodeLabel: '${json['episodeLabel'] ?? ''}',
+      posterUrl: json['posterUrl'] as String?,
+      language: json['language'] as String?,
       status: DownloadStatus.values.firstWhere(
         (DownloadStatus value) => value.name == rawStatus,
         orElse: () => DownloadStatus.cancelled,
@@ -149,6 +187,9 @@ class DownloadTask {
     if (value >= 1024) return '${(value / 1024).toStringAsFixed(0)} KB';
     return '$value B';
   }
+
+  /// Public size formatter used by the grouped Downloads screen.
+  static String bytes(int value) => _bytes(value);
 }
 
 /// Real HTTP downloader used by the source browser and Downloads screen.
@@ -201,6 +242,11 @@ class DownloadService extends ChangeNotifier {
     String? quality,
     Map<String, String> headers = const <String, String>{},
     bool isHls = false,
+    ContentType contentType = ContentType.movieTv,
+    String? titleName,
+    String? episodeLabel,
+    String? posterUrl,
+    String? language,
   }) async {
     await load();
     final DownloadTask task = DownloadTask(
@@ -211,6 +257,11 @@ class DownloadService extends ChangeNotifier {
       quality: quality,
       headers: headers,
       isHls: isHls || url.split('?').first.toLowerCase().endsWith('.m3u8'),
+      contentType: contentType,
+      titleName: titleName ?? '',
+      episodeLabel: episodeLabel ?? '',
+      posterUrl: posterUrl,
+      language: language,
       createdAt: DateTime.now(),
     );
     _tasks.insert(0, task);

@@ -22,7 +22,7 @@ void main() {
     expect(settings.reduceMotion, isFalse);
     expect(settings.appFace, AppFace.x);
     expect(settings.profileSelected, isFalse);
-    expect(settings.homeRowsOrder.length, 9);
+    expect(settings.homeRowsOrder.length, 11);
     expect(
       settings.homeRowsOrder.take(5),
       <String>[
@@ -302,14 +302,14 @@ void main() {
     expect(settings.fontFamily, 'Inter');
     expect(settings.appFace, AppFace.x);
     expect(settings.posterStyle, PosterStyle.poster);
-    expect(settings.homeRowsOrder.length, 9);
-    expect(settings.homeRowsOrder.toSet().length, 9);
+    expect(settings.homeRowsOrder.length, 11);
+    expect(settings.homeRowsOrder.toSet().length, 11);
     expect(settings.homeRowsHidden.length, 3);
     expect(
       settings.homeRowsOrder
           .where((String id) => !settings.homeRowsHidden.contains(id))
           .length,
-      6,
+      8,
     );
     expect(
       settings.isNotificationEnabled(NotificationCategory.accountSecurity),
@@ -321,16 +321,26 @@ void main() {
     expect(settings.downloadLocation, 'Download/MOVEXA');
   });
 
-  test('content type defaults to Movies & Series and persists', () async {
+  test('content type opens on Movies & Series and persists', () async {
     final AppSettingsController settings = await testSettings();
     expect(settings.contentType, ContentType.movieTv);
     settings.setContentType(ContentType.manga);
     expect(settings.contentType, ContentType.manga);
 
+    // Cold launch ignores the last in-session section unless the user picked
+    // an explicit default content type.
     final AppSettingsController restored = await testSettings(
       <String, Object>{'content_prefs.type': 'novel'},
     );
-    expect(restored.contentType, ContentType.novel);
+    expect(restored.contentType, ContentType.movieTv);
+
+    final AppSettingsController explicit = await testSettings(
+      <String, Object>{
+        'content_prefs.type': 'manga',
+        'app.startupType': 'Novels',
+      },
+    );
+    expect(explicit.contentType, ContentType.novel);
   });
 
   test('library status, recycle bin and history survive a restart', () async {

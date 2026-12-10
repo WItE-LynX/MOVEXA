@@ -197,6 +197,7 @@ class AppSectionHeader extends StatelessWidget {
     this.actionLabel,
     this.onAction,
     this.actionKey,
+    this.centerTitle = false,
   });
 
   final String title;
@@ -205,9 +206,71 @@ class AppSectionHeader extends StatelessWidget {
   final VoidCallback? onAction;
   final Key? actionKey;
 
+  /// Centres the heading across the row while keeping See All at the trailing
+  /// edge. Used by the two Original drama rails.
+  final bool centerTitle;
+
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
+    final Widget? action = actionLabel != null && onAction != null
+        ? TextButton(
+            key: actionKey,
+            onPressed: onAction,
+            style: TextButton.styleFrom(
+              foregroundColor: palette.accent,
+              minimumSize: const Size(44, 30),
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: Text(actionLabel!, style: AppText.seeAll),
+          )
+        : null;
+    final Widget heading = Column(
+      crossAxisAlignment:
+          centerTitle ? CrossAxisAlignment.center : CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Text(
+          title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textAlign: centerTitle ? TextAlign.center : TextAlign.start,
+          style: AppText.railTitle,
+        ),
+        if (subtitle != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(
+              subtitle!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: centerTitle ? TextAlign.center : TextAlign.start,
+              style: AppText.caption.copyWith(
+                color: palette.textTertiary,
+              ),
+            ),
+          ),
+      ],
+    );
+    if (centerTitle) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.pageInset,
+          0,
+          AppSpacing.x4,
+          0,
+        ),
+        child: Stack(
+          alignment: Alignment.center,
+          children: <Widget>[
+            Center(child: heading),
+            if (action != null)
+              Align(alignment: Alignment.centerRight, child: action),
+          ],
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.pageInset,
@@ -218,44 +281,8 @@ class AppSectionHeader extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: <Widget>[
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppText.railTitle,
-                ),
-                if (subtitle != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Text(
-                      subtitle!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppText.caption.copyWith(
-                        color: palette.textTertiary,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          if (actionLabel != null && onAction != null)
-            TextButton(
-              key: actionKey,
-              onPressed: onAction,
-              style: TextButton.styleFrom(
-                foregroundColor: palette.accent,
-                minimumSize: const Size(44, 30),
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              child: Text(actionLabel!, style: AppText.seeAll),
-            ),
+          Expanded(child: heading),
+          if (action != null) action,
         ],
       ),
     );

@@ -178,7 +178,7 @@ class ReaderSettingsScreen extends StatelessWidget {
               ],
               value: settings.getPref<String>(
                 'reader.manga.imageScale',
-                'Fit width',
+                'Fit screen',
               ),
               onChanged: (String value) => settings.setPrefString(
                 'reader.manga.imageScale',

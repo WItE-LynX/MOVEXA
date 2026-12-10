@@ -162,14 +162,26 @@ class SourceAutoResolver {
   /// Installed extensions that can actually be executed, in priority order.
   List<SourceEntry> candidates(SourceKind kind) {
     final List<SourceEntry> result = <SourceEntry>[];
-    for (final SourceEntry source in library.resolveSources) {
-      if (source.kind != kind || source.preview) continue;
-      if (!library.sourceEnabled(source)) continue;
-      if (!isRunnable(source)) continue;
+    for (final SourceEntry source in _runnable(kind)) {
       result.add(source);
       if (result.length >= library.priorityLimit) break;
     }
     return result;
+  }
+
+  /// Every enabled, runnable extension for [kind], without the Auto Resolve
+  /// priority cap. The manual "Wrong title?" sheet searches each installed
+  /// ecosystem, so a source below the sweep cap must still be listed.
+  List<SourceEntry> wrongTitleCandidates(SourceKind kind) =>
+      _runnable(kind).toList(growable: false);
+
+  Iterable<SourceEntry> _runnable(SourceKind kind) sync* {
+    for (final SourceEntry source in library.resolveSources) {
+      if (source.kind != kind || source.preview) continue;
+      if (!library.sourceEnabled(source)) continue;
+      if (!isRunnable(source)) continue;
+      yield source;
+    }
   }
 
   bool isRunnable(SourceEntry source) {

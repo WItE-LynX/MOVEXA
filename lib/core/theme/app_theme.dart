@@ -354,8 +354,8 @@ class AppSizes {
   /// at 96 dp; MOVEXA's hero is tall enough for the same cap while keeping the
   /// meta line and View Details pill in place.
   static const double heroLogoHeight = 96;
-  static const double heroButtonHeight = 38;
-  static const double heroButtonMinWidth = 123;
+  static const double heroButtonHeight = 34;
+  static const double heroButtonMinWidth = 112;
 
   static const double quickTileHeight = 46;
   static const double quickTileGap = 10;
@@ -721,7 +721,7 @@ class AppText {
 
   static const TextStyle _heroButton = TextStyle(
     color: Color(0xFF000000),
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: FontWeight.w600,
     height: 1.1,
     letterSpacing: -0.2,

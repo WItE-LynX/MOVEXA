@@ -5,6 +5,7 @@ import '../content/title_language.dart';
 import '../settings/app_settings.dart';
 import '../theme/app_theme.dart';
 import '../../features/home/models/home_models.dart';
+import '../../features/sources/source_capabilities.dart';
 
 /// CR-30 rating pill. Always placed in the poster's top-left corner.
 class PosterRatingPill extends StatelessWidget {
@@ -102,9 +103,23 @@ class PosterLanguageBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!enabled) return const SizedBox.shrink();
-    final String? language =
-        chosenLanguage ?? AppSettingsScope.maybeOf(context)?.contentLanguage;
-    final String? label = posterLanguageBadge(mediaTitle, type, language);
+    final AppSettingsController? settings = AppSettingsScope.maybeOf(context);
+    final String? language = chosenLanguage ?? settings?.contentLanguage;
+    // Installed sources report audio under the metadata id on the detail page
+    // and under the extension's own title name in a source browse, so check
+    // both spellings before deciding HINDI vs DUB.
+    final Set<String> observed = settings == null
+        ? const <String>{}
+        : <String>{
+            ...SourceCapabilityStore(settings).audioForTitle(mediaTitle.id),
+            ...SourceCapabilityStore(settings).audioForTitle(mediaTitle.title),
+          };
+    final String? label = posterLanguageBadge(
+      mediaTitle,
+      type,
+      language,
+      observedAudio: observed,
+    );
     if (label == null || label.isEmpty) return const SizedBox.shrink();
     return PosterLanguagePill(label: label);
   }

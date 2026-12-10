@@ -176,7 +176,10 @@ void main() {
       expect(find.text('Episode 1 · The Arrival'), findsOneWidget);
       expect(find.textContaining('Crunchyroll'), findsWidgets);
       expect(
-          find.byKey(const ValueKey<String>('detail-language')), findsNothing);
+        find.byKey(const ValueKey<String>('detail-language')),
+        findsOneWidget,
+      );
+      expect(find.text('Session 1'), findsOneWidget);
       final Finder seasons =
           find.byKey(const ValueKey<String>('detail-seasons'));
       expect(seasons, findsOneWidget);
@@ -189,7 +192,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(seasons);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Sequel').last);
+      await tester.tap(find.text('Session 2').last);
       await tester.pumpAndSettle();
       expect(find.text('Sequel Fixture'), findsWidgets);
     });

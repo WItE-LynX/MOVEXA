@@ -811,7 +811,7 @@ void main() {
   });
 
   group('A6 CR-73 provider', () {
-    test('home returns the nine CR-57 rails in order', () async {
+    test('home returns the eleven CR-57 rails in order', () async {
       final FakeTmdbTransport transport = FakeTmdbTransport(
         (Uri uri, Map<String, String> headers) =>
             jsonResponse(providerFixture(uri)),
@@ -835,6 +835,8 @@ void main() {
           'trendingNow',
           'trendingMovies',
           'trendingSeries',
+          'originalKdrama',
+          'originalCdrama',
           'topRated',
           'upcoming',
           'recommended',

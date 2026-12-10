@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../features/home/home_screen.dart';
 import '../../features/library/my_list_screen.dart';
@@ -33,6 +36,8 @@ class RootShellState extends State<RootShell> {
   late AppRoute _selected;
   final DockVisibilityController _dockVisibility = DockVisibilityController();
   bool _startupApplied = false;
+  Timer? _exitTimer;
+  bool _exitArmed = false;
 
   @override
   void initState() {
@@ -142,8 +147,39 @@ class RootShellState extends State<RootShell> {
     _dockVisibility.setCollapsed(value);
   }
 
+  /// Android back: leave pushed routes normally, return to Home from another
+  /// dock tab, then require a second press before the shell exits.
+  void _onBack() {
+    if (_selected != AppRoute.s04Home) {
+      _onTabSelected(AppRoute.s04Home);
+      return;
+    }
+    if (_exitArmed) {
+      _exitTimer?.cancel();
+      SystemNavigator.pop();
+      return;
+    }
+    setState(() => _exitArmed = true);
+    _exitTimer?.cancel();
+    _exitTimer = Timer(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _exitArmed = false);
+    });
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          key: const ValueKey<String>('exit-confirm-snack'),
+          content: const Text('Press back again to exit'),
+          duration: const Duration(seconds: 2),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+  }
+
   @override
   void dispose() {
+    _exitTimer?.cancel();
     _dockVisibility.dispose();
     super.dispose();
   }
@@ -159,49 +195,56 @@ class RootShellState extends State<RootShell> {
     );
     final int effectiveIndex = selectedIndex < 0 ? 0 : selectedIndex;
 
-    return Scaffold(
-      backgroundColor: palette.bg,
-      extendBody: true,
-      body: NotificationListener<ScrollNotification>(
-        onNotification: _dockVisibility.onScroll,
-        child: DockVisibilityScope(
-          controller: _dockVisibility,
-          child: IndexedStack(
-            index: effectiveIndex,
-            children: <Widget>[
-              for (int index = 0; index < dockTabInfos.length; index++)
-                TickerMode(
-                  enabled: index == effectiveIndex,
-                  child: KeyedSubtree(
-                    key: ValueKey<String>(dockTabInfos[index].id),
-                    child: _screenForTab(dockTabInfos[index]),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (bool didPop, Object? result) {
+        if (didPop) return;
+        _onBack();
+      },
+      child: Scaffold(
+        backgroundColor: palette.bg,
+        extendBody: true,
+        body: NotificationListener<ScrollNotification>(
+          onNotification: _dockVisibility.onScroll,
+          child: DockVisibilityScope(
+            controller: _dockVisibility,
+            child: IndexedStack(
+              index: effectiveIndex,
+              children: <Widget>[
+                for (int index = 0; index < dockTabInfos.length; index++)
+                  TickerMode(
+                    enabled: index == effectiveIndex,
+                    child: KeyedSubtree(
+                      key: ValueKey<String>(dockTabInfos[index].id),
+                      child: _screenForTab(dockTabInfos[index]),
+                    ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
-      ),
-      bottomNavigationBar: SafeArea(
-        top: false,
-        minimum: const EdgeInsets.only(bottom: AppSizes.dockBottomMargin),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSizes.dockSideInset,
-          ),
-          child: ListenableBuilder(
-            listenable: _dockVisibility,
-            builder: (BuildContext context, Widget? child) {
-              return ShellDock(
-                selectedId: dockTabInfos[effectiveIndex].id,
-                onSelect: _selectTab,
-                onMenu: _openSections,
-                showLabels: false,
-                collapsed: _dockVisibility.collapsed,
-                reduceMotion: settings.motionDisabled,
-                glassIntensity: settings.glassIntensity,
-                performanceMode: settings.performanceModeOn,
-              );
-            },
+        bottomNavigationBar: SafeArea(
+          top: false,
+          minimum: const EdgeInsets.only(bottom: AppSizes.dockBottomMargin),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSizes.dockSideInset,
+            ),
+            child: ListenableBuilder(
+              listenable: _dockVisibility,
+              builder: (BuildContext context, Widget? child) {
+                return ShellDock(
+                  selectedId: dockTabInfos[effectiveIndex].id,
+                  onSelect: _selectTab,
+                  onMenu: _openSections,
+                  showLabels: false,
+                  collapsed: _dockVisibility.collapsed,
+                  reduceMotion: settings.motionDisabled,
+                  glassIntensity: settings.glassIntensity,
+                  performanceMode: settings.performanceModeOn,
+                );
+              },
+            ),
           ),
         ),
       ),

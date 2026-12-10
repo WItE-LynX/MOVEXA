@@ -20,6 +20,8 @@ const Map<ContentType, List<String>> _expectedTitles =
     'Trending Now',
     'Trending Movies',
     'Trending TV Series',
+    'Original KDrama',
+    'Original CDrama',
     'Top Rated',
     'Upcoming',
     'Recommended For You',

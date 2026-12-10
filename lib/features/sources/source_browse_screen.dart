@@ -3,16 +3,24 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/content/content_type.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/app_sheet.dart';
 import '../../core/ui/page_scaffold.dart';
 import '../../core/ui/state_views.dart';
+import '../catalogue/data/mock_catalogue.dart';
 import '../downloads/download_service.dart';
+import '../home/models/home_models.dart';
 import '../player/local_video_player_screen.dart';
 import '../player/playback_source.dart';
 import '../player/player_settings.dart';
+import '../reader/manga_reader_screen.dart';
+import '../reader/novel_reader_screen.dart';
 import 'extension_host.dart';
+import 'source_auto_resolve.dart';
+import 'source_capabilities.dart';
+import 'source_host.dart';
 import 'source_library.dart';
 import 'source_models.dart';
 import 'source_network.dart';
@@ -76,7 +84,7 @@ class _SourceBrowseScreenState extends State<SourceBrowseScreen> {
       final String? path = _library.extensionPath(_source);
       if (path != null && path.isNotEmpty) {
         try {
-          providers = await ExtensionHost.load(path);
+          providers = await SourceHost.load(path);
         } catch (_) {
           providers = const <ExtensionProvider>[];
         }
@@ -129,7 +137,7 @@ class _SourceBrowseScreenState extends State<SourceBrowseScreen> {
         ..setSourceInstalled(_source, true);
       bool hasSettings = false;
       try {
-        hasSettings = await ExtensionHost.hasSettings(provider: provider.name);
+        hasSettings = await SourceHost.hasSettings(provider: provider.name);
       } catch (_) {
         // A source without a native settings screen is still usable.
       }
@@ -151,7 +159,10 @@ class _SourceBrowseScreenState extends State<SourceBrowseScreen> {
   Future<void> _openSettings() async {
     final String? provider = _provider;
     if (provider == null) return;
-    final bool opened = await ExtensionHost.openSettings(provider: provider);
+    final bool opened = await SourceHost.openSettings(
+      provider: provider,
+      title: _source.name,
+    );
     if (!mounted) return;
     if (!opened) {
       _toast('This source has no settings screen.');
@@ -163,9 +174,7 @@ class _SourceBrowseScreenState extends State<SourceBrowseScreen> {
     final String? provider = _provider;
     if (provider != null) {
       try {
-        final String? live = await ExtensionHost.liveMainUrl(
-          provider: provider,
-        );
+        final String? live = await SourceHost.sourceUrl(provider);
         if (live != null && live.trim().isNotEmpty) return live.trim();
       } catch (_) {
         // Fall through to the repository metadata.
@@ -186,7 +195,7 @@ class _SourceBrowseScreenState extends State<SourceBrowseScreen> {
       _toast('This source does not expose a site URL.');
       return;
     }
-    await ExtensionHost.openWebView(
+    await SourceHost.openWebView(
       url: url,
       title: 'Open source site',
       provider: _provider,
@@ -250,6 +259,10 @@ class _SourceBrowseScreenState extends State<SourceBrowseScreen> {
       ),
     );
     if (confirmed != true || !mounted) return;
+    if (SourceHost.isMihonProvider(provider)) {
+      _toast('Open Source settings to reset this Mihon source.');
+      return;
+    }
     try {
       await ExtensionHost.resetData(provider: provider);
       if (!mounted) return;
@@ -262,6 +275,11 @@ class _SourceBrowseScreenState extends State<SourceBrowseScreen> {
 
   Future<void> _onMenu(String value) async {
     switch (value) {
+      case 'pin':
+        final bool pinned = !_library.sourcePinned(_source);
+        setState(() => _library.setSourcePinned(_source, pinned));
+        _toast(pinned ? 'Pinned ${_source.name}' : 'Unpinned ${_source.name}');
+        return;
       case 'settings':
         await _openSettings();
         return;
@@ -287,7 +305,7 @@ class _SourceBrowseScreenState extends State<SourceBrowseScreen> {
       _error = null;
     });
     try {
-      final List<ExtensionSearchResult> results = await ExtensionHost.search(
+      final List<ExtensionSearchResult> results = await SourceHost.search(
         provider: provider,
         query: query,
       );
@@ -308,20 +326,78 @@ class _SourceBrowseScreenState extends State<SourceBrowseScreen> {
     }
   }
 
+  bool get _isReadingSource =>
+      _source.kind == SourceKind.manga || _source.kind == SourceKind.novel;
+
   Future<void> _openResult(ExtensionSearchResult result) async {
     final ExtensionMedia? media = await _busy<ExtensionMedia?>(
-      () => ExtensionHost.loadMedia(
+      () => SourceHost.loadMedia(
         provider: result.apiName.isEmpty ? _provider! : result.apiName,
         url: result.url,
+        name: result.name,
       ),
-      message: 'Loading episodes…',
+      message: _isReadingSource ? 'Loading chapters…' : 'Loading episodes…',
     );
     if (!mounted || media == null) return;
     _library.capabilities.recordMedia(_source, media);
-    await _showEpisodes(media);
+    await _showEpisodes(result, media);
   }
 
-  Future<void> _showEpisodes(ExtensionMedia media) async {
+  CatalogueEntry _entryFor(
+    ExtensionSearchResult result,
+    ExtensionMedia media,
+  ) {
+    final bool novel = _source.kind == SourceKind.novel;
+    return CatalogueEntry(
+      contentType: novel ? ContentType.novel : ContentType.manga,
+      title: MediaTitle(
+        id: 'source-${_source.id}-${result.url}',
+        title: result.name,
+        tagline: '',
+        synopsis: '',
+        type: novel ? 'Novel' : 'Manga',
+        year: 0,
+        rating: 0,
+        genres: const <String>[],
+        artIndex: 0,
+        episodes: media.episodes.length,
+        status: '',
+        posterUrl: result.posterUrl ?? media.posterUrl,
+      ),
+    );
+  }
+
+  void _openChapter(
+    ExtensionSearchResult result,
+    ExtensionMedia media,
+    int index,
+  ) {
+    final String provider = media.apiName.isEmpty ? _provider! : media.apiName;
+    final CatalogueEntry entry = _entryFor(result, media);
+    final SourceAutoMatch match = SourceAutoMatch(
+      source: _source,
+      provider: provider,
+      result: result,
+      query: _query.text.trim(),
+      media: media,
+    );
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => _source.kind == SourceKind.novel
+            ? NovelReaderScreen(entry: entry, chapter: index + 1)
+            : MangaReaderScreen(
+                entry: entry,
+                chapter: index + 1,
+                sourceMatch: match,
+              ),
+      ),
+    );
+  }
+
+  Future<void> _showEpisodes(
+    ExtensionSearchResult result,
+    ExtensionMedia media,
+  ) async {
     await showAppSheet<void>(
       context,
       title: media.name,
@@ -356,7 +432,11 @@ class _SourceBrowseScreenState extends State<SourceBrowseScreen> {
                         style: AppText.rowTitle,
                       ),
                       subtitle: Text(
-                        episode.dub ?? episode.description ?? 'Tap for links',
+                        episode.dub ??
+                            episode.description ??
+                            (_isReadingSource
+                                ? 'Tap to read'
+                                : 'Tap for links'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: AppText.rowSubtitle,
@@ -364,6 +444,10 @@ class _SourceBrowseScreenState extends State<SourceBrowseScreen> {
                       trailing: const Icon(Icons.chevron_right_rounded),
                       onTap: () async {
                         Navigator.of(sheetContext).pop();
+                        if (_isReadingSource) {
+                          _openChapter(result, media, index);
+                          return;
+                        }
                         await _openLinks(media, episode);
                       },
                     );
@@ -399,6 +483,7 @@ class _SourceBrowseScreenState extends State<SourceBrowseScreen> {
       _source,
       links.links,
       links.subtitles,
+      titleId: media.name,
     );
     if (links.links.isEmpty && links.done) {
       unawaited(
@@ -464,6 +549,9 @@ class _SourceBrowseScreenState extends State<SourceBrowseScreen> {
             _download(
               title: '${media.name} · ${episode.name}',
               link: link,
+              titleName: media.name,
+              episodeLabel: episode.name,
+              posterUrl: media.posterUrl,
             ),
           );
         },
@@ -559,6 +647,7 @@ class _SourceBrowseScreenState extends State<SourceBrowseScreen> {
         _source,
         playable,
         links.subtitles,
+        titleId: media.name,
       );
       if (playable.isEmpty) {
         _toast('No playable link for ${episode.name}');
@@ -588,8 +677,16 @@ class _SourceBrowseScreenState extends State<SourceBrowseScreen> {
   Future<void> _download({
     required String title,
     required ExtensionLink link,
+    String? titleName,
+    String? episodeLabel,
+    String? posterUrl,
   }) async {
     try {
+      final AppSettingsController settings = AppSettingsScope.of(context);
+      final ContentType contentType = settings.contentType == ContentType.anime
+          ? ContentType.anime
+          : ContentType.movieTv;
+      final Set<String> linkLanguages = audioLanguagesFromText(link.name);
       await DownloadService.instance.start(
         url: link.url,
         name: <String>[
@@ -599,6 +696,15 @@ class _SourceBrowseScreenState extends State<SourceBrowseScreen> {
         provider: _provider ?? _source.name,
         quality: link.quality,
         isHls: link.isM3u8,
+        contentType: contentType,
+        titleName: titleName,
+        episodeLabel: episodeLabel,
+        posterUrl: posterUrl,
+        // The link name is the most specific audio claim; the content-language
+        // setting is only the fallback when the extension did not label it.
+        language: linkLanguages.isNotEmpty
+            ? linkLanguages.first
+            : settings.contentLanguage,
         headers: <String, String>{
           ...link.headers,
           if (link.referer != null && link.referer!.isNotEmpty)
@@ -706,55 +812,29 @@ class _SourceBrowseScreenState extends State<SourceBrowseScreen> {
                 ? AppEmptyView(
                     icon: Icons.search_rounded,
                     title: 'Search ${_source.name}',
-                    message: 'Results come directly from the installed '
-                        'CloudStream extension.',
+                    message: 'Poster results come directly from this installed '
+                        '${_source.kindLabel.toLowerCase()} source.',
                   )
-                : ListView.builder(
+                : GridView.builder(
                     padding: const EdgeInsets.fromLTRB(
                       AppSpacing.pageInset,
                       AppSpacing.x2,
                       AppSpacing.pageInset,
                       AppSpacing.x8,
                     ),
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 3,
+                      crossAxisSpacing: AppSpacing.x2,
+                      mainAxisSpacing: AppSpacing.x3,
+                      childAspectRatio: 0.54,
+                    ),
                     itemCount: _results.length,
                     itemBuilder: (BuildContext context, int index) {
                       final ExtensionSearchResult result = _results[index];
-                      return ListTile(
+                      return _SourcePosterTile(
                         key: ValueKey<String>('source-result-$index'),
-                        contentPadding:
-                            const EdgeInsets.symmetric(horizontal: 4),
-                        leading: SizedBox(
-                          width: 42,
-                          height: 60,
-                          child: result.posterUrl == null
-                              ? const Icon(Icons.movie_outlined)
-                              : ClipRRect(
-                                  borderRadius: BorderRadius.circular(6),
-                                  child: Image.network(
-                                    result.posterUrl!,
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (_, __, ___) =>
-                                        const Icon(Icons.movie_outlined),
-                                  ),
-                                ),
-                        ),
-                        title: Text(
-                          result.name,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppText.rowTitle,
-                        ),
-                        subtitle: Text(
-                          <String>[
-                            if (result.type != null) result.type!,
-                            if (result.quality != null) result.quality!,
-                            if (result.score != null) result.score!,
-                          ].join(' · '),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppText.rowSubtitle,
-                        ),
-                        trailing: const Icon(Icons.chevron_right_rounded),
+                        result: result,
                         onTap: () => _openResult(result),
                       );
                     },
@@ -775,6 +855,13 @@ class _SourceBrowseScreenState extends State<SourceBrowseScreen> {
           icon: const Icon(Icons.more_vert_rounded),
           onSelected: (String value) => unawaited(_onMenu(value)),
           itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
+            PopupMenuItem<String>(
+              key: const ValueKey<String>('source-browse-pin'),
+              value: 'pin',
+              child: Text(
+                _library.sourcePinned(_source) ? 'Unpin source' : 'Pin source',
+              ),
+            ),
             if (_hasSettings && _provider != null)
               const PopupMenuItem<String>(
                 key: ValueKey<String>('source-plugin-settings'),
@@ -819,6 +906,90 @@ class _SourceBrowseScreenState extends State<SourceBrowseScreen> {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// Poster-first result tile used by every installed source section.
+class _SourcePosterTile extends StatelessWidget {
+  const _SourcePosterTile({
+    super.key,
+    required this.result,
+    required this.onTap,
+  });
+
+  final ExtensionSearchResult result;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    final String poster = result.posterUrl?.trim() ?? '';
+    final List<Color> gradient = AppColors.posterGradients[
+        result.name.hashCode.abs() % AppColors.posterGradients.length];
+    return InkWell(
+      borderRadius: BorderRadius.circular(AppRadius.poster),
+      onTap: onTap,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Expanded(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(AppRadius.poster),
+              child: poster.isEmpty
+                  ? _fallback(gradient)
+                  : Image.network(
+                      poster,
+                      fit: BoxFit.cover,
+                      width: double.infinity,
+                      errorBuilder: (_, __, ___) => _fallback(gradient),
+                    ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.x1),
+          Text(
+            result.name,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: AppText.rowTitle.copyWith(fontSize: 12.5),
+          ),
+          Text(
+            <String>[
+              if (result.type != null) result.type!,
+              if (result.quality != null) result.quality!,
+              if (result.score != null) result.score!,
+            ].join(' · '),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppText.caption.copyWith(
+              color: palette.textTertiary,
+              fontSize: 11,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _fallback(List<Color> gradient) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: gradient,
+        ),
+      ),
+      child: Center(
+        child: Text(
+          result.name.isEmpty ? '?' : result.name.substring(0, 1),
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 30,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
       ),
     );
   }

@@ -312,6 +312,19 @@ class TmdbProvider implements MetadataProvider, TitleArtworkProvider {
             ),
           );
         }
+      case 'originalKdrama':
+      case 'originalCdrama':
+        // The Original Drama rails are name-ordered, not popularity-ordered.
+        jobs.addAll(
+          await _chipDiscover(
+            criteria,
+            kidsMode: kidsMode,
+            page: page,
+            sort: 'AZ',
+            filters: filters,
+            extra: const <String, String>{'vote_count.gte': '10'},
+          ),
+        );
       default:
         return const <MediaTitle>[];
     }
@@ -331,6 +344,7 @@ class TmdbProvider implements MetadataProvider, TitleArtworkProvider {
 
   String _railSort(String railId, TmdbChipCriteria criteria) {
     if (criteria.topRated || railId == 'topRated') return 'RATING';
+    if (railId == 'originalKdrama' || railId == 'originalCdrama') return 'AZ';
     if (railId == 'recentlyReleased' || railId == 'upcoming') return 'NEWEST';
     return 'POPULARITY_DESC';
   }
@@ -479,6 +493,36 @@ class TmdbProvider implements MetadataProvider, TitleArtworkProvider {
       }),
       _put(out, errors, 'trendingSeries', () async {
         final TmdbPage page = await client.trending('tv');
+        return page.results;
+      }),
+      _put(out, errors, 'originalKdrama', () async {
+        final Map<String, String> filters = await _filters(
+          isMovie: false,
+          genres: const <String>['Drama'],
+          countries: const <String>['South Korea'],
+          kidsMode: false,
+        );
+        filters['vote_count.gte'] = '10';
+        final TmdbPage page = await client.discover(
+          'tv',
+          filters: filters,
+          sort: 'original_name.asc',
+        );
+        return page.results;
+      }),
+      _put(out, errors, 'originalCdrama', () async {
+        final Map<String, String> filters = await _filters(
+          isMovie: false,
+          genres: const <String>['Drama'],
+          countries: const <String>['China'],
+          kidsMode: false,
+        );
+        filters['vote_count.gte'] = '10';
+        final TmdbPage page = await client.discover(
+          'tv',
+          filters: filters,
+          sort: 'original_name.asc',
+        );
         return page.results;
       }),
       _put(out, errors, 'topRated', () async {

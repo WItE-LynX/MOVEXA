@@ -223,7 +223,7 @@ void main() {
         _title(type: 'Novel', translations: <String>['Hindi']);
 
     expect(
-        posterLanguageBadge(anime, ContentType.anime, 'Japanese'), 'Japanese');
+        posterLanguageBadge(anime, ContentType.anime, 'Japanese'), 'JAPANESE');
     expect(posterLanguageBadge(anime, ContentType.anime, 'Hindi'), 'DUB');
     expect(titleWithLanguage(anime, ContentType.anime, 'Japanese'),
         'Fixture [Japanese]');

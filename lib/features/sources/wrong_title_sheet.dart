@@ -70,7 +70,7 @@ class _WrongTitleSheet extends StatefulWidget {
 
 class _WrongTitleSheetState extends State<_WrongTitleSheet> {
   late final List<SourceEntry> _sources =
-      widget.resolver.candidates(widget.request.kind);
+      widget.resolver.wrongTitleCandidates(widget.request.kind);
   late SourceEntry _source = _pickable(widget.source);
   late final TextEditingController _query = TextEditingController(
     text: widget.initialQuery,

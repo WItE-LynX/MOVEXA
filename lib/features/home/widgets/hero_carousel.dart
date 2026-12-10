@@ -410,12 +410,17 @@ class _ViewDetailsButton extends StatelessWidget {
             constraints: const BoxConstraints(
               minWidth: AppSizes.heroButtonMinWidth,
             ),
-            alignment: Alignment.center,
             padding: const EdgeInsets.symmetric(horizontal: 18),
-            child: Text(
-              'View Details',
-              textAlign: TextAlign.center,
-              style: AppText.heroButton,
+            // No alignment here: a Container alignment expands to the whole
+            // hero column, which made the pill full-width. The Center keeps
+            // the pill hugging its label, and the Column centres it.
+            child: Center(
+              widthFactor: 1,
+              child: Text(
+                'View Details',
+                textAlign: TextAlign.center,
+                style: AppText.heroButton,
+              ),
             ),
           ),
         ),

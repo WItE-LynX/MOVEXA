@@ -219,7 +219,9 @@ class SourceMatchLine extends StatelessWidget {
                 ),
               ),
             ),
-            if (matched && onWrongTitle != null)
+            if ((matched || failed) &&
+                onWrongTitle != null &&
+                state.candidates > 0)
               TextButton(
                 key: const ValueKey<String>('detail-wrong-title'),
                 onPressed: onWrongTitle,

@@ -508,9 +508,7 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
       currentChapter: _chapter,
       labelFor: (int chapter) {
         final ExtensionMedia? media = _media;
-        if (media != null &&
-            chapter >= 1 &&
-            chapter <= media.episodes.length) {
+        if (media != null && chapter >= 1 && chapter <= media.episodes.length) {
           return media.episodes[chapter - 1].name;
         }
         return MockReader
@@ -518,11 +516,8 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
       },
       subtitleFor: (int chapter) {
         final ExtensionMedia? media = _media;
-        if (media != null &&
-            chapter >= 1 &&
-            chapter <= media.episodes.length) {
-          return media.episodes[chapter - 1].description ??
-              media.name;
+        if (media != null && chapter >= 1 && chapter <= media.episodes.length) {
+          return media.episodes[chapter - 1].description ?? media.name;
         }
         return MockReader
             .chapterDates[(chapter - 1) % MockReader.chapterDates.length];
@@ -553,22 +548,20 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
     _showQuickSetting(value ? 'On' : 'Off', Icons.crop_rounded);
   }
 
-  Widget _sourcePageImage(SourcePage page) {
-    return SizedBox(
-      width: 400,
-      child: Image.network(
-        page.url,
-        headers: page.headers,
-        width: 400,
-        fit: BoxFit.fitWidth,
-        gaplessPlayback: true,
-        loadingBuilder: (
-          BuildContext context,
-          Widget child,
-          ImageChunkEvent? progress,
-        ) {
-          if (progress == null) return child;
-          return const SizedBox(
+  Widget _sourcePageImage(SourcePage page, {bool fillWidth = false}) {
+    final double width = fillWidth ? double.infinity : 400;
+    final Widget placeholder = fillWidth
+        ? const AspectRatio(
+            aspectRatio: 2 / 3,
+            child: Center(
+              child: SizedBox(
+                width: 28,
+                height: 28,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            ),
+          )
+        : const SizedBox(
             width: 400,
             height: 600,
             child: Center(
@@ -579,9 +572,18 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
               ),
             ),
           );
-        },
-        errorBuilder: (BuildContext context, Object error, StackTrace? stack) {
-          return const SizedBox(
+    final Widget broken = fillWidth
+        ? const AspectRatio(
+            aspectRatio: 2 / 3,
+            child: Center(
+              child: Icon(
+                Icons.broken_image_outlined,
+                color: Colors.white54,
+                size: 40,
+              ),
+            ),
+          )
+        : const SizedBox(
             width: 400,
             height: 600,
             child: Center(
@@ -592,6 +594,24 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
               ),
             ),
           );
+    return SizedBox(
+      width: width,
+      child: Image.network(
+        page.url,
+        headers: page.headers,
+        width: width,
+        fit: BoxFit.fitWidth,
+        gaplessPlayback: true,
+        loadingBuilder: (
+          BuildContext context,
+          Widget child,
+          ImageChunkEvent? progress,
+        ) {
+          if (progress == null) return child;
+          return placeholder;
+        },
+        errorBuilder: (BuildContext context, Object error, StackTrace? stack) {
+          return broken;
         },
       ),
     );
@@ -673,8 +693,10 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
         settings.getPref<bool>('reader.manga.doubleTapZoom', true);
     final bool disableZoomOut =
         settings.getPref<bool>('reader.manga.disableZoomOut', false);
+    // Paged manga opens in Fit screen so a full page is visible. Fit width
+    // used to crop the bottom of tall pages until the reader zoomed out.
     final String bgScale =
-        settings.getPref<String>('reader.manga.imageScale', 'Fit width');
+        settings.getPref<String>('reader.manga.imageScale', 'Fit screen');
     final int pageCount = _pageCount;
     final bool spread = doublePageLandscape &&
         !strip &&
@@ -783,45 +805,41 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
     }
 
     Widget pageAt(int index, {bool stripPage = false}) {
-      Widget illustration;
-      if (_sourcePages.isNotEmpty) {
-        illustration = index < _sourcePages.length
-            ? _sourcePageImage(_sourcePages[index])
-            : _sourcePlaceholder();
+      final bool sourcePage =
+          _sourcePages.isNotEmpty && index < _sourcePages.length;
+      Widget page;
+      if (sourcePage) {
+        page = _sourcePageImage(_sourcePages[index], fillWidth: stripPage);
       } else if (widget.sourceMatch != null) {
-        illustration = _sourcePlaceholder();
+        page = _sourcePlaceholder();
       } else {
-        illustration = SizedBox(
+        page = SizedBox(
           width: 400,
           height: 600,
           child: illustrationFor(index),
         );
       }
-      illustration = applyFilters(illustration);
+      page = applyFilters(page);
       final bool crop = stripGaps ? gapCropBorders : cropBorders;
       if (crop) {
-        illustration = ClipRect(
-          child: Transform.scale(scale: 1.045, child: illustration),
+        page = ClipRect(
+          child: Transform.scale(scale: 1.045, child: page),
         );
       }
+      final double horizontalPadding =
+          MediaQuery.sizeOf(context).width * sidePadding / 100;
       if (stripPage) {
+        // Long-strip pages keep their own height. A fixed cell height clipped
+        // tall pages at the bottom, which made source images look cut off.
         return Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: MediaQuery.sizeOf(context).width * sidePadding / 100,
-          ),
-          child: FittedBox(
-            fit: BoxFit.fitWidth,
-            alignment: Alignment.topCenter,
-            clipBehavior: Clip.hardEdge,
-            child: illustration,
-          ),
+          padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+          child:
+              sourcePage ? page : AspectRatio(aspectRatio: 2 / 3, child: page),
         );
       }
       return Padding(
         padding: EdgeInsets.symmetric(
-          horizontal: vertical
-              ? MediaQuery.sizeOf(context).width * sidePadding / 100
-              : AppSpacing.x3,
+          horizontal: vertical ? horizontalPadding : AppSpacing.x3,
           vertical: AppSpacing.x3,
         ),
         child: _ZoomablePage(
@@ -831,7 +849,7 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
             fit: fit,
             alignment: Alignment.center,
             clipBehavior: Clip.hardEdge,
-            child: illustration,
+            child: page,
           ),
         ),
       );
@@ -1117,7 +1135,6 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
           key: const ValueKey<String>('manga-long-strip'),
           controller: _stripController,
           padding: EdgeInsets.zero,
-          itemExtent: extent,
           itemCount: pageCount + 1,
           itemBuilder: (BuildContext context, int index) {
             if (index == pageCount) {

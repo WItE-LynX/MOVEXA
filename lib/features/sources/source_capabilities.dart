@@ -91,6 +91,7 @@ class SourceCapabilityStore {
   final AppSettingsController settings;
 
   static const String _prefix = 'sources.capability.';
+  static const String _titleAudioPrefix = 'sources.title.audio.';
 
   SourceCapability read(SourceEntry source) {
     final String raw = settings.getPref<String>('$_prefix${source.id}', '');
@@ -106,6 +107,32 @@ class SourceCapabilityStore {
     settings.setPrefString(
       '$_prefix${source.id}',
       jsonEncode(value.toJson()),
+    );
+  }
+
+  /// Reads the audio languages installed sources have actually returned for
+  /// this title (keyed by metadata title id or normalized title name).
+  Set<String> audioForTitle(String titleId) {
+    final String key = _titleAudioKey(titleId);
+    if (key.isEmpty) return <String>{};
+    final String raw =
+        settings.getPref<String>('$_titleAudioPrefix$key', '');
+    if (raw.isEmpty) return <String>{};
+    try {
+      return SourceCapability._strings(jsonDecode(raw));
+    } catch (_) {
+      return <String>{};
+    }
+  }
+
+  void recordTitleAudio(String titleId, Set<String> audio) {
+    if (audio.isEmpty) return;
+    final String key = _titleAudioKey(titleId);
+    if (key.isEmpty) return;
+    final Set<String> merged = <String>{...audioForTitle(key), ...audio};
+    settings.setPrefString(
+      '$_titleAudioPrefix$key',
+      jsonEncode(merged.toList()..sort()),
     );
   }
 
@@ -138,8 +165,9 @@ class SourceCapabilityStore {
   void recordLinks(
     SourceEntry source,
     List<ExtensionLink> links,
-    List<ExtensionSubtitle> subtitles,
-  ) {
+    List<ExtensionSubtitle> subtitles, {
+    String? titleId,
+  }) {
     final Set<String> audio = <String>{
       for (final ExtensionLink link in links)
         ...audioLanguagesFromText(link.name),
@@ -149,6 +177,7 @@ class SourceCapabilityStore {
         if (canonicalLanguage(subtitle.lang) != null)
           canonicalLanguage(subtitle.lang)!,
     };
+    if (titleId != null) recordTitleAudio(titleId, audio);
     if (audio.isEmpty && subs.isEmpty) return;
     write(
       source,
@@ -165,6 +194,13 @@ class SourceCapabilityStore {
     settings.setPrefString('$_prefix${source.id}', '');
   }
 }
+
+/// Stable, filesystem-safe preference key for per-title observations.
+String _titleAudioKey(String value) => value
+    .toLowerCase()
+    .trim()
+    .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+    .replaceAll(RegExp(r'^-+|-+$'), '');
 
 /// Collects every known audio word in a link name (`Hindi + English Audio`).
 Set<String> audioLanguagesFromText(String? text) {

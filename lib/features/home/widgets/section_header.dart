@@ -10,11 +10,13 @@ class SectionHeader extends StatelessWidget {
     required this.title,
     required this.onSeeAll,
     this.seeAllKey,
+    this.centered = false,
   });
 
   final String title;
   final VoidCallback onSeeAll;
   final Key? seeAllKey;
+  final bool centered;
 
   @override
   Widget build(BuildContext context) {
@@ -23,6 +25,7 @@ class SectionHeader extends StatelessWidget {
       actionLabel: 'See All',
       onAction: onSeeAll,
       actionKey: seeAllKey,
+      centerTitle: centered,
     );
   }
 }

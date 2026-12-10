@@ -15,6 +15,7 @@ class RailSegmentBar extends StatelessWidget {
     this.padding = const EdgeInsets.symmetric(
       horizontal: AppSpacing.pageInset,
     ),
+    this.centered = false,
   });
 
   final List<RailSegment> segments;
@@ -22,28 +23,49 @@ class RailSegmentBar extends StatelessWidget {
   final ValueChanged<RailSegment> onSelected;
   final String keyPrefix;
   final EdgeInsetsGeometry padding;
+  final bool centered;
 
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: padding,
-      child: Row(
-        children: <Widget>[
-          for (final RailSegment segment in segments)
-            Padding(
-              padding: const EdgeInsets.only(right: AppSpacing.x2),
-              child: _SegmentChip(
-                key: ValueKey<String>('$keyPrefix-${segment.id}'),
-                label: segment.label,
-                selected: segment.id == selectedId,
-                palette: palette,
-                onTap: () => onSelected(segment),
-              ),
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final double horizontalInset =
+            padding.resolve(Directionality.of(context)).left;
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: padding,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minWidth: centered
+                  ? (constraints.maxWidth - horizontalInset * 2)
+                      .clamp(0.0, double.infinity)
+                      .toDouble()
+                  : 0,
             ),
-        ],
-      ),
+            child: Row(
+              mainAxisSize:
+                  centered ? MainAxisSize.max : MainAxisSize.min,
+              mainAxisAlignment: centered
+                  ? MainAxisAlignment.center
+                  : MainAxisAlignment.start,
+              children: <Widget>[
+                for (final RailSegment segment in segments)
+                  Padding(
+                    padding: const EdgeInsets.only(right: AppSpacing.x2),
+                    child: _SegmentChip(
+                      key: ValueKey<String>('$keyPrefix-${segment.id}'),
+                      label: segment.label,
+                      selected: segment.id == selectedId,
+                      palette: palette,
+                      onTap: () => onSelected(segment),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

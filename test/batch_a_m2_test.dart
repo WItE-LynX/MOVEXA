@@ -213,6 +213,9 @@ void main() {
       final AppSettingsController settings = await testSettings(
         <String, Object>{'content_prefs.type': 'manga'},
       );
+      // A cold launch now always opens Movies & Series; the gating test sets
+      // the live section explicitly to keep checking Manga behaviour.
+      settings.setContentType(ContentType.manga);
       await tester.pumpWidget(testApp(const SettingsScreen(), settings));
       await tester.pumpAndSettle();
       await tester.enterText(
@@ -669,10 +672,16 @@ void main() {
       final CatalogueEntry astra = MockCatalogue.entryFor('astra-vale')!;
       expect(
         posterLanguageBadge(astra.title, ContentType.anime, 'Hindi'),
-        'Hindi',
+        'HINDI',
       );
       expect(
         posterLanguageBadge(astra.title, ContentType.anime, 'Tamil'),
+        'DUB',
+      );
+      // English is the fallback dub language, so an English-only claim is a
+      // dub badge rather than an ENGLISH original badge.
+      expect(
+        posterLanguageBadge(astra.title, ContentType.anime, 'English'),
         'DUB',
       );
 

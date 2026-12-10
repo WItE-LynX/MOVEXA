@@ -504,7 +504,7 @@ void main() {
 
       final HomeFeed feed = await provider.home(ContentType.movieTv);
 
-      expect(feed.rows.length, 9);
+      expect(feed.rows.length, 11);
       final HomeRow failed = feed.rows.firstWhere(
         (HomeRow row) => row.id == 'topRated',
       );

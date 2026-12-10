@@ -34,6 +34,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   late DateTime _selected;
   bool _myListOnly = false;
   bool _initialised = false;
+  ContentType _type = ContentType.movieTv;
 
   List<AiringScheduleSlot> _live = const <AiringScheduleSlot>[];
   bool _liveLoading = false;
@@ -57,13 +58,16 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     super.didChangeDependencies();
     if (_initialised) return;
     _initialised = true;
+    _type = AppSettingsScope.of(context).contentType;
     MockLibrary.ensureSeeded(AppSettingsScope.of(context));
     _loadLive();
   }
 
   Future<void> _loadLive({bool more = false}) async {
     if (_liveLoading) return;
-    if (!MetadataService.instance.online) {
+    // AniList only carries anime airings. Movies, series, manga and novels use
+    // this content type's own release calendar so anime updates never leak in.
+    if (_type != ContentType.anime || !MetadataService.instance.online) {
       setState(() {
         _liveLoaded = true;
         _liveLoading = false;
@@ -151,7 +155,11 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   }
 
   List<MockRelease> _mockReleases(AppSettingsController settings) {
-    final List<MockRelease> all = MockLibrary.releases();
+    final List<MockRelease> all = MockLibrary.releases()
+        .where((MockRelease release) {
+      final CatalogueEntry? entry = MockCatalogue.entryFor(release.id);
+      return entry == null || entry.contentType == _type;
+    }).toList(growable: false);
     if (!settings.profileKidsMode) return all;
     return all.where((MockRelease release) {
       final CatalogueEntry? entry = MockCatalogue.entryFor(release.id);
@@ -212,13 +220,16 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             AppSpacing.x8,
           ),
           children: <Widget>[
-            _LiveStatusRow(
-              loading: _liveLoading,
-              liveCount: _live.length,
-              liveLoaded: _liveLoaded,
-              online: MetadataService.instance.online,
-              onRefresh: _liveLoading ? null : _loadLive,
-            ),
+            if (_type == ContentType.anime)
+              _LiveStatusRow(
+                loading: _liveLoading,
+                liveCount: _live.length,
+                liveLoaded: _liveLoaded,
+                online: MetadataService.instance.online,
+                onRefresh: _liveLoading ? null : _loadLive,
+              )
+            else
+              _ReleaseCalendarStatusRow(type: _type),
             if (_liveLoading && !_liveLoaded)
               const Padding(
                 padding: EdgeInsets.only(bottom: AppSpacing.x2),
@@ -274,7 +285,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                     Text(
                       _myListOnly
                           ? 'No saved title airs on this day'
-                          : 'No airings on this day',
+                          : liveMode
+                              ? 'No airings on this day'
+                              : 'No releases on this day',
                       style: AppText.headline,
                     ),
                     const SizedBox(height: AppSpacing.x1),
@@ -365,8 +378,11 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                     liveMode
                         ? 'Live airings from AniList. Times use the device '
                             'timezone.'
-                        : 'Offline sample schedule. Times use the device '
-                            'timezone.',
+                        : _type == ContentType.anime
+                            ? 'Offline sample schedule. Times use the device '
+                                'timezone.'
+                            : '${_type.label} release calendar. Times use the '
+                                'device timezone.',
                     style: AppText.caption.copyWith(
                       color: palette.textTertiary,
                     ),
@@ -442,6 +458,33 @@ class _LiveStatusRow extends StatelessWidget {
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
               : const Icon(Icons.refresh_rounded),
+        ),
+      ],
+    );
+  }
+}
+
+class _ReleaseCalendarStatusRow extends StatelessWidget {
+  const _ReleaseCalendarStatusRow({required this.type});
+
+  final ContentType type;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    return Row(
+      children: <Widget>[
+        Icon(
+          Icons.calendar_month_rounded,
+          size: AppSizes.iconSmall,
+          color: palette.accent,
+        ),
+        const SizedBox(width: AppSpacing.x2),
+        Expanded(
+          child: Text(
+            '${type.label} release calendar · local sample',
+            style: AppText.caption.copyWith(color: palette.textTertiary),
+          ),
         ),
       ],
     );

@@ -252,9 +252,29 @@ TmdbChipCriteria _baseCriteria(String railId, TmdbChipCriteria chip) {
       return chip;
     case 'upcoming':
       return _withStatus(chip, 'Upcoming');
+    case 'originalKdrama':
+      return _withDrama(chip, country: 'South Korea');
+    case 'originalCdrama':
+      return _withDrama(chip, country: 'China');
     default:
       return chip;
   }
+}
+
+/// The two Original Drama rails are always Korean/Chinese TV dramas,
+/// whatever chip is selected.
+TmdbChipCriteria _withDrama(TmdbChipCriteria chip, {required String country}) {
+  return TmdbChipCriteria(
+    movie: false,
+    genres: <String>{...chip.genres, 'Drama'},
+    countries: <String>{...chip.countries, country},
+    languages: chip.languages,
+    status: chip.status,
+    newRelease: chip.newRelease,
+    inCinemas: chip.inCinemas,
+    topRated: chip.topRated,
+    popular: chip.popular,
+  );
 }
 
 TmdbChipCriteria _withMovie(TmdbChipCriteria chip, {required bool movie}) {

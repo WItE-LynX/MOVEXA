@@ -22,7 +22,7 @@ void main() {
         expect(
           rails.length,
           type == ContentType.movieTv
-              ? 9
+              ? 11
               : type == ContentType.anime
                   ? 12
                   : type == ContentType.manga
@@ -101,6 +101,8 @@ void main() {
           'airingNow',
           'trendingMovies',
           'trendingSeries',
+          'originalKdrama',
+          'originalCdrama',
           'upcoming',
           'recommended',
         ],
@@ -127,7 +129,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.textContaining('9 rails are available for Movies & Series'),
+        find.textContaining('11 rails are available for Movies & Series'),
         findsOneWidget,
       );
       expect(find.text('Trending Movies'), findsOneWidget);

@@ -2,10 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../core/content/content_type.dart';
+import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../downloads/download_service.dart';
 import '../sources/extension_host.dart';
 import '../sources/source_auto_resolve.dart';
+import '../sources/source_capabilities.dart';
 import '../sources/source_models.dart';
 import '../sources/source_picker_sheet.dart';
 
@@ -34,6 +37,10 @@ Future<void> showTitleDownloadSheet(
   required String title,
   required SourceAutoResolveController controller,
   int? initialEpisode,
+  ContentType contentType = ContentType.movieTv,
+  String? posterUrl,
+  String? titleId,
+  List<String> languages = const <String>[],
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -48,6 +55,10 @@ Future<void> showTitleDownloadSheet(
       title: title,
       controller: controller,
       initialEpisode: initialEpisode,
+      contentType: contentType,
+      posterUrl: posterUrl,
+      titleId: titleId,
+      languages: languages,
     ),
   );
 }
@@ -56,12 +67,20 @@ class _DownloadSheet extends StatefulWidget {
   const _DownloadSheet({
     required this.title,
     required this.controller,
+    required this.contentType,
     this.initialEpisode,
+    this.posterUrl,
+    this.titleId,
+    this.languages = const <String>[],
   });
 
   final String title;
   final SourceAutoResolveController controller;
+  final ContentType contentType;
   final int? initialEpisode;
+  final String? posterUrl;
+  final String? titleId;
+  final List<String> languages;
 
   @override
   State<_DownloadSheet> createState() => _DownloadSheetState();
@@ -83,6 +102,7 @@ class _DownloadSheetState extends State<_DownloadSheet> {
   bool _subtitles = true;
   final Set<int> _selected = <int>{};
   bool _seedSelection = false;
+  bool _languageSeeded = false;
 
   SourceAutoMatch? get _match => widget.controller.state.match;
 
@@ -112,26 +132,89 @@ class _DownloadSheetState extends State<_DownloadSheet> {
       if (_audio == 'sub' && isDub) return false;
     }
     final String? language = _language;
-    if (language != null &&
-        (episode.dub ?? '').toLowerCase() != language.toLowerCase()) {
-      return false;
+    if (language != null) {
+      final String dub = (episode.dub ?? '').trim().toLowerCase();
+      // Unlabelled episodes stay available; only a conflicting dub is
+      // filtered out. Installed-source observations and title metadata can
+      // name a language the source did not repeat on every row.
+      if (dub.isNotEmpty && dub != language.toLowerCase()) return false;
     }
     return true;
+  }
+
+  /// Languages this title is really known to carry: episode dub labels, the
+  /// metadata title languages and what installed sources returned for it.
+  List<String> get _languageChoices {
+    final Set<String> values = <String>{
+      for (final ExtensionEpisode episode in _episodes)
+        if ((episode.dub ?? '').trim().isNotEmpty) episode.dub!.trim(),
+      ...widget.languages,
+    };
+    final AppSettingsController? settings = AppSettingsScope.maybeOf(context);
+    final String? titleId = widget.titleId;
+    if (settings != null && titleId != null && titleId.isNotEmpty) {
+      final SourceCapabilityStore store = SourceCapabilityStore(settings);
+      values
+        ..addAll(store.audioForTitle(titleId))
+        ..addAll(store.audioForTitle(widget.title));
+    }
+    final Map<String, String> unique = <String, String>{};
+    for (final String value in values) {
+      final String trimmed = value.trim();
+      if (trimmed.isEmpty) continue;
+      unique.putIfAbsent(trimmed.toLowerCase(), () => trimmed);
+    }
+    final List<String> list = unique.values.toList()
+      ..sort(
+        (String a, String b) => _displayLanguage(a)
+            .toLowerCase()
+            .compareTo(_displayLanguage(b).toLowerCase()),
+      );
+    return list;
+  }
+
+  static String _displayLanguage(String value) {
+    final String trimmed = value.trim();
+    if (trimmed.isEmpty) return trimmed;
+    return trimmed[0].toUpperCase() + trimmed.substring(1);
+  }
+
+  void _maybeSeedLanguage() {
+    if (_languageSeeded || _language != null) return;
+    final List<String> options = _languageChoices;
+    if (options.isEmpty) return;
+    _languageSeeded = true;
+    final String chosen =
+        AppSettingsScope.maybeOf(context)?.contentLanguage.trim() ?? '';
+    if (chosen.isEmpty) return;
+    for (final String option in options) {
+      if (option.toLowerCase() == chosen.toLowerCase()) {
+        _language = option;
+        return;
+      }
+    }
   }
 
   @override
   void initState() {
     super.initState();
     widget.controller.addListener(_onResolved);
-    // The detail page usually resolves before the sheet opens. Seed the list
-    // from that existing match instead of waiting for the next notification.
-    _seedMatchSelection();
+    // The detail page usually resolves before the sheet opens. The first
+    // dependency pass seeds the list from that existing match instead of
+    // waiting for the next notification.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (_match == null && !widget.controller.state.isSearching) {
         unawaited(widget.controller.run());
       }
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _maybeSeedLanguage();
+    _seedMatchSelection();
   }
 
   @override
@@ -142,7 +225,10 @@ class _DownloadSheetState extends State<_DownloadSheet> {
 
   void _onResolved() {
     if (!mounted) return;
-    setState(_seedMatchSelection);
+    setState(() {
+      _maybeSeedLanguage();
+      _seedMatchSelection();
+    });
   }
 
   void _seedMatchSelection() {
@@ -158,7 +244,8 @@ class _DownloadSheetState extends State<_DownloadSheet> {
       _selected.add(index);
     } else {
       _selected.addAll(<int>{
-        for (int index = 0; index < _episodes.length; index++) index,
+        for (int index = 0; index < _episodes.length; index++)
+          if (_matchesFilters(_episodes[index])) index,
       });
     }
   }
@@ -419,18 +506,16 @@ class _DownloadSheetState extends State<_DownloadSheet> {
                               child: _DropdownPill<String>(
                                 label: 'Language',
                                 value: _language ?? 'any',
-                                display: _language ?? 'Any language',
+                                display: _language == null
+                                    ? 'Any language'
+                                    : _displayLanguage(_language!),
                                 items: <String>[
                                   'any',
-                                  ...<String>{
-                                    for (final ExtensionEpisode episode
-                                        in _episodes)
-                                      if ((episode.dub ?? '').trim().isNotEmpty)
-                                        episode.dub!.trim(),
-                                  },
+                                  ..._languageChoices,
                                 ],
-                                itemLabel: (String value) =>
-                                    value == 'any' ? 'Any language' : value,
+                                itemLabel: (String value) => value == 'any'
+                                    ? 'Any language'
+                                    : _displayLanguage(value),
                                 onChanged: (String? value) => setState(() {
                                   _language = value == null || value == 'any'
                                       ? null
@@ -599,6 +684,12 @@ class _DownloadSheetState extends State<_DownloadSheet> {
           quality: link.quality ??
               (choice.quality == 'auto' ? null : choice.quality),
           isHls: link.isM3u8,
+          contentType: widget.contentType,
+          titleName: widget.title,
+          episodeLabel: episode.name,
+          posterUrl: widget.posterUrl,
+          language: choice.language ??
+              ((episode.dub ?? '').trim().isEmpty ? null : episode.dub!.trim()),
           headers: <String, String>{
             ...link.headers,
             if (link.referer != null && link.referer!.isNotEmpty)
