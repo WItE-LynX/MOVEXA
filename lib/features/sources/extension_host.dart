@@ -140,6 +140,22 @@ class ExtensionHost {
     return reply == true;
   }
 
+  /// Opens a source site in the host WebView so the user can solve a Cloudflare
+  /// challenge or sign in. Completes when the WebView activity closes; the
+  /// native side shares `CookieManager` cookies with the extension clients.
+  static Future<bool> openWebView({
+    required String url,
+    required String title,
+    String? provider,
+  }) async {
+    _ensureSupported();
+    final Object? reply = await _channel.invokeMethod<Object?>(
+      'openWebView',
+      <String, Object?>{'url': url, 'title': title, 'provider': provider},
+    );
+    return reply == true;
+  }
+
   /// The provider's current `mainUrl`, which plugins may rewrite at runtime.
   static Future<String?> liveMainUrl({required String provider}) async {
     _ensureSupported();

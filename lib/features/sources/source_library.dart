@@ -88,6 +88,31 @@ class SourceLibrary {
     }
   }
 
+  /// Zangetsu-style pinned sources: the per-title picker and the Sources shelf
+  /// sort these above the normal list. Pins survive reinstalls because they are
+  /// stored through the same preferences as install/enable state.
+  bool sourcePinned(SourceEntry source) {
+    return settings.getPref<bool>(
+      'sources.source.${source.id}.pinned',
+      false,
+    );
+  }
+
+  void setSourcePinned(SourceEntry source, bool value) {
+    settings.setPrefBool('sources.source.${source.id}.pinned', value);
+  }
+
+  /// The provider ecosystem that owns [source], used for the All / CloudStream
+  /// / Mihon tabs in the source picker.
+  SourceEcosystem? ecosystemForSource(SourceEntry source) {
+    for (final SourceEcosystem ecosystem in kSourceEcosystems) {
+      for (final SourceRepo repo in reposFor(ecosystem)) {
+        if (repo.id == source.repoId) return ecosystem;
+      }
+    }
+    return null;
+  }
+
   void setRepoInstalled(SourceRepo repo, bool value) {
     settings.setPrefBool('sources.repo.${repo.id}.installed', value);
     for (final SourceEntry source in repo.sources) {

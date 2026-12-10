@@ -78,7 +78,6 @@ class _WrongTitleSheetState extends State<_WrongTitleSheet> {
 
   List<ExtensionSearchResult> _results = const <ExtensionSearchResult>[];
   bool _loading = true;
-  bool _triedAliases = false;
   String _activeQuery = '';
   String? _pickingUrl;
   String? _error;
@@ -120,7 +119,6 @@ class _WrongTitleSheetState extends State<_WrongTitleSheet> {
       _activeQuery = text;
       _pickingUrl = null;
       _results = const <ExtensionSearchResult>[];
-      _triedAliases = false;
     });
     List<ExtensionSearchResult> results =
         await widget.resolver.searchSource(_source, text);
@@ -134,7 +132,6 @@ class _WrongTitleSheetState extends State<_WrongTitleSheet> {
         if (more.isNotEmpty) {
           results = more;
           _activeQuery = alias;
-          _triedAliases = true;
           break;
         }
       }
@@ -152,6 +149,7 @@ class _WrongTitleSheetState extends State<_WrongTitleSheet> {
       pinnedSourceId: _source.id,
       includeAuto: false,
       title: 'Search this source',
+      library: widget.resolver.library,
     );
     if (picked == null || picked.isAuto || !mounted) return;
     SourceEntry? next;
@@ -245,7 +243,7 @@ class _WrongTitleSheetState extends State<_WrongTitleSheet> {
                     children: <Widget>[
                       Flexible(
                         child: Text(
-                          _source.name,
+                          'Searching ${_source.name}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: AppText.caption.copyWith(
@@ -339,9 +337,7 @@ class _WrongTitleSheetState extends State<_WrongTitleSheet> {
           child: Text(
             _loading
                 ? 'Searching: $_activeQuery'
-                : _triedAliases
-                    ? '${_results.length} matches · searched “$_activeQuery”'
-                    : '${_results.length} matches on ${_source.name}',
+                : '${_results.length} result${_results.length == 1 ? '' : 's'}',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: AppText.caption.copyWith(color: palette.textTertiary),
@@ -371,26 +367,45 @@ class _WrongTitleSheetState extends State<_WrongTitleSheet> {
                       sourceName: _source.name,
                       onChangeSource: _changeSource,
                     )
-                  : ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(
-                        AppSpacing.x4,
-                        AppSpacing.x2,
-                        AppSpacing.x4,
-                        AppSpacing.x5,
-                      ),
-                      itemCount: _results.length,
-                      separatorBuilder: (BuildContext context, int index) =>
-                          const SizedBox(height: AppSpacing.x2),
-                      itemBuilder: (BuildContext context, int index) {
-                        final ExtensionSearchResult result = _results[index];
-                        final bool current =
-                            pinnedUrl != null && pinnedUrl == result.url;
-                        return _ResultRow(
-                          key: ValueKey<String>('wrong-title-result-$index'),
-                          result: result,
-                          current: current,
-                          busy: _pickingUrl == result.url,
-                          onTap: () => _pick(result),
+                  : LayoutBuilder(
+                      builder: (
+                        BuildContext context,
+                        BoxConstraints constraints,
+                      ) {
+                        const double horizontal =
+                            AppSpacing.x4 * 2 + AppSpacing.x3 * 2;
+                        final double tileWidth =
+                            (constraints.maxWidth - horizontal) / 3;
+                        return GridView.builder(
+                          padding: const EdgeInsets.fromLTRB(
+                            AppSpacing.x4,
+                            AppSpacing.x2,
+                            AppSpacing.x4,
+                            AppSpacing.x5,
+                          ),
+                          gridDelegate:
+                              SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 3,
+                            mainAxisSpacing: AppSpacing.x4,
+                            crossAxisSpacing: AppSpacing.x3,
+                            mainAxisExtent: tileWidth * 1.5 + 46,
+                          ),
+                          itemCount: _results.length,
+                          itemBuilder: (BuildContext context, int index) {
+                            final ExtensionSearchResult result =
+                                _results[index];
+                            final bool current =
+                                pinnedUrl != null && pinnedUrl == result.url;
+                            return _ResultTile(
+                              key: ValueKey<String>(
+                                'wrong-title-result-$index',
+                              ),
+                              result: result,
+                              current: current,
+                              busy: _pickingUrl == result.url,
+                              onTap: () => _pick(result),
+                            );
+                          },
                         );
                       },
                     ),
@@ -400,8 +415,8 @@ class _WrongTitleSheetState extends State<_WrongTitleSheet> {
   }
 }
 
-class _ResultRow extends StatelessWidget {
-  const _ResultRow({
+class _ResultTile extends StatelessWidget {
+  const _ResultTile({
     super.key,
     required this.result,
     required this.current,
@@ -417,84 +432,83 @@ class _ResultRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
-    final String? type = result.type?.replaceAll('_', ' ').toLowerCase();
-    final List<String> meta = <String>[
-      if (type != null && type.isNotEmpty) type,
-      if (result.quality?.trim().isNotEmpty ?? false) result.quality!.trim(),
-      if (current) 'Current match',
-    ];
-    return Material(
-      color:
-          current ? palette.accent.withValues(alpha: 0.10) : palette.surface2,
-      borderRadius: BorderRadius.circular(AppRadius.card),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: busy ? null : onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.x2),
-          child: Row(
-            children: <Widget>[
-              ClipRRect(
-                borderRadius: BorderRadius.circular(AppRadius.small),
-                child: SizedBox(
-                  width: 44,
-                  height: 62,
-                  child: Artwork(
+    return InkWell(
+      onTap: busy ? null : onTap,
+      borderRadius: BorderRadius.circular(AppRadius.small),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Expanded(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(AppRadius.small),
+              child: Stack(
+                fit: StackFit.expand,
+                children: <Widget>[
+                  Artwork(
                     artIndex: result.name.hashCode.abs() % 12,
                     seed: result.name,
                     imageUrl: result.posterUrl,
-                    imageCacheWidth: 160,
-                    glyphSize: 20,
+                    imageCacheWidth: 320,
+                    glyphSize: 28,
                     glyphOpacity: 0.22,
                   ),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.x3),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      result.name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppText.rowLabel,
-                    ),
-                    if (meta.isNotEmpty) const SizedBox(height: 2),
-                    if (meta.isNotEmpty)
-                      Text(
-                        meta.join(' · '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppText.caption.copyWith(
-                          color:
-                              current ? palette.accent : palette.textTertiary,
+                  if (current)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 7,
+                      child: Center(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.82),
+                            borderRadius:
+                                BorderRadius.circular(AppRadius.badge),
+                          ),
+                          child: Text(
+                            'CURRENT',
+                            style: AppText.badge.copyWith(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.7,
+                            ),
+                          ),
                         ),
                       ),
-                  ],
-                ),
+                    ),
+                  if (busy)
+                    ColoredBox(
+                      color: Colors.black.withValues(alpha: 0.55),
+                      child: Center(
+                        child: SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: palette.accent,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
               ),
-              const SizedBox(width: AppSpacing.x2),
-              if (busy)
-                SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: palette.accent,
-                  ),
-                )
-              else if (current)
-                Icon(Icons.check_rounded, size: 20, color: palette.accent)
-              else
-                Icon(
-                  Icons.chevron_right_rounded,
-                  size: 20,
-                  color: palette.textTertiary,
-                ),
-            ],
+            ),
           ),
-        ),
+          const SizedBox(height: 6),
+          Text(
+            result.name,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: AppText.caption.copyWith(
+              color: current ? palette.accent : palette.textPrimary,
+              fontWeight: FontWeight.w600,
+              height: 1.25,
+            ),
+          ),
+        ],
       ),
     );
   }

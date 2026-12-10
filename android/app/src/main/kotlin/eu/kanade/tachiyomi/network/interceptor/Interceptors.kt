@@ -1,6 +1,5 @@
 package eu.kanade.tachiyomi.network.interceptor
 
-import eu.kanade.tachiyomi.AppInfo
 import okhttp3.Interceptor
 import okhttp3.Response
 
@@ -24,7 +23,7 @@ class UserAgentInterceptor : Interceptor {
         }
         return chain.proceed(
             request.newBuilder()
-                .header("User-Agent", "MOVEXA/${AppInfo.versionName}")
+                .header("User-Agent", com.lynxd.movexa.mihon.MihonRuntime.USER_AGENT)
                 .build(),
         )
     }

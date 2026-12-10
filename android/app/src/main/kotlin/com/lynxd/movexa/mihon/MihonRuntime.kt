@@ -27,6 +27,15 @@ import java.util.concurrent.TimeUnit
  */
 object MihonRuntime {
 
+    /**
+     * Browser-like UA shared by extension requests and the Cloudflare/login
+     * WebView. Cloudflare binds `cf_clearance` to this exact string, so both
+     * paths must send the same value.
+     */
+    const val USER_AGENT =
+        "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 " +
+            "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+
     @Volatile
     private var appContext: Context? = null
 

@@ -17,6 +17,8 @@ import com.lagradost.cloudstream3.CommonActivity
 import com.lynxd.movexa.extensions.CloudStreamHost
 import com.lynxd.movexa.extensions.CloudStreamSettingsActivity
 import com.lynxd.movexa.mihon.MihonHost
+import com.lynxd.movexa.mihon.MihonRuntime
+import com.lynxd.movexa.mihon.MihonSettingsActivity
 import io.flutter.embedding.android.FlutterEngineConfigurator
 import io.flutter.embedding.android.FlutterFragment
 import io.flutter.embedding.engine.FlutterEngine
@@ -40,7 +42,11 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
         private const val TAG_FLUTTER = "flutter_fragment"
         private const val NORMAL_THEME_META_DATA_KEY =
             "io.flutter.embedding.android.NormalTheme"
+        private const val WEB_VIEW_REQUEST = 4412
     }
+
+    /** Set while a source WebView is open; completed in [onActivityResult]. */
+    private var pendingWebViewResult: MethodChannel.Result? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         switchLaunchThemeForNormalTheme()
@@ -298,6 +304,50 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
                     }
                     runExtension(result) { CloudStreamHost.liveMainUrl(provider) }
                 }
+                "openWebView" -> {
+                    val url = call.argument<String>("url")
+                    if (url.isNullOrBlank()) {
+                        result.error("bad_arguments", "Missing URL", null)
+                        return@setMethodCallHandler
+                    }
+                    val provider = call.argument<String>("provider")
+                    val userAgent = if (provider?.startsWith("mihon:") == true) {
+                        MihonRuntime.USER_AGENT
+                    } else {
+                        null
+                    }
+                    val title = call.argument<String>("title") ?: "Source"
+                    if (pendingWebViewResult != null) {
+                        result.error(
+                            "busy",
+                            "A source browser is already open",
+                            null,
+                        )
+                        return@setMethodCallHandler
+                    }
+                    pendingWebViewResult = result
+                    runOnUiThread {
+                        try {
+                            @Suppress("DEPRECATION")
+                            startActivityForResult(
+                                SourceWebViewActivity.intent(
+                                    this,
+                                    url,
+                                    title,
+                                    userAgent,
+                                ),
+                                WEB_VIEW_REQUEST,
+                            )
+                        } catch (error: Throwable) {
+                            pendingWebViewResult = null
+                            result.error(
+                                "extension_error",
+                                error.message ?: error.javaClass.simpleName,
+                                null,
+                            )
+                        }
+                    }
+                }
                 "resetPluginData" -> {
                     val provider = call.argument<String>("provider")
                     if (provider.isNullOrBlank()) {
@@ -428,6 +478,40 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
                     }
                     runExtension(result) { MihonHost.hasSettings(provider) }
                 }
+                "openSettings" -> {
+                    val provider = call.argument<String>("provider")
+                    if (provider.isNullOrBlank()) {
+                        result.error("bad_arguments", "Missing provider", null)
+                        return@setMethodCallHandler
+                    }
+                    val title = call.argument<String>("title")
+                    runOnUiThread {
+                        try {
+                            startActivity(
+                                MihonSettingsActivity.intent(
+                                    this,
+                                    provider,
+                                    title,
+                                ),
+                            )
+                            result.success(true)
+                        } catch (error: Throwable) {
+                            result.error(
+                                "extension_error",
+                                error.message ?: error.javaClass.simpleName,
+                                null,
+                            )
+                        }
+                    }
+                }
+                "sourceUrl" -> {
+                    val provider = call.argument<String>("provider")
+                    if (provider.isNullOrBlank()) {
+                        result.error("bad_arguments", "Missing provider", null)
+                        return@setMethodCallHandler
+                    }
+                    runExtension(result) { MihonHost.sourceUrl(provider) }
+                }
                 "sourceName" -> {
                     val provider = call.argument<String>("provider")
                     if (provider.isNullOrBlank()) {
@@ -500,6 +584,10 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
      * pending call never completes.
      */
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == WEB_VIEW_REQUEST) {
+            pendingWebViewResult?.success(true)
+            pendingWebViewResult = null
+        }
         super.onActivityResult(requestCode, resultCode, data)
         flutterFragment.onActivityResult(requestCode, resultCode, data)
     }

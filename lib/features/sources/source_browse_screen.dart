@@ -158,6 +158,125 @@ class _SourceBrowseScreenState extends State<SourceBrowseScreen> {
     }
   }
 
+  /// The source's live site URL, falling back to the repository's domain.
+  Future<String?> _liveUrl() async {
+    final String? provider = _provider;
+    if (provider != null) {
+      try {
+        final String? live = await ExtensionHost.liveMainUrl(
+          provider: provider,
+        );
+        if (live != null && live.trim().isNotEmpty) return live.trim();
+      } catch (_) {
+        // Fall through to the repository metadata.
+      }
+    }
+    final String? domain = _source.domain;
+    if (domain == null || domain.trim().isEmpty) return null;
+    final String value = domain.trim();
+    return value.startsWith('http://') || value.startsWith('https://')
+        ? value
+        : 'https://$value';
+  }
+
+  Future<void> _openSite() async {
+    final String? url = await _liveUrl();
+    if (!mounted) return;
+    if (url == null) {
+      _toast('This source does not expose a site URL.');
+      return;
+    }
+    await ExtensionHost.openWebView(
+      url: url,
+      title: 'Open source site',
+      provider: _provider,
+    );
+  }
+
+  Future<void> _showDomain() async {
+    final String? url = await _liveUrl();
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext context) {
+        return AlertDialog(
+          title: const Text('Source domain'),
+          content: SelectableText(
+            url ?? 'No domain is published for this source.',
+          ),
+          actions: <Widget>[
+            if (url != null)
+              TextButton(
+                onPressed: () async {
+                  await Clipboard.setData(ClipboardData(text: url));
+                  if (!context.mounted) return;
+                  Navigator.of(context).pop();
+                  _toast('Domain copied.');
+                },
+                child: const Text('Copy'),
+              ),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Close'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<void> _resetSource() async {
+    final String? provider = _provider;
+    if (provider == null) return;
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext context) => AlertDialog(
+        title: const Text('Reset source?'),
+        content: Text(
+          'Clear ${_source.name}’s saved settings and its site cookies? '
+          'Installed files stay on the device.',
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const ValueKey<String>('source-reset-confirm'),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Reset'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await ExtensionHost.resetData(provider: provider);
+      if (!mounted) return;
+      _toast('Source settings and cookies cleared.');
+    } catch (error) {
+      if (!mounted) return;
+      _toast(_clean(error));
+    }
+  }
+
+  Future<void> _onMenu(String value) async {
+    switch (value) {
+      case 'settings':
+        await _openSettings();
+        return;
+      case 'site':
+        await _openSite();
+        return;
+      case 'domain':
+        await _showDomain();
+        return;
+      case 'reset':
+        await _resetSource();
+        return;
+    }
+  }
+
   Future<void> _search() async {
     final String query = _query.text.trim();
     final String? provider = _provider;
@@ -650,13 +769,35 @@ class _SourceBrowseScreenState extends State<SourceBrowseScreen> {
       title: _source.name,
       subtitle: 'Installed extension',
       actions: <Widget>[
-        if (_hasSettings && _provider != null)
-          IconButton(
-            key: const ValueKey<String>('source-plugin-settings'),
-            tooltip: 'Plugin settings',
-            icon: const Icon(Icons.settings_outlined),
-            onPressed: _openSettings,
-          ),
+        PopupMenuButton<String>(
+          key: const ValueKey<String>('source-browse-menu'),
+          tooltip: 'Source actions',
+          icon: const Icon(Icons.more_vert_rounded),
+          onSelected: (String value) => unawaited(_onMenu(value)),
+          itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
+            if (_hasSettings && _provider != null)
+              const PopupMenuItem<String>(
+                key: ValueKey<String>('source-plugin-settings'),
+                value: 'settings',
+                child: Text('Source settings'),
+              ),
+            const PopupMenuItem<String>(
+              key: ValueKey<String>('source-menu-site'),
+              value: 'site',
+              child: Text('Open source site'),
+            ),
+            const PopupMenuItem<String>(
+              key: ValueKey<String>('source-menu-domain'),
+              value: 'domain',
+              child: Text('Source domain'),
+            ),
+            const PopupMenuItem<String>(
+              key: ValueKey<String>('source-menu-reset'),
+              value: 'reset',
+              child: Text('Reset'),
+            ),
+          ],
+        ),
       ],
       body: Stack(
         children: <Widget>[

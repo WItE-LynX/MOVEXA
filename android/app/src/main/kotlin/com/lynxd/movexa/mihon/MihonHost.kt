@@ -20,6 +20,7 @@ import okhttp3.Request
 import java.io.File
 import java.security.MessageDigest
 import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 /**
@@ -47,6 +48,14 @@ object MihonHost {
 
     private val byPath = HashMap<String, LoadedExtension>()
     private val byPackage = HashMap<String, LoadedExtension>()
+
+    /**
+     * Provider token → source with a preference screen. Filled while loading
+     * on the extension thread so the settings activity can look it up from the
+     * UI thread without waiting on [byPackage]'s lock.
+     */
+    private val configurableSources =
+        ConcurrentHashMap<String, ConfigurableSource>()
     private val mangaCache =
         Collections.synchronizedMap(LinkedHashMap<String, SManga>(64, 0.75f, true))
     private val chapterCache =
@@ -129,6 +138,7 @@ object MihonHost {
         byPackage[packageName]?.let { previous ->
             byPath.remove(previous.path)
             byPackage.remove(packageName)
+            configurableSources.remove(PROVIDER_PREFIX + packageName)
         }
         val className = packageInfo.applicationInfo
             ?.metaData
@@ -184,8 +194,15 @@ object MihonHost {
         }
 
         val source = pickSource(sources)
+        val providerName = PROVIDER_PREFIX + packageName
+        val configurable = source as? ConfigurableSource
+        if (configurable != null) {
+            configurableSources[providerName] = configurable
+        } else {
+            configurableSources.remove(providerName)
+        }
         val provider = mapOf<String, Any?>(
-            "name" to PROVIDER_PREFIX + packageName,
+            "name" to providerName,
             "plugin" to file.absolutePath,
             "mainUrl" to runCatching { (source as? HttpSource)?.baseUrl }.getOrNull(),
             "lang" to languageOf(source),
@@ -205,7 +222,10 @@ object MihonHost {
     fun uninstall(path: String) {
         val file = File(path)
         val loaded = byPath.remove(file.absolutePath)
-        if (loaded != null) byPackage.remove(loaded.packageName)
+        if (loaded != null) {
+            byPackage.remove(loaded.packageName)
+            configurableSources.remove(PROVIDER_PREFIX + loaded.packageName)
+        }
         runCatching { file.delete() }
     }
 
@@ -213,6 +233,21 @@ object MihonHost {
     @Synchronized
     fun hasSettings(provider: String): Boolean =
         extensionFor(provider).source is ConfigurableSource
+
+    /**
+     * The settings-capable source behind [provider], if it was loaded on the
+     * extension thread. A null result means the caller should fall back to the
+     * app's local per-source preferences.
+     */
+    fun configurableSource(provider: String): ConfigurableSource? =
+        configurableSources[provider]
+
+    /** The source's current base URL, used by the Cloudflare/login WebView. */
+    @Synchronized
+    fun sourceUrl(provider: String): String? =
+        runCatching { (extensionFor(provider).source as? HttpSource)?.baseUrl }
+            .getOrNull()
+            ?.takeIf { it.isNotBlank() }
 
     /** Display name of the chosen source, used in honest error copy. */
     @Synchronized

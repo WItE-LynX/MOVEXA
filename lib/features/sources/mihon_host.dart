@@ -97,6 +97,29 @@ class MihonHost {
     return reply == true;
   }
 
+  /// Opens the extension's `androidx.preference` screen in a native activity.
+  static Future<bool> openSettings({
+    required String provider,
+    String? title,
+  }) async {
+    _ensureSupported();
+    final Object? reply = await _channel.invokeMethod<Object?>(
+      'openSettings',
+      <String, Object?>{'provider': provider, 'title': title},
+    );
+    return reply == true;
+  }
+
+  /// The source's current base URL, used by the Cloudflare/login WebView.
+  static Future<String?> sourceUrl({required String provider}) async {
+    _ensureSupported();
+    final Object? reply = await _channel.invokeMethod<Object?>(
+      'sourceUrl',
+      <String, Object?>{'provider': provider},
+    );
+    return _text(reply);
+  }
+
   static Future<String?> sourceName({required String provider}) async {
     _ensureSupported();
     final Object? reply = await _channel.invokeMethod<Object?>(

@@ -16,4 +16,19 @@
         <item name="android:windowContentOverlay">@null</item>
         <item name="android:windowAnimationStyle">@null</item>
     </style>
+    <!-- Hosts a Mihon extension's androidx.preference screen. -->
+    <style name="Theme.MovexaSourceSettings" parent="Theme.AppCompat.DayNight.DarkActionBar">
+        <item name="android:windowBackground">@color/launch_bg</item>
+        <item name="colorPrimary">#1A1A1F</item>
+        <item name="colorPrimaryDark">#000000</item>
+        <item name="colorAccent">#9B6DFF</item>
+        <item name="preferenceTheme">@style/PreferenceThemeOverlay</item>
+    </style>
+    <!-- Visible WebView for a source's Cloudflare challenge or sign-in page. -->
+    <style name="Theme.MovexaSourceWeb" parent="Theme.AppCompat.DayNight.DarkActionBar">
+        <item name="android:windowBackground">@color/launch_bg</item>
+        <item name="colorPrimary">#1A1A1F</item>
+        <item name="colorPrimaryDark">#000000</item>
+        <item name="colorAccent">#9B6DFF</item>
+    </style>
 </resources>

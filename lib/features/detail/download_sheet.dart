@@ -171,6 +171,7 @@ class _DownloadSheetState extends State<_DownloadSheet> {
       sources: sources,
       pinnedSourceId: widget.controller.pinnedSourceId,
       title: 'Download source',
+      library: widget.controller.resolver.library,
     );
     if (!mounted || result == null) return;
     setState(() {
@@ -334,220 +335,213 @@ class _DownloadSheetState extends State<_DownloadSheet> {
                     ),
                   )
                 else ...<Widget>[
-                    Expanded(
-                      child: ListView(
-                        padding: const EdgeInsets.fromLTRB(
-                          AppSpacing.x4,
-                          0,
-                          AppSpacing.x4,
-                          AppSpacing.x4,
-                        ),
-                        children: <Widget>[
-                          Text('Mode', style: AppText.overline),
-                          const SizedBox(height: AppSpacing.x1),
-                          Row(
-                            children: <Widget>[
-                              Expanded(
-                                child: _ModeChip(
-                                  key: const ValueKey<String>(
-                                    'download-mode-batch',
-                                  ),
-                                  label: 'Batch',
-                                  selected: _mode == 'batch',
-                                  onTap: () => _setMode('batch'),
-                                ),
-                              ),
-                              const SizedBox(width: AppSpacing.x2),
-                              Expanded(
-                                child: _ModeChip(
-                                  key: const ValueKey<String>(
-                                    'download-mode-single',
-                                  ),
-                                  label: 'One by one',
-                                  selected: _mode == 'single',
-                                  onTap: () => _setMode('single'),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: AppSpacing.x3),
-                          Row(
-                            children: <Widget>[
-                              Expanded(
-                                child: _DropdownPill<String>(
-                                  label: 'Quality',
-                                  value: _quality,
-                                  items: <String>[
-                                    for (final String quality in _qualities)
-                                      quality,
-                                  ],
-                                  display: _quality == 'auto'
-                                      ? 'Auto · best'
-                                      : _quality,
-                                  onChanged: (String? value) => setState(
-                                    () => _quality = value ?? 'auto',
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: AppSpacing.x2),
-                              Expanded(
-                                child: _DropdownPill<String>(
-                                  label: 'Audio',
-                                  value: _audio,
-                                  display: switch (_audio) {
-                                    'sub' => 'Sub',
-                                    'dub' => 'Dub',
-                                    _ => 'All audio',
-                                  },
-                                  items: const <String>['all', 'sub', 'dub'],
-                                  onChanged: (String? value) => setState(() {
-                                    _audio = value ?? 'all';
-                                    _selected.removeWhere(
-                                      (int index) => !_visibleIndices
-                                          .contains(index),
-                                    );
-                                  }),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: AppSpacing.x2),
-                          Row(
-                            children: <Widget>[
-                              Expanded(
-                                child: _DropdownPill<String>(
-                                  label: 'Language',
-                                  value: _language ?? 'any',
-                                  display: _language ?? 'Any language',
-                                  items: <String>[
-                                    'any',
-                                    ...<String>{
-                                      for (final ExtensionEpisode episode
-                                          in _episodes)
-                                        if ((episode.dub ?? '').trim().isNotEmpty)
-                                          episode.dub!.trim(),
-                                    },
-                                  ],
-                                  itemLabel: (String value) =>
-                                      value == 'any' ? 'Any language' : value,
-                                  onChanged: (String? value) => setState(() {
-                                    _language =
-                                        value == null || value == 'any'
-                                            ? null
-                                            : value;
-                                    _selected.removeWhere(
-                                      (int index) => !_visibleIndices
-                                          .contains(index),
-                                    );
-                                  }),
-                                ),
-                              ),
-                              const SizedBox(width: AppSpacing.x2),
-                              Expanded(
-                                child: _TogglePill(
-                                  key: const ValueKey<String>(
-                                    'download-subtitles',
-                                  ),
-                                  label: 'Subtitles',
-                                  value: _subtitles,
-                                  onChanged: (bool value) =>
-                                      setState(() => _subtitles = value),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: AppSpacing.x3),
-                          Row(
-                            children: <Widget>[
-                              Expanded(
-                                child: Text(
-                                  _mode == 'batch'
-                                      ? '$selectedCount of ${_episodes.length} episodes'
-                                      : 'Pick one episode',
-                                  style: AppText.overline,
-                                ),
-                              ),
-                              TextButton(
-                                key: const ValueKey<String>('download-all'),
-                                onPressed:
-                                    visible.isEmpty ? null : _selectAll,
-                                child: const Text('Select all'),
-                              ),
-                              TextButton(
-                                key: const ValueKey<String>('download-clear'),
-                                onPressed:
-                                    _selected.isEmpty ? null : _clear,
-                                child: const Text('Clear'),
-                              ),
-                            ],
-                          ),
-                          if (visible.isEmpty)
-                            Padding(
-                              padding:
-                                  const EdgeInsets.only(top: AppSpacing.x3),
-                              child: Text(
-                                'No episode matches these filters.',
-                                style: AppText.caption.copyWith(
-                                  color: palette.textTertiary,
-                                ),
-                              ),
-                            )
-                          else
-                            for (int index = 0;
-                                index < _episodes.length;
-                                index++)
-                              if (_matchesFilters(_episodes[index]))
-                                _EpisodeChoice(
-                                  key: ValueKey<String>(
-                                    'download-episode-$index',
-                                  ),
-                                  episode: _episodes[index],
-                                  selected: _selected.contains(index),
-                                  onTap: () => _toggle(index),
-                                ),
-                          const SizedBox(height: AppSpacing.x4),
-                          Text(
-                            'Downloads resolve through the matched source and '
-                            'stay on this device.',
-                            style: AppText.caption.copyWith(
-                              color: palette.textTertiary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Padding(
+                  Expanded(
+                    child: ListView(
                       padding: const EdgeInsets.fromLTRB(
                         AppSpacing.x4,
                         0,
                         AppSpacing.x4,
-                        AppSpacing.x3,
+                        AppSpacing.x4,
                       ),
-                      child: SizedBox(
-                        width: double.infinity,
-                        height: 50,
-                        child: FilledButton.icon(
-                          key: const ValueKey<String>('download-start'),
-                          onPressed: selectedCount == 0
-                              ? null
-                              : () => _start(context),
-                          icon: const Icon(Icons.download_rounded),
-                          label: Text(
-                            selectedCount == 0
-                                ? 'Select episodes'
-                                : 'Download $selectedCount '
-                                    'episode${selectedCount == 1 ? '' : 's'}',
-                          ),
-                          style: FilledButton.styleFrom(
-                            shape: RoundedRectangleBorder(
-                              borderRadius:
-                                  BorderRadius.circular(AppRadius.button),
+                      children: <Widget>[
+                        Text('Mode', style: AppText.overline),
+                        const SizedBox(height: AppSpacing.x1),
+                        Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: _ModeChip(
+                                key: const ValueKey<String>(
+                                  'download-mode-batch',
+                                ),
+                                label: 'Batch',
+                                selected: _mode == 'batch',
+                                onTap: () => _setMode('batch'),
+                              ),
                             ),
+                            const SizedBox(width: AppSpacing.x2),
+                            Expanded(
+                              child: _ModeChip(
+                                key: const ValueKey<String>(
+                                  'download-mode-single',
+                                ),
+                                label: 'One by one',
+                                selected: _mode == 'single',
+                                onTap: () => _setMode('single'),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: AppSpacing.x3),
+                        Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: _DropdownPill<String>(
+                                label: 'Quality',
+                                value: _quality,
+                                items: <String>[
+                                  for (final String quality in _qualities)
+                                    quality,
+                                ],
+                                display: _quality == 'auto'
+                                    ? 'Auto · best'
+                                    : _quality,
+                                onChanged: (String? value) => setState(
+                                  () => _quality = value ?? 'auto',
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.x2),
+                            Expanded(
+                              child: _DropdownPill<String>(
+                                label: 'Audio',
+                                value: _audio,
+                                display: switch (_audio) {
+                                  'sub' => 'Sub',
+                                  'dub' => 'Dub',
+                                  _ => 'All audio',
+                                },
+                                items: const <String>['all', 'sub', 'dub'],
+                                onChanged: (String? value) => setState(() {
+                                  _audio = value ?? 'all';
+                                  _selected.removeWhere(
+                                    (int index) =>
+                                        !_visibleIndices.contains(index),
+                                  );
+                                }),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: AppSpacing.x2),
+                        Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: _DropdownPill<String>(
+                                label: 'Language',
+                                value: _language ?? 'any',
+                                display: _language ?? 'Any language',
+                                items: <String>[
+                                  'any',
+                                  ...<String>{
+                                    for (final ExtensionEpisode episode
+                                        in _episodes)
+                                      if ((episode.dub ?? '').trim().isNotEmpty)
+                                        episode.dub!.trim(),
+                                  },
+                                ],
+                                itemLabel: (String value) =>
+                                    value == 'any' ? 'Any language' : value,
+                                onChanged: (String? value) => setState(() {
+                                  _language = value == null || value == 'any'
+                                      ? null
+                                      : value;
+                                  _selected.removeWhere(
+                                    (int index) =>
+                                        !_visibleIndices.contains(index),
+                                  );
+                                }),
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.x2),
+                            Expanded(
+                              child: _TogglePill(
+                                key: const ValueKey<String>(
+                                  'download-subtitles',
+                                ),
+                                label: 'Subtitles',
+                                value: _subtitles,
+                                onChanged: (bool value) =>
+                                    setState(() => _subtitles = value),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: AppSpacing.x3),
+                        Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: Text(
+                                _mode == 'batch'
+                                    ? '$selectedCount of ${_episodes.length} episodes'
+                                    : 'Pick one episode',
+                                style: AppText.overline,
+                              ),
+                            ),
+                            TextButton(
+                              key: const ValueKey<String>('download-all'),
+                              onPressed: visible.isEmpty ? null : _selectAll,
+                              child: const Text('Select all'),
+                            ),
+                            TextButton(
+                              key: const ValueKey<String>('download-clear'),
+                              onPressed: _selected.isEmpty ? null : _clear,
+                              child: const Text('Clear'),
+                            ),
+                          ],
+                        ),
+                        if (visible.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: AppSpacing.x3),
+                            child: Text(
+                              'No episode matches these filters.',
+                              style: AppText.caption.copyWith(
+                                color: palette.textTertiary,
+                              ),
+                            ),
+                          )
+                        else
+                          for (int index = 0; index < _episodes.length; index++)
+                            if (_matchesFilters(_episodes[index]))
+                              _EpisodeChoice(
+                                key: ValueKey<String>(
+                                  'download-episode-$index',
+                                ),
+                                episode: _episodes[index],
+                                selected: _selected.contains(index),
+                                onTap: () => _toggle(index),
+                              ),
+                        const SizedBox(height: AppSpacing.x4),
+                        Text(
+                          'Downloads resolve through the matched source and '
+                          'stay on this device.',
+                          style: AppText.caption.copyWith(
+                            color: palette.textTertiary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.x4,
+                      0,
+                      AppSpacing.x4,
+                      AppSpacing.x3,
+                    ),
+                    child: SizedBox(
+                      width: double.infinity,
+                      height: 50,
+                      child: FilledButton.icon(
+                        key: const ValueKey<String>('download-start'),
+                        onPressed:
+                            selectedCount == 0 ? null : () => _start(context),
+                        icon: const Icon(Icons.download_rounded),
+                        label: Text(
+                          selectedCount == 0
+                              ? 'Select episodes'
+                              : 'Download $selectedCount '
+                                  'episode${selectedCount == 1 ? '' : 's'}',
+                        ),
+                        style: FilledButton.styleFrom(
+                          shape: RoundedRectangleBorder(
+                            borderRadius:
+                                BorderRadius.circular(AppRadius.button),
                           ),
                         ),
                       ),
                     ),
-                  ],
+                  ),
+                ],
               ],
             );
           },
@@ -602,9 +596,8 @@ class _DownloadSheetState extends State<_DownloadSheet> {
           url: link.url,
           name: '${widget.title} · ${episode.name}',
           provider: provider,
-          quality: link.quality ?? (choice.quality == 'auto'
-              ? null
-              : choice.quality),
+          quality: link.quality ??
+              (choice.quality == 'auto' ? null : choice.quality),
           isHls: link.isM3u8,
           headers: <String, String>{
             ...link.headers,
@@ -821,16 +814,15 @@ class _TogglePill extends StatelessWidget {
             height: 42,
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x2),
             decoration: BoxDecoration(
-              color: value ? palette.accent.withValues(alpha: 0.16)
+              color: value
+                  ? palette.accent.withValues(alpha: 0.16)
                   : palette.surface2,
               borderRadius: BorderRadius.circular(AppRadius.button),
             ),
             child: Row(
               children: <Widget>[
                 Icon(
-                  value
-                      ? Icons.check_circle_rounded
-                      : Icons.circle_outlined,
+                  value ? Icons.check_circle_rounded : Icons.circle_outlined,
                   size: 17,
                   color: value ? palette.accent : palette.textTertiary,
                 ),

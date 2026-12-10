@@ -41,6 +41,17 @@
             android:exported="false"
             android:theme="@style/Theme.MovexaPluginSettings" />
 
+        <activity
+            android:name=".mihon.MihonSettingsActivity"
+            android:exported="false"
+            android:theme="@style/Theme.MovexaSourceSettings" />
+
+        <activity
+            android:name=".SourceWebViewActivity"
+            android:configChanges="orientation|keyboardHidden|screenSize|smallestScreenSize|screenLayout|density|uiMode"
+            android:exported="false"
+            android:theme="@style/Theme.MovexaSourceWeb" />
+
         <activity-alias
             android:name=".LauncherX"
             android:enabled="true"

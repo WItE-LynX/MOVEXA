@@ -4,11 +4,15 @@ import '../../core/theme/app_theme.dart';
 import 'source_auto_resolve.dart';
 import 'source_models.dart';
 
+/// Actions exposed by the resolver card's three-dot menu.
+enum SourceMenuAction { solveCloudflare, signIn, sourceSettings }
+
 /// The source line under the detail page's Play row.
 ///
-/// Zangetsu-style: a source pill on the left, the result the source matched
-/// underneath, and “Wrong title?” beside the pill once there is a match to
-/// correct. Auto Resolve is the default; a pinned source keeps its name here.
+/// Zangetsu-style: a rounded bar with the resolver (`Auto Resolve` plus the
+/// matched ecosystem/source), a dropdown chevron and a three-dot menu for
+/// Cloudflare, sign-in and extension settings. The matched title and the
+/// “Wrong title?” action sit just below the bar.
 class SourceMatchLine extends StatelessWidget {
   const SourceMatchLine({
     super.key,
@@ -18,6 +22,8 @@ class SourceMatchLine extends StatelessWidget {
     required this.onRetry,
     this.onWrongTitle,
     this.onCancel,
+    this.onMenu,
+    this.sourceTag,
     this.kind = SourceKind.streaming,
   });
 
@@ -27,13 +33,16 @@ class SourceMatchLine extends StatelessWidget {
   final VoidCallback onRetry;
   final VoidCallback? onWrongTitle;
   final VoidCallback? onCancel;
+  final ValueChanged<SourceMenuAction>? onMenu;
+
+  /// `(CS · CineStream)`-style suffix for the resolved source.
+  final String? sourceTag;
 
   /// The content shelf this resolver is searching. Reading shelves say
   /// “chapter” instead of “episode” and explain the built-in reader.
   final SourceKind kind;
 
-  bool get _reading =>
-      kind == SourceKind.manga || kind == SourceKind.novel;
+  bool get _reading => kind == SourceKind.manga || kind == SourceKind.novel;
 
   String get _shelf => switch (kind) {
         SourceKind.manga => 'manga',
@@ -50,67 +59,85 @@ class SourceMatchLine extends StatelessWidget {
     final bool failed = state.status == SourceAutoResolveStatus.failed;
     final bool matched = state.hasMatch;
     final SourceAutoMatch? match = state.match;
+    final SourceEntry? activeSource = pinnedSource ?? match?.source;
     final String label = pinnedSource?.name ?? 'Auto Resolve';
+    final String status = _statusLine();
 
-    return Container(
+    return Column(
       key: const ValueKey<String>('detail-auto-resolve'),
-      padding: const EdgeInsets.all(AppSpacing.x3),
-      decoration: BoxDecoration(
-        color: palette.surface,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(
-          color: matched
-              ? palette.accent.withValues(alpha: 0.28)
-              : palette.divider,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.x3,
+            vertical: 2,
+          ),
+          decoration: BoxDecoration(
+            color: palette.surface2,
+            borderRadius: BorderRadius.circular(AppRadius.card),
+            border: Border.all(
+              color: matched
+                  ? palette.accent.withValues(alpha: 0.28)
+                  : palette.divider,
+            ),
+          ),
+          child: Row(
             children: <Widget>[
               Expanded(
                 child: Material(
-                  color: palette.surface2,
-                  borderRadius: BorderRadius.circular(999),
-                  clipBehavior: Clip.antiAlias,
+                  type: MaterialType.transparency,
                   child: InkWell(
                     key: const ValueKey<String>('detail-source-pill'),
+                    borderRadius: BorderRadius.circular(AppRadius.card),
                     onTap: onPickSource,
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 0, 10, 0),
-                      child: SizedBox(
-                        height: 40,
-                        child: Row(
-                          children: <Widget>[
-                            Icon(
-                              pinnedSource == null
-                                  ? Icons.auto_awesome_rounded
-                                  : Icons.dns_rounded,
-                              size: 16,
-                              color: matched
-                                  ? palette.accent
-                                  : palette.textSecondary,
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      child: Row(
+                        children: <Widget>[
+                          Icon(
+                            pinnedSource == null
+                                ? Icons.auto_awesome_rounded
+                                : Icons.dns_rounded,
+                            size: 18,
+                            color: matched
+                                ? palette.accent
+                                : palette.textSecondary,
+                          ),
+                          const SizedBox(width: AppSpacing.x2),
+                          Flexible(
+                            child: Text(
+                              label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppText.rowTitle.copyWith(
+                                color: palette.textPrimary,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
-                            const SizedBox(width: 6),
-                            Expanded(
+                          ),
+                          if (sourceTag != null &&
+                              sourceTag!.trim().isNotEmpty) ...<Widget>[
+                            const SizedBox(width: AppSpacing.x1),
+                            Flexible(
                               child: Text(
-                                label,
+                                sourceTag!,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: AppText.button.copyWith(
-                                  color: palette.textPrimary,
+                                style: AppText.caption.copyWith(
+                                  color: palette.textTertiary,
                                   fontSize: 13,
+                                  fontWeight: FontWeight.w500,
                                 ),
                               ),
                             ),
-                            Icon(
-                              Icons.keyboard_arrow_down_rounded,
-                              size: 18,
-                              color: palette.textSecondary,
-                            ),
                           ],
-                        ),
+                          Icon(
+                            Icons.keyboard_arrow_down_rounded,
+                            size: 20,
+                            color: palette.textSecondary,
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -122,21 +149,7 @@ class SourceMatchLine extends StatelessWidget {
                   onPressed: onCancel,
                   child: const Text('Stop'),
                 )
-              else if (!searching && matched && onWrongTitle != null)
-                TextButton(
-                  key: const ValueKey<String>('detail-wrong-title'),
-                  onPressed: onWrongTitle,
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.x2,
-                    ),
-                    minimumSize: const Size(0, 34),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    foregroundColor: palette.accent,
-                  ),
-                  child: const Text('Wrong title?'),
-                )
-              else if (!searching)
+              else if (!searching && !matched)
                 IconButton(
                   key: const ValueKey<String>('detail-auto-resolve-retry'),
                   tooltip: failed ? 'Try again' : 'Search again',
@@ -144,52 +157,116 @@ class SourceMatchLine extends StatelessWidget {
                   onPressed: onRetry,
                   icon: const Icon(Icons.refresh_rounded, size: 18),
                 ),
+              if (onMenu != null && activeSource != null)
+                PopupMenuButton<SourceMenuAction>(
+                  key: const ValueKey<String>('detail-source-menu'),
+                  tooltip: 'Source actions',
+                  icon: const Icon(Icons.more_vert_rounded, size: 20),
+                  onSelected: onMenu,
+                  itemBuilder: (BuildContext context) =>
+                      <PopupMenuEntry<SourceMenuAction>>[
+                    _menuItem(
+                      SourceMenuAction.solveCloudflare,
+                      const ValueKey<String>('source-menu-cloudflare'),
+                      'Solve Cloudflare',
+                    ),
+                    _menuItem(
+                      SourceMenuAction.signIn,
+                      const ValueKey<String>('source-menu-signin'),
+                      'Sign in',
+                    ),
+                    _menuItem(
+                      SourceMenuAction.sourceSettings,
+                      const ValueKey<String>('source-menu-settings'),
+                      'Source settings',
+                    ),
+                  ],
+                ),
             ],
           ),
+        ),
+        if (searching) ...<Widget>[
           const SizedBox(height: AppSpacing.x2),
-          Text(
-            _statusLine(),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: AppText.caption.copyWith(
-              color: failed ? palette.danger : palette.textSecondary,
+          ClipRRect(
+            borderRadius: BorderRadius.circular(2),
+            child: LinearProgressIndicator(
+              minHeight: 3,
+              color: palette.accent,
+              backgroundColor: palette.surface2,
             ),
           ),
-          if (searching) ...<Widget>[
-            const SizedBox(height: AppSpacing.x2),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(2),
-              child: LinearProgressIndicator(
-                minHeight: 3,
-                color: palette.accent,
-                backgroundColor: palette.surface2,
-              ),
-            ),
-          ],
-          if (failed &&
-              onWrongTitle == null &&
-              state.candidates > 0) ...<Widget>[
-            const SizedBox(height: AppSpacing.x1),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton(
-                key: const ValueKey<String>('detail-auto-resolve-failed-retry'),
-                onPressed: onRetry,
-                child: const Text('Try again'),
-              ),
-            ),
-          ],
-          if (match != null) ...<Widget>[
-            const SizedBox(height: 2),
-            Text(
-              _matchDetail(match),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppText.overline.copyWith(color: palette.textTertiary),
-            ),
-          ],
         ],
-      ),
+        const SizedBox(height: 6),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  status,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: matched
+                      ? AppText.rowLabel.copyWith(
+                          color: palette.textPrimary,
+                          fontWeight: FontWeight.w600,
+                        )
+                      : AppText.caption.copyWith(
+                          color:
+                              failed ? palette.danger : palette.textSecondary,
+                        ),
+                ),
+              ),
+            ),
+            if (matched && onWrongTitle != null)
+              TextButton(
+                key: const ValueKey<String>('detail-wrong-title'),
+                onPressed: onWrongTitle,
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.x1,
+                    vertical: 4,
+                  ),
+                  minimumSize: const Size(0, 30),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  foregroundColor: palette.accent,
+                ),
+                child: const Text('Wrong title?'),
+              ),
+          ],
+        ),
+        if (match != null)
+          Text(
+            _matchDetail(match),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppText.overline.copyWith(color: palette.textTertiary),
+          ),
+        if (failed && onWrongTitle == null && state.candidates > 0) ...<Widget>[
+          const SizedBox(height: AppSpacing.x1),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              key: const ValueKey<String>('detail-auto-resolve-failed-retry'),
+              onPressed: onRetry,
+              child: const Text('Try again'),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  PopupMenuItem<SourceMenuAction> _menuItem(
+    SourceMenuAction value,
+    Key key,
+    String label,
+  ) {
+    return PopupMenuItem<SourceMenuAction>(
+      key: key,
+      value: value,
+      child: Text(label),
     );
   }
 
@@ -224,7 +301,7 @@ class SourceMatchLine extends StatelessWidget {
       case SourceAutoResolveStatus.matched:
         return match == null
             ? 'Matched an installed source.'
-            : 'Found “${match.result.name}” on ${match.source.name}.';
+            : 'Found “${match.result.name}”';
       case SourceAutoResolveStatus.failed:
         if (state.candidates == 0) {
           if (_reading) {

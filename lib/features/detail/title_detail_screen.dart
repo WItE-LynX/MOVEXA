@@ -37,11 +37,13 @@ import '../player/player_settings.dart';
 import '../sources/extension_host.dart';
 import '../sources/providers_hub_screen.dart';
 import '../sources/source_auto_resolve.dart';
+import '../sources/source_host.dart';
 import '../sources/source_library.dart';
 import '../sources/source_match_line.dart';
 import '../sources/source_models.dart';
 import '../sources/source_picker_sheet.dart';
 import '../sources/source_playback.dart';
+import '../sources/source_widgets.dart';
 import '../sources/wrong_title_sheet.dart';
 import 'download_sheet.dart';
 import 'person_screen.dart';
@@ -211,8 +213,7 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
     final SourceAutoResolver resolver =
         widget.autoResolver ?? SourceAutoResolver(library: library);
     final SourceResolveRequest request = _resolveRequest();
-    final bool searchable =
-        resolver.candidates(request.kind).isNotEmpty;
+    final bool searchable = resolver.candidates(request.kind).isNotEmpty;
     // Reading shelves keep the resolver card even without a runnable
     // extension so the source row stays in parity with Movies and Anime.
     if (!searchable && !isReading) return null;
@@ -246,6 +247,7 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
       context,
       sources: controller.resolver.candidates(controller.request.kind),
       pinnedSourceId: controller.pinnedSourceId,
+      library: controller.resolver.library,
       emptyMessage: isReading
           ? (type == ContentType.manga
               ? 'No runnable manga source yet. In Sources, open the Mihon '
@@ -267,15 +269,108 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
     final SourceAutoResolveController? controller = _autoResolve;
     final SourceAutoMatch? match = controller?.state.match;
     if (controller == null || match == null) return;
+    final SourceAutoMatch? pinned =
+        controller.resolver.pinnedMatch(controller.request);
     final SourceAutoMatch? corrected = await showWrongTitleSheet(
       context,
       resolver: controller.resolver,
       request: controller.request,
       source: match.source,
+      // Start from the corrected name when one is already pinned so the
+      // CURRENT result is visible in the grid.
+      initialQuery: pinned?.result.name,
     );
     if (!mounted || corrected == null) return;
     controller.applyMatch(corrected);
     _snack('Pinned “${corrected.result.name}” from ${corrected.source.name}.');
+  }
+
+  /// Zangetsu's resolver overflow menu: Cloudflare, sign-in and settings for
+  /// the source that is currently matched or pinned to this title.
+  Future<void> _openSourceMenu(SourceMenuAction action) async {
+    final SourceAutoResolveController? controller = _autoResolve;
+    if (controller == null) return;
+    final SourceAutoMatch? match = controller.state.match;
+    final SourceEntry? source = match?.source ?? _pinnedSource;
+    if (source == null) return;
+    final SourceLibrary library = controller.resolver.library;
+    final String provider = match != null && match.source.id == source.id
+        ? match.provider
+        : library.extensionProvider(source);
+    if (provider.isEmpty) {
+      _snack(
+        'Open ${source.name} in Sources once so its extension is ready.',
+      );
+      return;
+    }
+
+    if (action == SourceMenuAction.sourceSettings) {
+      bool opened = false;
+      try {
+        opened = await SourceHost.hasSettings(provider: provider) &&
+            await SourceHost.openSettings(
+              provider: provider,
+              title: source.name,
+            );
+      } catch (_) {
+        opened = false;
+      }
+      if (!mounted) return;
+      if (!opened) {
+        // Sources without a native screen still get MOVEXA's local language,
+        // quality and adult-filter preferences.
+        await showSourcePrefsSheet(
+          context,
+          library: library,
+          source: source,
+        );
+      }
+      return;
+    }
+
+    String? url;
+    try {
+      url = await SourceHost.sourceUrl(provider);
+    } catch (_) {
+      url = null;
+    }
+    if (!mounted) return;
+    if (url == null || url.isEmpty) {
+      _snack('${source.name} does not expose a site URL.');
+      return;
+    }
+
+    final bool closed = await SourceHost.openWebView(
+      url: url,
+      provider: provider,
+      title: action == SourceMenuAction.solveCloudflare
+          ? 'Solve Cloudflare'
+          : 'Sign in',
+    );
+    if (!mounted || !closed) return;
+    _snack('Returned from ${source.name}. Checking it again…');
+    unawaited(controller.run());
+  }
+
+  /// `(CS · CineStream)`-style label for the resolver card.
+  String? _sourceTagFor(SourceEntry? source) {
+    if (source == null) return null;
+    final SourceAutoResolveController? controller = _autoResolve;
+    if (controller == null) return null;
+    final SourceEcosystem? ecosystem =
+        controller.resolver.library.ecosystemForSource(source);
+    final String? code = switch (ecosystem?.id) {
+      'cloudstream' => 'CS',
+      'mihon' => 'MH',
+      'aniyomi' => 'Ani',
+      _ => null,
+    };
+    if (code == null) {
+      // A pinned pill already shows the source name; only Auto Resolve needs
+      // the fallback label for a source whose repo is not in a known shelf.
+      return _pinnedSource?.id == source.id ? null : source.name;
+    }
+    return '($code · ${source.name})';
   }
 
   /// Resolves the requested episode, then opens it once a source matches.
@@ -579,8 +674,7 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
         if (seasons > 0) {
           parts.add('$seasons season${seasons == 1 ? '' : 's'}');
         }
-        final int episodes =
-            tmdb.numberOfEpisodes ?? entry.title.episodes;
+        final int episodes = tmdb.numberOfEpisodes ?? entry.title.episodes;
         if (episodes > 0) {
           parts.add('$episodes episode${episodes == 1 ? '' : 's'}');
         }
@@ -594,8 +688,7 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
       final String season = (media?.season ?? '').trim();
       final int? seasonYear = media?.seasonYear;
       if (season.isNotEmpty) {
-        final String label =
-            '${season[0]}${season.substring(1).toLowerCase()}';
+        final String label = '${season[0]}${season.substring(1).toLowerCase()}';
         parts.add(seasonYear == null ? label : '$label $seasonYear');
       }
       if (entry.title.episodes > 0) {
@@ -730,9 +823,8 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
     if (value == null || value.isEmpty) {
       value = _bundle?.tmdb?.homepage?.trim();
     }
-    final Uri? uri = (value == null || value.isEmpty)
-        ? null
-        : Uri.tryParse(value);
+    final Uri? uri =
+        (value == null || value.isEmpty) ? null : Uri.tryParse(value);
     if (uri == null || !uri.hasScheme) {
       _snack('No external page is listed for this title.');
       return;
@@ -914,8 +1006,7 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
                         fontWeight: FontWeight.w700,
                       ),
                       shape: RoundedRectangleBorder(
-                        borderRadius:
-                            BorderRadius.circular(AppRadius.pill),
+                        borderRadius: BorderRadius.circular(AppRadius.pill),
                       ),
                     ),
                     icon: (_playWhenResolved || _sourceOpening)
@@ -951,8 +1042,7 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
                         fontWeight: FontWeight.w700,
                       ),
                       shape: RoundedRectangleBorder(
-                        borderRadius:
-                            BorderRadius.circular(AppRadius.pill),
+                        borderRadius: BorderRadius.circular(AppRadius.pill),
                       ),
                     ),
                     icon: const Icon(Icons.download_rounded, size: 24),
@@ -971,13 +1061,20 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
                     AnimatedBuilder(
                       animation: _autoResolve!,
                       builder: (BuildContext context, Widget? child) {
+                        final SourceAutoResolveState state =
+                            _autoResolve!.state;
                         return SourceMatchLine(
                           kind: _resolveKind,
-                          state: _autoResolve!.state,
+                          state: state,
                           pinnedSource: _pinnedSource,
+                          sourceTag: _sourceTagFor(
+                            _pinnedSource ?? state.match?.source,
+                          ),
                           onPickSource: _pickSource,
                           onRetry: () => unawaited(_autoResolve!.run()),
                           onWrongTitle: _openWrongTitle,
+                          onMenu: (SourceMenuAction action) =>
+                              unawaited(_openSourceMenu(action)),
                           onCancel: _autoResolve!.cancel,
                         );
                       },
@@ -2214,8 +2311,7 @@ class _EpisodesState extends State<_Episodes> {
                   _openUnit(widget.entry, episodes[index].episodeNumber),
               onDownload: widget.onDownloadUnit == null
                   ? null
-                  : () => widget
-                      .onDownloadUnit!(episodes[index].episodeNumber),
+                  : () => widget.onDownloadUnit!(episodes[index].episodeNumber),
             ),
           if (episodes.length > _visible)
             Center(

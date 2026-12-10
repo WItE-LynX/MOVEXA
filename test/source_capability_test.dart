@@ -72,6 +72,16 @@ void main() {
     expect(audioLanguagesFromText('Original Audio'), isEmpty);
   });
 
+  test('source pins are stored with the library', () async {
+    final SourceLibrary library = await _libraryWithRepo();
+    final SourceEntry source = library.resolveSources.first;
+    expect(library.sourcePinned(source), isFalse);
+    library.setSourcePinned(source, true);
+    expect(library.sourcePinned(source), isTrue);
+    library.setSourcePinned(source, false);
+    expect(library.sourcePinned(source), isFalse);
+  });
+
   test('capability records media counts and link languages without duplicates',
       () async {
     final SourceLibrary library = await _libraryWithRepo();
@@ -562,6 +572,155 @@ void main() {
       ),
       findsOneWidget,
     );
+
+    // Reopening the sheet marks the pinned result with the CURRENT badge.
+    await tester.ensureVisible(wrong);
+    await tester.pumpAndSettle();
+    await tester.tap(wrong);
+    await tester.pumpAndSettle();
+    expect(find.text('CURRENT'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('resolver dot menu exposes Cloudflare, sign-in and settings',
+      (WidgetTester tester) async {
+    usePhoneSize(tester);
+    final SourceLibrary library = await _libraryWithRepo();
+    final SourceEntry source = library.resolveSources.first;
+    library.recordExtensionInstall(
+      source,
+      provider: 'TestProvider',
+      path: '/tmp/test-provider.cs3',
+    );
+    final CatalogueEntry entry = MockCatalogue.all.firstWhere(
+      (CatalogueEntry item) => item.contentType == ContentType.anime,
+    );
+    final SourceAutoResolver resolver = SourceAutoResolver(
+      library: library,
+      search: ({
+        required String provider,
+        required String query,
+      }) async {
+        return <ExtensionSearchResult>[
+          ExtensionSearchResult(
+            name: entry.title.title,
+            url: 'https://example.com/title',
+            apiName: provider,
+          ),
+        ];
+      },
+      mediaLoader: ({
+        required String provider,
+        required String url,
+        String? name,
+      }) async {
+        return const ExtensionMedia(
+          name: 'Source title',
+          url: 'https://example.com/title',
+          apiName: 'TestProvider',
+          episodes: <ExtensionEpisode>[
+            ExtensionEpisode(name: 'Episode 1', data: 'episode-1'),
+          ],
+        );
+      },
+    );
+
+    await tester.pumpWidget(
+      testApp(
+        TitleDetailScreen(entry: entry, autoResolver: resolver),
+        library.settings,
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+
+    final Finder menu =
+        find.byKey(const ValueKey<String>('detail-source-menu'));
+    expect(menu, findsOneWidget);
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Solve Cloudflare'), findsOneWidget);
+    expect(find.text('Sign in'), findsOneWidget);
+    expect(find.text('Source settings'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('source picker searches, filters and pins installed sources',
+      (WidgetTester tester) async {
+    usePhoneSize(tester);
+    final SourceLibrary library = await _libraryWithRepo();
+    final SourceEntry source = library.resolveSources.first;
+    library.recordExtensionInstall(
+      source,
+      provider: 'TestProvider',
+      path: '/tmp/test-provider.cs3',
+    );
+    final CatalogueEntry entry = MockCatalogue.all.firstWhere(
+      (CatalogueEntry item) => item.contentType == ContentType.anime,
+    );
+    final SourceAutoResolver resolver = SourceAutoResolver(
+      library: library,
+      search: ({
+        required String provider,
+        required String query,
+      }) async {
+        return const <ExtensionSearchResult>[];
+      },
+      mediaLoader: ({
+        required String provider,
+        required String url,
+        String? name,
+      }) async {
+        return null;
+      },
+    );
+
+    await tester.pumpWidget(
+      testApp(
+        TitleDetailScreen(entry: entry, autoResolver: resolver),
+        library.settings,
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.byKey(const ValueKey<String>('detail-source-pill')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey<String>('source-picker-search')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('source-picker-tab-all')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('source-picker-tab-mangayomi')),
+      findsOneWidget,
+    );
+
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('source-picker-search')),
+      'Source A',
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(ValueKey<String>('source-picker-${source.id}')),
+      findsOneWidget,
+    );
+
+    await tester.tap(
+      find.byKey(ValueKey<String>('source-picker-pin-${source.id}')),
+    );
+    await tester.pumpAndSettle();
+    expect(library.sourcePinned(source), isTrue);
+    expect(find.text('PINNED'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
   });

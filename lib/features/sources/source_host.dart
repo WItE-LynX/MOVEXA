@@ -64,6 +64,50 @@ class SourceHost {
     return Future<List<SourcePage>>.value(const <SourcePage>[]);
   }
 
+  /// True when the installed extension exposes its own settings screen.
+  static Future<bool> hasSettings({required String provider}) {
+    if (isMihonProvider(provider)) {
+      return MihonHost.hasSettings(provider: provider);
+    }
+    return ExtensionHost.hasSettings(provider: provider);
+  }
+
+  /// Opens the extension's own settings UI.
+  ///
+  /// CloudStream plugins show a native Material screen; Mihon extensions build
+  /// an `androidx.preference` screen which the host renders in a themed
+  /// activity.
+  static Future<bool> openSettings({
+    required String provider,
+    String? title,
+  }) {
+    if (isMihonProvider(provider)) {
+      return MihonHost.openSettings(provider: provider, title: title);
+    }
+    return ExtensionHost.openSettings(provider: provider);
+  }
+
+  /// The site URL used for the Cloudflare and sign-in WebViews.
+  static Future<String?> sourceUrl(String provider) {
+    if (isMihonProvider(provider)) {
+      return MihonHost.sourceUrl(provider: provider);
+    }
+    return ExtensionHost.liveMainUrl(provider: provider);
+  }
+
+  /// Opens [url] in the host WebView, sharing cookies with the extension.
+  static Future<bool> openWebView({
+    required String url,
+    required String title,
+    String? provider,
+  }) {
+    return ExtensionHost.openWebView(
+      url: url,
+      title: title,
+      provider: provider,
+    );
+  }
+
   static Future<void> uninstall(String path) {
     if (isMihonPath(path)) {
       return MihonHost.uninstall(path);

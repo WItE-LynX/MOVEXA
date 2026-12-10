@@ -63,7 +63,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
               key: ValueKey<String>('sources-filter-${filter.name}'),
               contentPadding: EdgeInsets.zero,
               title: Text(
-                filter == _SourceFilter.all ? 'All sources' : 'Enabled only',
+                filter == _SourceFilter.all ? 'All sources' : 'Pinned only',
               ),
               trailing: _filter == filter
                   ? Icon(
@@ -95,7 +95,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
           if (!_library.sourceInstalled(source)) continue;
           if (source.kind != _kindOf) continue;
           if (_filter == _SourceFilter.pinned &&
-              !_library.sourceEnabled(source)) {
+              !_library.sourcePinned(source)) {
             continue;
           }
           if (query.isNotEmpty &&
