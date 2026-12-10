@@ -30,7 +30,11 @@ Future<bool> showMediaInfoSheet(
                   Text(media.title, style: AppText.title),
                   const SizedBox(height: AppSpacing.x1),
                   Text(
-                    '${media.type} · ${media.year} · ${media.episodeLabel}',
+                    <String>[
+                      media.type,
+                      '${media.year}',
+                      if (media.episodeLabel.isNotEmpty) media.episodeLabel,
+                    ].join(' · '),
                     style: AppText.caption.copyWith(
                       color: palette.textSecondary,
                     ),
@@ -84,7 +88,8 @@ Future<bool> showMediaInfoSheet(
         _InfoRow(label: 'Type', value: media.type),
         _InfoRow(label: 'Year', value: '${media.year}'),
         _InfoRow(label: 'Rating', value: '${media.ratingLabel} / 10'),
-        _InfoRow(label: 'Length', value: media.episodeLabel),
+        if (media.episodeLabel.isNotEmpty)
+          _InfoRow(label: 'Length', value: media.episodeLabel),
         _InfoRow(label: 'Audio', value: media.audio),
         _InfoRow(label: 'Subtitles', value: media.subtitles),
         _InfoRow(label: 'Source', value: media.source),

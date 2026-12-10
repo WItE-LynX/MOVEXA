@@ -446,6 +446,28 @@ class TitleMetadataBundle {
   bool get isTmdb => tmdb != null;
 }
 
+/// One upcoming AniList airing slot. [media] is the same [MediaTitle] the Home
+/// rails use, so Schedule can open the normal detail page without a second
+/// mapping path. Times are stored as AniList's UTC epoch seconds and exposed as
+/// local [airTime] for the device timezone.
+class AiringScheduleSlot {
+  const AiringScheduleSlot({
+    required this.airingAt,
+    required this.episode,
+    required this.media,
+  });
+
+  final int airingAt;
+  final int episode;
+  final MediaTitle media;
+
+  DateTime get airTime =>
+      DateTime.fromMillisecondsSinceEpoch(airingAt * 1000, isUtc: true)
+          .toLocal();
+
+  bool get isAdult => media.adultRated;
+}
+
 const Set<String> kMatureTagNames = <String>{
   'Hentai',
   'Ecchi',

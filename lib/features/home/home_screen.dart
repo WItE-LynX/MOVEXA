@@ -12,6 +12,7 @@ import '../../core/library/library_models.dart';
 import '../../core/navigation/app_navigator.dart';
 import '../../core/navigation/app_route.dart';
 import '../../core/network/artwork_cache.dart';
+import '../../core/network/hero_artwork.dart';
 import '../../core/progress/progress_models.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
@@ -255,14 +256,18 @@ class HomeScreenState extends State<HomeScreen> {
         if (!mounted) return;
         ArtworkCache.precacheAll(
           context,
-          feed.heroes
-              .take(3)
-              .map((MediaTitle title) => title.bannerUrl ?? title.posterUrl),
-          width: ArtworkCache.decodeWidth(
+          feed.heroes.take(3).map(
+                (MediaTitle title) => HeroArtwork.resolved(
+                  banner: title.bannerUrl,
+                  poster: title.posterUrl,
+                ),
+              ),
+          width: HeroArtwork.decodeWidth(context),
+          height: HeroArtwork.decodeHeight(
             context,
-            MediaQuery.sizeOf(context).width,
-            max: 1080,
+            MediaQuery.sizeOf(context).height * AppSizes.heroHeightFraction,
           ),
+          policy: ResizeImagePolicy.fit,
         );
         // CR-74: the upcoming rail is usually just below the fold; warm its
         // posters at the exact card width before the user scrolls to it.

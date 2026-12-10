@@ -534,4 +534,240 @@ void main() {
     expect(
         draft.sources.single.description, 'movie / series / catalog / stream');
   });
+
+  test('Mihon index.json maps extensionList rows and nested resources', () {
+    final Uri uri = Uri.parse(
+      'https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.json',
+    );
+    final RemoteRepoDraft draft = buildRemoteRepoFromMihon(
+      uri,
+      <String, dynamic>{
+        'name': 'Keiyoushi',
+        'contact': <String, dynamic>{
+          'website': 'https://keiyoushi.github.io',
+        },
+        'extensionList': <String, dynamic>{
+          'extensions': <Object?>[
+            <String, Object?>{
+              'name': 'MangaDex',
+              'packageName': 'eu.kanade.tachiyomi.extension.all.mangadex',
+              'resources': <String, Object?>{
+                'apkUrl': 'https://example.com/tachiyomi-all.mangadex.apk',
+                'iconUrl': 'https://example.com/mangadex.png',
+                'jarUrl': 'https://example.com/tachiyomi-all.mangadex.jar',
+              },
+              'versionName': '1.6.7',
+              'contentWarning': 'CONTENT_WARNING_MIXED',
+              'sources': <Object?>[
+                <String, Object?>{
+                  'name': 'MangaDex',
+                  'language': 'all',
+                  'homeUrl': 'https://mangadex.org',
+                },
+                <String, Object?>{
+                  'name': 'MangaDex',
+                  'language': 'en',
+                  'homeUrl': 'https://mangadex.org',
+                },
+              ],
+            },
+            <String, Object?>{
+              'name': 'Adult Source',
+              'packageName': 'eu.kanade.tachiyomi.extension.all.adult',
+              'resources': <String, Object?>{
+                'apkUrl': 'https://example.com/adult.apk',
+              },
+              'versionName': '2.0.0',
+              'contentWarning': 'CONTENT_WARNING_NSFW',
+              'sources': <Object?>[
+                <String, Object?>{
+                  'name': 'Adult Source',
+                  'language': 'es',
+                  'homeUrl': 'https://example.com/adult',
+                },
+              ],
+            },
+          ],
+        },
+      },
+    );
+
+    expect(draft.name, 'Keiyoushi');
+    expect(draft.author, 'keiyoushi.github.io');
+    expect(draft.sources, hasLength(2));
+    final RemoteSourceDraft mangadex = draft.sources.first;
+    expect(mangadex.name, 'MangaDex');
+    expect(mangadex.language, 'en');
+    expect(mangadex.version, 'v1.6.7');
+    expect(mangadex.description, 'Mixed content');
+    expect(mangadex.domain, 'mangadex.org');
+    expect(mangadex.iconUrl, 'https://example.com/mangadex.png');
+    expect(
+      mangadex.pluginUrl,
+      'https://example.com/tachiyomi-all.mangadex.apk',
+    );
+    expect(
+      mangadex.internalName,
+      'eu.kanade.tachiyomi.extension.all.mangadex',
+    );
+    expect(mangadex.nsfw, isFalse);
+    expect(draft.sources.last.nsfw, isTrue);
+  });
+
+  test('legacy Mihon index.min rows resolve pkg and relative APK paths', () {
+    final Uri uri = Uri.parse(
+      'https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.min.json',
+    );
+    final RemoteRepoDraft draft = buildRemoteRepoFromPlugins(
+      uri,
+      <Object?>[
+        <String, Object?>{
+          'name': 'MangaDex',
+          'pkg': 'eu.kanade.tachiyomi.extension.all.mangadex',
+          'apk': 'tachiyomi-all.mangadex-v1.6.7.apk',
+          'lang': 'en',
+          'version': '1.6.7',
+          'nsfw': 0,
+        },
+      ],
+    );
+
+    final RemoteSourceDraft mangadex = draft.sources.single;
+    expect(
+      mangadex.pluginUrl,
+      'https://raw.githubusercontent.com/keiyoushi/extensions/repo/'
+      'tachiyomi-all.mangadex-v1.6.7.apk',
+    );
+    expect(
+      mangadex.internalName,
+      'eu.kanade.tachiyomi.extension.all.mangadex',
+    );
+  });
+
+  test('LNReader plugins array maps site, language and JS plugin URL', () {
+    final Uri uri = Uri.parse(
+      'https://raw.githubusercontent.com/lnreader/lnreader-plugins/plugins/'
+      'v3.0.0/.dist/plugins.min.json',
+    );
+    final RemoteRepoDraft draft = buildRemoteRepoFromPlugins(
+      uri,
+      <Object?>[
+        <String, Object?>{
+          'id': 'allnovel',
+          'name': 'AllNovel',
+          'site': 'https://novelfull.com/',
+          'lang': 'English',
+          'version': '2.4.1',
+          'url': 'https://raw.githubusercontent.com/lnreader/lnreader-plugins/'
+              'plugins/v3.0.0/.js/src/plugins/english/AllNovel.js',
+          'iconUrl': 'https://example.com/allnovel.png',
+        },
+      ],
+    );
+
+    expect(draft.name, 'LNReader plugins');
+    expect(draft.author, 'LNReader plugins');
+    final RemoteSourceDraft source = draft.sources.single;
+    expect(source.name, 'AllNovel');
+    expect(source.language, 'English');
+    expect(source.version, 'v2.4.1');
+    expect(source.domain, 'novelfull.com');
+    expect(source.description, 'novelfull.com');
+    expect(source.iconUrl, 'https://example.com/allnovel.png');
+    expect(source.pluginUrl, contains('AllNovel.js'));
+  });
+
+  testWidgets('Mihon add-repo dialog pre-fills the Keiyoushi index URL',
+      (WidgetTester tester) async {
+    usePhoneSize(tester);
+    final AppSettingsController settings = await testSettings();
+    await tester.pumpWidget(
+      testApp(const EcosystemSourcesScreen(ecosystemId: 'mihon'), settings),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey<String>('source-add-repo')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Add Mihon repo'), findsWidgets);
+    final TextField field = tester.widget<TextField>(
+      find.byKey(const ValueKey<String>('source-repo-url')),
+    );
+    expect(
+      field.controller?.text,
+      'https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.json',
+    );
+
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('LNReader add-repo dialog pre-fills the plugins.min.json URL',
+      (WidgetTester tester) async {
+    usePhoneSize(tester);
+    final AppSettingsController settings = await testSettings();
+    await tester.pumpWidget(
+      testApp(const EcosystemSourcesScreen(ecosystemId: 'lnreader'), settings),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey<String>('source-add-repo')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Add LNReader repo'), findsOneWidget);
+    final TextField field = tester.widget<TextField>(
+      find.byKey(const ValueKey<String>('source-repo-url')),
+    );
+    expect(
+      field.controller?.text,
+      'https://raw.githubusercontent.com/lnreader/lnreader-plugins/plugins/'
+      'v3.0.0/.dist/plugins.min.json',
+    );
+
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Large repositories render a capped first page with show all',
+      (WidgetTester tester) async {
+    usePhoneSize(tester);
+    SourceRepoFetcher.loader = (String url) async => RemoteRepoDraft(
+          name: 'Large repo',
+          author: 'Test',
+          sources: <RemoteSourceDraft>[
+            for (int index = 1; index <= 30; index++)
+              RemoteSourceDraft(
+                name: 'Manga Source $index',
+                language: 'en',
+                version: 'v1.0.0',
+                description: 'mangadex.org',
+              ),
+          ],
+        );
+    final AppSettingsController settings = await testSettings();
+    await tester.pumpWidget(
+      testApp(const EcosystemSourcesScreen(ecosystemId: 'mihon'), settings),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey<String>('source-add-repo')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Large repo'), findsOneWidget);
+    expect(find.text('Manga Source 24'), findsOneWidget);
+    expect(find.text('Manga Source 25'), findsNothing);
+    expect(find.text('Show all 30 sources'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Show all 30 sources'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Show all 30 sources'));
+    await tester.pumpAndSettle();
+    expect(find.text('Manga Source 30'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 }

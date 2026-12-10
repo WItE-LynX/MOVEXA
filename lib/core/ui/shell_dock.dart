@@ -1,8 +1,11 @@
+import 'dart:io';
+
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 
 import '../navigation/app_route.dart';
+import '../settings/app_settings.dart';
 import '../theme/app_theme.dart';
 import 'press_scale.dart';
 
@@ -247,11 +250,8 @@ class _DockGlyph extends StatelessWidget {
             ],
           ),
         ),
-        child: const Icon(
-          Icons.person_rounded,
-          size: 15,
-          color: AppColors.textPrimary,
-        ),
+        clipBehavior: Clip.antiAlias,
+        child: _DockProfileGlyph(),
       );
     }
     IconData icon = tab.icon ?? Icons.circle_outlined;
@@ -259,6 +259,42 @@ class _DockGlyph extends StatelessWidget {
       icon = selected ? Icons.home_rounded : Icons.home_outlined;
     }
     return Icon(icon, size: AppSizes.dockIcon, color: color);
+  }
+}
+
+/// The dock's Profile tab shows the picked profile picture instead of the
+/// generic person glyph. Falls back to the glyph when no picture is stored or
+/// the file is gone.
+class _DockProfileGlyph extends StatelessWidget {
+  const _DockProfileGlyph();
+
+  @override
+  Widget build(BuildContext context) {
+    const Widget fallback = Icon(
+      Icons.person_rounded,
+      size: 15,
+      color: AppColors.textPrimary,
+    );
+    final String? path = AppSettingsScope.maybeOf(context)?.profileAvatarPath;
+    final File? avatar =
+        path == null || path.isEmpty || !File(path).existsSync()
+            ? null
+            : File(path);
+    if (avatar == null) return fallback;
+    return Image.file(
+      avatar,
+      key: const ValueKey<String>('dock-profile-avatar'),
+      width: AppSizes.dockIcon,
+      height: AppSizes.dockIcon,
+      fit: BoxFit.cover,
+      gaplessPlayback: true,
+      errorBuilder: (
+        BuildContext context,
+        Object error,
+        StackTrace? stackTrace,
+      ) =>
+          fallback,
+    );
   }
 }
 

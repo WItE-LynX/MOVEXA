@@ -13,10 +13,17 @@ USB before ADB work.
 worklog” section at the bottom for the latest state. The checkpoint commit above is
 the last known-good backup; later edits may be uncommitted until the next checkpoint.
 
-**Latest checkpoint (8 Dec 2026):** CloudStream extension host, playback ladder,
+**Checkpoint (8 Dec 2026):** CloudStream extension host, playback ladder,
 HLS/AES downloads, player controls, metadata separation and title source routing are
 committed; `flutter analyze` clean, **547 tests passed**, fresh profile APK built —
-on-device verification still pending. See Section 10.
+on-device verification was still pending at that point. See Section 10.
+
+**Latest verification (9 Dec 2026):** Home hero artwork + official title logo,
+profile avatar picker + dock avatar, the Sources installed shelf, Downloads,
+the startup DoH log and cold-process 1080p playback were verified on
+`RZ8N824RNGF`. Current profile APK: 194,500,652 B (185.5 MB), SHA-256
+`04174F84E855361FBBD9BA9B4041DF436FAD00BC5B3A81D8C615040A3FF2F4AC`.
+Full suite **561 passed**. See the 9 Dec worklog entries at the end.
 
 > This file is the resume point. Read it first, then
 > `docs/SOURCE_SETTINGS_STATE.md` and `docs/SESSION_HANDOFF.md`.
@@ -688,4 +695,277 @@ and download flow were studied and re-implemented for MOVEXA.
   sustained Play/episode tap from a cold process; Downloads screen with a real
   extension download; DoH log check; `/sdcard/MOVEXA_TEST/` cleanup.
 
+### 8 Dec 2026 — Advanced detail page, Wrong title and installed-source shelf
 
+- `TitleDetailScreen` now uses a Zangetsu-inspired hierarchy in MOVEXA tokens:
+  a full-width Play/Resume button, icon-over-label My List/Like/Download/Trailer
+  row, rating pill, synopsis label, and chip-style tabs. Existing keys and
+  playback paths are unchanged.
+- Auto Resolve's status card was replaced by `SourceMatchLine`: source pill
+  (Auto Resolve or a pinned source), live progress, matched title line, and
+  Zangetsu's **Wrong title?** action once a match exists.
+- Added a per-title source pin and manual match cache in `SourceAutoResolver`
+  (`sources.match.<kind>.<title>.<year>.pinSource` / `.pinMatch`). The Wrong
+  title sheet searches one source, retries metadata aliases when empty, and
+  pins the picked result; changing the source drops a match from another
+  source. Auto Resolve verifies a pinned or cached match before trusting it.
+- Added `SourcePickerSheet` and `WrongTitleSheet` with the Zangetsu correction
+  flow (source pill → picker → single-source search → pick) and MOVEXA theme
+  tokens. Keys: `detail-wrong-title`, `wrong-title-sheet`,
+  `wrong-title-result-<n>`.
+- Sources tab now lists real installed extensions grouped by provider
+  (CloudStream/Mangayomi/Stremio/Aniyomi), with the registered provider name,
+  repo, kind, version, language, Setup/Off pills and an enable switch. The
+  empty state links to Providers; the section heading is now `INSTALLED`.
+- Verification: `flutter analyze --no-pub` clean; `flutter test --no-pub`
+  **549 passed**. `adb devices -l` is still empty, so the profile APK rebuild
+  and device checks remain pending.
+
+
+
+### 9 Dec 2026 — Zangetsu-style Home hero artwork and title logo (CR-77)
+
+- Home hero art now follows Zangetsu's `homeHeroArt`/`heroImage` rules:
+  backdrop first, poster only when no backdrop, and every TMDB image URL is
+  requested at `/original/` instead of the list-sized `w780`/`w500`. Non-TMDB
+  hosts (AniList, supplied servers) keep their own URL.
+- Hero decode is bounded in both directions like `heroImage`: width at least
+  2400 px, height `(heroHeight * dpr * 1.15)`, `ResizeImagePolicy.fit`, so a
+  wide backdrop stays sharp in the tall card without decoding a 4K bitmap.
+  Artwork uses `BoxFit.cover` with `Alignment.topCenter`; the natural
+  `heroArtworkZoom` (1.0) is unchanged, so there is no extra zoom. The first
+  three heroes are prefetched with the same HD bounds and fit policy.
+- Added `TitleArtwork` + `TitleArtworkProvider`. `TmdbProvider` calls the
+  `/images` endpoint with `include_image_language=en,null`, prefers the
+  English logo then the first logo, prefers a text-free (`iso_639_1: null`)
+  backdrop then the first backdrop, and falls back to the poster. AniList
+  titles are searched on TMDB by name (movie/TV kind compared case-insensitively,
+  so `MOVIE` works) because AniList has no logos.
+- `MetadataService.titleArtwork` is the app seam: it dedupes in-flight lookups,
+  memoises one result per `id|title` for the session, clears the memo past 200
+  entries, and returns null when unconfigured/offline. TMDB's own file cache
+  already stores `/images` responses, so a restart reuses the cached JSON
+  before any network call. Failed requests are not memoised.
+- `_HeroPage` is now stateful and loads the title art once per title id. When
+  the logo arrives, `_HeroTitle` draws it at up to 96 dp with
+  `BoxFit.contain` under key `hero-title-logo`; a missing logo, blocked image
+  or load error keeps the existing text title. Supplied local `logoAsset`
+  still takes precedence. A text-free TMDB backdrop replaces AniList's banner
+  when available; `gaplessPlayback` avoids a blank frame during the swap.
+- The detail hero (`TitleHeroTrailer`) now uses the same original-URL upgrade
+  and both-edge fit decode at `detailHeroHeight`, instead of only the screen
+  width. The detail title layout and its 1.06 parallax overscan are unchanged.
+- Verification: `flutter analyze --no-pub` clean; `flutter test --no-pub`
+  **561 passed** (11 new: 10 in `hero_artwork_test.dart` plus the TMDB
+  AniList-movie `/images` lookup in `batch_a6_m1_test.dart`).
+- At that point the profile APK rebuild and the device checks were still
+  pending. Both were completed on 9 Dec — see the next entry. No commits were
+  pushed and `env/dev.json` was not read or committed.
+
+### 9 Dec 2026 — Profile avatar picker fix + device verification
+
+- **Root cause of the avatar picker hang:** `MainActivity` hosts Flutter in a
+  `FlutterFragment` (needed so CloudStream plugins can cast the activity to
+  `AppCompatActivity`). `image_picker` starts the system photo picker with
+  `Activity.startActivityForResult`, so the result returns to the activity.
+  `FlutterActivity` forwards activity results to the Flutter engine internally,
+  but this custom host never forwarded them to `FlutterFragment`. The plugin's
+  pending Dart future therefore never completed: the Edit profile screen kept
+  its `LinearProgressIndicator` spinning and the avatar stayed unchanged.
+- **Fix:** `MainActivity.onActivityResult` now calls `super` and then
+  `flutterFragment.onActivityResult(requestCode, resultCode, data)`, mirroring
+  `FlutterActivity`'s delegate forwarding. Same class of callback as the
+  existing `onRequestPermissionsResult` forwarding.
+- **Device verification** (`RZ8N824RNGF`, Samsung SM-A217F, Android 12):
+  - Photo picker → avatar preview updates → Save → profile header, "Who's
+    watching?" tile and the dock Profile button all show the chosen picture.
+  - Home hero shows the HD backdrop with the official coloured logo (Clayface
+    and Avengers: Doomsday checked), minimal crop, no extra zoom; the logo
+    stays on later hero pages.
+  - Sources tab: `INSTALLED · 3 sources`, CloudStream group with AnimePahe,
+    AniVortex and MovieBoxProvider, each with repo, kind and version.
+  - Downloads: Local storage, Episodes/Manga/Novels tabs and the real
+    `Naruto · 480p · MovieBox · 488.7 MB` entry marked Downloaded.
+  - Detail page: TMDB metadata (title, year, rating, chips, synopsis, "Metadata
+    provided by TMDB") stays separate from the Auto Resolve card. Naruto
+    resolved as “Found “Naruto” on AniVortex / 50 episodes ready” with the
+    Wrong title? action; Avengers: Doomsday stayed “No installed source
+    matched this title.”
+  - DoH startup line: `CloudStreamNetwork: CloudStream client uses cookie jar
+    + DoH (5 bootstrap hosts)`.
+  - Cold process → Play on Naruto: ExoPlayer initialized and the 1080p
+    AniVortex stream played; the player showed the 1080p badge and audio
+    started.
+  - `/sdcard/MOVEXA_TEST/` (33 MB of old screenshots/UI dumps) and the
+    temporary test screenshots were removed from the phone.
+- Profile APK rebuilt with `--dart-define-from-file=env/dev.json`:
+  `build\app\outputs\flutter-apk\app-profile.apk`, 194,500,652 B (185.5 MB),
+  SHA-256 `04174F84E855361FBBD9BA9B4041DF436FAD00BC5B3A81D8C615040A3FF2F4AC`.
+- Full suite remains **561 passed**; the fix is Kotlin host code, so the Dart
+  suite is unchanged. `flutter analyze --no-pub` was clean.
+- Still open: the GPL-3.0 (`library-jvm`) distribution decision needs the
+  owner's confirmation before building anything that would be distributed.
+  No commits were pushed and `env/dev.json` was not read or committed.
+
+### 9 Dec 2026 — Zangetsu-level Home and Detail pass (local only)
+
+- **Home hero:** the white `View Details` pill is centred inside its fixed
+  height with `Container(alignment: Alignment.center)`; the text no longer
+  sits against the top edge.
+- **Home chips and rails:** every chip now filters with `RailChip.matches`
+  (genres, formats, statuses, origins, tags, year and new-release flags) for
+  local rows and with the provider query for remote AniList/TMDB rows. The
+  persisted rail order keeps independent lists per content type, and new
+  catalogue rows append themselves instead of resetting a user's order.
+  Catalogue counts are Movies & Series 9, Anime 12, Manga 12, Novel 11.
+- **Extra Anime/Manga/Novel rails:** `Anime Movies`, `Romance Anime`,
+  `Sports Anime`, `Action Manga`, `Romance Manga`, `Fantasy Manga`,
+  `Romance Novels` and `Fantasy Novels`. The batched AniList Home query keeps
+  its nine Page aliases; `AniListProvider.home()` fetches the extra rails in
+  parallel as bounded single-rail queries, and a failed extra request hides
+  only that shelf.
+- **Search posters:** `LibraryRow` now draws `entry.title.posterUrl` instead
+  of indexing a sample list, so live search results show their real posters
+  (and fall back to the gradient when images are off or the URL is missing).
+- **Schedule & lists:** the Home tile opens the hub whose Schedule row now
+  reads "Live airings and per-series alerts". `ScheduleScreen` loads AniList
+  airing slots for the next 14 days in the device timezone, merges pages
+  without duplicate media/episode pairs, keeps the month dots, My List and
+  per-title Notify state (`TitleAlertStore`), and falls back to the local
+  sample releases when metadata is offline.
+- **Genres:** each genre tile receives artwork from the provider's own
+  `browse` results. A palette request runs first; missing genres are filled
+  by at most two concurrent bounded requests, and the tile keeps its gradient
+  when images are off or no poster is available.
+- **Detail order:** trailer hero → poster-style title and metadata → rating
+  and genre pills → full-width Play/Resume pill → equal-width Download pill →
+  Auto Resolve / matched source line → three-line synopsis with `...more` →
+  Like / Notify / My List / Share / Web → privacy line → five tabs
+  (Episodes|Movie|Chapters, Cast, Relations, Details, Comments) → tab body.
+- **Detail hero:** `TitleHeroTrailer` holds the poster for three seconds and
+  then autoplays the muted trailer; the poster stays visible until the first
+  video frame arrives. The hero keeps the Zangetsu original-URL upgrade and
+  both-edge fit decode.
+- **Metadata line:** year, format, AniList season + year, episode count (or
+  chapter count for reading types) and status. TMDB titles use their movie/
+  series, season, episode and status fields. Movies show `Movie` and no
+  season/episode count.
+- **Resolver:** `SourceMatchLine` shows the source pill, live progress,
+  matched title/episode count and `Wrong title?`; the correction sheet pins a
+  match to this title only. Reading types skip resolver/Playback UI.
+- **Episodes/Chapters:** Audio and Seasons are compact `_MenuPill` dropdowns
+  on one row (Audio becomes Translation for reading types; a relation can be
+  opened as another season). Each unit card has artwork, title, metadata,
+  progress, expandable details, a download action and a play/read action.
+  Official AniList episode rows keep their titles; derived rows show the known
+  count and duration. TMDB series/movie tabs keep their own season loader.
+- **Reading types:** Manga and Novel detail use `Read`/`Continue reading`,
+  the `Chapters` tab, chapter cards that open the local readers, and the
+  chapter download screen. Chapter text/pages are still local samples, so
+  chapter downloads keep the existing local-only model.
+- **Cast:** the voice-language filter and horizontal character/voice-actor
+  rail remain, now showing the full cast inline instead of a separate
+  "See all" sheet.
+- **Download sheet:** the sheet shows matched source (with a source picker
+  and Resolve), Batch vs One by one, quality, audio, language, subtitles,
+  Select all/Clear, and the episode list. It starts a real
+  `DownloadService` job. Found on device: opening the sheet after the detail
+  page had already resolved showed `0 of N episodes` and a disabled button.
+  `_DownloadSheetState` now seeds the selection from the existing match (and
+  honours `initialEpisode`) in `initState`, with a widget test in
+  `test/download_sheet_test.dart`.
+- **Tests:** `flutter analyze --no-pub` clean; `flutter test --no-pub`
+  **562 passed** (the new download-sheet test is the only added test).
+- **Device checks** (`RZ8N824RNGF`, Samsung SM-A217F, Android 12):
+  - Home hero shows the HD backdrop/logo with the centred View Details pill;
+    Schedule & lists and Genres tiles are reachable.
+  - Detail: poster hold + play overlay at 1.5 s, trailer starts afterwards;
+    metadata, rating/genres, equal Play/Download pills, matched source line
+    with Wrong title?, synopsis + ...more, action row, tabs, Seasons dropdown
+    and derived episode cards all render.
+  - Episode Play opened the real 1080p stream and played; the player is the
+    existing full-screen Zangetsu-style player.
+  - Download sheet rendered every control; Select all selected the only
+    episode and Download showed "Queued 1 episode for download."
+  - The phone disconnected from adb during the download check and did not
+    return. Still to verify on device: live Schedule rows, Genres artwork,
+    search result posters, and Manga/Novel Read/Chapters.
+- **Profile APK:** `build\app\outputs\flutter-apk\app-profile.apk`,
+  194,680,876 B (185.7 MB), SHA-256
+  `A6AA393AF45A1812372A2F8B9ACD4ABC5028179A1120645C7D937EB15678FD49`.
+  Built with `--dart-define-from-file=env/dev.json`; the file was not read,
+  printed or committed.
+- No commits were pushed. The GPL-3.0 (`library-jvm`) distribution decision
+  is still with the owner.
+
+## 10 Dec 2026 - Native Mihon extension host and source reading
+
+- **Root cause:** the installed Mihon manga sources (and LNReader sources)
+  were flagged `installed=true` but had no `sources.ext.<id>.path`.
+  `SourceAutoResolver.isRunnable` requires that path, so the manga shelf had
+  zero candidates and every Read fell back to the built-in sample reader.
+- **Mihon API shims:** new `android/app/src/main/kotlin/eu/kanade/tachiyomi/`
+  classes (`SManga`, `SChapter`, `Page`, `MangasPage`, `SMangaUpdate`,
+  `Filter*`, `FilterList`, `UpdateStrategy`, `Source`, `CatalogueSource`,
+  `ConfigurableSource`, `SourceFactory`, `HttpSource`, `NetworkHelper`,
+  `HttpException`, `AppInfo`, `GET`/`POST`, `Call.await`/`awaitSuccess`).
+  `HttpSource` keeps the `headers$delegate` backing field Keiyoushi extensions
+  replace reflectively, and `HttpSource.getFilterList()` defaults to empty.
+- **Host:** `com.lynxd.movexa.mihon.MihonHost` downloads APKs (SHA-256
+  verified), loads them with `DexClassLoader` on the app loader, picks the
+  `en`/`all` source from multi-language factories, and bridges
+  search/details/chapters/pages. `MihonRuntime` supplies OkHttp with a WebView
+  cookie jar and app info. Providers are `mihon:<packageName>`; APKs live in
+  `filesDir/mihon` and are re-loaded on demand after a process restart.
+- **Install flow:** Sources -> Mihon now downloads the APK and records the
+  real path/provider via `recordExtensionInstall`. Tapping an installed Mihon
+  row that has no path finishes the missing download; uninstall routes through
+  `SourceHost`.
+- **Resolver/reader:** `SourceHost` dispatches `.apk` paths and `mihon:`
+  providers to the native host; `SourceAutoResolver` uses it and passes the
+  search title into `loadMedia`. Manga detail `Chapters` prefers the matched
+  source chapter list (real names, source label, real count) over the AniList
+  estimate. Read performs an explicit resolve when no match is ready yet.
+  `MangaReaderScreen` loads real page images with loading/error overlays and
+  only falls back to sample art when no source match exists.
+- **Copy:** manga resolver/detail/source-settings text no longer calls reading
+  extensions metadata-only. LNReader stays explicit: its JavaScript is not
+  executed, novels use the built-in reader.
+- **Gradle:** jsoup 1.18.3, kotlinx-serialization-json 1.9.0 and
+  androidx.preference 1.2.1 added; R8 keeps for `eu.kanade.tachiyomi.**`,
+  `com.lynxd.movexa.mihon.**`, serialization and jsoup.
+- **Injekt runtime:** every installed extension resolves shared services
+  through Injekt. MangaDex, Comick, Webtoons, Asura, Flame, Mangakakalot,
+  Manganato, Manhua Plus, AllManga, YuriGarden and Yuri Moon Sub request `Json`
+  and `Application`; Manga Plus also requests `ProtoBuf`. Added
+  `uy.kohesive.injekt:injekt-core:1.16.1`, registered the exact public types in
+  `MihonRuntime.init` (the same JSON config Mihon provides), and added an R8
+  keep for `uy.kohesive.injekt.**`. Without this, search failed with
+  `NoClassDefFoundError: uy.kohesive.injekt.InjektKt`.
+- **Source rows:** the whole source row is now tappable. Installed rows open
+  source details; when an older install has no extension file the same tap
+  finishes the download. Uninstalled rows start Install. The previous row body
+  was inert and only the small middle icon worked.
+- **Two extension entry shapes:** ext-lib 1.6 keeps the manifest class name
+  `keiyoushi.source.Generated` for both layouts. MangaDex (1.6.7) generates a
+  `SourceFactory` with `createSources()`; Comick (1.6.9) and the newer APKs
+  generate a single source class (`getBaseUrl`/`getId`/`getLang`/`getName`,
+  superclass minified). `MihonHost.load` now instantiates the entry and accepts
+  either `SourceFactory` or `Source`; before this, Comick failed with
+  `keiyoushi.source.Generated is not a SourceFactory` after its download.
+- **Reader page requests:** MangaDex's `getPageList` stores an MD@Home tuple
+  (`host,atHomeUrl,fetchedAt`) in `Page.url`, and only its
+  `imageRequest(page)` override resolves the live host and image headers.
+  The first bridge used `getImageUrl(page)`/`page.url` directly, so the
+  reader received an unusable value and showed its broken-image placeholder.
+  Added `HttpSource.toImageRequest(page)` and changed `MihonHost.pages()` to
+  prefer the resolved request URL plus its headers, falling back to the old
+  `getImageUrl` path. Verified on-device after rebuilding: Isekai Kenkokuki
+  chapter 1 shows 29 pages with page 1 rendering, chapter 2 shows 25 pages,
+  and jumping to page 9 renders a real manga page with no `MOVEXA:E` output.
+- **Verification:** Kotlin `:app:compileProfileKotlin` green; full
+  `flutter test --no-pub` passed (575 tests); `flutter analyze` clean on the
+  changed screens. The 159.9 MB profile APK contains the kept
+  `HttpSource.toImageRequest` bridge and kept `headers$delegate` field.
+  On-device MangaDex search -> details (11 chapters) -> reader pages works;
+  all 12 extension APKs and path/provider prefs are recorded. No push.

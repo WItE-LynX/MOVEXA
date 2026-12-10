@@ -9,6 +9,7 @@ import '../../core/library/library_models.dart';
 import '../../core/network/network_allowlist.dart';
 import '../../core/progress/progress_models.dart';
 import '../../core/settings/app_settings.dart';
+import '../../core/settings/title_alerts.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/app_dialog.dart';
 import '../../core/ui/artwork.dart';
@@ -30,17 +31,19 @@ import '../metadata/data/tmdb_models.dart';
 import '../reader/chapter_downloads_screen.dart';
 import '../reader/manga_reader_screen.dart';
 import '../reader/novel_reader_screen.dart';
-import '../library/downloads_screen.dart';
 import '../player/local_video_player_screen.dart';
 import '../player/playback_source.dart';
 import '../player/player_settings.dart';
-import '../sources/auto_resolve_card.dart';
 import '../sources/extension_host.dart';
 import '../sources/providers_hub_screen.dart';
 import '../sources/source_auto_resolve.dart';
 import '../sources/source_library.dart';
+import '../sources/source_match_line.dart';
 import '../sources/source_models.dart';
+import '../sources/source_picker_sheet.dart';
 import '../sources/source_playback.dart';
+import '../sources/wrong_title_sheet.dart';
+import 'download_sheet.dart';
 import 'person_screen.dart';
 import 'title_hero_trailer.dart';
 import 'trailer_screen.dart';
@@ -113,6 +116,8 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
   bool _playWhenResolved = false;
   int _pendingUnit = 1;
   CatalogueEntry? _pendingEntry;
+  bool _synopsisExpanded = false;
+  bool _notifyOn = false;
 
   @override
   void initState() {
@@ -121,6 +126,10 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
     _scroll.addListener(_onScroll);
     _bundle = widget.metadataBundle;
     _syncEntryFromBundle();
+    TitleAlertStore.instance.load().then((_) {
+      if (!mounted) return;
+      setState(() => _notifyOn = TitleAlertStore.instance.isOn(entry.id));
+    });
   }
 
   @override
@@ -173,13 +182,20 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
   /// before any provider is contacted; [dispose] cancels a pending sweep.
   void _startAutoResolve() {
     if (_autoResolve != null || _autoResolveDelay != null) return;
-    if (isReading) return;
     final AppSettingsController settings = AppSettingsScope.of(context);
     final SourceLibrary library = SourceLibrary(settings);
-    if (!library.autoResolveOnOpen) return;
+    final bool autoOnOpen = library.autoResolveOnOpen;
+    if (!autoOnOpen && !isReading) return;
     final SourceAutoResolveController? controller = _newAutoResolveController();
     if (controller == null) return;
     _autoResolve = controller;
+    if (!autoOnOpen) return;
+    // A sweep with no runnable source would only flash a failure. Keep the
+    // resolver card idle until a reading extension is installed.
+    if (isReading &&
+        controller.resolver.candidates(controller.request.kind).isEmpty) {
+      return;
+    }
     _autoResolveDelay = Timer(const Duration(milliseconds: 350), () {
       _autoResolveDelay = null;
       if (mounted) unawaited(controller.run());
@@ -195,7 +211,11 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
     final SourceAutoResolver resolver =
         widget.autoResolver ?? SourceAutoResolver(library: library);
     final SourceResolveRequest request = _resolveRequest();
-    if (resolver.candidates(request.kind).isEmpty) return null;
+    final bool searchable =
+        resolver.candidates(request.kind).isNotEmpty;
+    // Reading shelves keep the resolver card even without a runnable
+    // extension so the source row stays in parity with Movies and Anime.
+    if (!searchable && !isReading) return null;
     return SourceAutoResolveController(resolver: resolver, request: request)
       ..addListener(_onAutoResolveChanged);
   }
@@ -209,6 +229,53 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
     if (created == null) return null;
     setState(() => _autoResolve = created);
     return created;
+  }
+
+  /// The source this title is pinned to, or null for Auto Resolve.
+  SourceEntry? get _pinnedSource {
+    final SourceAutoResolveController? controller = _autoResolve;
+    final String? id = controller?.pinnedSourceId;
+    if (controller == null || id == null) return null;
+    return controller.resolver.library.sourceById(id);
+  }
+
+  Future<void> _pickSource() async {
+    final SourceAutoResolveController? controller = _autoResolve;
+    if (controller == null) return;
+    final SourcePickerResult? picked = await showSourcePickerSheet(
+      context,
+      sources: controller.resolver.candidates(controller.request.kind),
+      pinnedSourceId: controller.pinnedSourceId,
+      emptyMessage: isReading
+          ? (type == ContentType.manga
+              ? 'No runnable manga source yet. In Sources, open the Mihon '
+                  'ecosystem and tap each installed manga source once to '
+                  'download its extension file. Until then Read opens the '
+                  'built-in sample reader.'
+              : 'Novel extension code is metadata-only in this build, so Read '
+                  'opens the built-in reader.')
+          : null,
+    );
+    if (!mounted || picked == null) return;
+    if (picked.sourceId == controller.pinnedSourceId) return;
+    await controller.selectSource(picked.sourceId);
+  }
+
+  /// Zangetsu-style correction: search one source for the real title, then
+  /// keep the result the viewer picks as this title's pinned match.
+  Future<void> _openWrongTitle() async {
+    final SourceAutoResolveController? controller = _autoResolve;
+    final SourceAutoMatch? match = controller?.state.match;
+    if (controller == null || match == null) return;
+    final SourceAutoMatch? corrected = await showWrongTitleSheet(
+      context,
+      resolver: controller.resolver,
+      request: controller.request,
+      source: match.source,
+    );
+    if (!mounted || corrected == null) return;
+    controller.applyMatch(corrected);
+    _snack('Pinned “${corrected.result.name}” from ${corrected.source.name}.');
   }
 
   /// Resolves the requested episode, then opens it once a source matches.
@@ -255,8 +322,7 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
         .toList(growable: false);
     final bool needsDownload = installed.isNotEmpty &&
         installed.any(
-          (SourceEntry source) =>
-              (library.extensionPath(source) ?? '').isEmpty,
+          (SourceEntry source) => (library.extensionPath(source) ?? '').isEmpty,
         );
     final bool open = await showAppDialog(
       context,
@@ -316,6 +382,7 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
 
   SourceResolveRequest _resolveRequest() {
     final int? fallbackYear = entry.title.year > 0 ? entry.title.year : null;
+    final SourceKind kind = _resolveKind;
     final TmdbTitleDetails? tmdb = _bundle?.tmdb;
     if (tmdb != null) {
       final String date = tmdb.date;
@@ -323,7 +390,7 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
           date.length >= 4 ? int.tryParse(date.substring(0, 4)) : fallbackYear;
       return SourceResolveRequest(
         title: tmdb.title,
-        kind: SourceKind.streaming,
+        kind: kind,
         alternativeTitles: <String>[
           if (tmdb.originalTitle != null) tmdb.originalTitle!,
           entry.title.title,
@@ -338,7 +405,7 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
           : media.title.preferred;
       return SourceResolveRequest(
         title: primary,
-        kind: SourceKind.streaming,
+        kind: kind,
         alternativeTitles: <String>[
           if (media.title.romaji != null) media.title.romaji!,
           if (media.title.english != null) media.title.english!,
@@ -351,7 +418,7 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
     }
     return SourceResolveRequest(
       title: entry.title.title,
-      kind: SourceKind.streaming,
+      kind: kind,
       year: fallbackYear,
     );
   }
@@ -480,13 +547,74 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
   ContentType get type => entry.contentType;
   bool get isReading => type.isReading;
 
+  /// The source shelf Auto Resolve searches for this title.
+  SourceKind get _resolveKind => switch (type) {
+        ContentType.manga => SourceKind.manga,
+        ContentType.novel => SourceKind.novel,
+        _ => SourceKind.streaming,
+      };
+
   List<String> get _tabs => <String>[
-        isReading ? 'Chapters' : 'Episodes',
+        isReading ? 'Chapters' : (isMovie ? 'Movie' : 'Episodes'),
         'Cast',
         'Relations',
         'Details',
         'Comments',
       ];
+
+  bool get isMovie {
+    final TmdbTitleDetails? tmdb = _bundle?.tmdb;
+    if (tmdb != null) return tmdb.isMovie;
+    return entry.title.format == 'Movie';
+  }
+
+  List<String> get _metaParts {
+    final List<String> parts = <String>[];
+    final TmdbTitleDetails? tmdb = _bundle?.tmdb;
+    if (entry.title.year > 0) parts.add('${entry.title.year}');
+    if (tmdb != null) {
+      parts.add(tmdb.isMovie ? 'Movie' : 'Series');
+      if (!tmdb.isMovie) {
+        final int seasons = tmdb.numberOfSeasons ?? tmdb.seasons.length;
+        if (seasons > 0) {
+          parts.add('$seasons season${seasons == 1 ? '' : 's'}');
+        }
+        final int episodes =
+            tmdb.numberOfEpisodes ?? entry.title.episodes;
+        if (episodes > 0) {
+          parts.add('$episodes episode${episodes == 1 ? '' : 's'}');
+        }
+      }
+      final String status = (tmdb.status ?? '').trim();
+      if (status.isNotEmpty) parts.add(status);
+    } else {
+      final String format = entry.title.format.trim();
+      if (format.isNotEmpty) parts.add(format);
+      final AniListMedia? media = _bundle?.media;
+      final String season = (media?.season ?? '').trim();
+      final int? seasonYear = media?.seasonYear;
+      if (season.isNotEmpty) {
+        final String label =
+            '${season[0]}${season.substring(1).toLowerCase()}';
+        parts.add(seasonYear == null ? label : '$label $seasonYear');
+      }
+      if (entry.title.episodes > 0) {
+        parts.add(
+          isReading
+              ? '${entry.title.episodes} '
+                  'chapter${entry.title.episodes == 1 ? '' : 's'}'
+              : entry.title.episodeLabel,
+        );
+      }
+      final String status = (media?.status ?? entry.title.status).trim();
+      if (status.isNotEmpty) {
+        parts.add(
+          '${status[0]}${status.substring(1).toLowerCase()}',
+        );
+      }
+    }
+    return parts;
+  }
 
   Future<void> _toggleList() async {
     final bool changed = await showSaveToListSheet(context, entry);
@@ -497,15 +625,15 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
   void _openPrimary() {
     final ProgressEntry? resume = widget.resumeProgress;
     if (type == ContentType.manga) {
-      Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => MangaReaderScreen(
-            entry: entry,
-            chapter: resume?.chapter ?? 1,
-            initialPage: resume?.page ?? 0,
-          ),
-        ),
-      );
+      final SourceAutoResolveController? controller = _autoResolve;
+      // Read is an explicit request for real chapters, so it may start a
+      // sweep even if the page's opening sweep found no runnable source.
+      // Installed sources can arrive while this page is still mounted.
+      if (controller != null && controller.state.match == null) {
+        unawaited(_openMangaAfterResolve(controller, resume));
+        return;
+      }
+      _openMangaReader(controller?.state.match, resume);
       return;
     }
     if (type == ContentType.novel) {
@@ -522,7 +650,48 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
     _requestPlay(_resumeUnit(resume), entry);
   }
 
-  void _openDownload() {
+  /// Read is a reading action, so it may wait for the on-open sweep instead of
+  /// silently opening the sample pages while a source match is still coming.
+  Future<void> _openMangaAfterResolve(
+    SourceAutoResolveController controller,
+    ProgressEntry? resume,
+  ) async {
+    if (_sourceOpening) return;
+    setState(() => _sourceOpening = true);
+    _snack('Searching installed sources for this manga…');
+    try {
+      await controller.run();
+    } finally {
+      if (mounted) setState(() => _sourceOpening = false);
+    }
+    if (!mounted) return;
+    final SourceAutoMatch? match = controller.state.match;
+    if (match == null) {
+      _snack(
+        controller.state.candidates == 0
+            ? 'No runnable manga source is installed. Opening the sample reader.'
+            : 'No installed manga source matched. Opening the sample reader.',
+      );
+    }
+    _openMangaReader(match, resume);
+  }
+
+  void _openMangaReader(SourceAutoMatch? match, ProgressEntry? resume) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => MangaReaderScreen(
+          entry: entry,
+          chapter: resume?.chapter ?? 1,
+          initialPage: resume?.page ?? 0,
+          sourceMatch: match,
+        ),
+      ),
+    );
+  }
+
+  void _openDownload() => _downloadUnit();
+
+  void _downloadUnit([int? unit]) {
     if (isReading) {
       Navigator.of(context).push(
         MaterialPageRoute<void>(
@@ -531,11 +700,46 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
       );
       return;
     }
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => DownloadsScreen(initialType: type),
+    if (_autoResolve == null) {
+      _snack('Source resolution is unavailable, so downloads cannot start.');
+      return;
+    }
+    unawaited(
+      showTitleDownloadSheet(
+        context,
+        title: entry.title.title,
+        controller: _autoResolve!,
+        initialEpisode: unit,
       ),
     );
+  }
+
+  Future<void> _toggleNotify() async {
+    final bool next = await TitleAlertStore.instance.toggle(entry.id);
+    if (!mounted) return;
+    setState(() => _notifyOn = next);
+    _snack(
+      next
+          ? 'Airing alert enabled for ${entry.title.title}.'
+          : 'Airing alert disabled.',
+    );
+  }
+
+  Future<void> _openWeb() async {
+    String? value = _bundle?.media.siteUrl?.trim();
+    if (value == null || value.isEmpty) {
+      value = _bundle?.tmdb?.homepage?.trim();
+    }
+    final Uri? uri = (value == null || value.isEmpty)
+        ? null
+        : Uri.tryParse(value);
+    if (uri == null || !uri.hasScheme) {
+      _snack('No external page is listed for this title.');
+      return;
+    }
+    final bool opened =
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!opened && mounted) _snack('Could not open ${uri.host}.');
   }
 
   void _openTrailer() {
@@ -603,7 +807,7 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
             ),
             actions: <Widget>[
               IconButton(
-                key: const ValueKey<String>('detail-share'),
+                key: const ValueKey<String>('detail-share-top'),
                 tooltip: 'Share',
                 onPressed: _share,
                 icon: const Icon(Icons.ios_share_rounded),
@@ -638,35 +842,52 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
                   ),
                   const SizedBox(height: AppSpacing.x2),
                   Wrap(
-                    spacing: AppSpacing.x3,
+                    spacing: AppSpacing.x2,
                     runSpacing: AppSpacing.x1,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: <Widget>[
-                      Text(
-                        '${entry.title.year}',
-                        style: AppText.detailMeta,
-                      ),
-                      Text(
-                        entry.title.episodeLabel,
-                        style: AppText.detailMeta,
-                      ),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: <Widget>[
-                          const Icon(
-                            Icons.star_rounded,
-                            size: 14,
-                            color: AppColors.rating,
-                          ),
-                          const SizedBox(width: 2),
+                      for (int index = 0;
+                          index < _metaParts.length;
+                          index++) ...<Widget>[
+                        if (index > 0)
                           Text(
-                            entry.title.ratingLabel,
-                            style: AppText.detailMeta,
+                            '·',
+                            style: AppText.detailMeta.copyWith(
+                              color: palette.textTertiary,
+                            ),
                           ),
-                        ],
-                      ),
-                      Text(
-                        entry.title.status,
-                        style: AppText.detailMeta,
+                        Text(
+                          _metaParts[index],
+                          style: AppText.detailMeta,
+                        ),
+                      ],
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.x2,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: palette.surface2,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            const Icon(
+                              Icons.star_rounded,
+                              size: 13,
+                              color: AppColors.rating,
+                            ),
+                            const SizedBox(width: 3),
+                            Text(
+                              entry.title.ratingLabel,
+                              style: AppText.detailMeta.copyWith(
+                                color: palette.textPrimary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
@@ -681,27 +902,61 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
                     ],
                   ),
                   const SizedBox(height: AppSpacing.x4),
-                  Text(
-                    entry.title.synopsis,
-                    style: AppText.body,
-                  ),
-                  const SizedBox(height: AppSpacing.x4),
-                  _Actions(
-                    primaryLabel: widget.resumeProgress != null
-                        ? 'Resume'
-                        : (isReading ? 'Read' : 'Play'),
-                    primaryIcon: isReading
-                        ? Icons.menu_book_rounded
-                        : Icons.play_arrow_rounded,
-                    primaryLoading: _playWhenResolved || _sourceOpening,
-                    saved: saved,
-                    onPrimary: _openPrimary,
-                    onList: _toggleList,
-                    onDownload: _openDownload,
-                    likeButton: _LikeButton(
-                      titleId: entry.id,
-                      service: likes,
+                  FilledButton.icon(
+                    key: const ValueKey<String>('detail-primary'),
+                    onPressed: (_playWhenResolved || _sourceOpening)
+                        ? null
+                        : _openPrimary,
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(54),
+                      textStyle: AppText.button.copyWith(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius:
+                            BorderRadius.circular(AppRadius.pill),
+                      ),
                     ),
+                    icon: (_playWhenResolved || _sourceOpening)
+                        ? const SizedBox(
+                            width: AppSizes.iconMedium,
+                            height: AppSizes.iconMedium,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : Icon(
+                            isReading
+                                ? Icons.menu_book_rounded
+                                : Icons.play_arrow_rounded,
+                            size: 24,
+                          ),
+                    label: Text(
+                      (_playWhenResolved || _sourceOpening)
+                          ? 'Searching…'
+                          : widget.resumeProgress != null
+                              ? (isReading ? 'Continue reading' : 'Resume')
+                              : (isReading ? 'Read' : 'Play'),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.x2),
+                  FilledButton.icon(
+                    key: const ValueKey<String>('detail-download'),
+                    onPressed: _openDownload,
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(54),
+                      backgroundColor: palette.surface2,
+                      foregroundColor: palette.textPrimary,
+                      textStyle: AppText.button.copyWith(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius:
+                            BorderRadius.circular(AppRadius.pill),
+                      ),
+                    ),
+                    icon: const Icon(Icons.download_rounded, size: 24),
+                    label: const Text('Download'),
                   ),
                   if (widget.resumeProgress != null) ...<Widget>[
                     const SizedBox(height: AppSpacing.x2),
@@ -711,28 +966,67 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
                       style: AppText.caption.copyWith(color: palette.accent),
                     ),
                   ],
-                  if (!isReading && _autoResolve != null) ...<Widget>[
+                  if (_autoResolve != null) ...<Widget>[
                     const SizedBox(height: AppSpacing.x3),
                     AnimatedBuilder(
                       animation: _autoResolve!,
                       builder: (BuildContext context, Widget? child) {
-                        return SourceAutoResolveCard(
+                        return SourceMatchLine(
+                          kind: _resolveKind,
                           state: _autoResolve!.state,
+                          pinnedSource: _pinnedSource,
+                          onPickSource: _pickSource,
                           onRetry: () => unawaited(_autoResolve!.run()),
+                          onWrongTitle: _openWrongTitle,
                           onCancel: _autoResolve!.cancel,
                         );
                       },
                     ),
                   ],
-                  if (!isReading) ...<Widget>[
+                  if (entry.title.synopsis.trim().isNotEmpty) ...<Widget>[
                     const SizedBox(height: AppSpacing.x3),
-                    OutlinedButton.icon(
-                      key: const ValueKey<String>('detail-trailer'),
-                      onPressed: _openTrailer,
-                      icon: const Icon(Icons.movie_filter_outlined, size: 18),
-                      label: const Text('Trailer'),
+                    Text(
+                      entry.title.synopsis,
+                      maxLines: _synopsisExpanded ? null : 3,
+                      overflow: _synopsisExpanded
+                          ? TextOverflow.visible
+                          : TextOverflow.ellipsis,
+                      style: AppText.body.copyWith(height: 1.5),
+                    ),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: InkWell(
+                        key: const ValueKey<String>('detail-synopsis-more'),
+                        borderRadius: BorderRadius.circular(AppRadius.small),
+                        onTap: () => setState(
+                          () => _synopsisExpanded = !_synopsisExpanded,
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          child: Text(
+                            _synopsisExpanded ? 'Show less' : '...more',
+                            style: AppText.caption.copyWith(
+                              color: palette.accent,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
                   ],
+                  const SizedBox(height: AppSpacing.x2),
+                  _Actions(
+                    saved: saved,
+                    notifyOn: _notifyOn,
+                    onList: _toggleList,
+                    onNotify: _toggleNotify,
+                    onShare: _share,
+                    onWeb: _openWeb,
+                    likeButton: _LikeButton(
+                      titleId: entry.id,
+                      service: likes,
+                    ),
+                  ),
                   const SizedBox(height: AppSpacing.x3),
                   Row(
                     children: <Widget>[
@@ -827,6 +1121,8 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
                     },
                     seasonLoader: widget.seasonLoader,
                     onPlayMatched: _requestPlayFromList,
+                    onDownloadUnit: _downloadUnit,
+                    readerMatch: _autoResolve?.state.match,
                   ),
                   const SizedBox(height: AppSpacing.x6),
                 ],
@@ -841,62 +1137,74 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
 
 class _Actions extends StatelessWidget {
   const _Actions({
-    required this.primaryLabel,
-    required this.primaryIcon,
-    required this.primaryLoading,
     required this.saved,
-    required this.onPrimary,
+    required this.notifyOn,
     required this.onList,
-    required this.onDownload,
+    required this.onNotify,
+    required this.onShare,
+    required this.onWeb,
     required this.likeButton,
   });
 
-  final String primaryLabel;
-  final IconData primaryIcon;
-  final bool primaryLoading;
   final bool saved;
-  final VoidCallback onPrimary;
+  final bool notifyOn;
   final VoidCallback onList;
-  final VoidCallback onDownload;
+  final VoidCallback onNotify;
+  final VoidCallback onShare;
+  final VoidCallback onWeb;
   final Widget likeButton;
 
   @override
   Widget build(BuildContext context) {
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
+        Expanded(child: Center(child: likeButton)),
         Expanded(
-          child: FilledButton.icon(
-            key: const ValueKey<String>('detail-primary'),
-            onPressed: primaryLoading ? null : onPrimary,
-            style: FilledButton.styleFrom(
-              minimumSize: const Size(0, AppSizes.detailAction),
+          child: Center(
+            child: _ActionButton(
+              keyName: 'detail-notify',
+              icon: notifyOn
+                  ? Icons.notifications_active_rounded
+                  : Icons.notifications_none_rounded,
+              label: notifyOn ? 'Notified' : 'Notify',
+              active: notifyOn,
+              onTap: onNotify,
             ),
-            icon: primaryLoading
-                ? const SizedBox(
-                    width: AppSizes.iconMedium,
-                    height: AppSizes.iconMedium,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : Icon(primaryIcon, size: AppSizes.iconMedium),
-            label: Text(primaryLoading ? 'Searching…' : primaryLabel),
           ),
         ),
-        const SizedBox(width: AppSpacing.x2),
-        _ActionButton(
-          keyName: 'detail-list',
-          icon: saved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
-          label: saved ? 'Saved' : 'My List',
-          active: saved,
-          onTap: onList,
+        Expanded(
+          child: Center(
+            child: _ActionButton(
+              keyName: 'detail-list',
+              icon: saved
+                  ? Icons.bookmark_rounded
+                  : Icons.bookmark_border_rounded,
+              label: saved ? 'Saved' : 'My List',
+              active: saved,
+              onTap: onList,
+            ),
+          ),
         ),
-        const SizedBox(width: AppSpacing.x2),
-        likeButton,
-        const SizedBox(width: AppSpacing.x2),
-        _ActionButton(
-          keyName: 'detail-download',
-          icon: Icons.download_rounded,
-          label: 'Download',
-          onTap: onDownload,
+        Expanded(
+          child: Center(
+            child: _ActionButton(
+              keyName: 'detail-share',
+              icon: Icons.ios_share_rounded,
+              label: 'Share',
+              onTap: onShare,
+            ),
+          ),
+        ),
+        Expanded(
+          child: Center(
+            child: _ActionButton(
+              keyName: 'detail-web',
+              icon: Icons.public_rounded,
+              label: 'Web',
+              onTap: onWeb,
+            ),
+          ),
         ),
       ],
     );
@@ -923,24 +1231,41 @@ class _ActionButton extends StatelessWidget {
     final AppPalette palette = AppPalette.of(context);
     return Tooltip(
       message: label,
-      child: Material(
-        color:
-            active ? palette.accent.withValues(alpha: 0.16) : palette.surface2,
-        borderRadius: BorderRadius.circular(AppRadius.button),
-        child: InkWell(
-          key: ValueKey<String>(keyName),
-          borderRadius: BorderRadius.circular(AppRadius.button),
-          onTap: onTap,
-          child: SizedBox(
-            width: AppSizes.detailAction,
-            height: AppSizes.detailAction,
-            child: Icon(
-              icon,
-              size: AppSizes.iconMedium,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Material(
+            color: active
+                ? palette.accent.withValues(alpha: 0.16)
+                : palette.surface2,
+            borderRadius: BorderRadius.circular(AppRadius.button),
+            child: InkWell(
+              key: ValueKey<String>(keyName),
+              borderRadius: BorderRadius.circular(AppRadius.button),
+              onTap: onTap,
+              child: SizedBox(
+                width: 52,
+                height: 40,
+                child: Icon(
+                  icon,
+                  size: 21,
+                  color: active ? palette.accent : palette.textSecondary,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppText.caption.copyWith(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
               color: active ? palette.accent : palette.textSecondary,
             ),
           ),
-        ),
+        ],
       ),
     );
   }
@@ -1015,49 +1340,66 @@ class _LikeButtonState extends State<_LikeButton>
     final int? count = widget.service.likeCount(widget.titleId);
     return Tooltip(
       message: _liked ? 'Liked' : 'Like',
-      child: Material(
-        color:
-            _liked ? palette.accent.withValues(alpha: 0.16) : palette.surface2,
-        borderRadius: BorderRadius.circular(AppRadius.button),
-        child: InkWell(
-          key: const ValueKey<String>('detail-like'),
-          borderRadius: BorderRadius.circular(AppRadius.button),
-          onTap: _toggle,
-          child: SizedBox(
-            width: AppSizes.detailAction,
-            height: AppSizes.detailAction,
-            child: ScaleTransition(
-              scale: _scale,
-              child: Stack(
-                alignment: Alignment.center,
-                children: <Widget>[
-                  Align(
-                    alignment: const Alignment(0, -0.3),
-                    child: Icon(
-                      _liked
-                          ? Icons.favorite_rounded
-                          : Icons.favorite_border_rounded,
-                      size: AppSizes.iconMedium,
-                      color: _liked ? palette.accent : palette.textSecondary,
-                    ),
-                  ),
-                  if (count != null)
-                    Positioned(
-                      right: AppSpacing.x1,
-                      bottom: 0,
-                      child: Text(
-                        _compactCount(count),
-                        style: AppText.caption.copyWith(
-                          color: _liked ? palette.accent : palette.textTertiary,
-                          height: 1,
-                        ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Material(
+            color: _liked
+                ? palette.accent.withValues(alpha: 0.16)
+                : palette.surface2,
+            borderRadius: BorderRadius.circular(AppRadius.button),
+            child: InkWell(
+              key: const ValueKey<String>('detail-like'),
+              borderRadius: BorderRadius.circular(AppRadius.button),
+              onTap: _toggle,
+              child: SizedBox(
+                width: 52,
+                height: 40,
+                child: ScaleTransition(
+                  scale: _scale,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: <Widget>[
+                      Icon(
+                        _liked
+                            ? Icons.favorite_rounded
+                            : Icons.favorite_border_rounded,
+                        size: 21,
+                        color: _liked ? palette.accent : palette.textSecondary,
                       ),
-                    ),
-                ],
+                      if (count != null)
+                        Positioned(
+                          right: 5,
+                          bottom: 1,
+                          child: Text(
+                            _compactCount(count),
+                            style: AppText.caption.copyWith(
+                              color: _liked
+                                  ? palette.accent
+                                  : palette.textTertiary,
+                              fontSize: 9,
+                              height: 1,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
-        ),
+          const SizedBox(height: 6),
+          Text(
+            _liked ? 'Liked' : 'Like',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppText.caption.copyWith(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: _liked ? palette.accent : palette.textSecondary,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1088,32 +1430,34 @@ class _TabBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
     return SizedBox(
-      height: 40,
+      height: 38,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: labels.length,
         separatorBuilder: (BuildContext context, int index) =>
-            const SizedBox(width: AppSpacing.x4),
+            const SizedBox(width: AppSpacing.x2),
         itemBuilder: (BuildContext context, int index) {
           final bool active = index == selected;
           return InkWell(
             key: ValueKey<String>('detail-tab-$index'),
-            borderRadius: BorderRadius.circular(AppRadius.small),
+            borderRadius: BorderRadius.circular(999),
             onTap: () => onSelected(index),
-            child: Container(
+            child: AnimatedContainer(
+              duration: AppDurations.fast,
+              curve: Curves.easeOut,
               alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: 15),
               decoration: BoxDecoration(
-                border: Border(
-                  bottom: BorderSide(
-                    color: active ? palette.accent : AppColors.transparent,
-                    width: 2,
-                  ),
-                ),
+                color: active
+                    ? palette.accent.withValues(alpha: 0.16)
+                    : palette.surface2,
+                borderRadius: BorderRadius.circular(999),
               ),
               child: Text(
                 labels[index],
                 style: AppText.tabLabel.copyWith(
-                  color: active ? palette.accent : palette.textTertiary,
+                  color: active ? palette.accent : palette.textSecondary,
+                  fontWeight: active ? FontWeight.w700 : FontWeight.w600,
                 ),
               ),
             ),
@@ -1134,6 +1478,8 @@ class _TabBody extends StatelessWidget {
     required this.onRelated,
     this.seasonLoader,
     this.onPlayMatched,
+    this.onDownloadUnit,
+    this.readerMatch,
   });
 
   final int tab;
@@ -1147,6 +1493,8 @@ class _TabBody extends StatelessWidget {
 
   /// Returns true when Auto Resolve opened the title from an installed source.
   final Future<bool> Function(int unit, CatalogueEntry entry)? onPlayMatched;
+  final ValueChanged<int>? onDownloadUnit;
+  final SourceAutoMatch? readerMatch;
 
   @override
   Widget build(BuildContext context) {
@@ -1159,6 +1507,8 @@ class _TabBody extends StatelessWidget {
           onRelated: onRelated,
           seasonLoader: seasonLoader,
           onPlayMatched: onPlayMatched,
+          onDownloadUnit: onDownloadUnit,
+          readerMatch: readerMatch,
         );
       case 1:
         return _Cast(bundle: bundle, onPerson: onPerson);
@@ -1224,6 +1574,70 @@ String _humanRole(String value) {
   }
 }
 
+/// Zangetsu-style compact dropdown used for the Audio and Seasons pickers
+/// above the episode list. The label sits above a rounded surface pill so
+/// both controls line up on one row.
+class _MenuPill<T> extends StatelessWidget {
+  const _MenuPill({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.items,
+    required this.display,
+    required this.onChanged,
+  });
+
+  final String label;
+  final T value;
+  final List<T> items;
+  final String Function(T value) display;
+  final ValueChanged<T?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(label, style: AppText.overline),
+        const SizedBox(height: 4),
+        Container(
+          height: 42,
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x2),
+          decoration: BoxDecoration(
+            color: palette.surface2,
+            borderRadius: BorderRadius.circular(AppRadius.button),
+          ),
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<T>(
+              value: value,
+              isExpanded: true,
+              dropdownColor: palette.surface,
+              style: AppText.caption.copyWith(color: palette.textPrimary),
+              icon: Icon(
+                Icons.keyboard_arrow_down_rounded,
+                color: palette.textSecondary,
+              ),
+              items: <DropdownMenuItem<T>>[
+                for (final T item in items)
+                  DropdownMenuItem<T>(
+                    value: item,
+                    child: Text(
+                      display(item),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+              ],
+              onChanged: onChanged,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _Episodes extends StatefulWidget {
   const _Episodes({
     required this.entry,
@@ -1232,6 +1646,8 @@ class _Episodes extends StatefulWidget {
     required this.onRelated,
     this.seasonLoader,
     this.onPlayMatched,
+    this.onDownloadUnit,
+    this.readerMatch,
   });
 
   final CatalogueEntry entry;
@@ -1241,6 +1657,8 @@ class _Episodes extends StatefulWidget {
   final Future<TmdbSeasonDetails?> Function(String id, int seasonNumber)?
       seasonLoader;
   final Future<bool> Function(int unit, CatalogueEntry entry)? onPlayMatched;
+  final ValueChanged<int>? onDownloadUnit;
+  final SourceAutoMatch? readerMatch;
 
   @override
   State<_Episodes> createState() => _EpisodesState();
@@ -1334,7 +1752,15 @@ class _EpisodesState extends State<_Episodes> {
     final List<AniListStreamingEpisode> streaming =
         widget.bundle?.streamingEpisodes ?? const <AniListStreamingEpisode>[];
     final bool derived = streaming.isEmpty;
-    final int count = derived ? widget.entry.title.episodes : streaming.length;
+    // A matched Mihon source knows its real chapters. Prefer them over the
+    // AniList estimate so the list, names and reader all agree.
+    final List<ExtensionEpisode> sourceChapters = reading
+        ? (widget.readerMatch?.media?.episodes ?? const <ExtensionEpisode>[])
+        : const <ExtensionEpisode>[];
+    final bool fromSource = sourceChapters.isNotEmpty;
+    final int count = fromSource
+        ? sourceChapters.length
+        : (derived ? widget.entry.title.episodes : streaming.length);
     final int? mediaDuration = widget.bundle?.media.duration ??
         (widget.entry.title.durationMinutes > 0
             ? widget.entry.title.durationMinutes
@@ -1371,7 +1797,10 @@ class _EpisodesState extends State<_Episodes> {
         key: const ValueKey<String>('detail-episodes-empty'),
         icon: Icons.playlist_remove_rounded,
         title: 'No $label data yet',
-        message: 'The provider has not supplied a $label count for this title.',
+        message: reading
+            ? 'Install a Mihon manga extension in Sources and let Auto '
+                'Resolve match this title to load its chapter list.'
+            : 'The provider has not supplied a $label count for this title.',
       );
     }
 
@@ -1385,85 +1814,71 @@ class _EpisodesState extends State<_Episodes> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        if (seasons.isNotEmpty) ...<Widget>[
-          SizedBox(
-            height: 36,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              children: <Widget>[
-                ChoiceChip(
-                  key: const ValueKey<String>('detail-season-current'),
-                  label: const Text('Current'),
-                  selected: true,
-                  onSelected: (_) {},
-                ),
-                for (final AniListRelation relation in seasons) ...<Widget>[
-                  const SizedBox(width: AppSpacing.x2),
-                  ActionChip(
-                    key: ValueKey<String>(
-                      'detail-season-${relation.media.id}',
-                    ),
-                    label: Text(_relationLabel(relation.relationType)),
-                    onPressed: () =>
-                        widget.onRelated(_entryForAniList(relation.media)),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.x3),
-        ],
-        if (languages.isNotEmpty) ...<Widget>[
+        if (seasons.isNotEmpty || languages.isNotEmpty) ...<Widget>[
           Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: <Widget>[
-              Expanded(
-                child: Text(
-                  reading ? 'Translation' : 'Audio & subtitles',
-                  style: AppText.listSubtitle,
-                ),
-              ),
-              const SizedBox(width: AppSpacing.x2),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 150),
-                child: DropdownButton<String>(
-                  key: const ValueKey<String>('detail-language'),
-                  value: selectedLanguage,
-                  isDense: true,
-                  hint: Text(
-                    languages.first,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppText.caption.copyWith(color: palette.textPrimary),
+              if (languages.isNotEmpty)
+                Expanded(
+                  child: _MenuPill<String>(
+                    key: const ValueKey<String>('detail-language'),
+                    label: reading ? 'Translation' : 'Audio',
+                    value: selectedLanguage ?? languages.first,
+                    items: languages,
+                    display: (String value) => value,
+                    onChanged: (String? value) =>
+                        setState(() => _language = value),
                   ),
-                  underline: const SizedBox.shrink(),
-                  items: <DropdownMenuItem<String>>[
-                    for (final String language in languages)
-                      DropdownMenuItem<String>(
-                        value: language,
-                        child: Text(
-                          language,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppText.caption,
-                        ),
-                      ),
-                  ],
-                  onChanged: (String? value) =>
-                      setState(() => _language = value),
                 ),
-              ),
+              if (languages.isNotEmpty && seasons.isNotEmpty)
+                const SizedBox(width: AppSpacing.x3),
+              if (seasons.isNotEmpty)
+                Expanded(
+                  child: _MenuPill<String>(
+                    key: const ValueKey<String>('detail-seasons'),
+                    label: 'Seasons',
+                    value: 'current',
+                    items: <String>[
+                      'current',
+                      for (final AniListRelation relation in seasons)
+                        relation.media.id.toString(),
+                    ],
+                    display: (String value) {
+                      if (value == 'current') return 'Current';
+                      for (final AniListRelation relation in seasons) {
+                        if (relation.media.id.toString() == value) {
+                          return _relationLabel(relation.relationType);
+                        }
+                      }
+                      return value;
+                    },
+                    onChanged: (String? value) {
+                      if (value == null || value == 'current') return;
+                      for (final AniListRelation relation in seasons) {
+                        if (relation.media.id.toString() == value) {
+                          widget.onRelated(_entryForAniList(relation.media));
+                          return;
+                        }
+                      }
+                    },
+                  ),
+                ),
             ],
           ),
-          const SizedBox(height: AppSpacing.x2),
+          const SizedBox(height: AppSpacing.x3),
         ],
         Row(
           children: <Widget>[
             Expanded(
               child: Text(
-                derived
-                    ? 'Numbered from the known $label count (derived).'
-                    : 'Official episode listings from AniList. Play opens your '
-                        'installed sources.',
+                fromSource
+                    ? 'Chapters from '
+                        '${widget.readerMatch!.source.name}. Tap a chapter to '
+                        'read it from the source.'
+                    : derived
+                        ? 'Numbered from the known $label count (derived).'
+                        : 'Official episode listings from AniList. Play opens '
+                            'your installed sources.',
                 style: AppText.caption.copyWith(color: palette.textTertiary),
               ),
             ),
@@ -1503,33 +1918,47 @@ class _EpisodesState extends State<_Episodes> {
             key: ValueKey<String>('detail-unit-${index + 1}'),
             index: index + 1,
             label: label,
-            title: derived
-                ? '$label ${index + 1}'
-                : (streaming[index].title ?? '$label ${index + 1}'),
-            subtitle: _subtitleFor(
-              index: index,
-              label: label,
-              derived: derived,
-              reading: reading,
-              streaming: streaming,
-              mediaDuration: mediaDuration,
-              selectedLanguage: selectedLanguage,
-            ),
-            imageUrl: derived ? null : streaming[index].thumbnail,
+            title: fromSource
+                ? sourceChapters[index].name
+                : derived
+                    ? '$label ${index + 1}'
+                    : (streaming[index].title ?? '$label ${index + 1}'),
+            subtitle: fromSource
+                ? (sourceChapters[index].description ?? '$label ${index + 1}')
+                : _subtitleFor(
+                    index: index,
+                    label: label,
+                    derived: derived,
+                    reading: reading,
+                    streaming: streaming,
+                    mediaDuration: mediaDuration,
+                    selectedLanguage: selectedLanguage,
+                  ),
+            imageUrl: fromSource
+                ? null
+                : (derived ? null : streaming[index].thumbnail),
             progress: _progressFor(label, index + 1),
             expanded: _expanded == index + 1,
-            details: _detailsFor(
-              index: index,
-              label: label,
-              derived: derived,
-              reading: reading,
-              streaming: streaming,
-              mediaDuration: mediaDuration,
-            ),
+            details: fromSource
+                ? <String>[
+                    sourceChapters[index].description ?? '$label ${index + 1}',
+                    'Source · ${widget.readerMatch!.source.name}',
+                  ]
+                : _detailsFor(
+                    index: index,
+                    label: label,
+                    derived: derived,
+                    reading: reading,
+                    streaming: streaming,
+                    mediaDuration: mediaDuration,
+                  ),
             onExpand: () => setState(
               () => _expanded = _expanded == index + 1 ? null : index + 1,
             ),
             onTap: () => _openUnit(widget.entry, index + 1),
+            onDownload: widget.onDownloadUnit == null
+                ? null
+                : () => widget.onDownloadUnit!(index + 1),
           ),
         if (count > _visible)
           Center(
@@ -1559,11 +1988,50 @@ class _EpisodesState extends State<_Episodes> {
   /// CR-75: Movies & Series get metadata only from TMDB, while Play resolves
   /// the title through the installed source list. There is no local-file entry.
   Widget _buildTmdbMovie(TmdbTitleDetails tmdb, AppPalette palette) {
+    final List<String> meta = <String>[
+      if (tmdb.runtimeMinutes != null) '${tmdb.runtimeMinutes} min',
+      if ((tmdb.releaseDate ?? '').isNotEmpty) 'Released ${tmdb.releaseDate}',
+      if ((tmdb.certification ?? '').isNotEmpty) tmdb.certification!,
+      if ((tmdb.status ?? '').isNotEmpty) tmdb.status!,
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Text('Movie', style: AppText.railTitle),
-        const SizedBox(height: AppSpacing.x1),
+        Row(
+          children: <Widget>[
+            Expanded(child: Text('Movie', style: AppText.railTitle)),
+            if ((tmdb.mediaType ?? '').isNotEmpty)
+              MetaPill(label: tmdb.mediaType!, color: palette.accent),
+          ],
+        ),
+        if ((tmdb.tagline ?? '').trim().isNotEmpty) ...<Widget>[
+          const SizedBox(height: AppSpacing.x1),
+          Text(
+            tmdb.tagline!,
+            style: AppText.caption.copyWith(
+              color: palette.textSecondary,
+              fontStyle: FontStyle.italic,
+            ),
+          ),
+        ],
+        if (meta.isNotEmpty) ...<Widget>[
+          const SizedBox(height: AppSpacing.x2),
+          Wrap(
+            spacing: AppSpacing.x2,
+            runSpacing: AppSpacing.x1,
+            children: <Widget>[
+              for (final String value in meta) MetaPill(label: value),
+            ],
+          ),
+        ],
+        if ((tmdb.overview ?? '').trim().isNotEmpty) ...<Widget>[
+          const SizedBox(height: AppSpacing.x3),
+          Text(
+            tmdb.overview!,
+            style: AppText.body.copyWith(height: 1.5),
+          ),
+        ],
+        const SizedBox(height: AppSpacing.x2),
         Text(
           'Play asks your installed sources for this movie. TMDB supplies '
           'metadata and artwork only; it never streams.',
@@ -1742,8 +2210,12 @@ class _EpisodesState extends State<_Episodes> {
                     ? null
                     : episodes[index].episodeNumber,
               ),
-              onTap: () => _openUnit(
-                  widget.entry, episodes[index].episodeNumber),
+              onTap: () =>
+                  _openUnit(widget.entry, episodes[index].episodeNumber),
+              onDownload: widget.onDownloadUnit == null
+                  ? null
+                  : () => widget
+                      .onDownloadUnit!(episodes[index].episodeNumber),
             ),
           if (episodes.length > _visible)
             Center(
@@ -1865,7 +2337,11 @@ class _EpisodesState extends State<_Episodes> {
       Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) => entry.contentType == ContentType.manga
-              ? MangaReaderScreen(entry: entry, chapter: unit)
+              ? MangaReaderScreen(
+                  entry: entry,
+                  chapter: unit,
+                  sourceMatch: widget.readerMatch,
+                )
               : NovelReaderScreen(entry: entry, chapter: unit),
         ),
       );
@@ -1897,6 +2373,7 @@ class _UnitCard extends StatelessWidget {
     required this.details,
     required this.onExpand,
     required this.onTap,
+    this.onDownload,
     this.description,
   });
 
@@ -1910,6 +2387,7 @@ class _UnitCard extends StatelessWidget {
   final List<String> details;
   final VoidCallback onExpand;
   final VoidCallback? onTap;
+  final VoidCallback? onDownload;
 
   /// CR-75: an always-visible synopsis for TMDB episodes. Existing AniList
   /// cards leave it null and keep their current layout.
@@ -2017,6 +2495,18 @@ class _UnitCard extends StatelessWidget {
                         color: palette.textTertiary,
                       ),
                     ),
+                    if (onDownload != null)
+                      IconButton(
+                        key: ValueKey<String>('detail-unit-$index-download'),
+                        tooltip: 'Download $label $index',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: onDownload,
+                        icon: Icon(
+                          Icons.download_rounded,
+                          size: AppSizes.iconSmall,
+                          color: palette.textSecondary,
+                        ),
+                      ),
                     if (onTap != null)
                       Icon(
                         label == 'Episode'
@@ -2108,7 +2598,6 @@ class _CastState extends State<_Cast> {
             .toList(growable: false);
     final List<AniListStaff> staff =
         widget.bundle?.staff ?? const <AniListStaff>[];
-    final int shown = visible.length > 8 ? 8 : visible.length;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2143,12 +2632,6 @@ class _CastState extends State<_Cast> {
                       (value == null || value.isEmpty) ? null : value,
                 ),
               ),
-            if (cast.length > 8)
-              TextButton(
-                key: const ValueKey<String>('detail-cast-see-all'),
-                onPressed: () => _showAllCast(cast),
-                child: const Text('See all'),
-              ),
           ],
         ),
         if (visible.isEmpty)
@@ -2163,8 +2646,9 @@ class _CastState extends State<_Cast> {
           SizedBox(
             height: 236,
             child: ListView.separated(
+              key: const ValueKey<String>('detail-cast-rail'),
               scrollDirection: Axis.horizontal,
-              itemCount: shown,
+              itemCount: visible.length,
               separatorBuilder: (BuildContext context, int index) =>
                   const SizedBox(width: AppSpacing.x3),
               itemBuilder: (BuildContext context, int index) =>
@@ -2262,57 +2746,6 @@ class _CastState extends State<_Cast> {
             ),
         ],
       ),
-    );
-  }
-
-  Future<void> _showAllCast(List<AniListCharacter> cast) async {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (BuildContext context) {
-        final AppPalette palette = AppPalette.of(context);
-        return SafeArea(
-          key: const ValueKey<String>('detail-cast-all-sheet'),
-          child: SizedBox(
-            height: MediaQuery.sizeOf(context).height * 0.78,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.x4,
-                  ),
-                  child: Text('All cast · ${cast.length}',
-                      style: AppText.railTitle),
-                ),
-                const SizedBox(height: AppSpacing.x3),
-                Expanded(
-                  child: GridView.builder(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.x4,
-                    ),
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 2,
-                      mainAxisSpacing: AppSpacing.x4,
-                      crossAxisSpacing: AppSpacing.x3,
-                      childAspectRatio: 0.54,
-                    ),
-                    itemCount: cast.length,
-                    itemBuilder: (BuildContext context, int index) => _castCard(
-                      cast[index],
-                      palette,
-                      null,
-                      width: double.infinity,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
     );
   }
 

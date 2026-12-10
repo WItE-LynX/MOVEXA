@@ -50,7 +50,7 @@ void main() {
     );
   });
 
-  testWidgets('CR-12 both readers restore portrait when disposed',
+  testWidgets('CR-12 both readers open portrait and restore portrait on exit',
       (WidgetTester tester) async {
     usePhoneSize(tester);
     final AppSettingsController settings = await testSettings();
@@ -61,7 +61,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey<String>('manga-reader')), findsOneWidget);
     expect(find.byType(FullscreenLandscape), findsOneWidget);
-    expect(_hasOrientations(calls, 'landscape'), isTrue);
+    expect(_hasOrientations(calls, 'portrait'), isTrue);
+    expect(_hasOrientations(calls, 'landscape'), isFalse);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
@@ -73,6 +74,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey<String>('novel-reader')), findsOneWidget);
     expect(find.byType(FullscreenLandscape), findsOneWidget);
+    expect(_hasOrientations(calls, 'portrait'), isTrue);
+    expect(_hasOrientations(calls, 'landscape'), isFalse);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    expect(_hasOrientations(calls, 'portrait'), isTrue);
+  });
+
+  testWidgets('CR-12 reader rotation modes switch the device axis',
+      (WidgetTester tester) async {
+    usePhoneSize(tester);
+    final AppSettingsController settings = await testSettings();
+    final List<MethodCall> calls = _recordSystemChrome(tester);
+    settings.setPrefString('reader.manga.orientation', 'Landscape');
+    settings.setPrefString('reader.novel.orientation', 'Landscape');
+
+    final CatalogueEntry manga = MockCatalogue.entryFor('ink-and-iron')!;
+    await tester.pumpWidget(testApp(MangaReaderScreen(entry: manga), settings));
+    await tester.pumpAndSettle();
+    expect(_hasOrientations(calls, 'landscape'), isTrue);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    calls.clear();
+
+    final CatalogueEntry novel = MockCatalogue.entryFor('ashes-of-aether')!;
+    await tester.pumpWidget(testApp(NovelReaderScreen(entry: novel), settings));
+    await tester.pumpAndSettle();
     expect(_hasOrientations(calls, 'landscape'), isTrue);
 
     await tester.pumpWidget(const SizedBox.shrink());

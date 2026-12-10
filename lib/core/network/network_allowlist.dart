@@ -1,8 +1,13 @@
 /// The single network allowlist for MOVEXA (Batch A3 CR-48, Batch A6 CR-73).
 ///
-/// Nothing else in the app may construct a URL or an HTTP client. The list is
-/// deliberately small: AniList metadata, TMDB metadata/images, their image
-/// hosts and the official YouTube embed hosts. HTTPS only, default port only.
+/// Nothing else in the app may construct a metadata, artwork or playback URL.
+/// The list is deliberately small: AniList metadata, TMDB metadata/images,
+/// their image hosts and the official YouTube embed hosts. HTTPS only, default
+/// port only.
+///
+/// Source-repository manifests are a separate, user-supplied surface handled by
+/// `SourceLibrary`. [repositoryHosts] only records the hosts of the suggested
+/// defaults; they are not accepted by [isAllowed].
 class NetworkAllowlist {
   const NetworkAllowlist._();
 
@@ -14,6 +19,12 @@ class NetworkAllowlist {
     'www.youtube.com',
   ];
   static const String youtubeImageHost = 'i.ytimg.com';
+
+  /// Public repository index hosts used by the suggested Mihon/LNReader
+  /// defaults. The user can edit or replace these URLs before adding a repo.
+  static const Set<String> repositoryHosts = <String>{
+    'raw.githubusercontent.com',
+  };
 
   /// AniList serves images from several subdomains; accepting the parent
   /// domain keeps the list stable while still rejecting lookalike hosts.

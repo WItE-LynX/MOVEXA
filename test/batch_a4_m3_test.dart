@@ -34,6 +34,9 @@ const Map<ContentType, List<String>> _expectedTitles =
     'Top Rated',
     'Coming Soon',
     'Recommended For You',
+    'Anime Movies',
+    'Romance Anime',
+    'Sports Anime',
   ],
   ContentType.manga: <String>[
     'Latest Chapters',
@@ -45,6 +48,9 @@ const Map<ContentType, List<String>> _expectedTitles =
     'Completed Series',
     'Coming Soon',
     'Recommended For You',
+    'Action Manga',
+    'Romance Manga',
+    'Fantasy Manga',
   ],
   ContentType.novel: <String>[
     'Latest Chapters',
@@ -56,11 +62,13 @@ const Map<ContentType, List<String>> _expectedTitles =
     'Completed Novels',
     'Coming Soon',
     'Recommended For You',
+    'Romance Novels',
+    'Fantasy Novels',
   ],
 };
 
 void main() {
-  test('CR-57/58 exact nine rails and chip labels', () {
+  test('CR-57/58 rail catalogue titles and chip labels', () {
     for (final ContentType type in ContentType.values) {
       final List<RailDefinition> rails = homeRailsFor(type);
       expect(
@@ -68,7 +76,10 @@ void main() {
         _expectedTitles[type],
         reason: type.name,
       );
-      expect(rails.map((RailDefinition rail) => rail.id).toSet().length, 9);
+      expect(
+        rails.map((RailDefinition rail) => rail.id).toSet().length,
+        rails.length,
+      );
     }
     expect(
       homeRailsFor(ContentType.movieTv)

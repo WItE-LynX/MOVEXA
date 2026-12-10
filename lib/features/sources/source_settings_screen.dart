@@ -165,11 +165,11 @@ class _SourceSettingsScreenState extends State<SourceSettingsScreen> {
           InfoBanner(
             message: library.autoUpdateExtensions
                 ? 'Auto-update is on. Repository manifests are refreshed when '
-                    'an ecosystem opens. Installed CloudStream extensions run '
-                    'locally inside MOVEXA.'
+                    'an ecosystem opens. Installed CloudStream and Mihon '
+                    'extensions run locally inside MOVEXA.'
                 : 'Repository manifests are fetched to list sources. A '
-                    'CloudStream extension is downloaded and run locally only '
-                    'after you install it.',
+                    'CloudStream or Mihon extension is downloaded and run '
+                    'locally only after you install it.',
           ),
           const SizedBox(height: AppSpacing.x2),
           Text(

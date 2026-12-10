@@ -129,7 +129,10 @@ void main() {
     await tester.tap(find.text('Reset'));
     await tester.pumpAndSettle();
 
-    expect(settings.getPref<String>('player.orientation', 'Auto'), 'Auto');
+    expect(
+      settings.getPref<String>('player.orientation', 'Landscape'),
+      'Landscape',
+    );
     expect(settings.getPref<String>('player.seekStep', '10 s'), '10 s');
     expect(settings.getPref<bool>('player.lock', false), isFalse);
 
@@ -137,7 +140,10 @@ void main() {
     final AppSettingsController restored = AppSettingsController(
       await SharedPreferences.getInstance(),
     );
-    expect(restored.getPref<String>('player.orientation', 'Auto'), 'Auto');
+    expect(
+      restored.getPref<String>('player.orientation', 'Landscape'),
+      'Landscape',
+    );
 
     await tester.pumpWidget(const SizedBox.shrink());
   });

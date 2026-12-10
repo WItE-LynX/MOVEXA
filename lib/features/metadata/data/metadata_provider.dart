@@ -72,3 +72,16 @@ abstract class MetadataProvider {
   /// The fictional Movies & Series group never leaves the local catalogue.
   bool get supportsMoviesAndSeries;
 }
+
+/// Optional provider capability for Schedule. Providers that cannot answer
+/// simply do not implement it, so no fake method is needed on TMDB or test
+/// doubles.
+abstract class AiringScheduleProvider {
+  Future<List<AiringScheduleSlot>> airingSchedule({
+    DateTime? since,
+    DateTime? until,
+    int page = 1,
+    int perPage = 50,
+    bool kidsMode = false,
+  });
+}

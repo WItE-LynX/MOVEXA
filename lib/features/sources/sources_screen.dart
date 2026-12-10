@@ -5,13 +5,18 @@ import '../../core/navigation/app_route.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/app_sheet.dart';
+import 'ecosystem_sources_screen.dart';
+import 'source_browse_screen.dart';
+import 'source_library.dart';
+import 'source_models.dart';
+import 'source_widgets.dart';
+import 'stremio_addons_screen.dart';
 
 /// S16 - Sources (CR-72).
 ///
-/// The tab is a visual shell for the user's own source library. No
-/// repository, provider, extension or network catalogue is bundled, so the
-/// pinned list is intentionally empty until the user adds a source in a
-/// future build. Streaming, Manga and Novel share the same local shelf.
+/// The tab is the device's installed source shelf. Every installed extension is
+/// grouped under the provider (ecosystem) it came from, with the provider name
+/// the extension registered, its version, language and the per-source switch.
 class SourcesScreen extends StatefulWidget {
   const SourcesScreen({super.key, this.isTab = false});
 
@@ -31,6 +36,13 @@ class _SourcesScreenState extends State<SourcesScreen> {
   SourceShelfKind _kind = SourceShelfKind.streaming;
   _SourceFilter _filter = _SourceFilter.all;
   String _query = '';
+  late SourceLibrary _library;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _library = SourceLibrary(AppSettingsScope.of(context));
+  }
 
   @override
   void dispose() {
@@ -51,7 +63,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
               key: ValueKey<String>('sources-filter-${filter.name}'),
               contentPadding: EdgeInsets.zero,
               title: Text(
-                filter == _SourceFilter.all ? 'All sources' : 'Pinned only',
+                filter == _SourceFilter.all ? 'All sources' : 'Enabled only',
               ),
               trailing: _filter == filter
                   ? Icon(
@@ -69,12 +81,87 @@ class _SourcesScreenState extends State<SourcesScreen> {
     );
   }
 
+  SourceKind get _kindOf => SourceKind.values.byName(_kind.name);
+
+  /// Installed extensions of the selected shelf, grouped by the provider they
+  /// came from. Custom repositories are included through [SourceLibrary].
+  List<_ProviderGroup> _groups() {
+    final String query = _query.trim().toLowerCase();
+    final List<_ProviderGroup> groups = <_ProviderGroup>[];
+    for (final SourceEcosystem ecosystem in kSourceEcosystems) {
+      final List<_InstalledSource> installed = <_InstalledSource>[];
+      for (final SourceRepo repo in _library.reposFor(ecosystem)) {
+        for (final SourceEntry source in repo.sources) {
+          if (!_library.sourceInstalled(source)) continue;
+          if (source.kind != _kindOf) continue;
+          if (_filter == _SourceFilter.pinned &&
+              !_library.sourceEnabled(source)) {
+            continue;
+          }
+          if (query.isNotEmpty &&
+              !source.name.toLowerCase().contains(query) &&
+              !(source.internalName ?? '').toLowerCase().contains(query) &&
+              !(source.description ?? '').toLowerCase().contains(query) &&
+              !_library
+                  .extensionProvider(source)
+                  .toLowerCase()
+                  .contains(query) &&
+              !repo.name.toLowerCase().contains(query)) {
+            continue;
+          }
+          installed.add(_InstalledSource(source: source, repo: repo));
+        }
+      }
+      if (installed.isNotEmpty) {
+        groups.add(_ProviderGroup(ecosystem: ecosystem, sources: installed));
+      }
+    }
+    return groups;
+  }
+
+  void _openProvider(_ProviderGroup group) {
+    final SourceEcosystem ecosystem = group.ecosystem;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        settings: RouteSettings(name: 'source-ecosystem-${ecosystem.id}'),
+        builder: (_) => ecosystem.addonStyle
+            ? StremioAddonsScreen(ecosystemId: ecosystem.id)
+            : EcosystemSourcesScreen(ecosystemId: ecosystem.id),
+      ),
+    );
+  }
+
+  void _openSource(SourceEntry source) {
+    final String? path = _library.extensionPath(source);
+    if (source.kind == SourceKind.streaming &&
+        path != null &&
+        path.isNotEmpty) {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => SourceBrowseScreen(source: source),
+        ),
+      );
+      return;
+    }
+    showSourcePrefsSheet(context, library: _library, source: source);
+  }
+
+  void _toggleSource(SourceEntry source, bool value) {
+    setState(() => _library.setSourceEnabled(source, value));
+  }
+
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
     final AppSettingsController? settings = AppSettingsScope.maybeOf(context);
     final bool reduceMotion = settings?.motionDisabled ?? false;
     final Duration duration = reduceMotion ? Duration.zero : AppDurations.fast;
+    final List<_ProviderGroup> groups = _groups();
+    final int total = groups.fold<int>(
+      0,
+      (int sum, _ProviderGroup group) => sum + group.sources.length,
+    );
+    final bool hasInstalled = total > 0;
 
     return Scaffold(
       key: const ValueKey<String>('sources-screen'),
@@ -120,8 +207,8 @@ class _SourcesScreenState extends State<SourcesScreen> {
                       key: const ValueKey<String>('sources-settings-button'),
                       icon: Icons.settings_outlined,
                       tooltip: 'Source settings',
-                      onTap: () =>
-                          AppNavigator.push(context, AppRoute.s25SourceSettings),
+                      onTap: () => AppNavigator.push(
+                          context, AppRoute.s25SourceSettings),
                     ),
                   ],
                 ),
@@ -216,15 +303,16 @@ class _SourcesScreenState extends State<SourcesScreen> {
                 child: Row(
                   children: <Widget>[
                     Text(
-                      'PINNED',
-                      key: const ValueKey<String>('sources-pinned-header'),
+                      'INSTALLED',
+                      key: const ValueKey<String>('sources-installed-header'),
                       style: AppText.sectionOverline.copyWith(
                         color: palette.textTertiary,
                       ),
                     ),
                     const Spacer(),
                     Text(
-                      '0 sources',
+                      '$total ${total == 1 ? 'source' : 'sources'}',
+                      key: const ValueKey<String>('sources-count'),
                       style: AppText.caption.copyWith(
                         color: palette.textTertiary,
                       ),
@@ -233,19 +321,278 @@ class _SourcesScreenState extends State<SourcesScreen> {
                 ),
               ),
             ),
-            SliverFillRemaining(
-              hasScrollBody: false,
-              child: Padding(
+            if (!hasInstalled)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.pageInset,
+                    AppSpacing.x4,
+                    AppSpacing.pageInset,
+                    AppSizes.shellBottomInset,
+                  ),
+                  child: _EmptyShelf(
+                    query: _query,
+                    filter: _filter,
+                  ),
+                ),
+              )
+            else ...<Widget>[
+              SliverPadding(
                 padding: const EdgeInsets.fromLTRB(
                   AppSpacing.pageInset,
                   AppSpacing.x4,
                   AppSpacing.pageInset,
-                  AppSizes.shellBottomInset,
+                  0,
                 ),
-                child: _EmptyShelf(
-                  query: _query,
-                  filter: _filter,
+                sliver: SliverList.builder(
+                  itemCount: groups.length,
+                  itemBuilder: (BuildContext context, int index) {
+                    final _ProviderGroup group = groups[index];
+                    return _ProviderGroupCard(
+                      key: ValueKey<String>(
+                        'sources-provider-${group.ecosystem.id}',
+                      ),
+                      group: group,
+                      library: _library,
+                      onOpenProvider: () => _openProvider(group),
+                      onOpenSource: _openSource,
+                      onToggle: _toggleSource,
+                    );
+                  },
                 ),
+              ),
+              const SliverToBoxAdapter(
+                child: SizedBox(height: AppSizes.shellBottomInset),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ProviderGroup {
+  const _ProviderGroup({required this.ecosystem, required this.sources});
+
+  final SourceEcosystem ecosystem;
+  final List<_InstalledSource> sources;
+}
+
+class _InstalledSource {
+  const _InstalledSource({required this.source, required this.repo});
+
+  final SourceEntry source;
+  final SourceRepo repo;
+}
+
+class _ProviderGroupCard extends StatelessWidget {
+  const _ProviderGroupCard({
+    super.key,
+    required this.group,
+    required this.library,
+    required this.onOpenProvider,
+    required this.onOpenSource,
+    required this.onToggle,
+  });
+
+  final _ProviderGroup group;
+  final SourceLibrary library;
+  final VoidCallback onOpenProvider;
+  final ValueChanged<SourceEntry> onOpenSource;
+  final void Function(SourceEntry source, bool value) onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    final SourceEcosystem ecosystem = group.ecosystem;
+    return Container(
+      margin: const EdgeInsets.only(bottom: AppSpacing.x3),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(color: palette.divider),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: <Widget>[
+          InkWell(
+            onTap: onOpenProvider,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.x4,
+                AppSpacing.x3,
+                AppSpacing.x2,
+                AppSpacing.x3,
+              ),
+              child: Row(
+                children: <Widget>[
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: palette.surface2,
+                      borderRadius: BorderRadius.circular(AppRadius.small),
+                    ),
+                    child: Icon(
+                      ecosystem.icon,
+                      size: 21,
+                      color: palette.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.x3),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          ecosystem.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.rowTitle.copyWith(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 1),
+                        Text(
+                          '${group.sources.length} installed · '
+                          '${ecosystem.description}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.caption.copyWith(
+                            color: palette.textTertiary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: 22,
+                    color: palette.textTertiary,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Divider(height: 1, color: palette.divider),
+          for (int index = 0;
+              index < group.sources.length;
+              index++) ...<Widget>[
+            if (index > 0)
+              Divider(
+                height: 1,
+                indent: 64,
+                endIndent: AppSpacing.x4,
+                color: palette.divider,
+              ),
+            _InstalledSourceRow(
+              installed: group.sources[index],
+              library: library,
+              onOpen: () => onOpenSource(group.sources[index].source),
+              onToggle: (bool value) =>
+                  onToggle(group.sources[index].source, value),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _InstalledSourceRow extends StatelessWidget {
+  const _InstalledSourceRow({
+    required this.installed,
+    required this.library,
+    required this.onOpen,
+    required this.onToggle,
+  });
+
+  final _InstalledSource installed;
+  final SourceLibrary library;
+  final VoidCallback onOpen;
+  final ValueChanged<bool> onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    final SourceEntry source = installed.source;
+    final bool enabled = library.sourceEnabled(source);
+    final String provider = library.extensionProvider(source);
+    final bool needsSetup = source.kind == SourceKind.streaming &&
+        (library.extensionPath(source) ?? '').isEmpty;
+    final String version = library.sourceVersion(source);
+    final List<String> meta = <String>[
+      if (provider.isNotEmpty && provider != source.name) provider,
+      installed.repo.name,
+      source.kindLabel,
+      version.startsWith('v') ? version : 'v$version',
+      if (source.language.trim().isNotEmpty) source.language.toUpperCase(),
+    ];
+
+    return InkWell(
+      key: ValueKey<String>('sources-installed-${source.id}'),
+      onTap: onOpen,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.x4,
+          AppSpacing.x3,
+          AppSpacing.x2,
+          AppSpacing.x3,
+        ),
+        child: Row(
+          children: <Widget>[
+            SourceAvatar(
+              name: source.name,
+              size: 38,
+              icon: source.preview ? Icons.science_outlined : null,
+              iconUrl: source.iconUrl,
+            ),
+            const SizedBox(width: AppSpacing.x3),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      Flexible(
+                        child: Text(
+                          source.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.rowTitle,
+                        ),
+                      ),
+                      if (needsSetup) ...<Widget>[
+                        const SizedBox(width: AppSpacing.x2),
+                        SourcePill(label: 'Setup', color: palette.warning),
+                      ] else if (!enabled) ...<Widget>[
+                        const SizedBox(width: AppSpacing.x2),
+                        SourcePill(label: 'Off', color: palette.textTertiary),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 1),
+                  Text(
+                    meta.join(' · '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.caption.copyWith(
+                      color: palette.textTertiary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: AppSpacing.x1),
+            Transform.scale(
+              scale: 0.76,
+              child: Switch(
+                key: ValueKey<String>('sources-installed-toggle-${source.id}'),
+                value: enabled,
+                onChanged: onToggle,
               ),
             ),
           ],
@@ -363,11 +710,13 @@ class _EmptyShelf extends StatelessWidget {
     final String title = searching
         ? 'No matching sources'
         : filter == _SourceFilter.pinned
-            ? 'No pinned sources'
-            : 'No sources yet';
+            ? 'No enabled sources'
+            : 'No sources installed';
     final String message = searching
         ? 'Try a different search.'
-        : 'More ways to add your own sources are coming.';
+        : filter == _SourceFilter.pinned
+            ? 'Turn a source back on and it will appear here again.'
+            : 'Install an extension from Providers and it will appear here.';
 
     return Center(
       key: const ValueKey<String>('sources-empty'),
@@ -401,6 +750,16 @@ class _EmptyShelf extends StatelessWidget {
             textAlign: TextAlign.center,
             style: AppText.body.copyWith(color: palette.textSecondary),
           ),
+          if (!searching) ...<Widget>[
+            const SizedBox(height: AppSpacing.x4),
+            FilledButton.tonalIcon(
+              key: const ValueKey<String>('sources-open-providers'),
+              onPressed: () =>
+                  AppNavigator.push(context, AppRoute.s15ProvidersHub),
+              icon: const Icon(Icons.add_rounded, size: 18),
+              label: const Text('Open Providers'),
+            ),
+          ],
         ],
       ),
     );

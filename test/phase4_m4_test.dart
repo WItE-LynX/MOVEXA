@@ -200,7 +200,11 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const ValueKey<String>('detail-list')));
+    final Finder listAction =
+        find.byKey(const ValueKey<String>('detail-list'));
+    await tester.ensureVisible(listAction);
+    await tester.pumpAndSettle();
+    await tester.tap(listAction);
     await tester.pumpAndSettle();
     final Finder newList = find.byKey(const ValueKey<String>('save-new-list'));
     await tester.ensureVisible(newList);

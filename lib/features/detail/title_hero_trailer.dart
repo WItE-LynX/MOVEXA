@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../../core/network/artwork_cache.dart';
+import '../../core/network/hero_artwork.dart';
 import '../../core/network/network_allowlist.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
@@ -12,7 +12,7 @@ import '../metadata/data/metadata_service.dart';
 import 'hero_trailer_policy.dart';
 import 'trailer_embed.dart';
 
-/// CR-50: the title hero. Shows the poster or banner for five seconds, then
+/// CR-50: the title hero. Shows the poster or banner for three seconds, then
 /// hands the same rectangle to the official muted YouTube embed when the
 /// autoplay policy allows. Every failure path leaves the poster in place.
 class TitleHeroTrailer extends StatefulWidget {
@@ -38,7 +38,7 @@ class TitleHeroTrailer extends StatefulWidget {
   @visibleForTesting
   final HeroTrailerMode? modeOverride;
 
-  /// Test seam for the five-second hand-off. Production uses the official
+  /// Test seam for the three-second hand-off. Production uses the official
   /// embed; tests substitute a plain widget and drive [onReady] themselves.
   @visibleForTesting
   final Widget Function(
@@ -54,7 +54,7 @@ class TitleHeroTrailer extends StatefulWidget {
 
 class _TitleHeroTrailerState extends State<TitleHeroTrailer>
     with WidgetsBindingObserver {
-  static const Duration _posterHold = Duration(seconds: 5);
+  static const Duration _posterHold = Duration(seconds: 3);
 
   HeroTrailerMode _mode = HeroTrailerMode.none;
   bool _resolved = false;
@@ -180,11 +180,10 @@ class _TitleHeroTrailerState extends State<TitleHeroTrailer>
   @override
   void didUpdateWidget(TitleHeroTrailer oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final bool trailerChanged =
-        oldWidget.entry.title.trailerId != widget.entry.title.trailerId ||
-            oldWidget.entry.title.adultRated != widget.entry.title.adultRated ||
-            oldWidget.entry.title.providerAdult !=
-                widget.entry.title.providerAdult;
+    final bool trailerChanged = oldWidget.entry.title.trailerId !=
+            widget.entry.title.trailerId ||
+        oldWidget.entry.title.adultRated != widget.entry.title.adultRated ||
+        oldWidget.entry.title.providerAdult != widget.entry.title.providerAdult;
     if (trailerChanged) {
       _holdTimer?.cancel();
       _failTimer?.cancel();
@@ -223,19 +222,25 @@ class _TitleHeroTrailerState extends State<TitleHeroTrailer>
     final bool showPlayButton = hasTrailer && !_started;
     final bool loading = _started && !_ready;
     final String? trailerId = widget.entry.title.trailerId;
-    // CR-63(c): the hero is full-bleed, so its decode target is the screen
-    // width at the device pixel ratio, not a fixed 1080 px bitmap.
-    final int heroCacheWidth = ArtworkCache.decodeWidth(
-      context,
-      MediaQuery.sizeOf(context).width,
-    );
+    // CR-77: the same Zangetsu-style decode as the Home hero. TMDB artwork is
+    // upgraded to the `original` file and bounded by both edges, so the detail
+    // hero is sharp without decoding a 4K bitmap for a 320 dp slot.
+    final int heroCacheWidth = HeroArtwork.decodeWidth(context);
+    final int heroCacheHeight =
+        HeroArtwork.decodeHeight(context, AppSizes.detailHeroHeight);
 
     Widget artwork = Artwork(
       artIndex: widget.entry.title.artIndex,
       seed: widget.entry.title.title,
       asset: widget.entry.title.artAsset,
-      imageUrl: widget.entry.title.bannerUrl ?? widget.entry.title.posterUrl,
+      imageUrl: HeroArtwork.resolved(
+        banner: widget.entry.title.bannerUrl,
+        poster: widget.entry.title.posterUrl,
+      ),
       imageCacheWidth: heroCacheWidth,
+      imageCacheHeight: heroCacheHeight,
+      imageResizePolicy: ResizeImagePolicy.fit,
+      imageAlignment: Alignment.topCenter,
       glyphSize: AppSizes.heroGlyph,
       glyphOpacity: 0.10,
       glyphAlignment: Alignment.topRight,

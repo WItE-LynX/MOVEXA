@@ -4,7 +4,7 @@ import '../../../core/settings/app_settings.dart';
 ///
 /// `none` means there is no usable trailer id, so the hero is a polished
 /// poster. `posterWithPlay` keeps the poster and adds a glass play button for
-/// a deliberate tap. `autoplay` starts the muted embed after five seconds.
+/// a deliberate tap. `autoplay` starts the muted embed after three seconds.
 enum HeroTrailerMode { none, posterWithPlay, autoplay }
 
 /// YouTube ids are 11 characters of `A-Z a-z 0-9 _ -`. Anything else is

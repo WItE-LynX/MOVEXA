@@ -7,6 +7,7 @@ import '../../../core/diagnostics/tmdb_diagnostics.dart';
 import '../../home/models/home_models.dart';
 import 'anilist_models.dart';
 import 'metadata_provider.dart';
+import 'title_artwork.dart';
 import 'tmdb_client.dart';
 import 'tmdb_config.dart';
 import 'tmdb_mapping.dart';
@@ -18,7 +19,7 @@ import 'tmdb_queries.dart';
 /// It never returns streams, watch-provider data or user data. Kids Mode
 /// applies a conservative certification/genre gate and unknown certification
 /// is hidden.
-class TmdbProvider implements MetadataProvider {
+class TmdbProvider implements MetadataProvider, TitleArtworkProvider {
   TmdbProvider(this.client, {DateTime Function()? clock})
       : _clock = clock ?? DateTime.now;
 
@@ -128,9 +129,8 @@ class TmdbProvider implements MetadataProvider {
     final DateTime now = _clock();
     final TmdbBrowseParams params =
         TmdbBrowseParams.fromFilters(filters).mergeChip(criteria);
-    final String sort = filters.sort.isPopular
-        ? _railSort(railId, criteria)
-        : params.sort;
+    final String sort =
+        filters.sort.isPopular ? _railSort(railId, criteria) : params.sort;
     final List<Future<TmdbPage>> jobs = <Future<TmdbPage>>[];
     final bool useEndpoint = chipId == 'all' && !kidsMode && !filters.isActive;
     switch (railId) {
@@ -277,8 +277,7 @@ class TmdbProvider implements MetadataProvider {
             client.discover(
               'tv',
               filters: <String, String>{
-                'first_air_date.gte':
-                    _date(now.add(const Duration(days: 1))),
+                'first_air_date.gte': _date(now.add(const Duration(days: 1))),
               },
               sort: 'first_air_date.asc',
               page: page,
@@ -294,8 +293,7 @@ class TmdbProvider implements MetadataProvider {
               filters: filters,
               extra: <String, String>{
                 'release_date.gte': _date(now),
-                'first_air_date.gte':
-                    _date(now.add(const Duration(days: 1))),
+                'first_air_date.gte': _date(now.add(const Duration(days: 1))),
               },
             ),
           );
@@ -497,8 +495,7 @@ class TmdbProvider implements MetadataProvider {
           client.discover(
             'tv',
             filters: <String, String>{
-              'first_air_date.gte':
-                  _date(now.add(const Duration(days: 1))),
+              'first_air_date.gte': _date(now.add(const Duration(days: 1))),
             },
           ),
         ]);
@@ -1022,12 +1019,61 @@ class TmdbProvider implements MetadataProvider {
   }
 
   @override
+  Future<TitleArtwork?> titleArtwork(MediaTitle title) async {
+    final ({String mediaType, int id})? known = parseTmdbId(title.id);
+    final int id;
+    final bool isMovie;
+    if (known != null) {
+      id = known.id;
+      isMovie = known.mediaType == 'movie';
+    } else {
+      // AniList has no title logos, and its banners are often missing or
+      // low-res, so the same title is looked up on TMDB (anime is almost
+      // always a TV entry there). Local SAMPLE ids are never searched.
+      if (!title.id.startsWith('anilist-')) return null;
+      final TmdbPage page = await client.search(title.title);
+      final TmdbTitle? match = _artworkMatch(page.results, title);
+      if (match == null) return null;
+      id = match.id;
+      isMovie = match.isMovie;
+    }
+    final Map<String, dynamic> json = await client.getJson(
+      '${isMovie ? 'movie' : 'tv'}/$id/images',
+      query: const <String, String>{'include_image_language': 'en,null'},
+      cacheKey: 'images:${isMovie ? 'movie' : 'tv'}:$id',
+      ttl: TmdbConfig.detailsTtl,
+    );
+    final TitleArtwork artwork =
+        TitleArtwork.fromTmdbImages(TmdbImages.fromJson(json));
+    return artwork.isEmpty ? null : artwork;
+  }
+
+  /// Exact-title match of the preferred media kind first, then any title of
+  /// that kind, then whatever TMDB ranked first. Never invents an id.
+  static TmdbTitle? _artworkMatch(List<TmdbTitle> results, MediaTitle title) {
+    if (results.isEmpty) return null;
+    final String kind = title.type.trim().toLowerCase();
+    final bool preferMovie = kind == 'movie' || kind == 'film';
+    final String needle = title.title.trim().toLowerCase();
+    for (final TmdbTitle candidate in results) {
+      if (candidate.isMovie != preferMovie) continue;
+      if (candidate.title.trim().toLowerCase() == needle) return candidate;
+    }
+    for (final TmdbTitle candidate in results) {
+      if (candidate.isMovie != preferMovie) continue;
+      return candidate;
+    }
+    return results.first;
+  }
+
+  @override
   Future<TmdbSeasonDetails?> tmdbSeason(String id, int seasonNumber) async {
     final ({String mediaType, int id})? parsed = parseTmdbId(id);
     if (parsed == null || parsed.mediaType != 'tv' || seasonNumber < 0) {
       return null;
     }
-    final TmdbSeasonDetails season = await client.season(parsed.id, seasonNumber);
+    final TmdbSeasonDetails season =
+        await client.season(parsed.id, seasonNumber);
     if (season.id == 0 && season.episodes.isEmpty) return null;
     return season;
   }

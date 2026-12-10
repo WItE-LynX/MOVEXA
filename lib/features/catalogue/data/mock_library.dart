@@ -155,8 +155,7 @@ class MockLibrary {
       id: 'mira-sol',
       name: 'Mira Sol',
       role: 'Voice · Astra Vale',
-      bio:
-          'Fictional voice actor in the MOVEXA demo catalogue. Credits are '
+      bio: 'Fictional voice actor in the MOVEXA demo catalogue. Credits are '
           'local fixture text and do not describe a real person.',
       relatedIds: <String>['astra-vale', 'neon-koi'],
     ),
@@ -164,8 +163,7 @@ class MockLibrary {
       id: 'kenji-arata',
       name: 'Kenji Arata',
       role: 'Director · Midnight Transit',
-      bio:
-          'Fictional director created for the local demo. No real production '
+      bio: 'Fictional director created for the local demo. No real production '
           'credit is implied.',
       relatedIds: <String>['midnight-transit', 'quiet-engine'],
     ),
@@ -182,8 +180,7 @@ class MockLibrary {
       id: 'toma-reed',
       name: 'Toma Reed',
       role: 'Illustrator · Ink & Iron',
-      bio:
-          'Fictional illustrator for the demo manga shelf. No third-party '
+      bio: 'Fictional illustrator for the demo manga shelf. No third-party '
           'artwork is bundled.',
       relatedIds: <String>['ink-and-iron', 'paper-dragons'],
     ),
@@ -335,6 +332,13 @@ class MockReader {
     'Chapter 2 · A map that moves',
     'Chapter 3 · The lantern hour',
     'Chapter 4 · Paper and iron',
+  ];
+
+  static const List<String> chapterDates = <String>[
+    'Dec 8, 2026',
+    'Dec 1, 2026',
+    'Nov 24, 2026',
+    'Nov 17, 2026',
   ];
 
   static const List<String> novelParagraphs = <String>[

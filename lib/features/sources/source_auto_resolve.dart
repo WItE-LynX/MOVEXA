@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import 'extension_host.dart';
+import 'source_host.dart';
 import 'source_library.dart';
 import 'source_models.dart';
 
@@ -14,6 +15,7 @@ typedef SourceSearch = Future<List<ExtensionSearchResult>> Function({
 typedef SourceMediaLoader = Future<ExtensionMedia?> Function({
   required String provider,
   required String url,
+  String? name,
 });
 
 typedef SourceExtensionLoader = Future<List<ExtensionProvider>> Function(
@@ -127,8 +129,8 @@ class SourceAutoResolver {
   })  : _search = search ?? _hostSearch,
         _mediaLoader = mediaLoader ?? _hostMedia,
         _extensionLoader = extensionLoader ??
-            (ExtensionHost.supported ? ExtensionHost.load : _emptyLoader) {
-    _canLoadExtensions = extensionLoader != null || ExtensionHost.supported;
+            (SourceHost.supported ? SourceHost.load : _emptyLoader) {
+    _canLoadExtensions = extensionLoader != null || SourceHost.supported;
   }
 
   final SourceLibrary library;
@@ -146,14 +148,15 @@ class SourceAutoResolver {
     required String provider,
     required String query,
   }) {
-    return ExtensionHost.search(provider: provider, query: query);
+    return SourceHost.search(provider: provider, query: query);
   }
 
   static Future<ExtensionMedia?> _hostMedia({
     required String provider,
     required String url,
+    String? name,
   }) {
-    return ExtensionHost.loadMedia(provider: provider, url: url);
+    return SourceHost.loadMedia(provider: provider, url: url, name: name);
   }
 
   /// Installed extensions that can actually be executed, in priority order.
@@ -202,6 +205,156 @@ class SourceAutoResolver {
     return provider;
   }
 
+  // -------------------------------------------------------------------------
+  // Per-title source pin / match correction ("Wrong title?")
+  // -------------------------------------------------------------------------
+
+  String _pinSourceKey(SourceResolveRequest request) =>
+      '${request.cacheKey}.pinSource';
+
+  String _pinMatchKey(SourceResolveRequest request) =>
+      '${request.cacheKey}.pinMatch';
+
+  /// The source the user pinned for this title, or null when Auto Resolve is
+  /// free to sweep every installed source. A stale pin (uninstalled, disabled
+  /// or missing its extension file) reads as null; [resolve] drops it so the
+  /// normal sweep can run again. This getter never writes prefs because the
+  /// detail page reads it while building.
+  String? pinnedSourceId(SourceResolveRequest request) {
+    final String id =
+        library.settings.getPref<String>(_pinSourceKey(request), '');
+    if (id.isEmpty) return null;
+    final SourceEntry? source = library.sourceById(id);
+    final bool usable = source != null &&
+        source.kind == request.kind &&
+        library.sourceEnabled(source) &&
+        isRunnable(source);
+    return usable ? id : null;
+  }
+
+  /// Pins [request] to one source, or back to Auto Resolve with null.
+  void pinSource(SourceResolveRequest request, String? sourceId) {
+    library.settings.setPrefString(_pinSourceKey(request), sourceId ?? '');
+  }
+
+  /// A manually corrected match ("Wrong title?"), when one is saved for this
+  /// title. Returns null for a pin that no longer points at an installed,
+  /// runnable source. Never writes prefs; the detail page reads this while
+  /// building.
+  SourceAutoMatch? pinnedMatch(SourceResolveRequest request) {
+    final SourceAutoMatch? match = _decodeMatch(
+      library.settings.getPref<String>(_pinMatchKey(request), ''),
+      request,
+    );
+    if (match == null) return null;
+    final bool usable = match.source.kind == request.kind &&
+        library.sourceEnabled(match.source) &&
+        isRunnable(match.source);
+    return usable ? match : null;
+  }
+
+  void pinMatch(SourceResolveRequest request, SourceAutoMatch match) {
+    library.settings.setPrefString(
+      _pinMatchKey(request),
+      jsonEncode(_payload(match)),
+    );
+  }
+
+  void clearPinnedMatch(SourceResolveRequest request) {
+    library.settings.setPrefString(_pinMatchKey(request), '');
+  }
+
+  SourceAutoMatch? _decodeMatch(String raw, SourceResolveRequest request) {
+    if (raw.isEmpty) return null;
+    try {
+      final Object? decoded = jsonDecode(raw);
+      if (decoded is! Map) return null;
+      final String? sourceId = decoded['sourceId'] as String?;
+      final String? provider = decoded['provider'] as String?;
+      final String? url = decoded['url'] as String?;
+      final String? name = decoded['name'] as String?;
+      if (sourceId == null ||
+          provider == null ||
+          provider.isEmpty ||
+          url == null ||
+          url.isEmpty ||
+          name == null ||
+          name.isEmpty) {
+        return null;
+      }
+      final SourceEntry? source = library.sourceById(sourceId);
+      if (source == null || source.kind != request.kind) return null;
+      return SourceAutoMatch(
+        source: source,
+        provider: provider,
+        result: ExtensionSearchResult(
+          name: name,
+          url: url,
+          apiName: provider,
+          type: decoded['type'] as String?,
+          posterUrl: decoded['posterUrl'] as String?,
+          quality: decoded['quality'] as String?,
+        ),
+        query: decoded['query'] as String? ?? request.title,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Map<String, Object?> _payload(SourceAutoMatch match) {
+    return <String, Object?>{
+      'sourceId': match.source.id,
+      'provider': match.provider,
+      'url': match.result.url,
+      'name': match.result.name,
+      'query': match.query,
+      if (match.result.type != null) 'type': match.result.type,
+      if (match.result.posterUrl != null) 'posterUrl': match.result.posterUrl,
+      if (match.result.quality != null) 'quality': match.result.quality,
+    };
+  }
+
+  /// Searches exactly [source] (used by the Wrong title sheet). Returns an
+  /// empty list when the extension cannot be loaded or the query fails.
+  Future<List<ExtensionSearchResult>> searchSource(
+    SourceEntry source,
+    String query,
+  ) async {
+    if (!isRunnable(source)) return const <ExtensionSearchResult>[];
+    final String provider = await ensureReady(source);
+    if (provider.isEmpty) return const <ExtensionSearchResult>[];
+    try {
+      return await _search(provider: provider, query: query);
+    } catch (_) {
+      return const <ExtensionSearchResult>[];
+    }
+  }
+
+  /// Loads [result] from [source] and turns it into a match the detail page can
+  /// play. This is the manual "Which one is it?" path; the exact title-match
+  /// filter used by Auto Resolve deliberately does not run here.
+  Future<SourceAutoMatch?> chooseResult(
+    SourceEntry source,
+    ExtensionSearchResult result, {
+    String? query,
+  }) async {
+    if (!isRunnable(source)) return null;
+    final String provider = await ensureReady(source);
+    if (provider.isEmpty) return null;
+    final ExtensionMedia? media =
+        await _loadMedia(provider, result.url, name: result.name);
+    if (media == null || !_hasEpisodes(media)) return null;
+    library.capabilities.recordMedia(source, media);
+    return SourceAutoMatch(
+      source: source,
+      provider: provider,
+      result: result,
+      query: query ?? result.name,
+      media: media,
+    );
+  }
+
   /// A saved match, when it still points at an installed source. No network.
   SourceAutoMatch? cached(SourceResolveRequest request) {
     final String raw = library.settings.getPref<String>(request.cacheKey, '');
@@ -248,11 +401,12 @@ class SourceAutoResolver {
     }
   }
 
-  /// Searches [onlySourceId], or the priority sweep when it is null.
+  /// Searches the pinned source, or the priority sweep when none is pinned.
   ///
-  /// The cached result is verified by loading its episode list before it is
-  /// trusted, so a source that changed its catalogue re-sweeps instead of
-  /// showing a dead match.
+  /// A manually corrected match is verified first. The cached auto match is
+  /// then verified by loading its episode list before it is trusted, so a
+  /// source that changed its catalogue re-sweeps instead of showing a dead
+  /// match.
   Future<SourceAutoMatch?> resolve(
     SourceResolveRequest request, {
     void Function(SourceResolveProgress progress)? onProgress,
@@ -260,12 +414,48 @@ class SourceAutoResolver {
     String? onlySourceId,
   }) async {
     final List<SourceEntry> all = candidates(request.kind);
-    final List<SourceEntry> sweep = onlySourceId == null
+    final String? pinnedId = onlySourceId ?? pinnedSourceId(request);
+    List<SourceEntry> sweep = pinnedId == null
         ? all
         : all
-            .where((SourceEntry source) => source.id == onlySourceId)
+            .where((SourceEntry source) => source.id == pinnedId)
             .toList(growable: false);
+    if (sweep.isEmpty && pinnedId != null && onlySourceId == null) {
+      // The title was pinned to a source that has since been removed or
+      // disabled. Drop the stale pin and fall back to the normal sweep.
+      pinSource(request, null);
+      sweep = all;
+    }
     if (sweep.isEmpty) return null;
+
+    // 1. The user's explicit correction wins over every learned match.
+    final SourceAutoMatch? pinned = pinnedMatch(request);
+    if (pinned != null &&
+        (pinnedId == null || pinned.source.id == pinnedId) &&
+        !(abandoned?.call() ?? false)) {
+      onProgress?.call(
+        SourceResolveProgress(
+          sourceName: pinned.source.name,
+          current: 1,
+          total: sweep.length,
+        ),
+      );
+      final String provider = await ensureReady(pinned.source);
+      if (abandoned?.call() ?? false) return null;
+      if (provider.isNotEmpty) {
+        final ExtensionMedia? media = await _loadMedia(
+          provider,
+          pinned.result.url,
+          name: pinned.result.name,
+        );
+        if (abandoned?.call() ?? false) return null;
+        if (media != null && _hasEpisodes(media)) {
+          library.capabilities.recordMedia(pinned.source, media);
+          return pinned.withMedia(media);
+        }
+      }
+      clearPinnedMatch(request);
+    }
 
     final SourceAutoMatch? saved = cached(request);
     for (int index = 0; index < sweep.length; index++) {
@@ -288,6 +478,7 @@ class SourceAutoResolver {
         final ExtensionMedia? media = await _loadMedia(
           provider,
           saved.result.url,
+          name: saved.result.name,
         );
         if (media != null) {
           library.capabilities.recordMedia(source, media);
@@ -330,7 +521,8 @@ class SourceAutoResolver {
       if (abandoned?.call() ?? false) return null;
       final ExtensionSearchResult? hit = bestSearchMatch(results, request);
       if (hit == null) continue;
-      final ExtensionMedia? media = await _loadMedia(provider, hit.url);
+      final ExtensionMedia? media =
+          await _loadMedia(provider, hit.url, name: hit.name);
       if (media != null) library.capabilities.recordMedia(source, media);
       if (abandoned?.call() ?? false) return null;
       if (media == null || !_hasEpisodes(media)) continue;
@@ -345,9 +537,13 @@ class SourceAutoResolver {
     return null;
   }
 
-  Future<ExtensionMedia?> _loadMedia(String provider, String url) async {
+  Future<ExtensionMedia?> _loadMedia(
+    String provider,
+    String url, {
+    String? name,
+  }) async {
     try {
-      return await _mediaLoader(provider: provider, url: url);
+      return await _mediaLoader(provider: provider, url: url, name: name);
     } catch (_) {
       return null;
     }
@@ -356,17 +552,10 @@ class SourceAutoResolver {
   bool _hasEpisodes(ExtensionMedia media) => media.episodes.isNotEmpty;
 
   void _remember(SourceResolveRequest request, SourceAutoMatch match) {
-    final Map<String, Object?> payload = <String, Object?>{
-      'sourceId': match.source.id,
-      'provider': match.provider,
-      'url': match.result.url,
-      'name': match.result.name,
-      'query': match.query,
-      if (match.result.type != null) 'type': match.result.type,
-      if (match.result.posterUrl != null) 'posterUrl': match.result.posterUrl,
-      if (match.result.quality != null) 'quality': match.result.quality,
-    };
-    library.settings.setPrefString(request.cacheKey, jsonEncode(payload));
+    library.settings.setPrefString(
+      request.cacheKey,
+      jsonEncode(_payload(match)),
+    );
   }
 
   void forget(SourceResolveRequest request) {
@@ -474,8 +663,8 @@ class SourceAutoResolveState {
 
   String get failureMessage {
     if (candidates == 0) {
-      return 'No installed source can be searched. Add a CloudStream '
-          'extension in Sources.';
+      return 'No installed source can be searched. Add a CloudStream or '
+          'Mihon extension in Sources.';
     }
     return 'No installed source matched this title.';
   }
@@ -496,6 +685,42 @@ class SourceAutoResolveController extends ChangeNotifier {
   bool _disposed = false;
 
   SourceAutoResolveState get state => _state;
+
+  /// Null means Auto Resolve; otherwise the source this title is pinned to.
+  String? get pinnedSourceId => resolver.pinnedSourceId(request);
+
+  bool get isAuto => pinnedSourceId == null;
+
+  /// Pins the title to [sourceId], or clears the pin with null. A source
+  /// change also drops a corrected match from another source, because that
+  /// result would be meaningless there.
+  Future<void> selectSource(String? sourceId) async {
+    resolver.pinSource(request, sourceId);
+    if (sourceId == null) {
+      resolver.clearPinnedMatch(request);
+    } else {
+      final SourceAutoMatch? pinned = resolver.pinnedMatch(request);
+      if (pinned != null && pinned.source.id != sourceId) {
+        resolver.clearPinnedMatch(request);
+      }
+    }
+    await run();
+  }
+
+  /// Applies the result picked in the Wrong title sheet. The match and its
+  /// source stay pinned together, so the source pill names the source the
+  /// corrected title actually came from.
+  void applyMatch(SourceAutoMatch match) {
+    resolver.pinSource(request, match.source.id);
+    resolver.pinMatch(request, match);
+    _emit(
+      SourceAutoResolveState(
+        status: SourceAutoResolveStatus.matched,
+        match: match,
+        candidates: resolver.candidates(request.kind).length,
+      ),
+    );
+  }
 
   Future<void> run({String? onlySourceId}) async {
     final int generation = ++_generation;

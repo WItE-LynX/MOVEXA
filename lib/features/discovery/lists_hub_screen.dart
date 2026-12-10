@@ -44,7 +44,7 @@ class ListsHubScreen extends StatelessWidget {
                 key: const ValueKey<String>('lists-schedule'),
                 icon: Icons.calendar_month_rounded,
                 title: 'Schedule',
-                subtitle: 'Local release calendar and per-series alerts',
+                subtitle: 'Live airings and per-series alerts',
                 onTap: () => _push(context, const ScheduleScreen()),
               ),
               SettingsTile(

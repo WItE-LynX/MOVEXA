@@ -12,7 +12,7 @@ import 'tmdb_models.dart';
 
 /// AniList implementation of [MetadataProvider]. Only metadata is fetched;
 /// playback resolves through the installed source list.
-class AniListProvider implements MetadataProvider {
+class AniListProvider implements MetadataProvider, AiringScheduleProvider {
   AniListProvider(this.client);
 
   final AniListClient client;
@@ -132,6 +132,19 @@ class AniListProvider implements MetadataProvider {
         return const _RailSpec(statuses: <String>['FINISHED']);
       case 'reincarnation':
         return const _RailSpec(tags: <String>['Reincarnation']);
+      case 'animeMovies':
+        return const _RailSpec(formats: <String>['MOVIE']);
+      case 'animeRomance':
+      case 'mangaRomance':
+      case 'novelRomance':
+        return const _RailSpec(genres: <String>['Romance']);
+      case 'animeSports':
+        return const _RailSpec(genres: <String>['Sports']);
+      case 'mangaAction':
+        return const _RailSpec(genres: <String>['Action']);
+      case 'mangaFantasy':
+      case 'novelFantasy':
+        return const _RailSpec(genres: <String>['Fantasy']);
       default:
         return const _RailSpec();
     }
@@ -379,11 +392,35 @@ class AniListProvider implements MetadataProvider {
         rows: const <HomeRow>[],
       );
     }
+    final List<RailDefinition> rails = homeRailsFor(type);
+    // Rails added after the nine aliased ones (genre and movie shelves) have
+    // no alias in the batched Home document, so fetch them as their own small
+    // queries. Running them in parallel keeps Home at one round-trip and the
+    // nine-alias document stays inside AniList's complexity budget.
+    final List<String> extraIds = <String>[
+      for (final RailDefinition rail in rails)
+        if (!AniListQueries.homeAliases.contains(rail.id)) rail.id,
+    ];
+    final Map<String, List<MediaTitle>> extra = <String, List<MediaTitle>>{};
+    if (extraIds.isNotEmpty) {
+      final List<List<MediaTitle>> extraRows = await Future.wait(
+        <Future<List<MediaTitle>>>[
+          for (final String id in extraIds)
+            _homeExtraRail(type, id, kidsMode: kidsMode),
+        ],
+      );
+      for (int i = 0; i < extraIds.length; i++) {
+        extra[extraIds[i]] = extraRows[i];
+      }
+    }
     final List<MediaTitle> heroes = all.take(5).toList(growable: false);
     final List<HomeRow> rows = <HomeRow>[];
-    for (final RailDefinition rail in homeRailsFor(type)) {
-      final List<MediaTitle> aliasTitles =
-          _titlesForAlias(data, rail.id, type, kidsMode);
+    for (final RailDefinition rail in rails) {
+      final List<MediaTitle> fetched =
+          extra[rail.id] ?? const <MediaTitle>[];
+      final List<MediaTitle> aliasTitles = fetched.isNotEmpty
+          ? fetched
+          : _titlesForAlias(data, rail.id, type, kidsMode);
       // A dedicated alias is already the rail; do not run the base predicate
       // again because AniList uses its own tag names. If an alias is missing,
       // fall back to the local base rules over everything we fetched.
@@ -402,6 +439,20 @@ class AniListProvider implements MetadataProvider {
       );
     }
     return HomeFeed(mode: type, heroes: heroes, rows: rows);
+  }
+
+  /// A best-effort fetch for a Home rail that has no alias in the batched
+  /// document. A failure hides only this shelf; the rest of Home still loads.
+  Future<List<MediaTitle>> _homeExtraRail(
+    ContentType type,
+    String railId, {
+    required bool kidsMode,
+  }) async {
+    try {
+      return await rail(railId, type: type, kidsMode: kidsMode);
+    } on Object {
+      return const <MediaTitle>[];
+    }
   }
 
   List<MediaTitle> _titlesForAlias(
@@ -590,6 +641,70 @@ class AniListProvider implements MetadataProvider {
       for (final Object? item in raw)
         if (item is String) item
     ];
+  }
+
+  @override
+  Future<List<AiringScheduleSlot>> airingSchedule({
+    DateTime? since,
+    DateTime? until,
+    int page = 1,
+    int perPage = 50,
+    bool kidsMode = false,
+  }) async {
+    final DateTime start = (since ?? DateTime.now()).toUtc();
+    final DateTime end =
+        (until ?? start.toLocal().add(const Duration(days: 14))).toUtc();
+    final int sinceUnix = start.millisecondsSinceEpoch ~/ 1000;
+    final int untilUnix = end.millisecondsSinceEpoch ~/ 1000;
+    final Map<String, dynamic> data = await client.query(
+      AniListQueries.schedule,
+      variables: <String, dynamic>{
+        'page': page,
+        'perPage': perPage,
+        'since': sinceUnix,
+        'until': untilUnix,
+      },
+      cacheKey: 'anilist:schedule:$sinceUnix:$untilUnix:$page:$perPage',
+      ttl: const Duration(minutes: 15),
+    );
+    final Object? pageData = data['Page'];
+    if (pageData is! Map<String, dynamic>) {
+      return const <AiringScheduleSlot>[];
+    }
+    final Object? rows = pageData['airingSchedules'];
+    if (rows is! List) return const <AiringScheduleSlot>[];
+    final List<AiringScheduleSlot> slots = <AiringScheduleSlot>[];
+    for (final Object? row in rows) {
+      if (row is! Map<String, dynamic>) continue;
+      final int airingAt = row['airingAt'] is int
+          ? row['airingAt'] as int
+          : int.tryParse('${row['airingAt']}') ?? 0;
+      final int episode = row['episode'] is int
+          ? row['episode'] as int
+          : int.tryParse('${row['episode']}') ?? 0;
+      final Object? rawMedia = row['media'];
+      if (airingAt <= 0 || episode <= 0 || rawMedia is! Map<String, dynamic>) {
+        continue;
+      }
+      final AniListMedia media = AniListMedia.fromJson(rawMedia);
+      if (media.id == 0) continue;
+      if (kidsMode && isMatureMedia(media)) continue;
+      final MediaTitle mapped =
+          mapAniListMedia(media, contentType: ContentType.anime);
+      if (mapped.title.isEmpty) continue;
+      slots.add(
+        AiringScheduleSlot(
+          airingAt: airingAt,
+          episode: episode,
+          media: mapped,
+        ),
+      );
+    }
+    slots.sort(
+      (AiringScheduleSlot a, AiringScheduleSlot b) =>
+          a.airingAt.compareTo(b.airingAt),
+    );
+    return slots;
   }
 
   String _mediaType(ContentType type) =>

@@ -28,6 +28,25 @@ class ReaderSettingsScreen extends StatelessWidget {
     'reader.manga.fullscreen',
     'reader.manga.doubleTapZoom',
     'reader.manga.webtoonPadding',
+    'reader.manga.tapZones',
+    'reader.manga.invertTapZonesMode',
+    'reader.manga.sidePadding',
+    'reader.manga.smoothAutoScroll',
+    'reader.manga.animatePageTransitions',
+    'reader.manga.splitWidePages',
+    'reader.manga.rotateWidePages',
+    'reader.manga.disableZoomOut',
+    'reader.manga.longStripGapCropBorders',
+    'reader.manga.verticalNavigator',
+    'reader.manga.cutoutArea',
+    'reader.manga.actionsOnLongTap',
+    'reader.manga.alwaysShowChapterTransition',
+    'reader.manga.flashOnPageChange',
+    'reader.manga.autoWebtoon',
+    'reader.manga.customBrightness',
+    'reader.manga.customColorFilter',
+    'reader.manga.customGrayscale',
+    'reader.manga.customInverted',
     'reader.novel.font',
     'reader.novel.paragraphSpacing',
     'reader.novel.margins',
@@ -35,6 +54,10 @@ class ReaderSettingsScreen extends StatelessWidget {
     'reader.novel.firstLineIndent',
     'reader.novel.bold',
     'reader.novel.brightness',
+    'reader.novel.cutoutArea',
+    'reader.novel.customBrightness',
+    'reader.novel.customGrayscale',
+    'reader.novel.customInverted',
     'reader.novel.scrollMode',
     'reader.novel.volumeKeys',
     'reader.novel.keepScreenOn',
@@ -68,20 +91,28 @@ class ReaderSettingsScreen extends StatelessWidget {
         SettingsCard(
           children: <Widget>[
             _SegmentedSetting<MangaDirection>(
-              title: 'Reading direction',
-              subtitle: 'Vertical webtoon or horizontal pages',
+              title: 'Default reading mode',
+              subtitle: 'TachiyomiSY modes, shared by every title',
               options: const <SettingsSegmentedOption<MangaDirection>>[
                 SettingsSegmentedOption<MangaDirection>(
-                  MangaDirection.vertical,
-                  'Vertical',
-                ),
-                SettingsSegmentedOption<MangaDirection>(
                   MangaDirection.leftToRight,
-                  'Left → right',
+                  'Paged LTR',
                 ),
                 SettingsSegmentedOption<MangaDirection>(
                   MangaDirection.rightToLeft,
-                  'Right → left',
+                  'Paged RTL',
+                ),
+                SettingsSegmentedOption<MangaDirection>(
+                  MangaDirection.vertical,
+                  'Paged vertical',
+                ),
+                SettingsSegmentedOption<MangaDirection>(
+                  MangaDirection.longStrip,
+                  'Long strip',
+                ),
+                SettingsSegmentedOption<MangaDirection>(
+                  MangaDirection.longStripGaps,
+                  'Long strip + gaps',
                 ),
               ],
               value: settings.mangaDirection,
@@ -114,17 +145,20 @@ class ReaderSettingsScreen extends StatelessWidget {
           children: <Widget>[
             _PrefSegmented(
               keyName: 'reader-manga-orientation',
-              title: 'Orientation',
-              subtitle: 'Auto follows the device sensor',
+              title: 'Rotation',
+              subtitle: 'Default opens locked portrait',
               options: const <String>[
-                'Auto',
                 'Portrait',
+                'Free',
                 'Landscape',
-                'System'
+                'Locked portrait',
+                'Locked landscape',
+                'Reverse portrait',
+                'System',
               ],
               value: settings.getPref<String>(
                 'reader.manga.orientation',
-                'Landscape',
+                'Portrait',
               ),
               onChanged: (String value) => settings.setPrefString(
                 'reader.manga.orientation',
@@ -155,7 +189,7 @@ class ReaderSettingsScreen extends StatelessWidget {
               keyName: 'reader-manga-background',
               title: 'Background colour',
               subtitle: 'Behind the page',
-              options: const <String>['Black', 'White', 'Grey', 'Auto'],
+              options: const <String>['Black', 'Gray', 'White', 'Auto'],
               value: settings.getPref<String>(
                 'reader.manga.background',
                 'Black',
@@ -478,17 +512,20 @@ class ReaderSettingsScreen extends StatelessWidget {
             ),
             _PrefSegmented(
               keyName: 'reader-novel-orientation',
-              title: 'Orientation',
-              subtitle: 'Auto follows the device sensor',
+              title: 'Rotation',
+              subtitle: 'Default opens locked portrait',
               options: const <String>[
-                'Auto',
                 'Portrait',
+                'Free',
                 'Landscape',
-                'System'
+                'Locked portrait',
+                'Locked landscape',
+                'Reverse portrait',
+                'System',
               ],
               value: settings.getPref<String>(
                 'reader.novel.orientation',
-                'Landscape',
+                'Portrait',
               ),
               onChanged: (String value) => settings.setPrefString(
                 'reader.novel.orientation',

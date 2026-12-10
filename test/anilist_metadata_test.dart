@@ -372,7 +372,7 @@ void main() {
 
     await provider.home(ContentType.manga);
     final Map<String, dynamic> body =
-        jsonDecode(transport.bodies.single) as Map<String, dynamic>;
+        jsonDecode(transport.bodies.first) as Map<String, dynamic>;
     expect(body['query'], contains('format_not: NOVEL'));
     expect(body['query'], isNot(contains('format: NOVEL')));
   });
@@ -395,7 +395,7 @@ void main() {
 
     final HomeFeed feed = await provider.home(ContentType.novel);
     final Map<String, dynamic> body =
-        jsonDecode(transport.bodies.single) as Map<String, dynamic>;
+        jsonDecode(transport.bodies.first) as Map<String, dynamic>;
     expect(body['query'], contains('format: NOVEL'));
     expect(feed.heroes, isNotEmpty);
     expect(feed.rows.any((HomeRow row) => row.id == 'trendingNow'), isTrue);

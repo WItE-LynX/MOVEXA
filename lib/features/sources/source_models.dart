@@ -118,6 +118,7 @@ class SourceEcosystem {
     this.searchHint = 'Search extensions',
     this.sourceNoun = 'source',
     this.defaultKind = SourceKind.streaming,
+    this.officialRepoUrl,
   });
 
   final String id;
@@ -142,6 +143,10 @@ class SourceEcosystem {
   final String searchHint;
   final String sourceNoun;
   final SourceKind defaultKind;
+
+  /// Pre-filled official manifest URL for ecosystems with a known public
+  /// repository. The user still reviews it and taps Add.
+  final String? officialRepoUrl;
 
   int get seedSourceCount => repos.fold<int>(
         0,
@@ -264,10 +269,14 @@ const SourceEcosystem _mihon = SourceEcosystem(
   addRepoLabel: 'Add Mihon repo',
   repoDialogTitle: 'Add Mihon repo',
   repoDialogMessage:
-      'Paste a Mihon repository index URL. Its source list is fetched; '
-      'extension files are not executed.',
+      'Paste a Mihon repository index.json URL (for example the Keiyoushi '
+      'repo). Its extension list is fetched to browse and install sources; '
+      'extension APKs are not executed or read for chapters.',
+  repoHint: 'index.json URL',
   searchHint: 'Search extensions',
   defaultKind: SourceKind.manga,
+  officialRepoUrl:
+      'https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.json',
 );
 
 const SourceEcosystem _lnReader = SourceEcosystem(
@@ -284,11 +293,16 @@ const SourceEcosystem _lnReader = SourceEcosystem(
   addRepoLabel: 'Add repository',
   repoDialogTitle: 'Add LNReader repo',
   repoDialogMessage:
-      'Paste a LNReader repository URL. Its source list is fetched; plugin '
-      'code is not executed.',
+      'Paste an LNReader plugins.min.json URL. Its novel source list is fetched '
+      'to browse and install sources; plugin JavaScript is not executed or read '
+      'for chapters.',
+  repoHint: 'plugins.min.json URL',
   searchHint: 'Search novel sources',
   sourceNoun: 'novel source',
   defaultKind: SourceKind.novel,
+  officialRepoUrl:
+      'https://raw.githubusercontent.com/lnreader/lnreader-plugins/plugins/'
+      'v3.0.0/.dist/plugins.min.json',
 );
 
 /// Every ecosystem shown in the Providers hub.

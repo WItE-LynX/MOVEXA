@@ -137,4 +137,22 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     implementation("com.squareup.okhttp3:okhttp-dnsoverhttps:5.3.2")
     implementation("com.github.Blatzar:NiceHttp:0.4.18")
+    // Mihon extension APKs are compiled against these libraries but bundle
+    // none of them; the in-process DexClassLoader host supplies them.
+    implementation("org.jsoup:jsoup:1.18.3")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
+    // Some extensions decode JSON straight from Okio buffers.
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json-okio:1.9.0")
+    // Manga Plus uses protobuf instead of JSON.
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-protobuf:1.9.0")
+    // ext-lib 1.6 sources construct CompressionInterceptor(Brotli, Gzip, Zstd)
+    // on their per-source client, and type-check against BrotliInterceptor.
+    implementation("com.squareup.okhttp3:okhttp-brotli:5.3.2")
+    implementation("com.squareup.okhttp3:okhttp-zstd:5.3.2")
+    // Configurable Mihon sources build a real PreferenceScreen.
+    implementation("androidx.preference:preference:1.2.1")
+    // Extensions resolve shared services (Json, ProtoBuf, Application) through
+    // Injekt; its FullTypeReference API is reflection-based, so use the real
+    // 1.16.1 library rather than a hand-written shim.
+    implementation("uy.kohesive.injekt:injekt-core:1.16.1")
 }

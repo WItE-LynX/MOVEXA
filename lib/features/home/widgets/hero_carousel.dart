@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/network/artwork_cache.dart';
+import '../../../core/network/hero_artwork.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/ui/artwork.dart';
 import '../../../core/ui/press_scale.dart';
+import '../../metadata/data/metadata_service.dart';
+import '../../metadata/data/title_artwork.dart';
 import '../models/home_models.dart';
 
 /// Full-bleed cinematic hero from the Phase 2.2 reference.
@@ -133,7 +136,7 @@ class _PageDots extends StatelessWidget {
   }
 }
 
-class _HeroPage extends StatelessWidget {
+class _HeroPage extends StatefulWidget {
   const _HeroPage({
     super.key,
     required this.title,
@@ -156,15 +159,55 @@ class _HeroPage extends StatelessWidget {
   final double bottomInset;
 
   @override
+  State<_HeroPage> createState() => _HeroPageState();
+}
+
+class _HeroPageState extends State<_HeroPage> {
+  /// Zangetsu-style title logo + text-free backdrop, resolved once per title.
+  TitleArtwork? _artwork;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadArtwork();
+  }
+
+  @override
+  void didUpdateWidget(_HeroPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.title.id != widget.title.id) {
+      _artwork = null;
+      _loadArtwork();
+    }
+  }
+
+  Future<void> _loadArtwork() async {
+    final String id = widget.title.id;
+    final TitleArtwork? artwork =
+        await MetadataService.instance.titleArtwork(widget.title);
+    if (!mounted || artwork == null || widget.title.id != id) return;
+    setState(() => _artwork = artwork);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final MediaTitle title = widget.title;
     final AppPalette palette = AppPalette.of(context);
     final String genres = title.genres.take(2).join(' · ').toUpperCase();
-    final String meta = '$genres · ${title.episodeLabel.toUpperCase()}';
-    final int imageCacheWidth = ArtworkCache.decodeWidth(
-      context,
-      MediaQuery.sizeOf(context).width,
-      max: 1080,
-    );
+    final List<String> metaParts = <String>[
+      if (genres.isNotEmpty) genres,
+      if (title.episodeLabel.isNotEmpty) title.episodeLabel.toUpperCase(),
+    ];
+    final String meta = metaParts.join(' · ');
+    final double heroHeight =
+        MediaQuery.sizeOf(context).height * AppSizes.heroHeightFraction;
+    // Zangetsu's hero decode: request the original file for TMDB artwork and
+    // bound the decode by both edges, so a wide backdrop stays sharp in a
+    // tall frame instead of being enlarged and looking "zoomed".
+    final int imageCacheWidth = HeroArtwork.decodeWidth(context);
+    final int imageCacheHeight = HeroArtwork.decodeHeight(context, heroHeight);
+    final String? artUrl = _artwork?.backdropUrl ??
+        HeroArtwork.resolved(banner: title.bannerUrl, poster: title.posterUrl);
     // CR-19: cover fit fills the frame at the natural artwork scale. The
     // artwork is not oversized any more, so the parallax offset is zero and
     // the clip can never expose the page edge.
@@ -172,19 +215,20 @@ class _HeroPage extends StatelessWidget {
     // CR-22: only this artwork listens to the page controller. The PageView
     // and the text/gradient layers are no longer rebuilt on every scroll tick.
     Widget artwork = AnimatedBuilder(
-      animation: controller ?? const AlwaysStoppedAnimation<double>(0),
+      animation: widget.controller ?? const AlwaysStoppedAnimation<double>(0),
       builder: (BuildContext context, Widget? child) {
-        double page = pageIndex.toDouble();
-        final PageController? pages = controller;
+        double page = widget.pageIndex.toDouble();
+        final PageController? pages = widget.controller;
         if (pages != null &&
             pages.hasClients &&
             pages.position.hasContentDimensions) {
           page = pages.page ?? page;
         }
-        final double delta = (page - pageIndex).clamp(-1.0, 1.0).toDouble();
+        final double delta =
+            (page - widget.pageIndex).clamp(-1.0, 1.0).toDouble();
         return ClipRect(
           child: Transform.translate(
-            offset: Offset(delta * parallaxAmount, 0),
+            offset: Offset(delta * widget.parallaxAmount, 0),
             child: child,
           ),
         );
@@ -198,18 +242,21 @@ class _HeroPage extends StatelessWidget {
           glyphSize: 220,
           glyphOpacity: 0.09,
           glyphAlignment: Alignment.topCenter,
-          imageUrl: title.bannerUrl ?? title.posterUrl,
+          imageUrl: artUrl,
           imageCacheWidth: imageCacheWidth,
+          imageCacheHeight: imageCacheHeight,
+          imageResizePolicy: ResizeImagePolicy.fit,
+          imageAlignment: Alignment.topCenter,
         ),
       ),
     );
-    if (heroTag != null) {
-      artwork = Hero(tag: heroTag!, child: artwork);
+    if (widget.heroTag != null) {
+      artwork = Hero(tag: widget.heroTag!, child: artwork);
     }
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: onOpen,
-      onLongPress: onInfo,
+      onTap: widget.onOpen,
+      onLongPress: widget.onInfo,
       child: Stack(
         fit: StackFit.expand,
         children: <Widget>[
@@ -245,7 +292,12 @@ class _HeroPage extends StatelessWidget {
           SafeArea(
             bottom: false,
             child: Padding(
-              padding: EdgeInsets.fromLTRB(28, 0, 28, 42 + bottomInset),
+              padding: EdgeInsets.fromLTRB(
+                28,
+                0,
+                28,
+                42 + widget.bottomInset,
+              ),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: <Widget>[
@@ -253,7 +305,7 @@ class _HeroPage extends StatelessWidget {
                     constraints: const BoxConstraints(
                       maxWidth: AppSizes.heroTitleMaxWidth,
                     ),
-                    child: _HeroTitle(title: title),
+                    child: _HeroTitle(title: title, logoUrl: _artwork?.logoUrl),
                   ),
                   const SizedBox(height: 14),
                   Text(
@@ -268,7 +320,7 @@ class _HeroPage extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 24),
-                  _ViewDetailsButton(onTap: onOpen),
+                  _ViewDetailsButton(onTap: widget.onOpen),
                 ],
               ),
             ),
@@ -280,9 +332,13 @@ class _HeroPage extends StatelessWidget {
 }
 
 class _HeroTitle extends StatelessWidget {
-  const _HeroTitle({required this.title});
+  const _HeroTitle({required this.title, this.logoUrl});
 
   final MediaTitle title;
+
+  /// TMDB's stylised title logo (Zangetsu style). Text stays the fallback when
+  /// there is no logo, images are disabled, or the file fails to load.
+  final String? logoUrl;
 
   @override
   Widget build(BuildContext context) {
@@ -294,6 +350,28 @@ class _HeroTitle extends StatelessWidget {
         errorBuilder: (BuildContext context, Object error, StackTrace? _) {
           return _text();
         },
+      );
+    }
+    final ImageProvider<Object>? logo = ArtworkCache.providerFor(
+      logoUrl,
+      width: ArtworkCache.decodeWidth(
+        context,
+        AppSizes.heroTitleMaxWidth,
+        max: 720,
+      ),
+    );
+    if (logo != null) {
+      return SizedBox(
+        key: const ValueKey<String>('hero-title-logo'),
+        height: AppSizes.heroLogoHeight,
+        child: Image(
+          image: logo,
+          fit: BoxFit.contain,
+          gaplessPlayback: true,
+          errorBuilder: (BuildContext context, Object error, StackTrace? _) {
+            return _text();
+          },
+        ),
       );
     }
     return _text();
@@ -332,6 +410,7 @@ class _ViewDetailsButton extends StatelessWidget {
             constraints: const BoxConstraints(
               minWidth: AppSizes.heroButtonMinWidth,
             ),
+            alignment: Alignment.center,
             padding: const EdgeInsets.symmetric(horizontal: 18),
             child: Text(
               'View Details',

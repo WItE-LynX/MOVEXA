@@ -16,10 +16,20 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('CR-04 rail catalogue', () {
-    test('every content type has exactly nine unique rails', () {
+    test('every content type keeps a unique rail catalogue', () {
       for (final ContentType type in ContentType.values) {
         final List<RailDefinition> rails = homeRailsFor(type);
-        expect(rails.length, 9, reason: type.name);
+        expect(
+          rails.length,
+          type == ContentType.movieTv
+              ? 9
+              : type == ContentType.anime
+                  ? 12
+                  : type == ContentType.manga
+                      ? 12
+                      : 11,
+          reason: type.name,
+        );
         expect(
           rails.map((RailDefinition rail) => rail.id).toSet().length,
           rails.length,
@@ -132,7 +142,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.textContaining('9 rails are available for Manga'),
+        find.textContaining('12 rails are available for Manga'),
         findsOneWidget,
       );
       expect(find.text('Latest Chapters'), findsOneWidget);

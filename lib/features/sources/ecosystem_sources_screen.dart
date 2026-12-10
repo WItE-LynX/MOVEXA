@@ -8,7 +8,9 @@ import '../../core/ui/app_dialog.dart';
 import '../../core/ui/app_sheet.dart';
 import '../../core/ui/page_scaffold.dart';
 import 'extension_host.dart';
+import 'mihon_host.dart';
 import 'source_browse_screen.dart';
+import 'source_host.dart';
 import 'source_library.dart';
 import 'source_models.dart';
 import 'source_network.dart';
@@ -31,6 +33,10 @@ class EcosystemSourcesScreen extends StatefulWidget {
 class _EcosystemSourcesScreenState extends State<EcosystemSourcesScreen> {
   final TextEditingController _search = TextEditingController();
   final Set<String> _collapsed = <String>{};
+  final Set<String> _showAllRepos = <String>{};
+  final Map<String, RemoteRepoDraft> _repoDraftCache =
+      <String, RemoteRepoDraft>{};
+  static const int _visibleSourceCap = 24;
   late SourceLibrary _library;
   bool _installedTab = true;
   String _query = '';
@@ -106,7 +112,19 @@ class _EcosystemSourcesScreenState extends State<EcosystemSourcesScreen> {
               (repoMatches || _matchesQuery(source, repo)))
           .toList(growable: false);
       if (sources.isEmpty && !(repoMatches && !installedOnly)) continue;
-      groups.add(_RepoGroup(repo: repo, sources: sources));
+      final bool showAll = _showAllRepos.contains(repo.id);
+      final List<SourceEntry> visible =
+          sources.length > _visibleSourceCap && !showAll
+              ? sources.take(_visibleSourceCap).toList(growable: false)
+              : sources;
+      groups.add(
+        _RepoGroup(
+          repo: repo,
+          sources: visible,
+          totalSources: sources.length,
+          onShowAll: () => setState(() => _showAllRepos.add(repo.id)),
+        ),
+      );
     }
     return groups;
   }
@@ -167,6 +185,7 @@ class _EcosystemSourcesScreenState extends State<EcosystemSourcesScreen> {
           'Paste a repository URL. Its source list is fetched for this '
               'device; extension files are not downloaded or executed.',
       hint: _ecosystem.repoHint,
+      initialValue: _ecosystem.officialRepoUrl,
     );
     if (url == null || !mounted) return;
     await _importRepository(url: url, kind: kind);
@@ -304,21 +323,33 @@ class _EcosystemSourcesScreenState extends State<EcosystemSourcesScreen> {
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
+  bool get _isMihon => widget.ecosystemId == 'mihon';
+
   Future<void> _install(SourceEntry source) async {
     String? pluginUrl = source.pluginUrl;
-    if (widget.ecosystemId == 'cloudstream' &&
-        (pluginUrl == null || pluginUrl.isEmpty) &&
-        !source.preview) {
+    String? fileHash = source.fileHash;
+    if ((widget.ecosystemId == 'cloudstream' || _isMihon) && !source.preview) {
       _toast('Looking up ${source.name} in its repository…');
-      pluginUrl = await _pluginUrlFor(source);
+      // Always prefer the URL that belongs to the manifest revision loaded
+      // now. Repositories rotate release assets, and older builds could also
+      // store a relative path that is not downloadable on its own.
+      final RemoteSourceDraft? draft = await _remoteDraftFor(source);
+      pluginUrl = draft?.pluginUrl ?? pluginUrl;
+      // Use the checksum that belongs to the URL just fetched; the stored
+      // source entry may come from an older manifest revision.
+      fileHash = draft?.fileHash ?? fileHash;
     }
     if (!mounted) return;
-    final bool executable = widget.ecosystemId == 'cloudstream' &&
-        pluginUrl != null &&
-        pluginUrl.isNotEmpty &&
-        ExtensionHost.supported;
+    final bool hasFile = pluginUrl != null && pluginUrl.isNotEmpty;
+    final bool executable = _isMihon
+        ? hasFile && MihonHost.supported
+        : widget.ecosystemId == 'cloudstream' &&
+            hasFile &&
+            ExtensionHost.supported;
     if (!executable) {
-      if (widget.ecosystemId == 'cloudstream' && !source.preview) {
+      if ((widget.ecosystemId == 'cloudstream' || _isMihon) &&
+          !source.preview &&
+          !hasFile) {
         _toast(
           'Could not install ${source.name}: its repository did not publish '
           'an extension file. Refresh the repository and try again.',
@@ -329,17 +360,26 @@ class _EcosystemSourcesScreenState extends State<EcosystemSourcesScreen> {
       _toast(
         source.preview
             ? 'Installed ${source.name} · local preview'
-            : 'Installed ${source.name}',
+            : switch (widget.ecosystemId) {
+                'lnreader' => 'Installed ${source.name} · metadata only',
+                _ => 'Installed ${source.name}',
+              },
       );
       return;
     }
     _toast('Downloading ${source.name}…');
     try {
-      final List<ExtensionProvider> providers = await ExtensionHost.install(
-        url: pluginUrl,
-        sha256: source.fileHash,
-        name: source.internalName ?? source.name,
-      );
+      final List<ExtensionProvider> providers = _isMihon
+          ? await MihonHost.install(
+              url: pluginUrl,
+              sha256: fileHash,
+              name: source.internalName ?? source.name,
+            )
+          : await ExtensionHost.install(
+              url: pluginUrl,
+              sha256: fileHash,
+              name: source.internalName ?? source.name,
+            );
       if (!mounted) return;
       if (providers.isEmpty) {
         _toast('${source.name} did not register a provider');
@@ -355,8 +395,10 @@ class _EcosystemSourcesScreenState extends State<EcosystemSourcesScreen> {
         ..setSourceInstalled(source, true);
       setState(() {});
       _toast(
-        'Installed ${source.name} · ${providers.length} provider'
-        '${providers.length == 1 ? '' : 's'}',
+        _isMihon
+            ? 'Installed ${source.name} · Mihon source ready'
+            : 'Installed ${source.name} · ${providers.length} provider'
+                '${providers.length == 1 ? '' : 's'}',
       );
     } catch (error) {
       if (!mounted) return;
@@ -366,31 +408,33 @@ class _EcosystemSourcesScreenState extends State<EcosystemSourcesScreen> {
 
   /// Older repositories were saved before their `.cs3` URL was persisted.
   /// Re-read the manifest once so Install still downloads the real extension.
-  Future<String?> _pluginUrlFor(SourceEntry source) async {
+  Future<RemoteSourceDraft?> _remoteDraftFor(SourceEntry source) async {
     final SourceRepo? repo = _library.repoById(source.repoId);
     final String? repoUrl = repo?.url;
     if (repoUrl == null || repoUrl.isEmpty) return null;
     try {
-      final RemoteRepoDraft draft = await SourceRepoFetcher.load(repoUrl);
+      final RemoteRepoDraft draft = _repoDraftCache[repoUrl] ??
+          await SourceRepoFetcher.load(repoUrl);
+      _repoDraftCache[repoUrl] = draft;
       for (final RemoteSourceDraft candidate in draft.sources) {
         final bool matches = candidate.name == source.name ||
             (source.internalName != null &&
                 candidate.internalName == source.internalName);
         if (matches && (candidate.pluginUrl ?? '').isNotEmpty) {
-          return candidate.pluginUrl;
+          return candidate;
         }
       }
     } catch (_) {
-      // The toast below explains the actionable failure.
+      // The toast in _install explains the actionable failure.
     }
     return null;
   }
 
   Future<void> _uninstall(SourceEntry source) async {
     final String? path = _library.extensionPath(source);
-    if (path != null && ExtensionHost.supported) {
+    if (path != null && SourceHost.supported) {
       try {
-        await ExtensionHost.uninstall(path);
+        await SourceHost.uninstall(path);
       } catch (_) {
         // The file may already be gone; clearing local state is enough.
       }
@@ -409,7 +453,16 @@ class _EcosystemSourcesScreenState extends State<EcosystemSourcesScreen> {
   }
 
   void _openSource(SourceEntry source, SourceRepo repo) {
-    if (_ecosystem.id == 'cloudstream' && _library.sourceInstalled(source)) {
+    final bool installed = _library.sourceInstalled(source);
+    final bool needsDownload = (_library.extensionPath(source) ?? '').isEmpty;
+    // Older builds marked reading extensions installed without downloading
+    // their file. Tapping the row now finishes that download instead of only
+    // opening a details sheet that could never run.
+    if (installed && needsDownload && (_isMihon || _ecosystem.id == 'cloudstream')) {
+      unawaited(_install(source));
+      return;
+    }
+    if (_ecosystem.id == 'cloudstream' && installed) {
       Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) => SourceBrowseScreen(source: source),
@@ -575,6 +628,8 @@ class _EcosystemSourcesScreenState extends State<EcosystemSourcesScreen> {
               _RepoCard(
                 repo: group.repo,
                 sources: group.sources,
+                totalSources: group.totalSources,
+                onShowAll: group.onShowAll,
                 installedTab: _installedTab,
                 collapsed: _collapsed.contains(group.repo.id),
                 library: _library,
@@ -601,7 +656,15 @@ class _EcosystemSourcesScreenState extends State<EcosystemSourcesScreen> {
                 : _ecosystem.id == 'cloudstream'
                     ? 'CloudStream extensions are downloaded and run locally '
                         'inside MOVEXA when you install a source.'
-                    : 'Repository metadata is fetched to list sources.',
+                    : _ecosystem.id == 'mihon'
+                        ? 'Mihon manga extensions are downloaded and run '
+                            'locally inside MOVEXA. Tap an installed source '
+                            'once to finish its download.'
+                        : _ecosystem.id == 'lnreader'
+                            ? 'Repository metadata is fetched to list sources. '
+                                'LNReader JavaScript is not executed in this '
+                                'build; novels use MOVEXA\'s built-in reader.'
+                            : 'Repository metadata is fetched to list sources.',
             textAlign: TextAlign.center,
             style: AppText.caption.copyWith(
               color: palette.textTertiary,
@@ -672,16 +735,25 @@ class _EcosystemSourcesScreenState extends State<EcosystemSourcesScreen> {
 }
 
 class _RepoGroup {
-  const _RepoGroup({required this.repo, required this.sources});
+  const _RepoGroup({
+    required this.repo,
+    required this.sources,
+    required this.totalSources,
+    required this.onShowAll,
+  });
 
   final SourceRepo repo;
   final List<SourceEntry> sources;
+  final int totalSources;
+  final VoidCallback onShowAll;
 }
 
 class _RepoCard extends StatelessWidget {
   const _RepoCard({
     required this.repo,
     required this.sources,
+    required this.totalSources,
+    required this.onShowAll,
     required this.installedTab,
     required this.collapsed,
     required this.library,
@@ -698,6 +770,8 @@ class _RepoCard extends StatelessWidget {
 
   final SourceRepo repo;
   final List<SourceEntry> sources;
+  final int totalSources;
+  final VoidCallback onShowAll;
   final bool installedTab;
   final bool collapsed;
   final SourceLibrary library;
@@ -835,6 +909,24 @@ class _RepoCard extends StatelessWidget {
                 onOpen: onOpen,
               ),
             ],
+          if (!collapsed && totalSources > sources.length)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Padding(
+                padding: const EdgeInsets.only(left: AppSpacing.x2),
+                child: TextButton(
+                  key: ValueKey<String>('repo-show-all-${repo.id}'),
+                  onPressed: onShowAll,
+                  child: Text(
+                    'Show all $totalSources sources',
+                    style: AppText.caption.copyWith(
+                      color: palette.accent,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+            ),
           if (!collapsed && sources.isEmpty)
             Padding(
               padding: const EdgeInsets.fromLTRB(
@@ -900,95 +992,101 @@ class _SourceRow extends StatelessWidget {
     final String subtitle = installedTab
         ? '${repo.name} · ${source.version}'
         : '$_language · ${source.description ?? source.version}';
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.x4,
-        AppSpacing.x3,
-        AppSpacing.x2,
-        AppSpacing.x3,
-      ),
-      child: Row(
-        children: <Widget>[
-          SourceAvatar(
-            name: source.name,
-            size: 38,
-            icon: source.preview ? Icons.science_outlined : null,
-            iconUrl: source.iconUrl,
-          ),
-          const SizedBox(width: AppSpacing.x3),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    Flexible(
-                      child: Text(
-                        source.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppText.rowTitle,
+    return InkWell(
+      key: ValueKey<String>('source-row-${source.id}'),
+      onTap: installed ? () => onOpen(source) : () => onInstall(source),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.x4,
+          AppSpacing.x3,
+          AppSpacing.x2,
+          AppSpacing.x3,
+        ),
+        child: Row(
+          children: <Widget>[
+            SourceAvatar(
+              name: source.name,
+              size: 38,
+              icon: source.preview ? Icons.science_outlined : null,
+              iconUrl: source.iconUrl,
+            ),
+            const SizedBox(width: AppSpacing.x3),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      Flexible(
+                        child: Text(
+                          source.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.rowTitle,
+                        ),
                       ),
+                      if (source.nsfw) ...<Widget>[
+                        const SizedBox(width: AppSpacing.x2),
+                        SourcePill(label: 'NSFW', color: palette.danger),
+                      ],
+                      if (installed &&
+                          (ecosystem.id == 'cloudstream' ||
+                              ecosystem.id == 'mihon') &&
+                          (library.extensionPath(source) ?? '')
+                              .isEmpty) ...<Widget>[
+                        const SizedBox(width: AppSpacing.x2),
+                        SourcePill(label: 'Setup', color: palette.warning),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 1),
+                  Text(
+                    subtitle,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.caption.copyWith(
+                      color: palette.textTertiary,
                     ),
-                    if (source.nsfw) ...<Widget>[
-                      const SizedBox(width: AppSpacing.x2),
-                      SourcePill(label: 'NSFW', color: palette.danger),
-                    ],
-                    if (installed &&
-                        ecosystem.id == 'cloudstream' &&
-                        (library.extensionPath(source) ?? '').isEmpty) ...<Widget>[
-                      const SizedBox(width: AppSpacing.x2),
-                      SourcePill(label: 'Setup', color: palette.warning),
-                    ],
-                  ],
-                ),
-                const SizedBox(height: 1),
-                Text(
-                  subtitle,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppText.caption.copyWith(
-                    color: palette.textTertiary,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: AppSpacing.x1),
+            if (installedTab) ...<Widget>[
+              if (ecosystem.showToggle)
+                Transform.scale(
+                  scale: 0.78,
+                  child: Switch(
+                    key: ValueKey<String>('source-toggle-${source.id}'),
+                    value: library.sourceEnabled(source),
+                    onChanged: (bool value) =>
+                        library.setSourceEnabled(source, value),
                   ),
                 ),
-              ],
-            ),
-          ),
-          const SizedBox(width: AppSpacing.x1),
-          if (installedTab) ...<Widget>[
-            if (ecosystem.showToggle)
-              Transform.scale(
-                scale: 0.78,
-                child: Switch(
-                  key: ValueKey<String>('source-toggle-${source.id}'),
-                  value: library.sourceEnabled(source),
-                  onChanged: (bool value) =>
-                      library.setSourceEnabled(source, value),
+              _SourceIconAction(
+                key: ValueKey<String>('source-filter-${source.id}'),
+                icon: Icons.tune_rounded,
+                tooltip: 'Source preferences',
+                onPressed: () => onPrefs(source),
+              ),
+              if (ecosystem.showOpen)
+                _SourceIconAction(
+                  key: ValueKey<String>('source-open-${source.id}'),
+                  icon: Icons.exit_to_app_rounded,
+                  tooltip: 'Source details',
+                  onPressed: () => onOpen(source),
                 ),
-              ),
-            _SourceIconAction(
-              key: ValueKey<String>('source-filter-${source.id}'),
-              icon: Icons.tune_rounded,
-              tooltip: 'Source preferences',
-              onPressed: () => onPrefs(source),
-            ),
-            if (ecosystem.showOpen)
-              _SourceIconAction(
-                key: ValueKey<String>('source-open-${source.id}'),
-                icon: Icons.exit_to_app_rounded,
-                tooltip: 'Source details',
-                onPressed: () => onOpen(source),
-              ),
-            if (ecosystem.canUninstall)
-              _SourceIconAction(
-                key: ValueKey<String>('source-delete-${source.id}'),
-                icon: Icons.delete_outline_rounded,
-                tooltip: 'Uninstall source',
-                onPressed: () => onUninstall(source),
-              ),
-          ] else
-            _repoAction(installed: installed, hasUpdate: hasUpdate),
-        ],
+              if (ecosystem.canUninstall)
+                _SourceIconAction(
+                  key: ValueKey<String>('source-delete-${source.id}'),
+                  icon: Icons.delete_outline_rounded,
+                  tooltip: 'Uninstall source',
+                  onPressed: () => onUninstall(source),
+                ),
+            ] else
+              _repoAction(installed: installed, hasUpdate: hasUpdate),
+          ],
+        ),
       ),
     );
   }

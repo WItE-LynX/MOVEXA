@@ -909,8 +909,13 @@ Future<void> showSourceDetailsDialog(
                   ),
                 const SizedBox(height: AppSpacing.x3),
                 Text(
-                  'Opening remote source pages is disabled in this local '
-                  'build. No network request is made.',
+                  source.kind == SourceKind.manga ||
+                          source.kind == SourceKind.novel
+                      ? 'Source metadata is stored locally. Extension code is '
+                          'not executed in this build; chapter pages open in '
+                          "MOVEXA's built-in reader."
+                      : 'Opening remote source pages is disabled in this local '
+                          'build. No network request is made.',
                   style: AppText.caption.copyWith(
                     color: palette.textTertiary,
                     height: 1.4,

@@ -17,7 +17,7 @@ class PlayerSettings {
   const PlayerSettings._();
 
   static String orientation(AppSettingsController settings) =>
-      settings.getPref<String>('player.orientation', 'Auto');
+      settings.getPref<String>('player.orientation', 'Landscape');
 
   static bool lockControls(AppSettingsController settings) =>
       settings.getPref<bool>('player.lock', false);

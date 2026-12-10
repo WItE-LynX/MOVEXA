@@ -1,0 +1,932 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../../core/theme/app_theme.dart';
+import '../downloads/download_service.dart';
+import '../sources/extension_host.dart';
+import '../sources/source_auto_resolve.dart';
+import '../sources/source_models.dart';
+import '../sources/source_picker_sheet.dart';
+
+/// Download options picked in the detail-page sheet.
+class DownloadChoice {
+  const DownloadChoice({
+    required this.mode,
+    required this.quality,
+    required this.audio,
+    required this.language,
+    required this.subtitles,
+    required this.episodes,
+  });
+
+  final String mode;
+  final String quality;
+  final String audio;
+  final String? language;
+  final bool subtitles;
+  final List<ExtensionEpisode> episodes;
+}
+
+/// Opens the batch/single download sheet for the matched source.
+Future<void> showTitleDownloadSheet(
+  BuildContext context, {
+  required String title,
+  required SourceAutoResolveController controller,
+  int? initialEpisode,
+}) {
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: AppPalette.of(context).surface,
+    shape: const RoundedRectangleBorder(
+      borderRadius:
+          BorderRadius.vertical(top: Radius.circular(AppRadius.sheet)),
+    ),
+    builder: (BuildContext context) => _DownloadSheet(
+      title: title,
+      controller: controller,
+      initialEpisode: initialEpisode,
+    ),
+  );
+}
+
+class _DownloadSheet extends StatefulWidget {
+  const _DownloadSheet({
+    required this.title,
+    required this.controller,
+    this.initialEpisode,
+  });
+
+  final String title;
+  final SourceAutoResolveController controller;
+  final int? initialEpisode;
+
+  @override
+  State<_DownloadSheet> createState() => _DownloadSheetState();
+}
+
+class _DownloadSheetState extends State<_DownloadSheet> {
+  static const List<String> _qualities = <String>[
+    'auto',
+    '1080p',
+    '720p',
+    '480p',
+    '360p',
+  ];
+
+  String _mode = 'batch';
+  String _quality = 'auto';
+  String _audio = 'all';
+  String? _language;
+  bool _subtitles = true;
+  final Set<int> _selected = <int>{};
+  bool _seedSelection = false;
+
+  SourceAutoMatch? get _match => widget.controller.state.match;
+
+  List<ExtensionEpisode> get _episodes {
+    final ExtensionMedia? media = _match?.media;
+    return media?.episodes ?? const <ExtensionEpisode>[];
+  }
+
+  List<ExtensionEpisode> get _visibleEpisodes {
+    final List<ExtensionEpisode> all = _episodes;
+    return <ExtensionEpisode>[
+      for (int index = 0; index < all.length; index++)
+        if (_matchesFilters(all[index])) all[index],
+    ];
+  }
+
+  Set<int> get _visibleIndices => <int>{
+        for (int index = 0; index < _episodes.length; index++)
+          if (_matchesFilters(_episodes[index])) index,
+      };
+
+  bool _matchesFilters(ExtensionEpisode episode) {
+    if (_audio != 'all') {
+      final String dub = (episode.dub ?? '').toLowerCase();
+      final bool isDub = dub.contains('dub');
+      if (_audio == 'dub' && !isDub) return false;
+      if (_audio == 'sub' && isDub) return false;
+    }
+    final String? language = _language;
+    if (language != null &&
+        (episode.dub ?? '').toLowerCase() != language.toLowerCase()) {
+      return false;
+    }
+    return true;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_onResolved);
+    // The detail page usually resolves before the sheet opens. Seed the list
+    // from that existing match instead of waiting for the next notification.
+    _seedMatchSelection();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (_match == null && !widget.controller.state.isSearching) {
+        unawaited(widget.controller.run());
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_onResolved);
+    super.dispose();
+  }
+
+  void _onResolved() {
+    if (!mounted) return;
+    setState(_seedMatchSelection);
+  }
+
+  void _seedMatchSelection() {
+    if (_seedSelection || _episodes.isEmpty) return;
+    _seedSelection = true;
+    final int? target = widget.initialEpisode;
+    final int index = target == null
+        ? -1
+        : _episodes.indexWhere(
+            (ExtensionEpisode episode) => episode.episode == target,
+          );
+    if (index >= 0) {
+      _selected.add(index);
+    } else {
+      _selected.addAll(<int>{
+        for (int index = 0; index < _episodes.length; index++) index,
+      });
+    }
+  }
+
+  Future<void> _changeSource() async {
+    final List<SourceEntry> sources =
+        widget.controller.resolver.candidates(widget.controller.request.kind);
+    final SourcePickerResult? result = await showSourcePickerSheet(
+      context,
+      sources: sources,
+      pinnedSourceId: widget.controller.pinnedSourceId,
+      title: 'Download source',
+    );
+    if (!mounted || result == null) return;
+    setState(() {
+      _selected.clear();
+      _seedSelection = false;
+    });
+    await widget.controller.selectSource(result.sourceId);
+  }
+
+  void _toggle(int index) {
+    setState(() {
+      if (_mode == 'single') {
+        _selected
+          ..clear()
+          ..add(index);
+        return;
+      }
+      if (!_selected.remove(index)) _selected.add(index);
+    });
+  }
+
+  void _selectAll() {
+    setState(() {
+      _selected
+        ..clear()
+        ..addAll(_visibleIndices);
+    });
+  }
+
+  void _clear() => setState(_selected.clear);
+
+  void _setMode(String mode) {
+    setState(() {
+      _mode = mode;
+      if (mode == 'batch') {
+        _selected.addAll(_visibleIndices);
+      } else if (_selected.length > 1) {
+        final int first = _selected.first;
+        _selected
+          ..clear()
+          ..add(first);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    return Padding(
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.viewInsetsOf(context).bottom,
+      ),
+      child: SizedBox(
+        height: MediaQuery.sizeOf(context).height * 0.86,
+        child: AnimatedBuilder(
+          animation: widget.controller,
+          builder: (BuildContext context, Widget? child) {
+            final SourceAutoResolveState state = widget.controller.state;
+            final bool searching = state.isSearching;
+            final List<ExtensionEpisode> visible = _visibleEpisodes;
+            final int selectedCount = _selected.length;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.x4,
+                    AppSpacing.x3,
+                    AppSpacing.x4,
+                    0,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: Text('Download', style: AppText.title),
+                          ),
+                          IconButton(
+                            tooltip: 'Close',
+                            onPressed: () => Navigator.of(context).pop(),
+                            icon: const Icon(Icons.close_rounded),
+                          ),
+                        ],
+                      ),
+                      Text(
+                        widget.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppText.caption.copyWith(
+                          color: palette.textTertiary,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.x3),
+                      Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: _SheetPill(
+                              key: const ValueKey<String>('download-source'),
+                              icon: Icons.dns_rounded,
+                              label: _match?.result.name ??
+                                  (searching
+                                      ? 'Finding source…'
+                                      : 'Auto Resolve'),
+                              onTap: _changeSource,
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.x2),
+                          _SheetPill(
+                            key: const ValueKey<String>('download-resolve'),
+                            icon: Icons.refresh_rounded,
+                            label: searching ? 'Searching' : 'Resolve',
+                            onTap: searching
+                                ? widget.controller.cancel
+                                : () => unawaited(widget.controller.run()),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.x3),
+                    ],
+                  ),
+                ),
+                if (searching)
+                  const LinearProgressIndicator(minHeight: 2)
+                else if (_match == null)
+                  Expanded(
+                    child: Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(AppSpacing.x6),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Icon(
+                              Icons.cloud_off_outlined,
+                              size: AppSizes.statusIcon,
+                              color: palette.textTertiary,
+                            ),
+                            const SizedBox(height: AppSpacing.x3),
+                            Text(
+                              'No source matched yet',
+                              style: AppText.headline,
+                            ),
+                            const SizedBox(height: AppSpacing.x1),
+                            Text(
+                              'Play or tap Resolve to find this title on your '
+                              'installed sources, then downloads unlock here.',
+                              textAlign: TextAlign.center,
+                              style: AppText.listSubtitle,
+                            ),
+                            const SizedBox(height: AppSpacing.x4),
+                            FilledButton.icon(
+                              onPressed: () =>
+                                  unawaited(widget.controller.run()),
+                              icon: const Icon(Icons.search_rounded),
+                              label: const Text('Find source'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  )
+                else ...<Widget>[
+                    Expanded(
+                      child: ListView(
+                        padding: const EdgeInsets.fromLTRB(
+                          AppSpacing.x4,
+                          0,
+                          AppSpacing.x4,
+                          AppSpacing.x4,
+                        ),
+                        children: <Widget>[
+                          Text('Mode', style: AppText.overline),
+                          const SizedBox(height: AppSpacing.x1),
+                          Row(
+                            children: <Widget>[
+                              Expanded(
+                                child: _ModeChip(
+                                  key: const ValueKey<String>(
+                                    'download-mode-batch',
+                                  ),
+                                  label: 'Batch',
+                                  selected: _mode == 'batch',
+                                  onTap: () => _setMode('batch'),
+                                ),
+                              ),
+                              const SizedBox(width: AppSpacing.x2),
+                              Expanded(
+                                child: _ModeChip(
+                                  key: const ValueKey<String>(
+                                    'download-mode-single',
+                                  ),
+                                  label: 'One by one',
+                                  selected: _mode == 'single',
+                                  onTap: () => _setMode('single'),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: AppSpacing.x3),
+                          Row(
+                            children: <Widget>[
+                              Expanded(
+                                child: _DropdownPill<String>(
+                                  label: 'Quality',
+                                  value: _quality,
+                                  items: <String>[
+                                    for (final String quality in _qualities)
+                                      quality,
+                                  ],
+                                  display: _quality == 'auto'
+                                      ? 'Auto · best'
+                                      : _quality,
+                                  onChanged: (String? value) => setState(
+                                    () => _quality = value ?? 'auto',
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: AppSpacing.x2),
+                              Expanded(
+                                child: _DropdownPill<String>(
+                                  label: 'Audio',
+                                  value: _audio,
+                                  display: switch (_audio) {
+                                    'sub' => 'Sub',
+                                    'dub' => 'Dub',
+                                    _ => 'All audio',
+                                  },
+                                  items: const <String>['all', 'sub', 'dub'],
+                                  onChanged: (String? value) => setState(() {
+                                    _audio = value ?? 'all';
+                                    _selected.removeWhere(
+                                      (int index) => !_visibleIndices
+                                          .contains(index),
+                                    );
+                                  }),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: AppSpacing.x2),
+                          Row(
+                            children: <Widget>[
+                              Expanded(
+                                child: _DropdownPill<String>(
+                                  label: 'Language',
+                                  value: _language ?? 'any',
+                                  display: _language ?? 'Any language',
+                                  items: <String>[
+                                    'any',
+                                    ...<String>{
+                                      for (final ExtensionEpisode episode
+                                          in _episodes)
+                                        if ((episode.dub ?? '').trim().isNotEmpty)
+                                          episode.dub!.trim(),
+                                    },
+                                  ],
+                                  itemLabel: (String value) =>
+                                      value == 'any' ? 'Any language' : value,
+                                  onChanged: (String? value) => setState(() {
+                                    _language =
+                                        value == null || value == 'any'
+                                            ? null
+                                            : value;
+                                    _selected.removeWhere(
+                                      (int index) => !_visibleIndices
+                                          .contains(index),
+                                    );
+                                  }),
+                                ),
+                              ),
+                              const SizedBox(width: AppSpacing.x2),
+                              Expanded(
+                                child: _TogglePill(
+                                  key: const ValueKey<String>(
+                                    'download-subtitles',
+                                  ),
+                                  label: 'Subtitles',
+                                  value: _subtitles,
+                                  onChanged: (bool value) =>
+                                      setState(() => _subtitles = value),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: AppSpacing.x3),
+                          Row(
+                            children: <Widget>[
+                              Expanded(
+                                child: Text(
+                                  _mode == 'batch'
+                                      ? '$selectedCount of ${_episodes.length} episodes'
+                                      : 'Pick one episode',
+                                  style: AppText.overline,
+                                ),
+                              ),
+                              TextButton(
+                                key: const ValueKey<String>('download-all'),
+                                onPressed:
+                                    visible.isEmpty ? null : _selectAll,
+                                child: const Text('Select all'),
+                              ),
+                              TextButton(
+                                key: const ValueKey<String>('download-clear'),
+                                onPressed:
+                                    _selected.isEmpty ? null : _clear,
+                                child: const Text('Clear'),
+                              ),
+                            ],
+                          ),
+                          if (visible.isEmpty)
+                            Padding(
+                              padding:
+                                  const EdgeInsets.only(top: AppSpacing.x3),
+                              child: Text(
+                                'No episode matches these filters.',
+                                style: AppText.caption.copyWith(
+                                  color: palette.textTertiary,
+                                ),
+                              ),
+                            )
+                          else
+                            for (int index = 0;
+                                index < _episodes.length;
+                                index++)
+                              if (_matchesFilters(_episodes[index]))
+                                _EpisodeChoice(
+                                  key: ValueKey<String>(
+                                    'download-episode-$index',
+                                  ),
+                                  episode: _episodes[index],
+                                  selected: _selected.contains(index),
+                                  onTap: () => _toggle(index),
+                                ),
+                          const SizedBox(height: AppSpacing.x4),
+                          Text(
+                            'Downloads resolve through the matched source and '
+                            'stay on this device.',
+                            style: AppText.caption.copyWith(
+                              color: palette.textTertiary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.x4,
+                        0,
+                        AppSpacing.x4,
+                        AppSpacing.x3,
+                      ),
+                      child: SizedBox(
+                        width: double.infinity,
+                        height: 50,
+                        child: FilledButton.icon(
+                          key: const ValueKey<String>('download-start'),
+                          onPressed: selectedCount == 0
+                              ? null
+                              : () => _start(context),
+                          icon: const Icon(Icons.download_rounded),
+                          label: Text(
+                            selectedCount == 0
+                                ? 'Select episodes'
+                                : 'Download $selectedCount '
+                                    'episode${selectedCount == 1 ? '' : 's'}',
+                          ),
+                          style: FilledButton.styleFrom(
+                            shape: RoundedRectangleBorder(
+                              borderRadius:
+                                  BorderRadius.circular(AppRadius.button),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  void _start(BuildContext context) {
+    final SourceAutoMatch? match = _match;
+    if (match == null || _selected.isEmpty) return;
+    final List<ExtensionEpisode> chosen = <ExtensionEpisode>[
+      for (final int index in _selected.toList()..sort())
+        if (index >= 0 && index < _episodes.length) _episodes[index],
+    ];
+    final DownloadChoice choice = DownloadChoice(
+      mode: _mode,
+      quality: _quality,
+      audio: _audio,
+      language: _language,
+      subtitles: _subtitles,
+      episodes: chosen,
+    );
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    Navigator.of(context).pop();
+    unawaited(_runDownloads(match, choice, messenger));
+  }
+
+  Future<void> _runDownloads(
+    SourceAutoMatch match,
+    DownloadChoice choice,
+    ScaffoldMessengerState messenger,
+  ) async {
+    final ExtensionMedia? media = match.media;
+    final String provider =
+        (media?.apiName.isNotEmpty ?? false) ? media!.apiName : match.provider;
+    int started = 0;
+    try {
+      for (final ExtensionEpisode episode in choice.episodes) {
+        final ExtensionLinks links = await ExtensionHost.links(
+          provider: provider,
+          data: episode.data,
+          fast: true,
+        );
+        final List<ExtensionLink> playable = <ExtensionLink>[
+          for (final ExtensionLink link in links.links)
+            if (link.isPlayable) link,
+        ];
+        if (playable.isEmpty) continue;
+        final ExtensionLink link = _pickLink(playable, choice.quality);
+        await DownloadService.instance.start(
+          url: link.url,
+          name: '${widget.title} · ${episode.name}',
+          provider: provider,
+          quality: link.quality ?? (choice.quality == 'auto'
+              ? null
+              : choice.quality),
+          isHls: link.isM3u8,
+          headers: <String, String>{
+            ...link.headers,
+            if (link.referer != null && link.referer!.isNotEmpty)
+              'Referer': link.referer!,
+          },
+        );
+        started++;
+      }
+    } catch (error) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text('Download failed: $error')),
+        );
+      return;
+    }
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            started == 0
+                ? 'No downloadable link was returned by this source.'
+                : 'Queued $started episode${started == 1 ? '' : 's'} for '
+                    'download.',
+          ),
+        ),
+      );
+  }
+
+  ExtensionLink _pickLink(List<ExtensionLink> links, String quality) {
+    if (quality != 'auto') {
+      for (final ExtensionLink link in links) {
+        if ((link.quality ?? '').toLowerCase().contains(quality)) {
+          return link;
+        }
+      }
+    }
+    return links.first;
+  }
+}
+
+class _SheetPill extends StatelessWidget {
+  const _SheetPill({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    return Material(
+      color: palette.surface2,
+      borderRadius: BorderRadius.circular(AppRadius.button),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.button),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.x3,
+            vertical: 10,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(icon, size: 17, color: palette.textSecondary),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.caption.copyWith(color: palette.textPrimary),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ModeChip extends StatelessWidget {
+  const _ModeChip({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    return Material(
+      color: selected ? palette.accent : palette.surface2,
+      borderRadius: BorderRadius.circular(AppRadius.button),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.button),
+        onTap: onTap,
+        child: Container(
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Text(
+            label,
+            style: AppText.caption.copyWith(
+              color: selected ? palette.onAccent : palette.textSecondary,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DropdownPill<T> extends StatelessWidget {
+  const _DropdownPill({
+    required this.label,
+    required this.value,
+    required this.items,
+    required this.display,
+    required this.onChanged,
+    this.itemLabel,
+  });
+
+  final String label;
+  final T value;
+  final List<T> items;
+  final String display;
+  final ValueChanged<T?> onChanged;
+  final String Function(T value)? itemLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(label, style: AppText.overline),
+        const SizedBox(height: 4),
+        Container(
+          height: 42,
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x2),
+          decoration: BoxDecoration(
+            color: palette.surface2,
+            borderRadius: BorderRadius.circular(AppRadius.button),
+          ),
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<T>(
+              value: value,
+              isExpanded: true,
+              dropdownColor: palette.surface,
+              style: AppText.caption.copyWith(color: palette.textPrimary),
+              icon: Icon(
+                Icons.keyboard_arrow_down_rounded,
+                color: palette.textSecondary,
+              ),
+              items: <DropdownMenuItem<T>>[
+                for (final T item in items)
+                  DropdownMenuItem<T>(
+                    value: item,
+                    child: Text(
+                      itemLabel?.call(item) ?? '$item',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+              ],
+              onChanged: onChanged,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _TogglePill extends StatelessWidget {
+  const _TogglePill({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final String label;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(label, style: AppText.overline),
+        const SizedBox(height: 4),
+        InkWell(
+          borderRadius: BorderRadius.circular(AppRadius.button),
+          onTap: () => onChanged(!value),
+          child: Container(
+            height: 42,
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x2),
+            decoration: BoxDecoration(
+              color: value ? palette.accent.withValues(alpha: 0.16)
+                  : palette.surface2,
+              borderRadius: BorderRadius.circular(AppRadius.button),
+            ),
+            child: Row(
+              children: <Widget>[
+                Icon(
+                  value
+                      ? Icons.check_circle_rounded
+                      : Icons.circle_outlined,
+                  size: 17,
+                  color: value ? palette.accent : palette.textTertiary,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  value ? 'Included' : 'Off',
+                  style: AppText.caption.copyWith(
+                    color: value ? palette.accent : palette.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _EpisodeChoice extends StatelessWidget {
+  const _EpisodeChoice({
+    super.key,
+    required this.episode,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final ExtensionEpisode episode;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    final String meta = <String>[
+      if ((episode.dub ?? '').trim().isNotEmpty) episode.dub!.trim(),
+      if (episode.season != null) 'Season ${episode.season}',
+      if (episode.episode != null) 'Episode ${episode.episode}',
+      if ((episode.description ?? '').trim().isNotEmpty)
+        episode.description!.trim(),
+    ].join(' · ');
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.x2),
+      child: Material(
+        color: selected
+            ? palette.accent.withValues(alpha: 0.10)
+            : palette.surface2,
+        borderRadius: BorderRadius.circular(AppRadius.button),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppRadius.button),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.x2,
+              vertical: 9,
+            ),
+            child: Row(
+              children: <Widget>[
+                Icon(
+                  selected
+                      ? Icons.check_circle_rounded
+                      : Icons.radio_button_unchecked_rounded,
+                  size: 18,
+                  color: selected ? palette.accent : palette.textTertiary,
+                ),
+                const SizedBox(width: AppSpacing.x2),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        episode.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppText.caption.copyWith(
+                          color: palette.textPrimary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      if (meta.isNotEmpty)
+                        Text(
+                          meta,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.pill.copyWith(
+                            color: palette.textTertiary,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

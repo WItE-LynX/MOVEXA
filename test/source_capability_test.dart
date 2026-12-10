@@ -12,6 +12,7 @@ import 'package:movexa/features/sources/source_capabilities.dart';
 import 'package:movexa/features/sources/source_library.dart';
 import 'package:movexa/features/sources/source_models.dart';
 import 'package:movexa/features/sources/source_network.dart';
+import 'package:movexa/features/sources/sources_screen.dart';
 
 import 'test_harness.dart';
 
@@ -40,12 +41,14 @@ const RemoteRepoDraft _draft = RemoteRepoDraft(
   ],
 );
 
-Future<SourceLibrary> _libraryWithRepo() async {
+Future<SourceLibrary> _libraryWithRepo({
+  SourceKind kind = SourceKind.streaming,
+}) async {
   final SourceLibrary library = SourceLibrary(await testSettings());
   final SourceRepo repo = library.addRemoteRepo(
     'mangayomi',
     url: 'https://example.com/index.json',
-    kind: SourceKind.streaming,
+    kind: kind,
     draft: _draft,
   );
   for (final SourceEntry source in repo.sources) {
@@ -174,7 +177,8 @@ void main() {
     expect(library.resolveSources.first.id, manual[0].id);
   });
 
-  test('an installed extension path is runnable without a stored plugin URL '
+  test(
+      'an installed extension path is runnable without a stored plugin URL '
       'and is loaded before search', () async {
     final SourceLibrary library = SourceLibrary(await testSettings());
     final SourceRepo repo = library.addRemoteRepo(
@@ -207,7 +211,8 @@ void main() {
       extensionLoader: (String path) async {
         loaded.add(path);
         return const <ExtensionProvider>[
-          ExtensionProvider(name: 'AnimePahe', pluginPath: '/tmp/AnimePahe.cs3'),
+          ExtensionProvider(
+              name: 'AnimePahe', pluginPath: '/tmp/AnimePahe.cs3'),
         ];
       },
       search: ({
@@ -226,6 +231,7 @@ void main() {
       mediaLoader: ({
         required String provider,
         required String url,
+        String? name,
       }) async {
         return ExtensionMedia(
           name: 'Overgeared',
@@ -240,8 +246,8 @@ void main() {
 
     expect(
       resolver.candidates(SourceKind.streaming).map(
-        (SourceEntry item) => item.id,
-      ),
+            (SourceEntry item) => item.id,
+          ),
       contains(source.id),
     );
     final SourceAutoMatch? match = await resolver.resolve(
@@ -318,6 +324,7 @@ void main() {
       mediaLoader: ({
         required String provider,
         required String url,
+        String? name,
       }) async {
         return ExtensionMedia(
           name: 'Test Title',
@@ -368,6 +375,7 @@ void main() {
       mediaLoader: ({
         required String provider,
         required String url,
+        String? name,
       }) async {
         return const ExtensionMedia(
           name: 'Source title',
@@ -428,6 +436,216 @@ void main() {
       find.byKey(const ValueKey<String>('player-pick-video')),
       findsNothing,
     );
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Sources tab lists installed extensions under their provider',
+      (WidgetTester tester) async {
+    usePhoneSize(tester);
+    final SourceLibrary library = await _libraryWithRepo();
+    final SourceEntry first = library.resolveSources.first;
+    library.recordExtensionInstall(
+      first,
+      provider: 'NativeProvider',
+      path: '/tmp/test-provider.cs3',
+    );
+
+    await tester.pumpWidget(testApp(const SourcesScreen(), library.settings));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey<String>('sources-installed-header')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('sources-provider-mangayomi')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(ValueKey<String>('sources-installed-${first.id}')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('NativeProvider'), findsOneWidget);
+    expect(find.textContaining('Mangayomi'), findsWidgets);
+
+    await tester.tap(
+      find.byKey(ValueKey<String>('sources-installed-toggle-${first.id}')),
+    );
+    await tester.pumpAndSettle();
+    expect(library.sourceEnabled(first), isFalse);
+    expect(find.text('OFF'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('detail Wrong title pins the result the viewer picks',
+      (WidgetTester tester) async {
+    usePhoneSize(tester);
+    final SourceLibrary library = await _libraryWithRepo();
+    final SourceEntry source = library.resolveSources.first;
+    library.recordExtensionInstall(
+      source,
+      provider: 'TestProvider',
+      path: '/tmp/test-provider.cs3',
+    );
+    final CatalogueEntry entry = MockCatalogue.all.firstWhere(
+      (CatalogueEntry item) => item.contentType == ContentType.anime,
+    );
+    final SourceAutoResolver resolver = SourceAutoResolver(
+      library: library,
+      search: ({
+        required String provider,
+        required String query,
+      }) async {
+        final bool corrected = query == 'Corrected Title';
+        return <ExtensionSearchResult>[
+          ExtensionSearchResult(
+            name: corrected ? 'Corrected Title' : entry.title.title,
+            url: corrected
+                ? 'https://example.com/corrected'
+                : 'https://example.com/title',
+            apiName: provider,
+          ),
+        ];
+      },
+      mediaLoader: ({
+        required String provider,
+        required String url,
+        String? name,
+      }) async {
+        return ExtensionMedia(
+          name: url.contains('corrected') ? 'Corrected Title' : 'Source title',
+          url: url,
+          apiName: provider,
+          episodes: const <ExtensionEpisode>[
+            ExtensionEpisode(name: 'Episode 1', data: 'episode-1'),
+          ],
+        );
+      },
+    );
+
+    await tester.pumpWidget(
+      testApp(TitleDetailScreen(entry: entry, autoResolver: resolver),
+          library.settings),
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+
+    final Finder wrong =
+        find.byKey(const ValueKey<String>('detail-wrong-title'));
+    await tester.ensureVisible(wrong);
+    await tester.pumpAndSettle();
+    await tester.tap(wrong);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey<String>('wrong-title-sheet')),
+      findsOneWidget,
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('wrong-title-search')),
+      'Corrected Title',
+    );
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey<String>('wrong-title-result-0')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Found “Corrected Title”'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey<String>('detail-source-pill')),
+        matching: find.text(source.name),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('manga detail keeps a source resolver row without runnable code',
+      (WidgetTester tester) async {
+    usePhoneSize(tester);
+    final AppSettingsController settings = await testSettings();
+    final CatalogueEntry entry = MockCatalogue.all.firstWhere(
+      (CatalogueEntry item) => item.contentType == ContentType.manga,
+    );
+
+    await tester.pumpWidget(
+      testApp(TitleDetailScreen(entry: entry), settings),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey<String>('detail-auto-resolve')),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('No runnable manga source yet'),
+      findsOneWidget,
+    );
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('manga detail resolver searches the manga shelf',
+      (WidgetTester tester) async {
+    usePhoneSize(tester);
+    final SourceLibrary library =
+        await _libraryWithRepo(kind: SourceKind.manga);
+    final SourceEntry source = library.resolveSources.first;
+    library.recordExtensionInstall(
+      source,
+      provider: 'MangaProvider',
+      path: '/tmp/manga-provider.cs3',
+    );
+    final CatalogueEntry entry = MockCatalogue.all.firstWhere(
+      (CatalogueEntry item) => item.contentType == ContentType.manga,
+    );
+    final SourceAutoResolver resolver = SourceAutoResolver(
+      library: library,
+      search: ({
+        required String provider,
+        required String query,
+      }) async {
+        return <ExtensionSearchResult>[
+          ExtensionSearchResult(
+            name: entry.title.title,
+            url: 'https://example.com/manga',
+            apiName: provider,
+          ),
+        ];
+      },
+      mediaLoader: ({
+        required String provider,
+        required String url,
+        String? name,
+      }) async {
+        return const ExtensionMedia(
+          name: 'Manga title',
+          url: 'https://example.com/manga',
+          apiName: 'MangaProvider',
+          episodes: <ExtensionEpisode>[
+            ExtensionEpisode(name: 'Chapter 1', data: 'chapter-1'),
+          ],
+        );
+      },
+    );
+
+    await tester.pumpWidget(
+      testApp(
+        TitleDetailScreen(entry: entry, autoResolver: resolver),
+        library.settings,
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Found'), findsOneWidget);
+    expect(find.textContaining('chapter found'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
   });

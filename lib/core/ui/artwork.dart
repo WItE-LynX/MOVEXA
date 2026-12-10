@@ -26,6 +26,8 @@ class Artwork extends StatelessWidget {
     this.imageUrl,
     this.imageCacheWidth = 360,
     this.imageCacheHeight,
+    this.imageResizePolicy = ResizeImagePolicy.exact,
+    this.imageAlignment = Alignment.center,
   });
 
   final int artIndex;
@@ -37,6 +39,14 @@ class Artwork extends StatelessWidget {
   final String? imageUrl;
   final int imageCacheWidth;
   final int? imageCacheHeight;
+
+  /// `fit` preserves the aspect ratio when both cache bounds are supplied;
+  /// `exact` is the poster/card default.
+  final ResizeImagePolicy imageResizePolicy;
+
+  /// Crop anchor for a cover-fit image. The hero anchors on the top so a
+  /// poster's printed title block stays out of the frame.
+  final Alignment imageAlignment;
   final String seed;
   final Widget? child;
   final double glyphSize;
@@ -70,10 +80,9 @@ class Artwork extends StatelessWidget {
       imageUrl,
       width: imageCacheWidth,
       height: imageCacheHeight,
+      policy: imageResizePolicy,
     );
-    if (networkProvider == null &&
-        imageUrl != null &&
-        imageUrl!.isNotEmpty) {
+    if (networkProvider == null && imageUrl != null && imageUrl!.isNotEmpty) {
       final Uri? uri = Uri.tryParse(imageUrl!);
       final String reason = !NetworkImageGate.isAllowed()
           ? 'image-gate'
@@ -90,6 +99,7 @@ class Artwork extends StatelessWidget {
           Image.asset(
             asset!,
             fit: fit,
+            alignment: imageAlignment,
             filterQuality: FilterQuality.low,
             errorBuilder: (BuildContext context, Object error, StackTrace? _) {
               return fallback;
@@ -99,6 +109,7 @@ class Artwork extends StatelessWidget {
           Image(
             image: networkProvider,
             fit: fit,
+            alignment: imageAlignment,
             filterQuality: FilterQuality.low,
             gaplessPlayback: true,
             frameBuilder: (

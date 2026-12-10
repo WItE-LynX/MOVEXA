@@ -155,7 +155,8 @@ void main() {
               host == 'image.tmdb.org' ||
               host == 'www.youtube-nocookie.com' ||
               host == 'www.youtube.com' ||
-              host == 'i.ytimg.com') {
+              host == 'i.ytimg.com' ||
+              NetworkAllowlist.repositoryHosts.contains(host)) {
             continue;
           }
           bad.add('${entity.path}: $host');

@@ -41,9 +41,15 @@ class ArtworkCache {
     String? url, {
     required int width,
     int? height,
+    ResizeImagePolicy policy = ResizeImagePolicy.exact,
   }) {
     if (!allows(url)) return null;
-    return ResizeImage.resizeIfNeeded(width, height, NetworkImage(url!));
+    return ResizeImage(
+      NetworkImage(url!),
+      width: width,
+      height: height,
+      policy: policy,
+    );
   }
 
   static bool get hasPrefetchBudget =>
@@ -66,6 +72,7 @@ class ArtworkCache {
     String? url, {
     required int width,
     int? height,
+    ResizeImagePolicy policy = ResizeImagePolicy.exact,
   }) async {
     if (debugPrecache != null) {
       await debugPrecache!(context, url, width: width, height: height);
@@ -73,7 +80,7 @@ class ArtworkCache {
     }
     if (!hasPrefetchBudget) return;
     final ImageProvider<Object>? provider =
-        providerFor(url, width: width, height: height);
+        providerFor(url, width: width, height: height, policy: policy);
     if (provider == null) return;
     if (PaintingBinding.instance.imageCache.containsKey(provider)) return;
     if (!_pending.add(url!)) return;
@@ -93,11 +100,20 @@ class ArtworkCache {
     Iterable<String?> urls, {
     required int width,
     int? height,
+    ResizeImagePolicy policy = ResizeImagePolicy.exact,
   }) {
     for (final String? url in urls) {
       if (!hasPrefetchBudget) break;
       if (url == null || url.isEmpty) continue;
-      unawaited(precache(context, url, width: width, height: height));
+      unawaited(
+        precache(
+          context,
+          url,
+          width: width,
+          height: height,
+          policy: policy,
+        ),
+      );
     }
   }
 

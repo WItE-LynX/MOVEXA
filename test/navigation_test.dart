@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:movexa/app.dart';
@@ -270,6 +273,48 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.widget<HomeTopBar>(find.byType(HomeTopBar)).visible, isTrue);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  testWidgets('dock Profile tab shows the picked profile picture',
+      (WidgetTester tester) async {
+    usePhoneSize(tester);
+    final AppSettingsController settings = await testSettings();
+    await _bootToShell(tester, settings);
+
+    // Default profile has no picture, so the person glyph stays.
+    expect(
+      find.byKey(const ValueKey<String>('dock-profile-avatar')),
+      findsNothing,
+    );
+
+    final Directory folder =
+        Directory.systemTemp.createTempSync('movexa_dock_avatar');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    final File avatar = File('${folder.path}/avatar.png')
+      ..writeAsBytesSync(
+        base64Decode(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk'
+          'YAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+        ),
+      );
+
+    settings.setProfileAvatarPath(avatar.path);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(
+      find.byKey(const ValueKey<String>('dock-profile-avatar')),
+      findsOneWidget,
+    );
+
+    settings.setProfileAvatarPath(null);
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey<String>('dock-profile-avatar')),
+      findsNothing,
+    );
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();

@@ -102,6 +102,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         return 'left to right';
       case MangaDirection.rightToLeft:
         return 'right to left';
+      case MangaDirection.longStrip:
+        return 'long strip';
+      case MangaDirection.longStripGaps:
+        return 'long strip with gaps';
     }
   }
 

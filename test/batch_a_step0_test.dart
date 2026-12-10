@@ -43,7 +43,7 @@ void main() {
   });
 
   group('F2/F3 reader chrome', () {
-    testWidgets('manga page view starts below the fixed top bar',
+    testWidgets('manga page view fills the immersive reader surface',
         (WidgetTester tester) async {
       tester.view.physicalSize = const Size(1600, 720);
       tester.view.devicePixelRatio = 1;
@@ -62,10 +62,8 @@ void main() {
       expect(topBar, findsOneWidget);
       expect(pages, findsOneWidget);
       expect(tester.getSize(topBar).height, AppSizes.readerTopBarHeight);
-      expect(
-        tester.getTopLeft(pages).dy,
-        greaterThanOrEqualTo(tester.getBottomLeft(topBar).dy - 0.5),
-      );
+      expect(tester.getTopLeft(pages).dy, 0);
+      expect(tester.getSize(pages), const Size(1600, 720));
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();

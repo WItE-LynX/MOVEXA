@@ -99,7 +99,7 @@ class PlayerSettingsScreen extends StatelessWidget {
                   'Landscape',
                   'System'
                 ],
-                value: pref('player.orientation', 'Auto'),
+                value: pref('player.orientation', 'Landscape'),
                 onChanged: (String value) =>
                     settings.setPrefString('player.orientation', value),
               ),

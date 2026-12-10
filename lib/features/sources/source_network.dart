@@ -91,6 +91,9 @@ Future<RemoteRepoDraft> _repoFromPayload(Uri uri, Object? decoded) async {
     if (_looksLikeStremioManifest(decoded)) {
       return buildRemoteRepoFromStremio(uri, decoded);
     }
+    if (decoded['extensionList'] != null) {
+      return buildRemoteRepoFromMihon(uri, decoded);
+    }
     final Object? lists = decoded['pluginLists'];
     if (lists is List && lists.isNotEmpty) {
       final List<Object?> items = <Object?>[];
@@ -125,14 +128,44 @@ Future<RemoteRepoDraft> _repoFromPayload(Uri uri, Object? decoded) async {
   );
 }
 
+/// Parses a Mihon/Tachiyomi `index.json` repository.
+///
+/// The manifest wraps the extension rows in `extensionList.extensions`; each
+/// row keeps its APK/icon URLs under `resources` and its manga source sites
+/// under `sources`. Only metadata is imported. The extension code is never
+/// downloaded or executed by this build.
+RemoteRepoDraft buildRemoteRepoFromMihon(
+  Uri uri,
+  Map<String, dynamic> manifest,
+) {
+  final Object? extensionList = manifest['extensionList'];
+  final Object? extensions =
+      extensionList is Map ? extensionList['extensions'] : null;
+  if (extensions is! List || extensions.isEmpty) {
+    throw const RemoteRepoException(
+      'The Mihon index did not list any extensions.',
+    );
+  }
+  return buildRemoteRepoFromPlugins(
+    uri,
+    extensions,
+    name: _text(manifest['name']),
+    author: _repoAuthor(manifest),
+  );
+}
+
 /// Pure parser used by tests and by [fetchRemoteRepo].
+///
+/// Handles CloudStream `repo.json` plugins, Aniyomi/Mihon extension rows and
+/// LNReader plugin rows. Optional fields are read defensively because each
+/// repository generation names them slightly differently.
 RemoteRepoDraft buildRemoteRepoFromPlugins(
   Uri uri,
   List<Object?> payload, {
   String? name,
+  String? author,
 }) {
   final List<RemoteSourceDraft> sources = <RemoteSourceDraft>[];
-  String? author;
   for (final Object? raw in payload) {
     if (raw is! Map) continue;
     final Object? status = raw['status'];
@@ -140,27 +173,69 @@ RemoteRepoDraft buildRemoteRepoFromPlugins(
     final String? sourceName = _text(raw['name']) ?? _text(raw['internalName']);
     if (sourceName == null) continue;
     final List<String> types = _stringList(raw['tvTypes']);
-    final String? description =
-        types.isNotEmpty ? types.join(' / ') : _text(raw['description']);
-    final String? sourceUrl =
-        _text(raw['url']) ?? _text(raw['apk']) ?? _text(raw['sourceCodeUrl']);
-    final String? iconUrl =
-        _text(raw['iconUrl']) ?? _text(raw['icon']) ?? _text(raw['logo']);
-    final String language =
-        _text(raw['language']) ?? _text(raw['lang']) ?? 'all';
-    author ??= _firstAuthor(raw['authors']);
+    final Object? resources = raw['resources'];
+    final String? apkUrl = resources is Map ? _text(resources['apkUrl']) : null;
+    final String? jarUrl = resources is Map ? _text(resources['jarUrl']) : null;
+    final String? resourceIcon =
+        resources is Map ? _text(resources['iconUrl']) : null;
+    final List<String> sourceLanguages = _mapTexts(raw['sources'], 'language');
+    final List<String> sourceUrls = _mapTexts(raw['sources'], 'homeUrl');
+    final String? site = _text(raw['site']);
+    // The current index uses `packageName`; the retired `index.min.json`
+    // generation used `pkg`. Accept both so older custom repos keep working.
+    final String? packageName =
+        _text(raw['packageName']) ?? _text(raw['pkg']);
+    final String? contentWarning = _text(raw['contentWarning']);
+    final String? sourceUrl = _absoluteUrl(
+      uri,
+      _text(raw['url']) ??
+          _text(raw['apk']) ??
+          apkUrl ??
+          jarUrl ??
+          _text(raw['sourceCodeUrl']),
+    );
+    final String? iconUrl = _absoluteUrl(
+      uri,
+      _text(raw['iconUrl']) ??
+          _text(raw['icon']) ??
+          _text(raw['logo']) ??
+          resourceIcon,
+    );
+    final String language = _text(raw['language']) ??
+        _text(raw['lang']) ??
+        _preferredLanguage(sourceLanguages);
+    String? description;
+    if (types.isNotEmpty) {
+      description = types.join(' / ');
+    } else if (site != null) {
+      description = _hostOf(site) ?? site;
+    } else if (contentWarning != null &&
+        contentWarning != 'CONTENT_WARNING_SAFE') {
+      description = switch (contentWarning) {
+        'CONTENT_WARNING_NSFW' => 'NSFW content',
+        'CONTENT_WARNING_MIXED' => 'Mixed content',
+        _ => null,
+      };
+    }
+    if (description == null && sourceUrls.isNotEmpty) {
+      description = _hostOf(sourceUrls.first);
+    }
+    final String? domain = _hostOf(site) ??
+        (sourceUrls.isEmpty ? null : _hostOf(sourceUrls.first)) ??
+        _hostOf(sourceUrl);
+    author ??= _firstAuthor(raw['authors']) ?? _text(raw['author']);
     sources.add(
       RemoteSourceDraft(
         name: sourceName,
         language: language,
-        version: _versionLabel(raw['version']),
+        version: _versionLabel(raw['version'] ?? raw['versionName']),
         description: description,
-        domain: sourceUrl == null ? null : Uri.tryParse(sourceUrl)?.host,
+        domain: domain,
         iconUrl: iconUrl,
         pluginUrl: sourceUrl,
-        fileHash: _text(raw['fileHash']),
-        internalName: _text(raw['internalName']),
-        nsfw: raw['nsfw'] == true,
+        fileHash: _text(raw['fileHash']) ?? _text(raw['hash']),
+        internalName: _text(raw['internalName']) ?? packageName,
+        nsfw: raw['nsfw'] == true || contentWarning == 'CONTENT_WARNING_NSFW',
       ),
     );
   }
@@ -170,10 +245,10 @@ RemoteRepoDraft buildRemoteRepoFromPlugins(
     );
   }
   final String repoName =
-      name?.trim().isNotEmpty == true ? name!.trim() : _hostLabel(uri);
+      name?.trim().isNotEmpty == true ? name!.trim() : _repoLabel(uri);
   return RemoteRepoDraft(
     name: repoName,
-    author: author == null || author.isEmpty ? _hostLabel(uri) : author,
+    author: author == null || author.isEmpty ? _repoLabel(uri) : author,
     sources: sources,
   );
 }
@@ -302,6 +377,19 @@ String? _text(Object? value) {
   return null;
 }
 
+/// Repository indexes may list `apk`/icon paths relative to the index file.
+/// Resolve those against [base] while leaving absolute URLs untouched.
+String? _absoluteUrl(Uri base, String? value) {
+  if (value == null || value.isEmpty) return null;
+  final Uri? parsed = Uri.tryParse(value);
+  if (parsed != null && parsed.hasScheme) return value;
+  try {
+    return base.resolve(value).toString();
+  } catch (_) {
+    return value;
+  }
+}
+
 List<String> _stringList(Object? value) {
   if (value is! List) return const <String>[];
   return <String>[
@@ -325,6 +413,55 @@ String _versionLabel(Object? value) {
   final String? text = _text(value);
   if (text == null) return 'v1.0.0';
   return text.startsWith('v') ? text : 'v$text';
+}
+
+String? _repoAuthor(Map<String, dynamic> manifest) {
+  final String? author = _text(manifest['author']);
+  if (author != null) return author;
+  final Object? contact = manifest['contact'];
+  if (contact is Map) {
+    final String? site = _text(contact['website']) ?? _text(contact['discord']);
+    if (site != null) {
+      return site
+          .replaceFirst(RegExp(r'^https?://'), '')
+          .replaceFirst(RegExp(r'/*$'), '');
+    }
+  }
+  return _text(manifest['name']);
+}
+
+List<String> _mapTexts(Object? value, String key) {
+  if (value is! List) return const <String>[];
+  return <String>[
+    for (final Object? item in value)
+      if (item is Map)
+        if (_text(item[key]) case final String text) text,
+  ];
+}
+
+String _preferredLanguage(List<String> values) {
+  if (values.isEmpty) return 'all';
+  for (final String preferred in const <String>['en', 'all']) {
+    if (values.contains(preferred)) return preferred;
+  }
+  return values.first;
+}
+
+String? _hostOf(String? value) {
+  if (value == null) return null;
+  final Uri? uri = Uri.tryParse(value.trim());
+  final String host = uri?.host.replaceFirst('www.', '') ?? '';
+  return host.isEmpty ? null : host;
+}
+
+String _repoLabel(Uri uri) {
+  if (uri.host == 'raw.githubusercontent.com') {
+    final String owner =
+        uri.pathSegments.isEmpty ? '' : uri.pathSegments.first.toLowerCase();
+    if (owner == 'lnreader') return 'LNReader plugins';
+    if (owner == 'keiyoushi') return 'Keiyoushi extensions';
+  }
+  return _hostLabel(uri);
 }
 
 String _hostLabel(Uri uri) {

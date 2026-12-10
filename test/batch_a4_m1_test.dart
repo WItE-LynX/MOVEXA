@@ -124,7 +124,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.text('More ways to add your own sources are coming.'),
+      find.text('Install an extension from Providers and it will appear here.'),
       findsOneWidget,
     );
     expect(
@@ -148,10 +148,10 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.byKey(const ValueKey<String>('sources-pinned-header')),
+      find.byKey(const ValueKey<String>('sources-installed-header')),
       findsOneWidget,
     );
-    expect(find.text('PINNED'), findsOneWidget);
+    expect(find.text('INSTALLED'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey<String>('sources-tab-manga')));
     await tester.pumpAndSettle();

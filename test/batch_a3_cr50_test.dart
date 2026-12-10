@@ -120,7 +120,7 @@ void main() {
   });
 
   group('CR-50 hero widget', () {
-    testWidgets('held poster starts the trailer after five seconds',
+    testWidgets('held poster starts the trailer after three seconds',
         (WidgetTester tester) async {
       final AppSettingsController settings = await testSettings();
       final CatalogueEntry entry = trailerEntry();
@@ -153,7 +153,7 @@ void main() {
         ),
       );
       expect(find.byKey(const ValueKey<String>('fake-embed')), findsNothing);
-      await tester.pump(const Duration(seconds: 4));
+      await tester.pump(const Duration(seconds: 2));
       expect(find.byKey(const ValueKey<String>('fake-embed')), findsNothing);
       await tester.pump(const Duration(seconds: 1));
       expect(find.byKey(const ValueKey<String>('fake-embed')), findsOneWidget);

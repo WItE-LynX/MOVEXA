@@ -8,6 +8,8 @@ import '../../core/theme/app_theme.dart';
 import '../../core/ui/fullscreen_landscape.dart';
 import '../catalogue/data/mock_catalogue.dart';
 import '../catalogue/data/mock_library.dart';
+import 'reader_chrome.dart';
+import 'reader_settings_sheet.dart';
 
 /// S35 - Novel reader.
 ///
@@ -55,23 +57,32 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
     _settings = settings;
     if (!_platformApplied) {
       _platformApplied = true;
-      unawaited(PlayerPlatform.setKeepScreenOn(
-        settings.getPref<bool>('reader.novel.keepScreenOn', true),
-      ));
-      final double brightness =
-          settings.getPref<double>('reader.novel.brightness', 0);
-      if (brightness > 0) {
-        unawaited(PlayerPlatform.setBrightness(brightness));
-      }
-      if (settings.getPref<bool>('reader.novel.volumeKeys', false)) {
-        unawaited(PlayerPlatform.setVolumeKeysEnabled(true));
-        PlayerPlatform.onVolumeKey((bool up) {
-          if (!mounted) return;
-          _turn(up);
-        });
-      }
+      _applyPlatformSettings();
     }
     _configureAutoScroll(settings);
+  }
+
+  /// Applies every device-level novel preference. Called on entry and again
+  /// after an in-reader edit so the changes take effect immediately.
+  void _applyPlatformSettings() {
+    final AppSettingsController? settings = _settings;
+    if (settings == null) return;
+    unawaited(PlayerPlatform.setKeepScreenOn(
+      settings.getPref<bool>('reader.novel.keepScreenOn', true),
+    ));
+    final double brightness =
+        settings.getPref<double>('reader.novel.brightness', 0);
+    unawaited(PlayerPlatform.setBrightness(brightness > 0 ? brightness : -1));
+    if (settings.getPref<bool>('reader.novel.volumeKeys', false)) {
+      unawaited(PlayerPlatform.setVolumeKeysEnabled(true));
+      PlayerPlatform.onVolumeKey((bool up) {
+        if (!mounted) return;
+        _turn(up);
+      });
+    } else {
+      PlayerPlatform.clearVolumeKeyHandler();
+      unawaited(PlayerPlatform.setVolumeKeysEnabled(false));
+    }
   }
 
   @override
@@ -125,6 +136,23 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
         _scroll.jumpTo(next);
       });
     }
+  }
+
+  void _seek(double fraction) {
+    final double value = fraction.clamp(0.0, 1.0);
+    if (_pagedMode) {
+      final int pages = (7 / _paragraphsPerPage).ceil();
+      final int target =
+          (value * (pages - 1)).round().clamp(0, pages - 1).toInt();
+      if (_paged.hasClients) _paged.jumpToPage(target);
+      setState(() => _pageIndex = target);
+      _save(value);
+      return;
+    }
+    if (!_scroll.hasClients) return;
+    if (!_scroll.position.hasContentDimensions) return;
+    _scroll.jumpTo(value * _scroll.position.maxScrollExtent);
+    _save(value);
   }
 
   void _turn(bool forward) {
@@ -194,11 +222,41 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
     _save(0);
   }
 
-  void _cycleTheme(AppSettingsController settings) {
-    final List<ReaderTheme> themes = ReaderTheme.values;
-    final int next = (themes.indexOf(settings.novelTheme) + 1) % themes.length;
-    settings.setNovelTheme(themes[next]);
-    setState(() {});
+  Future<void> _openSettings([ReaderSettingsTab? tab]) {
+    final AppSettingsController? settings = _settings;
+    if (settings == null) return Future<void>.value();
+    return showReaderSettingsSheet(
+      context: context,
+      settings: settings,
+      kind: ReaderSettingsKind.novel,
+      initialTab: tab ?? ReaderSettingsTab.general,
+      onChanged: () {
+        if (!mounted) return;
+        _applyPlatformSettings();
+        _configureAutoScroll(settings);
+        setState(() {});
+      },
+    );
+  }
+
+  Future<void> _openChapters() {
+    return showReaderChapterList(
+      context: context,
+      title: widget.entry.title.title,
+      chapterCount: _totalChapters,
+      currentChapter: _chapter,
+      labelFor: _chapterTitle,
+      onSelect: (int chapter) {
+        setState(() {
+          _chapter = chapter;
+          _savedEnd = false;
+          _pageIndex = 0;
+        });
+        if (_paged.hasClients) _paged.jumpToPage(0);
+        if (_scroll.hasClients) _scroll.jumpTo(0);
+        _save(0);
+      },
+    );
   }
 
   String _chapterTitle(int chapter) {
@@ -275,13 +333,14 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
     final double fontSize = settings.novelFontSize;
     final double margins = settings.getPref<double>('reader.novel.margins', 28);
     final String orientation =
-        settings.getPref<String>('reader.novel.orientation', 'Landscape');
+        settings.getPref<String>('reader.novel.orientation', 'Portrait');
     final bool fullscreen =
         settings.getPref<bool>('reader.novel.fullscreen', true);
     final TextDirection direction = _textDirection(settings);
     final bool paged = _pagedMode;
 
     return FullscreenLandscape(
+      key: ValueKey<String>('novel-fullscreen-$orientation-$fullscreen'),
       mode: orientation,
       fullscreen: fullscreen,
       child: Scaffold(
@@ -317,23 +376,29 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
                   title: widget.entry.title.title,
                   chapter: _chapter,
                   onBack: () => Navigator.of(context).maybePop(),
+                  onToggleChrome: () => setState(() => _chrome = false),
                 ),
                 bottom: _NovelBottom(
-                  chapter: _chapter,
-                  fontSize: fontSize,
+                  scroll: _scroll,
+                  paged: _paged,
+                  pagedPages: (7 / _paragraphsPerPage).ceil(),
+                  pagedPage: _pageIndex,
+                  pagedMode: _pagedMode,
+                  onSeek: _seek,
                   onPrevious: _chapter <= 1 ? null : _previousChapter,
                   onNext: _nextChapter,
-                  onSmaller: () => settings.setNovelFontSize(fontSize - 1),
-                  onLarger: () => settings.setNovelFontSize(fontSize + 1),
-                  onTheme: () => _cycleTheme(settings),
-                  themeLabel: switch (theme) {
-                    ReaderTheme.dark => 'Dark',
-                    ReaderTheme.black => 'Black',
-                    ReaderTheme.sepia => 'Sepia',
-                    ReaderTheme.gray => 'Gray',
-                    ReaderTheme.paper => 'Paper',
-                    ReaderTheme.light => 'Light',
+                  onChapters: _openChapters,
+                  onReadingMode: () =>
+                      _openSettings(ReaderSettingsTab.readingMode),
+                  onSmaller: () {
+                    settings.setNovelFontSize(fontSize - 1);
+                    setState(() {});
                   },
+                  onLarger: () {
+                    settings.setNovelFontSize(fontSize + 1);
+                    setState(() {});
+                  },
+                  onSettings: () => _openSettings(ReaderSettingsTab.general),
                 ),
               ),
             ],
@@ -629,55 +694,125 @@ class _NovelChrome extends StatelessWidget {
   }
 }
 
+const Color _kNovelChrome = Color(0xFF211A38);
+const Color _kNovelChromeDeep = Color(0xFF191329);
+const Color _kNovelText = Color(0xFFF5F2FF);
+const Color _kNovelMuted = Color(0xFFB9B3CC);
+const Color _kNovelTrack = Color(0xFF3A3159);
+
 class _NovelTop extends StatelessWidget {
   const _NovelTop({
     required this.title,
     required this.chapter,
     required this.onBack,
+    required this.onToggleChrome,
   });
 
   final String title;
   final int chapter;
   final VoidCallback onBack;
+  final VoidCallback onToggleChrome;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: <Color>[AppColors.overlayStrong, AppColors.transparent],
-        ),
-      ),
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.x2,
-        AppSpacing.x2,
-        AppSpacing.x4,
-        AppSpacing.x5,
-      ),
-      child: Row(
+    return SizedBox(
+      key: const ValueKey<String>('novel-top-chrome'),
+      height: AppSizes.readerTopBarHeight,
+      child: Stack(
         children: <Widget>[
-          IconButton(
-            tooltip: 'Back',
-            onPressed: onBack,
-            icon: const Icon(Icons.arrow_back_rounded),
+          const Positioned.fill(child: ColoredBox(color: _kNovelChrome)),
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.centerRight,
+                  end: Alignment.centerLeft,
+                  colors: <Color>[
+                    AppColors.accent.withValues(alpha: 0.38),
+                    _kNovelChrome.withValues(alpha: 0.92),
+                    _kNovelChromeDeep,
+                  ],
+                ),
+              ),
+            ),
           ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppText.rowLabel,
+          Positioned.fill(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(4, 0, 6, 0),
+              child: Row(
+                children: <Widget>[
+                  IconButton(
+                    key: const ValueKey<String>('novel-back'),
+                    tooltip: 'Back',
+                    onPressed: onBack,
+                    icon: const Icon(
+                      Icons.arrow_back_rounded,
+                      color: _kNovelText,
+                      size: 24,
+                    ),
+                  ),
+                  const SizedBox(width: 2),
+                  Expanded(
+                    child: GestureDetector(
+                      key: const ValueKey<String>('novel-title'),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: onToggleChrome,
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppText.body.copyWith(
+                              color: _kNovelText,
+                              fontSize: 20,
+                              fontWeight: FontWeight.w600,
+                              height: 1.1,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            'Chapter $chapter · Novel',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppText.caption.copyWith(
+                              color: _kNovelMuted,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: IgnorePointer(
+              child: Center(
+                child: Icon(
+                  Icons.keyboard_arrow_down_rounded,
+                  size: 20,
+                  color: _kNovelMuted.withValues(alpha: 0.9),
                 ),
-                Text(
-                  'Chapter $chapter · Novel',
-                  style: AppText.listSubtitle,
-                ),
-              ],
+              ),
+            ),
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: 24,
+            child: GestureDetector(
+              key: const ValueKey<String>('novel-chrome-toggle'),
+              behavior: HitTestBehavior.translucent,
+              onTap: onToggleChrome,
             ),
           ),
         ],
@@ -688,24 +823,34 @@ class _NovelTop extends StatelessWidget {
 
 class _NovelBottom extends StatelessWidget {
   const _NovelBottom({
-    required this.chapter,
-    required this.fontSize,
+    required this.scroll,
+    required this.paged,
+    required this.pagedPages,
+    required this.pagedPage,
+    required this.pagedMode,
+    required this.onSeek,
     required this.onPrevious,
     required this.onNext,
+    required this.onChapters,
+    required this.onReadingMode,
     required this.onSmaller,
     required this.onLarger,
-    required this.onTheme,
-    required this.themeLabel,
+    required this.onSettings,
   });
 
-  final int chapter;
-  final double fontSize;
+  final ScrollController scroll;
+  final PageController paged;
+  final int pagedPages;
+  final int pagedPage;
+  final bool pagedMode;
+  final ValueChanged<double> onSeek;
   final VoidCallback? onPrevious;
   final VoidCallback onNext;
+  final VoidCallback onChapters;
+  final VoidCallback onReadingMode;
   final VoidCallback onSmaller;
   final VoidCallback onLarger;
-  final VoidCallback onTheme;
-  final String themeLabel;
+  final VoidCallback onSettings;
 
   @override
   Widget build(BuildContext context) {
@@ -714,77 +859,289 @@ class _NovelBottom extends StatelessWidget {
       child: Container(
         key: const ValueKey<String>('novel-bottom-chrome'),
         decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.bottomCenter,
-            end: Alignment.topCenter,
-            colors: <Color>[AppColors.overlayHeavy, AppColors.transparent],
-          ),
+          color: _kNovelChrome,
+          border: Border(top: BorderSide(color: Color(0x22FFFFFF))),
         ),
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.x4,
-          AppSpacing.x5,
-          AppSpacing.x4,
-          AppSpacing.x3,
-        ),
+        padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
         child: Column(
-          mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             Row(
-              mainAxisAlignment: MainAxisAlignment.center,
               children: <Widget>[
-                IconButton(
+                _NovelRoundButton(
+                  key: const ValueKey<String>('novel-previous-chapter'),
+                  icon: Icons.skip_previous_rounded,
                   tooltip: 'Previous chapter',
-                  onPressed: onPrevious,
-                  icon: const Icon(Icons.skip_previous_rounded),
+                  onTap: onPrevious,
                 ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.x4,
-                  ),
-                  child: Text(
-                    'Chapter $chapter',
-                    style: AppText.caption.copyWith(
-                      color: AppColors.textSecondary,
-                    ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: AnimatedBuilder(
+                    animation: Listenable.merge(<Listenable>[scroll, paged]),
+                    builder: (BuildContext context, Widget? child) {
+                      final double fraction;
+                      final String left;
+                      final String right;
+                      if (pagedMode) {
+                        fraction = pagedPages <= 1
+                            ? 0
+                            : (pagedPage / (pagedPages - 1)).clamp(0.0, 1.0);
+                        left = '${pagedPage + 1}';
+                        right = '$pagedPages';
+                      } else {
+                        final ScrollPosition? position =
+                            scroll.hasClients ? scroll.position : null;
+                        final double max =
+                            position != null && position.hasContentDimensions
+                                ? position.maxScrollExtent
+                                : 0;
+                        fraction = max <= 0
+                            ? 0
+                            : (position!.pixels / max).clamp(0.0, 1.0);
+                        left = '${(fraction * 100).round()}';
+                        right = '100';
+                      }
+                      return _NovelProgressSlider(
+                        fraction: fraction,
+                        left: left,
+                        right: right,
+                        onSeek: onSeek,
+                      );
+                    },
                   ),
                 ),
-                IconButton(
+                const SizedBox(width: 8),
+                _NovelRoundButton(
+                  key: const ValueKey<String>('novel-next-chapter'),
+                  icon: Icons.skip_next_rounded,
                   tooltip: 'Next chapter',
-                  onPressed: onNext,
-                  icon: const Icon(Icons.skip_next_rounded),
+                  onTap: onNext,
                 ),
               ],
             ),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: <Widget>[
-                IconButton(
-                  tooltip: 'Smaller text',
-                  onPressed: onSmaller,
-                  icon: const Icon(Icons.text_decrease_rounded),
-                ),
-                Text(
-                  '${fontSize.round()} sp',
-                  style: AppText.caption.copyWith(
-                    color: AppColors.textSecondary,
+            const SizedBox(height: 4),
+            Expanded(
+              child: Row(
+                children: <Widget>[
+                  _NovelTool(
+                    key: const ValueKey<String>('novel-chapters'),
+                    icon: Icons.format_list_bulleted_rounded,
+                    tooltip: 'Chapters',
+                    onTap: onChapters,
                   ),
-                ),
-                IconButton(
-                  tooltip: 'Larger text',
-                  onPressed: onLarger,
-                  icon: const Icon(Icons.text_increase_rounded),
-                ),
-                const SizedBox(width: AppSpacing.x3),
-                TextButton.icon(
-                  key: const ValueKey<String>('novel-theme'),
-                  onPressed: onTheme,
-                  icon: const Icon(Icons.contrast_rounded, size: 18),
-                  label: Text(themeLabel),
-                ),
-              ],
+                  _NovelTool(
+                    key: const ValueKey<String>('novel-reading-mode'),
+                    icon: Icons.public_rounded,
+                    tooltip: 'Reading mode',
+                    onTap: onReadingMode,
+                  ),
+                  _NovelTool(
+                    key: const ValueKey<String>('novel-smaller-text'),
+                    icon: Icons.text_decrease_rounded,
+                    tooltip: 'Smaller text',
+                    onTap: onSmaller,
+                  ),
+                  _NovelTool(
+                    key: const ValueKey<String>('novel-larger-text'),
+                    icon: Icons.text_increase_rounded,
+                    tooltip: 'Larger text',
+                    onTap: onLarger,
+                  ),
+                  _NovelTool(
+                    key: const ValueKey<String>('novel-settings'),
+                    icon: Icons.settings_rounded,
+                    tooltip: 'Reader settings',
+                    onTap: onSettings,
+                  ),
+                ],
+              ),
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _NovelRoundButton extends StatelessWidget {
+  const _NovelRoundButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: SizedBox(
+        width: 42,
+        height: 42,
+        child: Material(
+          color: onTap == null
+              ? _kNovelTrack.withValues(alpha: 0.3)
+              : _kNovelTrack.withValues(alpha: 0.7),
+          shape: const CircleBorder(
+            side: BorderSide(color: Color(0x33FFFFFF)),
+          ),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onTap,
+            child: Icon(
+              icon,
+              color: onTap == null
+                  ? _kNovelMuted.withValues(alpha: 0.4)
+                  : _kNovelText,
+              size: 22,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NovelTool extends StatelessWidget {
+  const _NovelTool({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Tooltip(
+        message: tooltip,
+        child: InkResponse(
+          onTap: onTap,
+          radius: 24,
+          child: Icon(icon, color: _kNovelMuted, size: 24),
+        ),
+      ),
+    );
+  }
+}
+
+class _NovelProgressSlider extends StatelessWidget {
+  const _NovelProgressSlider({
+    required this.fraction,
+    required this.left,
+    required this.right,
+    required this.onSeek,
+  });
+
+  final double fraction;
+  final String left;
+  final String right;
+  final ValueChanged<double> onSeek;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const ValueKey<String>('novel-page-slider'),
+      height: 42,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      decoration: BoxDecoration(
+        color: _kNovelTrack.withValues(alpha: 0.72),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: const Color(0x22FFFFFF)),
+      ),
+      child: Row(
+        children: <Widget>[
+          SizedBox(
+            width: 30,
+            child: Text(
+              left,
+              textAlign: TextAlign.center,
+              style: AppText.caption.copyWith(
+                color: _kNovelText,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (BuildContext context, BoxConstraints constraints) {
+                void select(double dx) {
+                  onSeek((dx / constraints.maxWidth).clamp(0.0, 1.0));
+                }
+
+                return GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTapDown: (TapDownDetails details) =>
+                      select(details.localPosition.dx),
+                  onHorizontalDragUpdate: (DragUpdateDetails details) =>
+                      select(details.localPosition.dx),
+                  child: SizedBox(
+                    height: 42,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: <Widget>[
+                        Container(
+                          height: 5,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF2B2347),
+                            borderRadius: BorderRadius.circular(3),
+                          ),
+                        ),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: FractionallySizedBox(
+                            widthFactor: fraction.clamp(0.0, 1.0),
+                            child: Container(
+                              height: 5,
+                              decoration: BoxDecoration(
+                                color: AppColors.accent,
+                                borderRadius: BorderRadius.circular(3),
+                              ),
+                            ),
+                          ),
+                        ),
+                        Align(
+                          alignment: Alignment(
+                            fraction.clamp(0.0, 1.0) * 2 - 1,
+                            0,
+                          ),
+                          child: Container(
+                            width: 13,
+                            height: 13,
+                            decoration: const BoxDecoration(
+                              color: Colors.white,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+          const SizedBox(width: 6),
+          SizedBox(
+            width: 30,
+            child: Text(
+              right,
+              textAlign: TextAlign.center,
+              style: AppText.caption.copyWith(
+                color: _kNovelText,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

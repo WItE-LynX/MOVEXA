@@ -33,9 +33,9 @@ void main() {
         'trendingMovies',
       ],
     );
-    expect(settings.homeRowsOrderFor(ContentType.anime).length, 9);
-    expect(settings.homeRowsOrderFor(ContentType.manga).length, 9);
-    expect(settings.homeRowsOrderFor(ContentType.novel).length, 9);
+    expect(settings.homeRowsOrderFor(ContentType.anime).length, 12);
+    expect(settings.homeRowsOrderFor(ContentType.manga).length, 12);
+    expect(settings.homeRowsOrderFor(ContentType.novel).length, 11);
     expect(settings.posterStyle, PosterStyle.poster);
     expect(settings.showPosterTitle, isTrue);
     expect(settings.showPosterRating, isTrue);

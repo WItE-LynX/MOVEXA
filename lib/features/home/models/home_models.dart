@@ -143,7 +143,30 @@ class MediaTitle {
   int get releaseYear => releaseDateTime?.year ?? year;
 
   String get ratingLabel => rating.toStringAsFixed(1);
-  String get episodeLabel => episodes == 1 ? 'Film' : '$episodes episodes';
+
+  /// Reading formats reuse [episodes] for their chapter count.
+  bool get isReadingFormat {
+    final String value = type.toLowerCase();
+    return value.contains('manga') ||
+        value.contains('manhwa') ||
+        value.contains('manhua') ||
+        value.contains('novel') ||
+        value.contains('one-shot') ||
+        value.contains('one shot') ||
+        value.contains('webtoon');
+  }
+
+  String get episodeLabel {
+    if (isReadingFormat) {
+      if (episodes <= 0) return '';
+      return '$episodes chapter${episodes == 1 ? '' : 's'}';
+    }
+    if (episodes <= 0) return '';
+    if (episodes == 1) {
+      return type.toLowerCase() == 'movie' ? 'Film' : '1 episode';
+    }
+    return '$episodes episodes';
+  }
 }
 
 class HomeRowItem {

@@ -162,6 +162,38 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  test('TachiyomiSY rotation labels map to device orientations', () {
+    expect(
+      FullscreenLandscape.orientationsFor('Default'),
+      FullscreenLandscape.portraitOrientations,
+    );
+    expect(
+      FullscreenLandscape.orientationsFor('Portrait'),
+      FullscreenLandscape.sensorPortraitOrientations,
+    );
+    expect(
+      FullscreenLandscape.orientationsFor('Locked portrait'),
+      FullscreenLandscape.portraitOrientations,
+    );
+    expect(
+      FullscreenLandscape.orientationsFor('Reverse portrait'),
+      const <DeviceOrientation>[DeviceOrientation.portraitDown],
+    );
+    expect(
+      FullscreenLandscape.orientationsFor('Landscape'),
+      FullscreenLandscape.landscapeOrientations,
+    );
+    expect(
+      FullscreenLandscape.orientationsFor('Locked landscape'),
+      const <DeviceOrientation>[DeviceOrientation.landscapeLeft],
+    );
+    expect(
+      FullscreenLandscape.orientationsFor('Free'),
+      FullscreenLandscape.allOrientations,
+    );
+    expect(FullscreenLandscape.orientationsFor('System'), isEmpty);
+  });
+
   testWidgets('reader fullscreen off keeps edge-to-edge chrome',
       (WidgetTester tester) async {
     usePhoneSize(tester);
@@ -197,6 +229,169 @@ void main() {
       isFalse,
     );
 
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('manga reader uses the TachiyomiSY chrome and 3-tab sheet',
+      (WidgetTester tester) async {
+    usePhoneSize(tester);
+    final AppSettingsController settings = await testSettings();
+    final CatalogueEntry entry = MockCatalogue.entryFor('ink-and-iron')!;
+
+    await tester.pumpWidget(
+      testApp(MangaReaderScreen(entry: entry), settings),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey<String>('manga-top-chrome')),
+      findsOneWidget,
+    );
+    expect(
+        find.byKey(const ValueKey<String>('manga-settings')), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('manga-bottom-chrome')),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('manga-page-slider')),
+        findsOneWidget);
+    expect(
+        find.byKey(const ValueKey<String>('manga-chapters')), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('manga-crop')), findsOneWidget);
+
+    // The chapters toolbar button opens the chapter picker.
+    await tester.tap(find.byKey(const ValueKey<String>('manga-chapters')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey<String>('reader-chapter-list')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey<String>('reader-chapter-3')));
+    await tester.pumpAndSettle();
+    expect(find.text('Chapter 3 · The lantern hour'), findsOneWidget);
+
+    // The gear opens the three-tab TachiyomiSY sheet.
+    await tester.tap(find.byKey(const ValueKey<String>('manga-settings')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey<String>('reader-sheet')), findsOneWidget);
+    for (final String tab in <String>['reading', 'general', 'filter']) {
+      expect(
+        find.byKey(ValueKey<String>('reader-sheet-tab-$tab')),
+        findsOneWidget,
+      );
+    }
+
+    await tester.tap(
+      find.byKey(const ValueKey<String>('reader-sheet-tab-reading')),
+    );
+    await tester.pumpAndSettle();
+    final Finder longStrip = find.descendant(
+      of: find.byKey(const ValueKey<String>('reader-sheet-manga-mode')),
+      matching: find.text('Long strip'),
+    );
+    await tester.ensureVisible(longStrip);
+    await tester.tap(longStrip);
+    await tester.pumpAndSettle();
+    expect(
+      settings.getPref<String>(
+        'reader.manga.series.${entry.id}.mode',
+        'Default',
+      ),
+      'longStrip',
+    );
+
+    await tester.tap(
+      find.byKey(const ValueKey<String>('reader-sheet-tab-general')),
+    );
+    await tester.pumpAndSettle();
+    final Finder white = find.descendant(
+      of: find.byKey(const ValueKey<String>('reader-sheet-manga-background')),
+      matching: find.text('White'),
+    );
+    await tester.ensureVisible(white);
+    await tester.tap(white);
+    await tester.pumpAndSettle();
+    expect(
+      settings.getPref<String>('reader.manga.background', 'Black'),
+      'White',
+    );
+
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('manga long strip with gaps renders as a continuous list',
+      (WidgetTester tester) async {
+    usePhoneSize(tester);
+    final AppSettingsController settings = await testSettings();
+    settings.setMangaDirection(MangaDirection.longStripGaps);
+    final CatalogueEntry entry = MockCatalogue.entryFor('ink-and-iron')!;
+
+    await tester.pumpWidget(
+      testApp(MangaReaderScreen(entry: entry), settings),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey<String>('manga-long-strip')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey<String>('manga-pages')), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('novel reader uses the shared TachiyomiSY chrome and sheet',
+      (WidgetTester tester) async {
+    usePhoneSize(tester);
+    final AppSettingsController settings = await testSettings();
+    final CatalogueEntry entry = MockCatalogue.entryFor('ashes-of-aether')!;
+
+    await tester.pumpWidget(
+      testApp(NovelReaderScreen(entry: entry), settings),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey<String>('novel-top-chrome')),
+      findsOneWidget,
+    );
+    expect(
+        find.byKey(const ValueKey<String>('novel-settings')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('novel-bottom-chrome')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey<String>('novel-page-slider')),
+        findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey<String>('novel-chapters')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey<String>('reader-chapter-list')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey<String>('reader-chapter-4')));
+    await tester.pumpAndSettle();
+    expect(find.text('Chapter 4 · Novel'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey<String>('novel-settings')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey<String>('reader-sheet')), findsOneWidget);
+    await tester.tap(
+      find.byKey(const ValueKey<String>('reader-sheet-tab-reading')),
+    );
+    await tester.pumpAndSettle();
+    final Finder serif = find.descendant(
+      of: find.byKey(const ValueKey<String>('reader-sheet-novel-font')),
+      matching: find.text('Serif'),
+    );
+    await tester.ensureVisible(serif);
+    await tester.tap(serif);
+    await tester.pumpAndSettle();
+    expect(settings.getPref<String>('reader.novel.font', 'System'), 'Serif');
+
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

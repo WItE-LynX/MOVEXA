@@ -177,12 +177,19 @@ void main() {
       expect(find.textContaining('Crunchyroll'), findsWidgets);
       expect(
           find.byKey(const ValueKey<String>('detail-language')), findsNothing);
-      expect(find.byKey(const ValueKey<String>('detail-season-22')),
-          findsOneWidget);
+      final Finder seasons =
+          find.byKey(const ValueKey<String>('detail-seasons'));
+      expect(seasons, findsOneWidget);
 
-      await tester.tap(
-        find.byKey(const ValueKey<String>('detail-season-22')),
+      await tester.scrollUntilVisible(
+        seasons,
+        300,
+        scrollable: find.byType(Scrollable).first,
       );
+      await tester.pumpAndSettle();
+      await tester.tap(seasons);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sequel').last);
       await tester.pumpAndSettle();
       expect(find.text('Sequel Fixture'), findsWidgets);
     });
@@ -275,7 +282,7 @@ void main() {
       expect(find.text('Metadata provided by AniList.'), findsOneWidget);
     });
 
-    testWidgets('cast voice-language filter and See all sheet',
+    testWidgets('cast voice-language filter stays inside the horizontal rail',
         (WidgetTester tester) async {
       usePhoneSize(tester);
       final AppSettingsController settings = await testSettings();
@@ -342,15 +349,12 @@ void main() {
       expect(find.text('English Voice'), findsOneWidget);
       expect(find.text('Japanese Voice'), findsNothing);
 
-      final Finder seeAll = find.text('See all');
-      await tester.ensureVisible(seeAll);
-      await tester.pumpAndSettle();
-      await tester.tap(seeAll);
-      await tester.pumpAndSettle();
       expect(
-        find.byKey(const ValueKey<String>('detail-cast-all-sheet')),
+        find.byKey(const ValueKey<String>('detail-cast-rail')),
         findsOneWidget,
       );
+      expect(find.text('Extra 3'), findsNothing);
+      expect(find.text('See all'), findsNothing);
     });
 
     testWidgets('episode expansion, sort and next unwatched stay data-driven',

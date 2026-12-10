@@ -18,7 +18,7 @@ void main() {
   group('CR-43 player preference parsers', () {
     test('defaults match the shipped local player', () async {
       final AppSettingsController settings = await testSettings();
-      expect(PlayerSettings.orientation(settings), 'Auto');
+      expect(PlayerSettings.orientation(settings), 'Landscape');
       expect(PlayerSettings.lockControls(settings), isFalse);
       expect(PlayerSettings.gestures(settings), isTrue);
       expect(PlayerSettings.seekSeconds(settings), 10);

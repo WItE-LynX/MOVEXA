@@ -93,7 +93,13 @@ enum AppThemeMode {
   final String label;
 }
 
-enum MangaDirection { vertical, leftToRight, rightToLeft }
+enum MangaDirection {
+  vertical,
+  leftToRight,
+  rightToLeft,
+  longStrip,
+  longStripGaps,
+}
 
 enum ReaderFit { width, height, original }
 
@@ -1197,6 +1203,25 @@ class AppSettingsController extends ChangeNotifier {
       'reader.manga.invert',
       'reader.manga.doubleTapZoom',
       'reader.manga.webtoonPadding',
+      'reader.manga.tapZones',
+      'reader.manga.invertTapZonesMode',
+      'reader.manga.sidePadding',
+      'reader.manga.smoothAutoScroll',
+      'reader.manga.animatePageTransitions',
+      'reader.manga.splitWidePages',
+      'reader.manga.rotateWidePages',
+      'reader.manga.disableZoomOut',
+      'reader.manga.longStripGapCropBorders',
+      'reader.manga.verticalNavigator',
+      'reader.manga.cutoutArea',
+      'reader.manga.actionsOnLongTap',
+      'reader.manga.alwaysShowChapterTransition',
+      'reader.manga.flashOnPageChange',
+      'reader.manga.autoWebtoon',
+      'reader.manga.customBrightness',
+      'reader.manga.customColorFilter',
+      'reader.manga.customGrayscale',
+      'reader.manga.customInverted',
       'reader.novel.font',
       'reader.novel.paragraphSpacing',
       'reader.novel.margins',
@@ -1204,6 +1229,10 @@ class AppSettingsController extends ChangeNotifier {
       'reader.novel.firstLineIndent',
       'reader.novel.bold',
       'reader.novel.brightness',
+      'reader.novel.cutoutArea',
+      'reader.novel.customBrightness',
+      'reader.novel.customGrayscale',
+      'reader.novel.customInverted',
       'reader.novel.scrollMode',
       'reader.novel.volumeKeys',
       'reader.novel.keepScreenOn',
@@ -1259,6 +1288,11 @@ class AppSettingsController extends ChangeNotifier {
       'app.cacheSize',
     ]) {
       _prefs.remove('settings_prefs.$key');
+    }
+    for (final String key in _prefs.getKeys().toList()) {
+      if (key.startsWith('settings_prefs.reader.manga.series.')) {
+        _prefs.remove(key);
+      }
     }
     notifyListeners();
   }
@@ -2537,7 +2571,6 @@ class AppSettingsController extends ChangeNotifier {
       'seasonal': 'inProgress',
       'nextSeason': 'comingSoon',
       'allTime': 'classicAnime',
-      'animeMovies': 'classicAnime',
     },
     ContentType.manga: <String, String>{
       'trending': 'trendingNow',

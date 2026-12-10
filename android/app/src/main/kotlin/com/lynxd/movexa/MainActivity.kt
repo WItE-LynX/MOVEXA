@@ -16,6 +16,7 @@ import androidx.appcompat.app.AppCompatActivity
 import com.lagradost.cloudstream3.CommonActivity
 import com.lynxd.movexa.extensions.CloudStreamHost
 import com.lynxd.movexa.extensions.CloudStreamSettingsActivity
+import com.lynxd.movexa.mihon.MihonHost
 import io.flutter.embedding.android.FlutterEngineConfigurator
 import io.flutter.embedding.android.FlutterFragment
 import io.flutter.embedding.engine.FlutterEngine
@@ -80,6 +81,7 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
         // other Flutter plugin would be missing without this call.
         GeneratedPluginRegister.registerGeneratedPlugins(flutterEngine)
         CloudStreamHost.init(applicationContext)
+        MihonHost.init(applicationContext)
         CommonActivity.setActivityInstance(this)
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
@@ -357,6 +359,97 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
                 else -> result.notImplemented()
             }
         }
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "com.lynxd.movexa/mihon",
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "install" -> {
+                    val url = call.argument<String>("url")
+                    if (url.isNullOrBlank()) {
+                        result.error("bad_arguments", "Missing extension URL", null)
+                        return@setMethodCallHandler
+                    }
+                    runExtension(result) {
+                        MihonHost.install(
+                            url,
+                            call.argument<String>("sha256"),
+                            call.argument<String>("name"),
+                        )
+                    }
+                }
+                "load" -> {
+                    val path = call.argument<String>("path")
+                    if (path.isNullOrBlank()) {
+                        result.error("bad_arguments", "Missing extension path", null)
+                        return@setMethodCallHandler
+                    }
+                    runExtension(result) { MihonHost.load(path) }
+                }
+                "providers" -> runExtension(result) { MihonHost.providers() }
+                "search" -> {
+                    val provider = call.argument<String>("provider")
+                    val query = call.argument<String>("query")
+                    if (provider.isNullOrBlank() || query.isNullOrBlank()) {
+                        result.error("bad_arguments", "Missing provider or query", null)
+                        return@setMethodCallHandler
+                    }
+                    runExtension(result) { MihonHost.search(provider, query) }
+                }
+                "loadMedia" -> {
+                    val provider = call.argument<String>("provider")
+                    val url = call.argument<String>("url")
+                    if (provider.isNullOrBlank() || url.isNullOrBlank()) {
+                        result.error("bad_arguments", "Missing provider or title URL", null)
+                        return@setMethodCallHandler
+                    }
+                    runExtension(result) {
+                        MihonHost.loadMedia(
+                            provider,
+                            url,
+                            call.argument<String>("name"),
+                        )
+                    }
+                }
+                "pages" -> {
+                    val provider = call.argument<String>("provider")
+                    val data = call.argument<String>("data")
+                    if (provider.isNullOrBlank() || data.isNullOrBlank()) {
+                        result.error("bad_arguments", "Missing provider or chapter", null)
+                        return@setMethodCallHandler
+                    }
+                    runExtension(result) { MihonHost.pages(provider, data) }
+                }
+                "hasSettings" -> {
+                    val provider = call.argument<String>("provider")
+                    if (provider.isNullOrBlank()) {
+                        result.error("bad_arguments", "Missing provider", null)
+                        return@setMethodCallHandler
+                    }
+                    runExtension(result) { MihonHost.hasSettings(provider) }
+                }
+                "sourceName" -> {
+                    val provider = call.argument<String>("provider")
+                    if (provider.isNullOrBlank()) {
+                        result.error("bad_arguments", "Missing provider", null)
+                        return@setMethodCallHandler
+                    }
+                    runExtension(result) { MihonHost.sourceName(provider) }
+                }
+                "uninstall" -> {
+                    val path = call.argument<String>("path")
+                    if (path.isNullOrBlank()) {
+                        result.error("bad_arguments", "Missing extension path", null)
+                        return@setMethodCallHandler
+                    }
+                    runExtension(result) {
+                        MihonHost.uninstall(path)
+                        true
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
     }
 
     private fun runExtension(result: MethodChannel.Result, block: () -> Any?) {
@@ -365,6 +458,7 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
                 val value = block()
                 runOnUiThread { result.success(value) }
             } catch (error: Throwable) {
+                Log.e("MOVEXA", "Extension call failed", error)
                 runOnUiThread {
                     result.error(
                         "extension_error",
@@ -396,6 +490,18 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         flutterFragment.onRequestPermissionsResult(requestCode, permissions, grantResults)
+    }
+
+    /**
+     * Plugins such as image_picker launch their picker with
+     * `Activity.startActivityForResult`, so the result lands here, not on the
+     * FlutterFragment. FlutterActivity forwards it to the engine internally;
+     * with a fragment host we must forward it ourselves or the plugin's
+     * pending call never completes.
+     */
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        flutterFragment.onActivityResult(requestCode, resultCode, data)
     }
 
     override fun onTrimMemory(level: Int) {

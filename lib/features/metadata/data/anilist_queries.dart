@@ -203,11 +203,12 @@ class AniListQueries {
       'query (\$id: Int) { Media(id: \$id, isAdult: false) '
       '{ $_mediaFields $_relationFragment } }';
 
-  static const String schedule = 'query (\$page: Int, \$perPage: Int) { '
+  static const String schedule = 'query (\$page: Int, \$perPage: Int, '
+      '\$since: Int, \$until: Int) { '
       'Page(page: \$page, perPage: \$perPage) { '
       'pageInfo { total currentPage hasNextPage } '
-      'airingSchedules(airingAt_greater: \$since, sort: TIME) '
-      '{ airingAt episode media { $_cardFields } } } }';
+      'airingSchedules(airingAt_greater: \$since, airingAt_lesser: \$until, '
+      'sort: TIME) { airingAt episode media { $_cardFields } } } }';
 
   static const String genres =
       'query { GenreCollection MediaTagCollection { name rank isAdult category } }';

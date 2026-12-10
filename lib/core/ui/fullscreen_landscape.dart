@@ -34,17 +34,38 @@ class FullscreenLandscape extends StatefulWidget {
     DeviceOrientation.portraitUp,
   ];
 
+  /// Sensor portrait keeps the reverse direction available, matching the
+  /// TachiyomiSY rotation row.
+  static const List<DeviceOrientation> sensorPortraitOrientations =
+      <DeviceOrientation>[
+    DeviceOrientation.portraitUp,
+    DeviceOrientation.portraitDown,
+  ];
+
+  static const List<DeviceOrientation> allOrientations = <DeviceOrientation>[
+    DeviceOrientation.portraitUp,
+    DeviceOrientation.portraitDown,
+    DeviceOrientation.landscapeLeft,
+    DeviceOrientation.landscapeRight,
+  ];
+
   static List<DeviceOrientation> orientationsFor(String mode) {
     switch (mode) {
-      case 'Portrait':
+      case 'Default':
         return portraitOrientations;
+      case 'Portrait':
+        return sensorPortraitOrientations;
+      case 'Locked portrait':
+        return portraitOrientations;
+      case 'Reverse portrait':
+        return const <DeviceOrientation>[DeviceOrientation.portraitDown];
       case 'Landscape':
         return landscapeOrientations;
+      case 'Locked landscape':
+        return const <DeviceOrientation>[DeviceOrientation.landscapeLeft];
       case 'Auto':
-        return <DeviceOrientation>[
-          ...portraitOrientations,
-          ...landscapeOrientations,
-        ];
+      case 'Free':
+        return allOrientations;
       case 'System':
       default:
         return const <DeviceOrientation>[];

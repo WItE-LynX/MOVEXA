@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import '../../../core/content/content_filters.dart';
 import '../../../core/content/content_type.dart';
 import '../../../core/diagnostics/tmdb_diagnostics.dart';
@@ -9,6 +11,7 @@ import '../../home/models/home_models.dart';
 import 'anilist_models.dart';
 import 'metadata_cache.dart';
 import 'metadata_provider.dart';
+import 'title_artwork.dart';
 import 'tmdb_models.dart';
 
 /// App-wide metadata entry point. It is deliberately unconfigured in tests:
@@ -20,6 +23,7 @@ class MetadataService {
   static final MetadataService instance = MetadataService._();
 
   MetadataProvider? provider;
+
   /// AniList serves anime, manga and novels while [provider] serves Movies &
   /// Series. Keeping both lets the app use TMDB and AniList at the same time
   /// without mixing their results.
@@ -29,13 +33,69 @@ class MetadataService {
   ConnectivityProbe connectivity = const ConnectivityProbe();
   bool _lastWifi = true;
 
+  /// Hero title-art memo, keyed by media id + title. A null value means TMDB
+  /// genuinely has no logo/backdrop for that title, so the hero keeps its
+  /// text title without asking again this session. Network failures are not
+  /// memoised.
+  final Map<String, TitleArtwork?> _titleArtwork = <String, TitleArtwork?>{};
+  final Map<String, Future<TitleArtwork?>> _titleArtworkInFlight =
+      <String, Future<TitleArtwork?>>{};
+
+  /// Keep the memo small on long sessions with many hero rotations.
+  static const int _titleArtworkMemoLimit = 200;
+
+  @visibleForTesting
+  void debugResetTitleArtwork() {
+    _titleArtwork.clear();
+    _titleArtworkInFlight.clear();
+  }
+
+  /// CR-77: resolves the hero's title logo and HD backdrop once per title.
+  /// Unconfigured/offline builds return null, so widget tests never open a
+  /// socket and the hero keeps its existing text title.
+  Future<TitleArtwork?> titleArtwork(MediaTitle title) {
+    if (!online) return Future<TitleArtwork?>.value();
+    final MetadataProvider? provider = this.provider;
+    final MetadataProvider? metadata =
+        provider != null && provider.supportsMoviesAndSeries ? provider : null;
+    final TitleArtworkProvider? source = metadata is TitleArtworkProvider
+        ? metadata as TitleArtworkProvider
+        : null;
+    if (source == null) {
+      return Future<TitleArtwork?>.value();
+    }
+    final String key = '${title.id}|${title.title}';
+    if (_titleArtwork.containsKey(key)) {
+      return Future<TitleArtwork?>.value(_titleArtwork[key]);
+    }
+    final Future<TitleArtwork?>? pending = _titleArtworkInFlight[key];
+    if (pending != null) return pending;
+    final Future<TitleArtwork?> request = () async {
+      try {
+        final TitleArtwork? artwork = await source.titleArtwork(title);
+        if (_titleArtwork.length >= _titleArtworkMemoLimit) {
+          _titleArtwork.clear();
+        }
+        _titleArtwork[key] = artwork;
+        return artwork;
+      } on Object {
+        return null;
+      } finally {
+        _titleArtworkInFlight.remove(key);
+      }
+    }();
+    _titleArtworkInFlight[key] = request;
+    return request;
+  }
+
   bool get isConfigured => provider != null || animeProvider != null;
 
   bool get online => isConfigured && (settings?.onlineMetadata ?? true);
 
   /// True when the configured provider can serve Movies & Series. Used by
   /// Search, Genres and See All to choose live TMDB results over SAMPLE.
-  bool get moviesOnline => online && (provider?.supportsMoviesAndSeries ?? false);
+  bool get moviesOnline =>
+      online && (provider?.supportsMoviesAndSeries ?? false);
 
   /// Images load only through the metadata layer and only when the user allows
   /// them. `Wi-Fi only` is checked against the local interface names.
@@ -284,9 +344,7 @@ class MetadataService {
               : null);
     } else if (NetworkAllowlist.isTmdbId(id)) {
       final MetadataProvider? movies = provider;
-      source = movies != null && movies.supportsMoviesAndSeries
-          ? movies
-          : null;
+      source = movies != null && movies.supportsMoviesAndSeries ? movies : null;
     } else {
       return null;
     }
@@ -320,6 +378,33 @@ class MetadataService {
       return await source.tmdbSeason(id, seasonNumber);
     } on Object {
       return null;
+    }
+  }
+
+  /// Upcoming anime airings for Schedule. Returns an empty list when the app
+  /// is offline or no AniList provider is configured, so the screen falls back
+  /// to its local sample instead of inventing live times.
+  Future<List<AiringScheduleSlot>> airingSchedule({
+    DateTime? since,
+    DateTime? until,
+    int page = 1,
+    bool kidsMode = false,
+  }) async {
+    final Object? source = animeProvider;
+    final AiringScheduleProvider? schedule =
+        source is AiringScheduleProvider ? source : null;
+    if (schedule == null || !online) {
+      return const <AiringScheduleSlot>[];
+    }
+    try {
+      return await schedule.airingSchedule(
+        since: since,
+        until: until,
+        page: page,
+        kidsMode: kidsMode,
+      );
+    } on Object {
+      return const <AiringScheduleSlot>[];
     }
   }
 

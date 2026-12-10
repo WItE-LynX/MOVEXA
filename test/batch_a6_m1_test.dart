@@ -12,6 +12,7 @@ import 'package:movexa/features/metadata/data/metadata_cache.dart';
 import 'package:movexa/features/metadata/data/metadata_provider.dart';
 import 'package:movexa/features/metadata/data/metadata_service.dart';
 import 'package:movexa/features/metadata/data/metadata_transport.dart';
+import 'package:movexa/features/metadata/data/title_artwork.dart';
 import 'package:movexa/features/metadata/data/tmdb_client.dart';
 import 'package:movexa/features/metadata/data/tmdb_config.dart';
 import 'package:movexa/features/metadata/data/tmdb_mapping.dart';
@@ -923,6 +924,90 @@ void main() {
       );
       final List<String> genres = await provider.genres();
       expect(genres, <String>['Action', 'Action & Adventure', 'Comedy']);
+    });
+
+    test('hero title art searches TMDB for an AniList movie', () async {
+      final FakeTmdbTransport transport = FakeTmdbTransport(
+        (Uri uri, Map<String, String> headers) {
+          if (uri.path.contains('search/multi')) {
+            return jsonResponse(<String, dynamic>{
+              'page': 1,
+              'total_pages': 1,
+              'total_results': 2,
+              'results': <Map<String, dynamic>>[
+                <String, dynamic>{
+                  'media_type': 'tv',
+                  'id': 11,
+                  'name': 'Anime Movie',
+                },
+                <String, dynamic>{
+                  'media_type': 'movie',
+                  'id': 22,
+                  'title': 'Anime Movie',
+                },
+              ],
+            });
+          }
+          if (uri.path.contains('movie/22/images')) {
+            return jsonResponse(<String, dynamic>{
+              'logos': <Map<String, dynamic>>[
+                <String, dynamic>{
+                  'file_path': '/ja.png',
+                  'iso_639_1': 'ja',
+                },
+                <String, dynamic>{
+                  'file_path': '/en.png',
+                  'iso_639_1': 'en',
+                },
+              ],
+              'backdrops': <Map<String, dynamic>>[
+                <String, dynamic>{
+                  'file_path': '/printed.jpg',
+                  'iso_639_1': 'en',
+                },
+                <String, dynamic>{
+                  'file_path': '/clean.jpg',
+                  'iso_639_1': null,
+                },
+              ],
+            });
+          }
+          return jsonResponse(<String, dynamic>{});
+        },
+      );
+      final TmdbProvider provider = TmdbProvider(
+        TmdbClient(
+          config: const TmdbConfig(readToken: token),
+          transport: transport,
+          cache: MemoryMetadataCache(),
+          sleep: (Duration _) async {},
+        ),
+      );
+      const MediaTitle source = MediaTitle(
+        id: 'anilist-42',
+        title: 'Anime Movie',
+        tagline: '',
+        synopsis: '',
+        type: 'MOVIE',
+        year: 2026,
+        rating: 8,
+        genres: <String>['Action'],
+        artIndex: 0,
+      );
+
+      final TitleArtwork? artwork = await provider.titleArtwork(source);
+      expect(artwork, isNotNull);
+      expect(artwork!.logoUrl, 'https://image.tmdb.org/t/p/w500/en.png');
+      expect(
+        artwork.backdropUrl,
+        'https://image.tmdb.org/t/p/original/clean.jpg',
+      );
+      expect(
+        transport.calls.any(
+          (Uri uri) => uri.path.contains('movie/22/images'),
+        ),
+        isTrue,
+      );
     });
   });
 

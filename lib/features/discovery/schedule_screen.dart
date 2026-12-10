@@ -2,17 +2,24 @@ import 'package:flutter/material.dart';
 
 import '../../core/content/content_type.dart';
 import '../../core/settings/app_settings.dart';
+import '../../core/settings/title_alerts.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/ui/artwork.dart';
 import '../../core/ui/content_widgets.dart';
 import '../../core/ui/page_scaffold.dart';
 import '../catalogue/data/mock_catalogue.dart';
 import '../catalogue/data/mock_library.dart';
 import '../detail/title_detail_screen.dart';
+import '../metadata/data/anilist_models.dart';
+import '../metadata/data/metadata_service.dart';
 
 /// S09 - Schedule.
 ///
-/// A local month calendar plus a day list. Alerts are local opt-ins; no
-/// notification permission or network refresh is used in Phase 3.
+/// Live airings come from AniList's AiringSchedule, converted to the device
+/// timezone. When no metadata provider is configured (offline or widget tests)
+/// the screen falls back to the local sample releases so the calendar still
+/// demonstrates a day. Alerts persist through [TitleAlertStore] and are shared
+/// with the Notify button on Detail.
 class ScheduleScreen extends StatefulWidget {
   const ScheduleScreen({super.key});
 
@@ -21,15 +28,29 @@ class ScheduleScreen extends StatefulWidget {
 }
 
 class _ScheduleScreenState extends State<ScheduleScreen> {
-  late DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
-  late DateTime _selected = DateTime(
-    DateTime.now().year,
-    DateTime.now().month,
-    DateTime.now().day,
-  );
+  static const int _liveWindowDays = 14;
+
+  late DateTime _month;
+  late DateTime _selected;
   bool _myListOnly = false;
   bool _initialised = false;
-  final Set<String> _alerts = <String>{};
+
+  List<AiringScheduleSlot> _live = const <AiringScheduleSlot>[];
+  bool _liveLoading = false;
+  bool _liveLoaded = false;
+  int _livePage = 1;
+  int _liveLastPageCount = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    final DateTime now = DateTime.now();
+    _month = DateTime(now.year, now.month);
+    _selected = DateTime(now.year, now.month, now.day);
+    TitleAlertStore.instance.load().then((_) {
+      if (mounted) setState(() {});
+    });
+  }
 
   @override
   void didChangeDependencies() {
@@ -37,19 +58,71 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     if (_initialised) return;
     _initialised = true;
     MockLibrary.ensureSeeded(AppSettingsScope.of(context));
+    _loadLive();
   }
 
-  List<MockRelease> _releases(AppSettingsController settings) {
-    final List<MockRelease> all = MockLibrary.releases();
-    if (!settings.profileKidsMode) return all;
-    return all.where((MockRelease release) {
-      final CatalogueEntry? entry = MockCatalogue.entryFor(release.id);
-      return entry == null || !entry.title.adultRated;
-    }).toList(growable: false);
+  Future<void> _loadLive({bool more = false}) async {
+    if (_liveLoading) return;
+    if (!MetadataService.instance.online) {
+      setState(() {
+        _liveLoaded = true;
+        _liveLoading = false;
+      });
+      return;
+    }
+    setState(() {
+      _liveLoading = true;
+      if (!more) _liveLoaded = false;
+    });
+    final DateTime now = DateTime.now();
+    final DateTime today = DateTime(now.year, now.month, now.day);
+    final List<AiringScheduleSlot> slots =
+        await MetadataService.instance.airingSchedule(
+      since: today,
+      until: today.add(const Duration(days: _liveWindowDays)),
+      page: more ? _livePage + 1 : 1,
+    );
+    if (!mounted) return;
+    setState(() {
+      _liveLoading = false;
+      _liveLoaded = true;
+      _liveLastPageCount = slots.length;
+      if (!more) {
+        _live = slots;
+        _livePage = 1;
+        return;
+      }
+      final Set<String> seen = <String>{
+        for (final AiringScheduleSlot slot in _live)
+          '${slot.media.id}-${slot.episode}',
+      };
+      final List<AiringScheduleSlot> merged = <AiringScheduleSlot>[
+        ..._live,
+        for (final AiringScheduleSlot slot in slots)
+          if (seen.add('${slot.media.id}-${slot.episode}')) slot,
+      ]..sort(
+          (AiringScheduleSlot a, AiringScheduleSlot b) =>
+              a.airingAt.compareTo(b.airingAt),
+        );
+      _live = merged;
+      _livePage += 1;
+    });
   }
 
-  bool _hasRelease(DateTime day, AppSettingsController settings) {
-    return _releases(settings).any((release) => _sameDay(release.day, day));
+  Future<void> _toggleAlert(String id, String title) async {
+    final bool next = await TitleAlertStore.instance.toggle(id);
+    if (!mounted) return;
+    setState(() {});
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            next ? 'Airing alert enabled for $title.' : 'Airing alert disabled.',
+          ),
+        ),
+      );
   }
 
   bool _sameDay(DateTime a, DateTime b) {
@@ -63,15 +136,53 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     });
   }
 
+  bool _hasRelease(DateTime day, AppSettingsController settings) {
+    if (_live.any(
+      (AiringScheduleSlot slot) =>
+          _sameDay(slot.airTime, day) &&
+          (!settings.profileKidsMode || !slot.isAdult),
+    )) {
+      return true;
+    }
+    if (_live.isNotEmpty) return false;
+    return _mockReleases(settings).any(
+      (MockRelease release) => _sameDay(release.day, day),
+    );
+  }
+
+  List<MockRelease> _mockReleases(AppSettingsController settings) {
+    final List<MockRelease> all = MockLibrary.releases();
+    if (!settings.profileKidsMode) return all;
+    return all.where((MockRelease release) {
+      final CatalogueEntry? entry = MockCatalogue.entryFor(release.id);
+      return entry == null || !entry.title.adultRated;
+    }).toList(growable: false);
+  }
+
   @override
   Widget build(BuildContext context) {
     final AppSettingsController settings = AppSettingsScope.of(context);
     final AppPalette palette = AppPalette.of(context);
-    final List<MockRelease> releases = _releases(settings).where((release) {
-      if (!_sameDay(release.day, _selected)) return false;
-      if (_myListOnly && !settings.isSaved(release.id)) return false;
-      return true;
-    }).toList(growable: false);
+    final bool kids = settings.profileKidsMode;
+    final bool liveMode = _live.isNotEmpty;
+    final List<AiringScheduleSlot> liveDay = _live
+        .where(
+          (AiringScheduleSlot slot) =>
+              _sameDay(slot.airTime, _selected) && (!kids || !slot.isAdult),
+        )
+        .where(
+          (AiringScheduleSlot slot) =>
+              !_myListOnly || settings.isSaved(slot.media.id),
+        )
+        .toList(growable: false);
+    final List<MockRelease> mockDay = liveMode
+        ? const <MockRelease>[]
+        : _mockReleases(settings).where((MockRelease release) {
+            if (!_sameDay(release.day, _selected)) return false;
+            if (_myListOnly && !settings.isSaved(release.id)) return false;
+            return true;
+          }).toList(growable: false);
+    final int total = liveMode ? liveDay.length : mockDay.length;
 
     return AppPageScaffold(
       key: const ValueKey<String>('schedule-screen'),
@@ -90,8 +201,10 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           ),
         ),
       ],
-      body: LocalLoader(
+      body: AppRefreshIndicator(
+        onRefresh: _loadLive,
         child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(
             AppSpacing.pageInset,
             0,
@@ -99,6 +212,19 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             AppSpacing.x8,
           ),
           children: <Widget>[
+            _LiveStatusRow(
+              loading: _liveLoading,
+              liveCount: _live.length,
+              liveLoaded: _liveLoaded,
+              online: MetadataService.instance.online,
+              onRefresh: _liveLoading ? null : _loadLive,
+            ),
+            if (_liveLoading && !_liveLoaded)
+              const Padding(
+                padding: EdgeInsets.only(bottom: AppSpacing.x2),
+                child: LinearProgressIndicator(minHeight: 2),
+              ),
+            const SizedBox(height: AppSpacing.x2),
             _MonthHeader(
               month: _month,
               onPrevious: () => _changeMonth(-1),
@@ -123,13 +249,13 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                   ),
                 ),
                 MetaPill(
-                  label: '${releases.length} releases',
+                  label: '$total ${liveMode ? 'airings' : 'releases'}',
                   color: palette.accent,
                 ),
               ],
             ),
             const SizedBox(height: AppSpacing.x2),
-            if (releases.isEmpty)
+            if (total == 0)
               Container(
                 padding: const EdgeInsets.all(AppSpacing.x5),
                 decoration: BoxDecoration(
@@ -147,46 +273,59 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                     const SizedBox(height: AppSpacing.x2),
                     Text(
                       _myListOnly
-                          ? 'No saved series release on this day'
-                          : 'No releases on this day',
+                          ? 'No saved title airs on this day'
+                          : 'No airings on this day',
                       style: AppText.headline,
                     ),
                     const SizedBox(height: AppSpacing.x1),
                     Text(
-                      'Pick another date or turn off the My List filter.',
+                      liveMode
+                          ? 'Airings load for the next $_liveWindowDays days '
+                              'from AniList. Pick another date or pull down to '
+                              'refresh.'
+                          : 'Pick another date, turn off My List, or connect '
+                              'to load live airings.',
                       textAlign: TextAlign.center,
                       style: AppText.listSubtitle,
                     ),
                   ],
                 ),
               )
+            else if (liveMode)
+              for (final AiringScheduleSlot slot in liveDay)
+                _LiveReleaseRow(
+                  key: ValueKey<String>(
+                    'schedule-live-${slot.media.id}-${slot.episode}',
+                  ),
+                  slot: slot,
+                  alerted: TitleAlertStore.instance.isOn(slot.media.id),
+                  onAlert: () =>
+                      _toggleAlert(slot.media.id, slot.media.title),
+                  onOpen: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => TitleDetailScreen(
+                          entry: CatalogueEntry(
+                            contentType: ContentType.anime,
+                            title: slot.media,
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                )
             else
-              for (final MockRelease release in releases)
+              for (final MockRelease release in mockDay)
                 _ReleaseRow(
                   key: ValueKey<String>(
                     'schedule-release-${release.id}-${release.time}',
                   ),
                   release: release,
-                  alerted: _alerts.contains(release.id),
-                  onAlert: () {
-                    setState(() {
-                      if (!_alerts.remove(release.id)) {
-                        _alerts.add(release.id);
-                      }
-                    });
-                    final ScaffoldMessengerState messenger =
-                        ScaffoldMessenger.of(context);
-                    messenger.hideCurrentSnackBar();
-                    messenger.showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          _alerts.contains(release.id)
-                              ? 'Local alert enabled for ${release.entry?.title.title ?? release.id}.'
-                              : 'Local alert disabled.',
-                        ),
-                      ),
-                    );
-                  },
+                  alerted: TitleAlertStore.instance.isOn(release.id),
+                  onAlert: () => _toggleAlert(
+                    release.id,
+                    release.entry?.title.title ?? release.id,
+                  ),
                   onOpen: release.entry == null
                       ? null
                       : () {
@@ -198,6 +337,20 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                           );
                         },
                 ),
+            if (liveMode &&
+                _liveLastPageCount > 0 &&
+                _liveLastPageCount >= 50 &&
+                _livePage < 4) ...<Widget>[
+              const SizedBox(height: AppSpacing.x2),
+              Center(
+                child: TextButton.icon(
+                  key: const ValueKey<String>('schedule-load-more'),
+                  onPressed: _liveLoading ? null : () => _loadLive(more: true),
+                  icon: const Icon(Icons.expand_more_rounded),
+                  label: const Text('Load more airings'),
+                ),
+              ),
+            ],
             const SizedBox(height: AppSpacing.x4),
             Row(
               children: <Widget>[
@@ -209,8 +362,11 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 const SizedBox(width: AppSpacing.x2),
                 Expanded(
                   child: Text(
-                    'Metadata refreshed locally this session. Release times '
-                    'use the device timezone.',
+                    liveMode
+                        ? 'Live airings from AniList. Times use the device '
+                            'timezone.'
+                        : 'Offline sample schedule. Times use the device '
+                            'timezone.',
                     style: AppText.caption.copyWith(
                       color: palette.textTertiary,
                     ),
@@ -231,6 +387,187 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     if (_sameDay(value, tomorrow)) return 'Tomorrow';
     return '${value.day} ${_monthName(value.month)}';
   }
+}
+
+class _LiveStatusRow extends StatelessWidget {
+  const _LiveStatusRow({
+    required this.loading,
+    required this.liveCount,
+    required this.liveLoaded,
+    required this.online,
+    required this.onRefresh,
+  });
+
+  final bool loading;
+  final int liveCount;
+  final bool liveLoaded;
+  final bool online;
+  final VoidCallback? onRefresh;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    final bool live = liveCount > 0;
+    return Row(
+      children: <Widget>[
+        Icon(
+          live ? Icons.sensors_rounded : Icons.sensors_off_rounded,
+          size: AppSizes.iconSmall,
+          color: live ? palette.success : palette.textTertiary,
+        ),
+        const SizedBox(width: AppSpacing.x2),
+        Expanded(
+          child: Text(
+            loading && !liveLoaded
+                ? 'Loading live airings…'
+                : live
+                    ? 'Live airings · $liveCount loaded'
+                    : online
+                        ? 'No live airings cached yet'
+                        : 'Offline · local sample schedule',
+            style: AppText.caption.copyWith(
+              color: live ? palette.textSecondary : palette.textTertiary,
+            ),
+          ),
+        ),
+        IconButton(
+          key: const ValueKey<String>('schedule-refresh'),
+          tooltip: 'Refresh airings',
+          visualDensity: VisualDensity.compact,
+          onPressed: onRefresh,
+          icon: loading
+              ? const SizedBox(
+                  width: AppSizes.iconSmall,
+                  height: AppSizes.iconSmall,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.refresh_rounded),
+        ),
+      ],
+    );
+  }
+}
+
+class _LiveReleaseRow extends StatelessWidget {
+  const _LiveReleaseRow({
+    super.key,
+    required this.slot,
+    required this.alerted,
+    required this.onAlert,
+    required this.onOpen,
+  });
+
+  final AiringScheduleSlot slot;
+  final bool alerted;
+  final VoidCallback onAlert;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    final DateTime time = slot.airTime;
+    final String clock = '${time.hour.toString().padLeft(2, '0')}:'
+        '${time.minute.toString().padLeft(2, '0')}';
+    final List<String> meta = <String>[
+      'Episode ${slot.episode}',
+      if (slot.media.format.trim().isNotEmpty) slot.media.format,
+      _relativeLabel(time),
+    ];
+    return Container(
+      margin: const EdgeInsets.only(bottom: AppSpacing.x2),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(color: palette.divider),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppRadius.card),
+          onTap: onOpen,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.x2,
+              vertical: AppSpacing.x2,
+            ),
+            child: Row(
+              children: <Widget>[
+                SizedBox(
+                  width: 52,
+                  height: 62,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(AppRadius.small),
+                    child: Artwork(
+                      artIndex: slot.media.id.hashCode.abs() % 12,
+                      seed: slot.media.title,
+                      imageUrl: slot.media.posterUrl,
+                      imageCacheWidth: 160,
+                      glyphSize: 18,
+                      glyphOpacity: 0.2,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.x3),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        slot.media.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppText.rowLabel,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        clock,
+                        style: AppText.caption.copyWith(
+                          color: palette.accent,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        meta.join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppText.caption.copyWith(
+                          color: palette.textTertiary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  key: ValueKey<String>('schedule-alert-${slot.media.id}'),
+                  tooltip: alerted ? 'Disable alert' : 'Enable alert',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: onAlert,
+                  icon: Icon(
+                    alerted
+                        ? Icons.notifications_active_rounded
+                        : Icons.notifications_none_rounded,
+                    color: alerted ? palette.accent : palette.textTertiary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+String _relativeLabel(DateTime time) {
+  final Duration diff = time.difference(DateTime.now());
+  if (diff.isNegative) return 'aired';
+  if (diff.inMinutes < 1) return 'airing now';
+  if (diff.inMinutes < 60) return 'in ${diff.inMinutes}m';
+  if (diff.inHours < 24) {
+    final int minutes = diff.inMinutes % 60;
+    return minutes == 0 ? 'in ${diff.inHours}h' : 'in ${diff.inHours}h ${minutes}m';
+  }
+  return 'in ${diff.inDays}d';
 }
 
 class _MonthHeader extends StatelessWidget {

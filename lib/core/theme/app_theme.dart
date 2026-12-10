@@ -349,6 +349,11 @@ class AppSizes {
   static const double heroQuickActionsBand = 70;
   static const double heroDotsHeight = 36;
   static const double heroTitleMaxWidth = 312;
+
+  /// Height of TMDB's stylised title logo in the hero. Zangetsu caps the logo
+  /// at 96 dp; MOVEXA's hero is tall enough for the same cap while keeping the
+  /// meta line and View Details pill in place.
+  static const double heroLogoHeight = 96;
   static const double heroButtonHeight = 38;
   static const double heroButtonMinWidth = 123;
 

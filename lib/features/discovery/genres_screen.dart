@@ -9,6 +9,7 @@ import '../../core/ui/content_widgets.dart';
 import '../../core/ui/page_scaffold.dart';
 import '../../core/ui/state_views.dart';
 import '../catalogue/data/mock_catalogue.dart';
+import '../home/models/home_models.dart';
 import '../metadata/data/metadata_service.dart';
 import 'see_all_screen.dart';
 
@@ -37,6 +38,98 @@ class _GenresScreenState extends State<GenresScreen> {
   List<String> _networkGenres = const <String>[];
   ContentType? _genreType;
   bool _genreRequested = false;
+
+  /// Genre-matched poster art. One palette request fills the common genres;
+  /// any genre still missing gets a single cached browse request. Values are
+  /// TMDB/AniList poster URLs and are only used while images are allowed.
+  final Map<String, String> _genreArt = <String, String>{};
+  final Set<String> _genreArtRequested = <String>{};
+  final Set<String> _usedGenreArt = <String>{};
+  final List<String> _artQueue = <String>[];
+  ContentType? _artType;
+  int _artInFlight = 0;
+  bool _artPaletteRequested = false;
+
+  void _ensureGenreArt(ContentType type, List<String> genres) {
+    if (!MetadataService.instance.canServe(type)) return;
+    if (_artType != type) {
+      _artType = type;
+      _genreArt.clear();
+      _genreArtRequested.clear();
+      _usedGenreArt.clear();
+      _artQueue.clear();
+      _artPaletteRequested = false;
+    }
+    if (!_artPaletteRequested) {
+      _artPaletteRequested = true;
+      MetadataService.instance.browse(type: type, page: 1).then(
+        (List<MediaTitle> titles) {
+          if (!mounted) return;
+          setState(() => _absorbArt(titles));
+          _pumpArtQueue();
+        },
+      );
+    }
+    for (final String genre in genres) {
+      if (_genreArt.containsKey(genre) ||
+          _genreArtRequested.contains(genre) ||
+          _artQueue.contains(genre)) {
+        continue;
+      }
+      _artQueue.add(genre);
+    }
+    _pumpArtQueue();
+  }
+
+  void _absorbArt(List<MediaTitle> titles, {String? onlyGenre}) {
+    for (final MediaTitle title in titles) {
+      final String? poster = title.posterUrl;
+      if (poster == null || poster.isEmpty) continue;
+      final Iterable<String> targets =
+          onlyGenre == null ? title.genres : <String>[onlyGenre];
+      for (final String genre in targets) {
+        if (_genreArt.containsKey(genre)) continue;
+        // Prefer distinct art across tiles: one poster represents one genre.
+        if (_usedGenreArt.contains(poster)) continue;
+        _genreArt[genre] = poster;
+        _usedGenreArt.add(poster);
+      }
+    }
+    if (onlyGenre != null && !_genreArt.containsKey(onlyGenre)) {
+      // Every candidate poster is already on another tile. Accept a repeat so
+      // the genre still gets matching art instead of its gradient.
+      for (final MediaTitle title in titles) {
+        final String? poster = title.posterUrl;
+        if (poster == null || poster.isEmpty) continue;
+        _genreArt[onlyGenre] = poster;
+        _usedGenreArt.add(poster);
+        break;
+      }
+    }
+  }
+
+  void _pumpArtQueue() {
+    final ContentType? type = _artType;
+    if (type == null) return;
+    while (_artInFlight < 2 && _artQueue.isNotEmpty) {
+      final String genre = _artQueue.removeAt(0);
+      if (_genreArt.containsKey(genre) ||
+          _genreArtRequested.contains(genre)) {
+        continue;
+      }
+      _genreArtRequested.add(genre);
+      _artInFlight++;
+      MetadataService.instance
+          .browse(type: type, genres: <String>[genre], page: 1)
+          .then((List<MediaTitle> titles) {
+        if (!mounted) return;
+        setState(() => _absorbArt(titles, onlyGenre: genre));
+      }).whenComplete(() {
+        _artInFlight--;
+        if (mounted) _pumpArtQueue();
+      });
+    }
+  }
 
   void _loadNetworkGenres(ContentType type) {
     // TMDB serves Movies & Series; AniList serves Anime, Manga and Novels.
@@ -113,6 +206,7 @@ class _GenresScreenState extends State<GenresScreen> {
             genre.toLowerCase() == 'hentai' || genre.toLowerCase() == 'ecchi',
       );
     }
+    _ensureGenreArt(type, genres);
 
     return AppPageScaffold(
       key: const ValueKey<String>('genres-screen'),
@@ -206,6 +300,7 @@ class _GenresScreenState extends State<GenresScreen> {
                           genre: genre,
                           count: count,
                           colors: art,
+                          imageUrl: _genreArt[genre],
                           onTap: () {
                             Navigator.of(context).push(
                               MaterialPageRoute<void>(
@@ -237,16 +332,19 @@ class _GenreTile extends StatelessWidget {
     required this.count,
     required this.colors,
     required this.onTap,
+    this.imageUrl,
   });
 
   final String genre;
   final int count;
   final List<Color> colors;
   final VoidCallback onTap;
+  final String? imageUrl;
 
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
+    final bool hasImage = (imageUrl ?? '').isNotEmpty;
     return ClipRRect(
       borderRadius: BorderRadius.circular(AppRadius.poster),
       child: Stack(
@@ -256,18 +354,20 @@ class _GenreTile extends StatelessWidget {
             artIndex: 0,
             colors: colors,
             seed: genre,
+            imageUrl: imageUrl,
+            imageCacheWidth: 480,
             glyphSize: 108,
-            glyphOpacity: 0.12,
+            glyphOpacity: hasImage ? 0.05 : 0.12,
             glyphAlignment: Alignment.centerRight,
-            dim: 0.10,
+            dim: hasImage ? 0.28 : 0.10,
           ),
           DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
                 colors: <Color>[
-                  colors.first.withValues(alpha: 0.18),
+                  AppColors.scrim.withValues(alpha: hasImage ? 0.32 : 0.18),
                   AppColors.scrim,
                 ],
               ),

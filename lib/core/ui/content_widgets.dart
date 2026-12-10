@@ -407,6 +407,11 @@ class LibraryRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
     final AppShapes shapes = AppShapes.of(context);
+    final int imageCacheWidth = ArtworkCache.decodeWidth(
+      context,
+      AppSizes.listThumbWidth,
+      max: 480,
+    );
     return Material(
       color: selected
           ? palette.accent.withValues(alpha: 0.10)
@@ -440,6 +445,8 @@ class LibraryRow extends StatelessWidget {
                     asset: entry.title.artAsset,
                     glyphSize: AppSizes.sheetGlyph,
                     glyphOpacity: 0.18,
+                    imageUrl: entry.title.posterUrl,
+                    imageCacheWidth: imageCacheWidth,
                   ),
                 ),
               ),
