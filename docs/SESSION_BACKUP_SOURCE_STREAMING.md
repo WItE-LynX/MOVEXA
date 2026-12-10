@@ -1114,3 +1114,30 @@ and download flow were studied and re-implemented for MOVEXA.
   offline playback and the new MB/time labels still need a device re-check.
   Manga/novel chapter downloads remain the local sample screen, not real
   files, and novels have no network text source wired yet.
+
+## 11 Dec 2026 - Download follow-up: one row, MB received and time left
+
+- **User requirement:** while an episode downloads, only one row for that
+  episode should be visible — never a second 10 KB manifest entry. The
+  Downloads screen now enforces this in two ways: legacy `.mpd`-only tasks are
+  deleted with their files at startup, and `start()` replaces any older failed
+  or in-flight entry with the same `downloadKey` (content type + title +
+  episode). A real completed download is reused rather than duplicated.
+- **Plain-language progress:** HLS/DASH files are split into 3–5 second
+  “segments”; the viewer does not need that internal unit. A downloading row
+  now shows the **real MB received** (for example `52.3 MB`) and an estimated
+  **time left** (for example `Downloading · ~4 min left`) based on the speed so
+  far. Completed rows show the real folder size (`87.1 MB` for Fool Night
+  Episode 1). Segment counts stay internal to the progress bar.
+- **Verified on the phone:** a fresh four-worker MovieBox download of Fool
+  Night Episode 1 finished at **87.1 MB** as a single Red Spider Lily row with
+  a green tick; the old 10 KB row was gone. The USB connection dropped before
+  local DASH playback could be captured, so playback and the new MB/time row
+  still need one device re-check.
+- **Still open:** offline DASH playback confirmation on hardware, and real
+  manga/novel chapter downloads (currently the local sample screen; LNReader is
+  metadata-only and CloudStream manga exposes no page API in this build).
+- **Tests:** full `flutter test --no-pub` passes **604 tests**, and
+  `flutter analyze --no-pub` is clean.
+- **Local commit:** `b878ff2` (`fix(downloads): save real DASH video and one row
+  per episode`). Not pushed.
