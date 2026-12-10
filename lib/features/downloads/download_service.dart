@@ -38,6 +38,7 @@ class DownloadTask {
     this.titleName = '',
     this.episodeLabel = '',
     this.posterUrl,
+    this.episodePosterUrl,
     this.language,
     DateTime? createdAt,
   }) : createdAt = createdAt ?? DateTime.now();
@@ -54,6 +55,10 @@ class DownloadTask {
   final String titleName;
   final String episodeLabel;
   final String? posterUrl;
+
+  /// The source's own episode thumbnail, when it supplied one. The folder still
+  /// uses [posterUrl]; the episode row uses this first.
+  final String? episodePosterUrl;
   final String? language;
   final DateTime createdAt;
 
@@ -177,6 +182,7 @@ class DownloadTask {
       'titleName': titleName,
       'episodeLabel': episodeLabel,
       'posterUrl': posterUrl,
+      'episodePosterUrl': episodePosterUrl,
       'language': language,
       'status': status.name,
       'receivedBytes': receivedBytes,
@@ -215,6 +221,7 @@ class DownloadTask {
       titleName: '${json['titleName'] ?? ''}',
       episodeLabel: '${json['episodeLabel'] ?? ''}',
       posterUrl: json['posterUrl'] as String?,
+      episodePosterUrl: json['episodePosterUrl'] as String?,
       language: json['language'] as String?,
       status: DownloadStatus.values.firstWhere(
         (DownloadStatus value) => value.name == rawStatus,
@@ -410,6 +417,7 @@ class DownloadService extends ChangeNotifier {
     String? titleName,
     String? episodeLabel,
     String? posterUrl,
+    String? episodePosterUrl,
     String? language,
   }) async {
     await load();
@@ -426,6 +434,7 @@ class DownloadService extends ChangeNotifier {
       titleName: titleName ?? '',
       episodeLabel: episodeLabel ?? '',
       posterUrl: posterUrl,
+      episodePosterUrl: episodePosterUrl,
       language: language,
       createdAt: DateTime.now(),
     );

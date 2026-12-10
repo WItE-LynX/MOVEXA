@@ -552,6 +552,7 @@ class _SourceBrowseScreenState extends State<SourceBrowseScreen> {
               titleName: media.name,
               episodeLabel: episode.name,
               posterUrl: media.posterUrl,
+              episodePosterUrl: episode.posterUrl,
             ),
           );
         },
@@ -680,6 +681,7 @@ class _SourceBrowseScreenState extends State<SourceBrowseScreen> {
     String? titleName,
     String? episodeLabel,
     String? posterUrl,
+    String? episodePosterUrl,
   }) async {
     try {
       final AppSettingsController settings = AppSettingsScope.of(context);
@@ -701,6 +703,7 @@ class _SourceBrowseScreenState extends State<SourceBrowseScreen> {
         titleName: titleName,
         episodeLabel: episodeLabel,
         posterUrl: posterUrl,
+        episodePosterUrl: episodePosterUrl,
         // The link name is the most specific audio claim; the content-language
         // setting is only the fallback when the extension did not label it.
         language: linkLanguages.isNotEmpty

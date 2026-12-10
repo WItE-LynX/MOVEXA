@@ -82,6 +82,43 @@ void main() {
     expect(library.sourcePinned(source), isFalse);
   });
 
+  test('episode language labels become real title audio observations',
+      () async {
+    final SourceLibrary library = await _libraryWithRepo();
+    final SourceEntry source = library.sourceById(
+      library.resolveSources.first.id,
+    )!;
+    final SourceCapabilityStore store = library.capabilities;
+
+    store.recordMedia(
+      source,
+      const ExtensionMedia(
+        name: 'Title',
+        url: 'https://example.com/title',
+        apiName: 'Provider',
+        episodes: <ExtensionEpisode>[
+          ExtensionEpisode(name: '1', data: 'a', dub: 'Hindi Dub'),
+          ExtensionEpisode(name: '2', data: 'b', dub: 'English Dub'),
+          ExtensionEpisode(name: '3', data: 'c', dub: 'Sub'),
+        ],
+      ),
+      titleId: 'meta-42',
+    );
+
+    expect(
+      store.audioForTitle('meta-42'),
+      containsAll(<String>['hindi', 'english']),
+    );
+    expect(
+      store.audioForTitle('Title'),
+      containsAll(<String>['hindi', 'english']),
+    );
+    expect(
+      store.read(source).audioLanguages,
+      containsAll(<String>['hindi', 'english']),
+    );
+  });
+
   test('capability records media counts and link languages without duplicates',
       () async {
     final SourceLibrary library = await _libraryWithRepo();

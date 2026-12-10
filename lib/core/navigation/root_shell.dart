@@ -37,6 +37,7 @@ class RootShellState extends State<RootShell> {
   final DockVisibilityController _dockVisibility = DockVisibilityController();
   bool _startupApplied = false;
   Timer? _exitTimer;
+  OverlayEntry? _exitOverlay;
   bool _exitArmed = false;
 
   @override
@@ -85,6 +86,14 @@ class RootShellState extends State<RootShell> {
   /// Home alive, so selecting its tab must explicitly restore the top bar.
   void _onTabSelected(AppRoute route) {
     _dockVisibility.expand();
+    // A tab change is a deliberate "stay in the app" action. Clear an armed
+    // exit so a later back press always starts a fresh popup instead of
+    // exiting on what the viewer thinks is the first press.
+    _exitTimer?.cancel();
+    if (_exitArmed) {
+      _dismissExitPopup();
+      setState(() => _exitArmed = false);
+    }
     if (_selected != route) {
       setState(() => _selected = route);
     }
@@ -156,30 +165,113 @@ class RootShellState extends State<RootShell> {
     }
     if (_exitArmed) {
       _exitTimer?.cancel();
+      _dismissExitPopup();
       SystemNavigator.pop();
       return;
     }
     setState(() => _exitArmed = true);
     _exitTimer?.cancel();
     _exitTimer = Timer(const Duration(seconds: 2), () {
-      if (mounted) setState(() => _exitArmed = false);
+      if (!mounted) return;
+      setState(() => _exitArmed = false);
+      _dismissExitPopup();
     });
-    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          key: const ValueKey<String>('exit-confirm-snack'),
-          content: const Text('Press back again to exit'),
-          duration: const Duration(seconds: 2),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+    _showExitPopup();
+  }
+
+  /// Floating "Press back again to exit" popup. A SnackBar works like a toast
+  /// but sits inside the Scaffold, so it could be hidden behind the glass dock
+  /// and it stole the second back press on some OEM skins. An OverlayEntry is
+  /// purely visual and never intercepts input.
+  void _showExitPopup() {
+    _dismissExitPopup();
+    final OverlayState? overlay = Overlay.maybeOf(context, rootOverlay: true);
+    if (overlay == null) return;
+    final OverlayEntry entry = OverlayEntry(
+      builder: (BuildContext context) {
+        return Positioned(
+          left: 0,
+          right: 0,
+          bottom: 96,
+          child: IgnorePointer(
+            child: SafeArea(
+              child: Center(
+                child: TweenAnimationBuilder<double>(
+                  duration: AppDurations.fast,
+                  curve: Curves.easeOut,
+                  tween: Tween<double>(begin: 0, end: 1),
+                  builder: (
+                    BuildContext context,
+                    double value,
+                    Widget? child,
+                  ) {
+                    return Opacity(
+                      opacity: value,
+                      child: Transform.translate(
+                        offset: Offset(0, (1 - value) * 8),
+                        child: child,
+                      ),
+                    );
+                  },
+                  child: Material(
+                    key: const ValueKey<String>('exit-confirm-popup'),
+                    color: AppColors.transparent,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.x4,
+                        vertical: AppSpacing.x2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.glassStrong,
+                        borderRadius: BorderRadius.circular(AppRadius.pill),
+                        border: Border.all(color: AppColors.dockGlassBorder),
+                        boxShadow: const <BoxShadow>[
+                          BoxShadow(
+                            color: AppColors.dockGlassShadow,
+                            blurRadius: 18,
+                            offset: Offset(0, 6),
+                          ),
+                        ],
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          const Icon(
+                            Icons.exit_to_app_rounded,
+                            size: AppSizes.iconSmall,
+                            color: AppColors.textSecondary,
+                          ),
+                          const SizedBox(width: AppSpacing.x2),
+                          Text(
+                            'Press back again to exit',
+                            style: AppText.rowLabel.copyWith(
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+    _exitOverlay = entry;
+    overlay.insert(entry);
+  }
+
+  void _dismissExitPopup() {
+    _exitOverlay?.remove();
+    _exitOverlay = null;
   }
 
   @override
   void dispose() {
     _exitTimer?.cancel();
+    _dismissExitPopup();
     _dockVisibility.dispose();
     super.dispose();
   }

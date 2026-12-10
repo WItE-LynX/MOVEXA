@@ -1141,3 +1141,54 @@ and download flow were studied and re-implemented for MOVEXA.
   `flutter analyze --no-pub` is clean.
 - **Local commit:** `b878ff2` (`fix(downloads): save real DASH video and one row
   per episode`). Not pushed.
+
+## 11 Dec 2026 - Owner checklist audit: every listed item mapped and the exit popup finished
+
+- **Completion audit:** `docs/OWNER_REQUIREMENTS_20261211.md` maps all 20 checks
+  (the owner's 18-point list) to the current code and tests. The audit found no
+  missing feature in the list: the previous polish commit already covered the
+  Original rails, launch type, source pin/browse, Downloads layout, detail
+  audio/session pills, art title, Wrong title candidates, HINDI/DUB badges,
+  first-launch language sheet, download language filter, player throttle and
+  manga Fit-screen migration.
+- **Exit popup:** the first Android back no longer uses a Scaffold SnackBar. It
+  inserts a floating glass `OverlayEntry` (key `exit-confirm-popup`) above the
+  dock reading “Press back again to exit”; the second back still calls
+  `SystemNavigator.pop()`. The popup is ignored by pointer events, fades/slides
+  in, and removes itself after two seconds. Covered by the new
+  `test/exit_confirmation_test.dart` for both the second-back dismissal and the
+  timer.
+- **Language detector:** `SourceCapabilityStore.recordMedia` now treats episode
+  labels such as `Hindi Dub` as real audio observations, keyed by the extension
+  title and the metadata title requested by Auto Resolve. The detail language
+  menu and poster HINDI badge therefore learn a source language as soon as the
+  source returns its episode list, not only after the first link play. The
+  dropdown also displays stored lowercase observations as `Hindi` rather than
+  `hindi`, and the download sheet's language filter matches language words
+  (`Hindi` ↔ `Hindi Dub`) instead of raw labels. A manual Wrong title pick also
+  records the loaded source's audio under the metadata title, so the detector
+  learns from every installed source the viewer actually opens. The download
+  sheet seeds from the detail drawer's pinned language before the app-wide
+  content language, so a Hindi choice carries into queued downloads.
+- **Episode artwork:** queued downloads persist the source episode poster
+  (`episodePosterUrl`) in the task JSON. The Downloads episode row shows that
+  artwork first and falls back to the title folder poster, so the folder and its
+  episodes still read together when a source sends no per-episode image.
+- **Verification:** `flutter analyze --no-pub` is clean and the full
+  `flutter test --no-pub` suite passes **608 tests** (604 before + 2 exit-popup
+  tests + 1 language-observation test + 1 download-language-seeding test).
+- **Profile APK:** built from this tree with
+  `flutter build apk --profile --dart-define-from-file=env/dev.json`; path
+  `build\app\outputs\flutter-apk\app-profile.apk`, 181,395,479 B (173.0 MB),
+  built 11 Dec 2026 02:05, SHA-256
+  `BDB555662E129D364B99A78187D93CE615807CBD3D0A024E7339E903C81DBE2E`.
+- **Device gate:** the phone briefly appeared in `adb` during this pass but
+  stayed `offline` with no serial and dropped after `adb reconnect`, so the two
+  hardware re-checks remain outstanding — offline DASH playback and the
+  MB/time row/exit popup visuals on the phone.
+- **Known limit (unchanged):** `ChapterDownloadsScreen` for Manga/Novel is still
+  the local sample (no files, no network). Streaming episode downloads remain
+  real. This is documented under “Known limits beyond the checklist” in the
+  owner checklist and is not part of the 20 audited UI checks.
+- **Docs:** checklist is `docs/OWNER_REQUIREMENTS_20261211.md`; no push, Batch B
+  not started, `env/dev.json` never read or printed.

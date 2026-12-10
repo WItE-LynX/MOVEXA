@@ -134,11 +134,21 @@ class _DownloadSheetState extends State<_DownloadSheet> {
     }
     final String? language = _language;
     if (language != null) {
-      final String dub = (episode.dub ?? '').trim().toLowerCase();
-      // Unlabelled episodes stay available; only a conflicting dub is
-      // filtered out. Installed-source observations and title metadata can
-      // name a language the source did not repeat on every row.
-      if (dub.isNotEmpty && dub != language.toLowerCase()) return false;
+      final String dub = (episode.dub ?? '').trim();
+      if (dub.isNotEmpty) {
+        // One source can label the same track `Hindi` and another `Hindi Dub`.
+        // Match the language words instead of the raw label so choosing Hindi
+        // keeps every Hindi variant.
+        final Set<String> wanted = <String>{
+          language.trim().toLowerCase(),
+          ...audioLanguagesFromText(language),
+        };
+        final Set<String> labels = <String>{
+          dub.toLowerCase(),
+          ...audioLanguagesFromText(dub),
+        };
+        if (labels.intersection(wanted).isEmpty) return false;
+      }
     }
     return true;
   }
@@ -185,11 +195,28 @@ class _DownloadSheetState extends State<_DownloadSheet> {
     final List<String> options = _languageChoices;
     if (options.isEmpty) return;
     _languageSeeded = true;
+    final AppSettingsController? settings = AppSettingsScope.maybeOf(context);
+    final String titleId = widget.titleId?.trim() ?? '';
+    // A language picked in the detail drawer is the strongest signal; fall back
+    // to the app-wide content language. `Original` means no audio filter at
+    // all, so it must not be replaced by the content-language dub.
+    final String pinned = titleId.isEmpty
+        ? ''
+        : (settings?.getPref<String>('detail.audio.$titleId', '') ?? '').trim();
+    if (pinned.toLowerCase() == 'original') return;
     final String chosen =
-        AppSettingsScope.maybeOf(context)?.contentLanguage.trim() ?? '';
+        pinned.isNotEmpty ? pinned : (settings?.contentLanguage.trim() ?? '');
     if (chosen.isEmpty) return;
+    final Set<String> chosenWords = <String>{
+      chosen.toLowerCase(),
+      ...audioLanguagesFromText(chosen),
+    };
     for (final String option in options) {
-      if (option.toLowerCase() == chosen.toLowerCase()) {
+      final Set<String> optionWords = <String>{
+        option.toLowerCase(),
+        ...audioLanguagesFromText(option),
+      };
+      if (optionWords.intersection(chosenWords).isNotEmpty) {
         _language = option;
         return;
       }
@@ -696,6 +723,7 @@ class _DownloadSheetState extends State<_DownloadSheet> {
           titleName: widget.title,
           episodeLabel: episode.name,
           posterUrl: widget.posterUrl,
+          episodePosterUrl: episode.posterUrl,
           language: choice.language ??
               ((episode.dub ?? '').trim().isEmpty ? null : episode.dub!.trim()),
           headers: <String, String>{
@@ -727,7 +755,6 @@ class _DownloadSheetState extends State<_DownloadSheet> {
         ),
       );
   }
-
 }
 
 class _SheetPill extends StatelessWidget {

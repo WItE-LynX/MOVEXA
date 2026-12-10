@@ -115,8 +115,7 @@ class SourceCapabilityStore {
   Set<String> audioForTitle(String titleId) {
     final String key = _titleAudioKey(titleId);
     if (key.isEmpty) return <String>{};
-    final String raw =
-        settings.getPref<String>('$_titleAudioPrefix$key', '');
+    final String raw = settings.getPref<String>('$_titleAudioPrefix$key', '');
     if (raw.isEmpty) return <String>{};
     try {
       return SourceCapability._strings(jsonDecode(raw));
@@ -139,7 +138,16 @@ class SourceCapabilityStore {
   /// Reads the loaded title's sub/dub episode counts. These are the same
   /// numbers Zangetsu uses for its Sub/Dub filters; older native builds that
   /// omit them fall back to the per-episode `dub` label.
-  void recordMedia(SourceEntry source, ExtensionMedia media) {
+  ///
+  /// Episode labels such as `Hindi Dub` are also real language observations, so
+  /// they feed the per-title audio record immediately. This lets the detail
+  /// language menu and the poster HINDI badge discover a source language before
+  /// the viewer has played an episode.
+  void recordMedia(
+    SourceEntry source,
+    ExtensionMedia media, {
+    String? titleId,
+  }) {
     int subs = media.subCount ?? 0;
     int dubs = media.dubCount ?? 0;
     if (subs == 0 && dubs == 0) {
@@ -152,11 +160,26 @@ class SourceCapabilityStore {
         }
       }
     }
-    if (subs == 0 && dubs == 0) return;
+    final Set<String> audio = <String>{
+      for (final ExtensionEpisode episode in media.episodes)
+        if ((episode.dub ?? '').trim().isNotEmpty)
+          ...audioLanguagesFromText(episode.dub),
+    };
+    if (audio.isNotEmpty) {
+      recordTitleAudio(media.name, audio);
+      if (titleId != null && titleId.trim().isNotEmpty) {
+        recordTitleAudio(titleId, audio);
+      }
+    }
+    if (audio.isEmpty && subs == 0 && dubs == 0) return;
     write(
       source,
       read(source).merge(
-        SourceCapability(subEpisodes: subs, dubEpisodes: dubs),
+        SourceCapability(
+          audioLanguages: audio,
+          subEpisodes: subs,
+          dubEpisodes: dubs,
+        ),
       ),
     );
   }

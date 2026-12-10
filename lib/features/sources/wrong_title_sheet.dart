@@ -175,6 +175,10 @@ class _WrongTitleSheetState extends State<_WrongTitleSheet> {
       _source,
       result,
       query: _activeQuery,
+      // Keep the metadata title so the poster badge and detail language menu
+      // can find this source's audio even when the extension spells the title
+      // differently.
+      titleId: widget.request.title,
     );
     if (!mounted) return;
     if (match == null) {

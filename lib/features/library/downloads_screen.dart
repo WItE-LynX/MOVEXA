@@ -368,7 +368,12 @@ class _TitleFolderCard extends StatelessWidget {
             _DownloadEpisodeRow(
               key: ValueKey<String>('download-${folder.tasks[index].id}'),
               task: folder.tasks[index],
-              posterUrl: poster,
+              // The episode's own artwork wins; the title folder poster is the
+              // fallback so a row still reads as part of its folder.
+              posterUrl:
+                  (folder.tasks[index].episodePosterUrl ?? '').trim().isNotEmpty
+                      ? folder.tasks[index].episodePosterUrl
+                      : poster,
               fallbackIcon: type.icon,
               onOpen: () => onOpen(folder.tasks[index]),
               onRemove: () => onRemove(folder.tasks[index]),

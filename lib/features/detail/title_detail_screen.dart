@@ -1660,13 +1660,23 @@ List<String> _detailAudioLanguages(
   for (final String value in values) {
     final String trimmed = value.trim();
     if (trimmed.isEmpty) continue;
-    unique.putIfAbsent(trimmed.toLowerCase(), () => trimmed);
+    unique.putIfAbsent(
+      trimmed.toLowerCase(),
+      () => _displayLanguageName(trimmed),
+    );
   }
   final List<String> list = unique.values.toList()
     ..sort(
       (String a, String b) => a.toLowerCase().compareTo(b.toLowerCase()),
     );
   return list;
+}
+
+/// Observations are stored lowercase; the dropdown shows `Hindi`, not `hindi`.
+String _displayLanguageName(String value) {
+  final String trimmed = value.trim();
+  if (trimmed.isEmpty) return trimmed;
+  return trimmed[0].toUpperCase() + trimmed.substring(1);
 }
 
 /// The current audio pill state. [localChoice] wins while this page is open;

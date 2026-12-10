@@ -350,6 +350,7 @@ class SourceAutoResolver {
     SourceEntry source,
     ExtensionSearchResult result, {
     String? query,
+    String? titleId,
   }) async {
     if (!isRunnable(source)) return null;
     final String provider = await ensureReady(source);
@@ -357,7 +358,7 @@ class SourceAutoResolver {
     final ExtensionMedia? media =
         await _loadMedia(provider, result.url, name: result.name);
     if (media == null || !_hasEpisodes(media)) return null;
-    library.capabilities.recordMedia(source, media);
+    library.capabilities.recordMedia(source, media, titleId: titleId);
     return SourceAutoMatch(
       source: source,
       provider: provider,
@@ -462,7 +463,11 @@ class SourceAutoResolver {
         );
         if (abandoned?.call() ?? false) return null;
         if (media != null && _hasEpisodes(media)) {
-          library.capabilities.recordMedia(pinned.source, media);
+          library.capabilities.recordMedia(
+            pinned.source,
+            media,
+            titleId: request.title,
+          );
           return pinned.withMedia(media);
         }
       }
@@ -493,7 +498,11 @@ class SourceAutoResolver {
           name: saved.result.name,
         );
         if (media != null) {
-          library.capabilities.recordMedia(source, media);
+          library.capabilities.recordMedia(
+            source,
+            media,
+            titleId: request.title,
+          );
         }
         if (abandoned?.call() ?? false) return null;
         if (media != null && _hasEpisodes(media)) {
@@ -535,7 +544,13 @@ class SourceAutoResolver {
       if (hit == null) continue;
       final ExtensionMedia? media =
           await _loadMedia(provider, hit.url, name: hit.name);
-      if (media != null) library.capabilities.recordMedia(source, media);
+      if (media != null) {
+        library.capabilities.recordMedia(
+          source,
+          media,
+          titleId: request.title,
+        );
+      }
       if (abandoned?.call() ?? false) return null;
       if (media == null || !_hasEpisodes(media)) continue;
       return SourceAutoMatch(
