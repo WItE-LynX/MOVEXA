@@ -2,17 +2,26 @@
 
 **Backup created:** 7 December 2026, end of the repository-import session.
 **Project:** `D:\MOVEXA\app` (Flutter, Android, `com.lynxd.movexa`).
-**Checkpoint commit:** `7c7669e feat: run Mihon manga sources and finish reader parity`
+**Checkpoint commit:** `14bc4dc Make content language badge-only with real source detection`
 (local only, **not pushed**). The working tree is clean at this checkpoint. The older
 bundle at `D:\MOVEXA\backups\movexa_app_20261207.bundle` (71.7 MB) predates it.
-**Phone:** `RZ8N824RNGF` (Samsung SM-A217F) was connected for the 10 Dec checks;
+**Phone:** `RZ8N824RNGF` (Samsung SM-A217F) was connected for the 11 Dec check;
 reconnect it if `adb devices -l` does not list it.
 **Batch B:** not started. Do not start it in the next session.
 
-**Live status:** this file is updated at every work checkpoint. The latest entry is
-Section 10 at the bottom. The checkpoint commit above is the last known-good backup.
+**Live status:** this file is updated at every work checkpoint. The latest entry is at
+the bottom. The checkpoint commit above is the last known-good backup.
 
-**Checkpoint (10 Dec 2026):** native Mihon manga extension host, resolver/detail
+**Checkpoint (11 Dec 2026):** content language is a poster-badge preference only;
+metadata titles stay English and the `[Language]` suffix is gone. HINDI appears only
+when metadata lists that dub or an installed source reports that audio, via the new
+`SourceLanguageDetector` all-source sweep. Full suite **619 passed**; `flutter analyze`
+clean. Profile APK 181,395,479 B (173.0 MB), SHA-256
+`EB9D70E5D9B25D950CE069516B960652A8F2E2F9777B0E4AFDEBA5402D05A035`, installed on
+`RZ8N824RNGF`: Home titles stayed English and `Clayface` drew HINDI while its title
+stayed `Clayface`. Commit `14bc4dc`, local only. See the 11 Dec section at the bottom.
+
+**Previous checkpoint (10 Dec 2026):** native Mihon manga extension host, resolver/detail
 chapters and real source reading are committed. Device-verified on `RZ8N824RNGF`:
 MangaDex search → details (11 chapters) → chapter 1 page 1 of 29 and chapter 2
 page 9 of 25 rendered. Full suite **575 passed**; `flutter analyze` was clean for
@@ -1314,4 +1323,6 @@ and download flow were studied and re-implemented for MOVEXA.
   installed profile build above confirms metadata titles stay unchanged while a
   source-confirmed `HINDI` badge appears only where the installed source
   reports Hindi audio.
+- **State:** commit `14bc4dc` (local only, **not pushed**); working tree clean;
+  Batch B not started.
 

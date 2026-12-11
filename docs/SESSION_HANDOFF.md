@@ -1,10 +1,10 @@
 # MOVEXA — session handoff
 
-> **Latest backup:** `docs/SESSION_BACKUP_SOURCE_STREAMING.md` (updated 10 December 2026).
+> **Latest backup:** `docs/SESSION_BACKUP_SOURCE_STREAMING.md` (updated 11 December 2026).
 > Read that first for the current Mihon/source state and next steps. This file
 > keeps the wider project history.
 
-**Updated:** 7 December 2026; current state 10 December 2026.
+**Updated:** 7 December 2026; current state 11 December 2026.
 **Task:** Batch A6 brief (`D:\MOVEXA\prompts\BATCH_A6_ TMDB . md\batch a6.txt`)
 plus the owner's decisions, then the AniList connect follow-up.
 **Project:** `D:\MOVEXA\app` (Flutter, Android, package `com.lynxd.movexa`)
@@ -16,12 +16,16 @@ The TMDB live device pass is complete; the AniList device pass is pending
 because the phone is disconnected. The public release still needs the owner's
 signing configuration and backend proxy.
 
-> **Current state (10 Dec 2026):** the metadata-only baseline below is
-> historical. The app now hosts CloudStream `.cs3` and Mihon/Keiyoushi APK
-> extensions; Mihon manga sources resolve search/details/chapters and the reader
-> renders real pages. Device-verified on MangaDex (chapter 1 page 1 of 29,
-> chapter 2 page 9 of 25); full suite 575 passed. Commit `7c7669e`, local only.
-> See `docs/SESSION_BACKUP_SOURCE_STREAMING.md` §10.
+> **Current state (11 Dec 2026):** content language is badge-only — it never
+> translates, renames or suffixes metadata titles. HINDI/DUB/SUB badges come
+> from metadata dubs or real installed-source observations via
+> `SourceLanguageDetector`; metadata language defaults to English independently.
+> Commit `14bc4dc`, full suite 619, profile APK installed and device-verified.
+> The app still hosts CloudStream `.cs3` and Mihon/Keiyoushi APK extensions;
+> Mihon search/details/chapters and real source reading remain device-verified
+> from the 10 Dec baseline: commit `7c7669e`, full suite 575. Both commits are
+> local only.
+> See `docs/SESSION_BACKUP_SOURCE_STREAMING.md` for the latest sections.
 
 ## Position
 
