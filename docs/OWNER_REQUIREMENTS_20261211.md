@@ -191,11 +191,15 @@ titles: it only chooses which badge to prefer, and the metadata-language
 fallback stays English unless the user changes it explicitly. A selected
 language that a source does not confirm keeps the truthful `DUB`/`SUB` fallback
 instead of inventing the language. `SourceLanguageDetector` sweeps every installed,
-enabled, runnable streaming extension for each visible poster, loads the
-matched media, reads episode `dub` labels, probes link names and records only
+enabled, runnable streaming extension for each visible poster, searches the display
+title plus TMDB's original title and AniList's romaji/English/native/synonym
+spellings, loads the matched media, reads episode `dub` labels, treats MovieBox-style
+`[Hindi]` result tags as real source evidence, probes link names and records only
 the audio languages the source actually returned. `SourceCapabilityStore`
-persists those observations under the metadata id and title, keyed for a
-12-hour cooldown, and its revision notifier refreshes badges in place. Reading
+persists those observations under the metadata id and title; a proven language is
+cached for 12 hours and a miss for 30 minutes. A persisted source-install epoch
+marks older misses stale, and `SourceLibrary.revision` re-asks visible badges, so
+installing or enabling MovieBox rechecks the next poster immediately. Reading
 types show no language badge. The first-launch `Choose your content language`
 sheet exists, marks itself answered on Skip, and is versioned so existing
 installs see the current step once. Manual Wrong title picks feed the same

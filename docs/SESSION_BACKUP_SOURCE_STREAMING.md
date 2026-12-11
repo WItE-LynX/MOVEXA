@@ -2,9 +2,10 @@
 
 **Backup created:** 7 December 2026, end of the repository-import session.
 **Project:** `D:\MOVEXA\app` (Flutter, Android, `com.lynxd.movexa`).
-**Checkpoint commit:** `fa135c2 Make language detector alias-aware and reactive to new sources`
-(local only, **not pushed**). The working tree is clean at this checkpoint. The older
-bundle at `D:\MOVEXA\backups\movexa_app_20261207.bundle` (71.7 MB) predates it.
+**Checkpoint commit:** `7d2c495 docs: record alias-aware detector checkpoint`
+(code at `fa135c2 Make language detector alias-aware and reactive to new sources`).
+Both are local only, **not pushed**. The working tree is clean at this checkpoint. The
+older bundle at `D:\MOVEXA\backups\movexa_app_20261207.bundle` (71.7 MB) predates it.
 **Phone:** `RZ8N824RNGF` (Samsung SM-A217F) was connected for the 11 Dec check;
 reconnect it if `adb devices -l` does not list it.
 **Batch B:** not started. Do not start it in the next session.
@@ -1379,6 +1380,6 @@ and download flow were studied and re-implemented for MOVEXA.
 - **Verification this build:** `flutter analyze --no-pub` 0 issues; full suite
   **625 passed**, including new tests for a romaji alias finding a MovieBox
   Hindi dub and for enabling a source after a miss rechecking immediately.
-- **State:** commit `fa135c2` (local only, **not pushed**); working tree clean
-  after the docs commit; Batch B not started.
+- **State:** commit `fa135c2` (detector) and `7d2c495` (this checkpoint) are local
+  only, **not pushed**; Batch B not started.
 
