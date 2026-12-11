@@ -1512,8 +1512,9 @@ fills gaps; warm MovieBox first, silent, low priority, persistent.
 ## 12 Dec 2026 — device verification: silent extension CF + tag badges
 
 **Root cause of the remaining popups:** the installed AnimePahe `.cs3` carries
-its own Cloudflare system (`com.phisher98.cf.CfWebViewDialog`,
-`CfSilentSolver`, `CfWebFetch`). It never calls MOVEXA's
+its own Cloudflare system (`CfWebViewDialog`, `CfSilentSolver`, `CfWebFetch`,
+under `com.phisher98.cf` in older builds and `com.phisher98.animepahe.cf` in
+the installed build). It never calls MOVEXA's
 `CloudflareKiller`/`SourceWebViewActivity`. `CFBypassInterceptor` only handles
 headers and cookies. Its `show()` is gated by `CfPrefs.popupAllowed()`, which
 reads unprefixed, JSON-encoded DataStore keys from the shared `cloudstream3`
@@ -1542,22 +1543,35 @@ own settings screen therefore stay authoritative.
 - Detail Auto Resolve + Play: sheet opened, scan ran, no popup, `Found
   "Steins;Gate"`, `30 episodes ready · Stremio`. The Play tap produced no CF
   overlay but stayed on the detail page, so it did not prove a stream played.
-- Badge behavior: `BAD DAY` shows a **HINDI** poster badge; `Steins;Gate`,
-  `Steins;Gate 0` and the movies stay badge-free and their titles are not
-  renamed or suffixed. The hidden extension WebView is not a badge or metadata
-  source.
+- Badge behavior: `BAD DAY`, `Proxies`, `Rob Lowe: The Outsider`, `Way of the
+  Warrior Kid`, `Josephine`, `The Simpsons` and `Doraemon` show **HINDI**
+  poster badges; `Focker In-Law` shows **DUB**. `Steins;Gate`, `Steins;Gate 0`
+  and the movies stay badge-free and their titles are not renamed or suffixed.
+  The hidden extension WebView is not a badge or metadata source.
+- Source actions menu: the resolver row's three-dot menu (Steins;Gate matched
+  to Stremio) opened a normal Flutter menu with `Solve Cloudflare`, `Sign in`
+  and `Source settings`. It is an optional, non-blocking action on the active
+  source row; no automatic full-screen Cloudflare dialog opened. The menu is
+  generic to the active source, not conditional on a detected CF failure.
 
-Not yet proven on device in this pass: the optional non-blocking "Solve
-Cloudflare" chip on an affected source row. Code/tests cover it, but no device
-screenshot was taken.
+**The remaining 1×1 `CfWebFetch` page:** uiautomator still sees a 1×1
+`FrameLayout` holding an `animepahe.pw` WebView with the CF challenge text. It
+is clipped to 1×1, off-screen, not touchable (`dispatchTouchEvent` returns
+false), and does not steal input: with it present, opening search and typing
+`dune` still produced a focused `EditText` containing `dune`. It is the
+extension's own fetch helper, not MOVEXA's `CloudflareKiller` or
+`SourceWebViewActivity`, and it is not visible. Decision for this pass: it is
+not a visible "Verifying…" popup and does not violate the visible-popup ban.
+It stays a watch item if the owner wants zero background WebViews at all.
 
 **Current state:** 631 tests passed and `flutter analyze --no-pub` is clean;
 profile APK 195,238,271 B, SHA-256
 `AC71E15486C5CFC5A29A4461D5F8DA9DBECC20EE58B1C061620B6196C6D8F0B1`.
-Code commit `0f4f5bc` is local only, not pushed. Earlier local commits
-`fa135c2`, `7d2c495`, `5d55835`, `5a80ce5` remain unpushed. Phase 2 has not
-started; Batch B has not started.
+Code commit `0f4f5bc` and the docs commits are local only, not pushed. Earlier
+local commits `fa135c2`, `7d2c495`, `5d55835`, `5a80ce5` remain unpushed.
+Phase 2 has not started; Batch B has not started.
 
-**Next move:** owner recheck on the phone. If the silent behavior and badges
-pass, commit the docs and open Phase 2 (MovieBox Hindi catalogue index). Do not
+**Next move:** owner recheck on the phone. Developer-side device evidence is
+complete for the popup ban, HINDI/DUB badges and the optional source menu. If
+the owner accepts it, open Phase 2 (MovieBox Hindi catalogue index). Do not
 push; do not start Batch B; never read or print `env/dev.json`.
