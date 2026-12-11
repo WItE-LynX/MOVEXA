@@ -139,6 +139,7 @@ object CloudStreamHost {
             val globals = Class.forName("com.lagradost.cloudstream3.ui.settings.Globals")
             globals.getMethod("resolveFrom", Context::class.java).invoke(null, context)
         }
+        CloudflarePopupGuard.install(context)
         CloudStreamNetwork.configure(context)
     }
 
