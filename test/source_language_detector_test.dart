@@ -3,6 +3,7 @@ import 'package:movexa/core/content/content_type.dart';
 import 'package:movexa/core/content/title_language.dart';
 import 'package:movexa/features/home/models/home_models.dart';
 import 'package:movexa/features/sources/extension_host.dart';
+import 'package:movexa/features/sources/source_auto_resolve.dart';
 import 'package:movexa/features/sources/source_capabilities.dart';
 import 'package:movexa/features/sources/source_language_detector.dart';
 import 'package:movexa/features/sources/source_library.dart';
@@ -350,5 +351,158 @@ void main() {
 
     await detector.scan(title, ContentType.movieTv, language: 'Tamil');
     expect(searches, greaterThan(hindiSearches));
+  });
+
+  test('bracketed audio tags compare equal to the plain title', () {
+    expect(
+      normalizedTitleKey('Clayface [Hindi]'),
+      normalizedTitleKey('Clayface'),
+    );
+    expect(
+      normalizedTitleKey('Demon Slayer: Kimetsu no Yaiba [Hindi] S1-S5'),
+      normalizedTitleKey('Demon Slayer: Kimetsu no Yaiba'),
+    );
+    expect(
+      normalizedTitleKey('Some Show (Tamil Dub)'),
+      normalizedTitleKey('Some Show'),
+    );
+    // A language word that is part of the real title is not a tag.
+    expect(
+      normalizedTitleKey('Hindi Medium'),
+      isNot(normalizedTitleKey('Medium')),
+    );
+  });
+
+  test('a MovieBox-style [Hindi] result alone proves the badge', () async {
+    final SourceLibrary library = await _library();
+    final SourceCapabilityStore store = library.capabilities;
+    final MediaTitle title = _title(id: 'tmdb-movie-9101');
+    int linkCalls = 0;
+
+    final SourceLanguageDetector detector = SourceLanguageDetector(
+      library: library,
+      search: ({
+        required String provider,
+        required String query,
+      }) async {
+        return <ExtensionSearchResult>[
+          ExtensionSearchResult(
+            name: 'Source Verified [Hindi]',
+            url: 'https://example.com/title-hindi',
+            apiName: provider,
+          ),
+        ];
+      },
+      mediaLoader: ({
+        required String provider,
+        required String url,
+        String? name,
+      }) async {
+        return _media(dub: null);
+      },
+      linksLoader: ({
+        required String provider,
+        required String data,
+      }) async {
+        linkCalls++;
+        return const ExtensionLinks(
+          links: <ExtensionLink>[],
+          subtitles: <ExtensionSubtitle>[],
+        );
+      },
+    );
+
+    await detector.scan(title, ContentType.movieTv);
+
+    // The tag is source evidence; no link probe is needed.
+    expect(linkCalls, 0);
+    expect(store.audioForTitle(title.id), contains('hindi'));
+    expect(
+      posterLanguageBadge(
+        title,
+        ContentType.movieTv,
+        'Hindi',
+        observedAudio: store.audioForTitle(title.id),
+      ),
+      'HINDI',
+    );
+  });
+
+  test('anime falls back to a language-tagged search', () async {
+    final SourceLibrary library = await _library();
+    final SourceCapabilityStore store = library.capabilities;
+    final MediaTitle title = MediaTitle(
+      id: 'tmdb-tv-9102',
+      title: 'Demon Slayer: Kimetsu no Yaiba',
+      tagline: '2026 · TV',
+      synopsis: '',
+      type: 'TV',
+      year: 2026,
+      rating: 8.6,
+      genres: const <String>['Animation'],
+      artIndex: 1,
+      originalLanguage: 'Japanese',
+      releaseDate: '2026-01-10',
+    );
+    final List<String> queries = <String>[];
+
+    final SourceLanguageDetector detector = SourceLanguageDetector(
+      library: library,
+      search: ({
+        required String provider,
+        required String query,
+      }) async {
+        queries.add(query);
+        if (query.toLowerCase().contains('hindi')) {
+          return <ExtensionSearchResult>[
+            ExtensionSearchResult(
+              name: 'Demon Slayer: Kimetsu no Yaiba [Hindi] S1-S5',
+              url: 'https://example.com/demon-hindi',
+              apiName: provider,
+            ),
+          ];
+        }
+        return <ExtensionSearchResult>[
+          ExtensionSearchResult(
+            name: 'Demon Slayer the Movie: Mugen Train',
+            url: 'https://example.com/demon-movie',
+            apiName: provider,
+          ),
+        ];
+      },
+      mediaLoader: ({
+        required String provider,
+        required String url,
+        String? name,
+      }) async {
+        return _media(dub: null);
+      },
+      linksLoader: ({
+        required String provider,
+        required String data,
+      }) async {
+        return const ExtensionLinks(
+          links: <ExtensionLink>[],
+          subtitles: <ExtensionSubtitle>[],
+        );
+      },
+    );
+
+    await detector.scan(title, ContentType.anime);
+
+    expect(
+      queries.any((String query) => query.toLowerCase().contains('hindi')),
+      isTrue,
+    );
+    expect(store.audioForTitle(title.id), contains('hindi'));
+    expect(
+      posterLanguageBadge(
+        title,
+        ContentType.anime,
+        'Hindi',
+        observedAudio: store.audioForTitle(title.id),
+      ),
+      'HINDI',
+    );
   });
 }

@@ -35,9 +35,10 @@ class SourceLanguageDetector {
     SourceLinksLoader? linksLoader,
     this.maxSourcesPerTitle = 0,
     this.maxLinkProbesPerTitle = 0,
-    this.maxTitlesPerSession = 120,
-    this.maxConcurrent = 2,
+    this.maxTitlesPerSession = 240,
+    this.maxConcurrent = 3,
     this.cooldown = const Duration(hours: 12),
+    this.sourceTimeout = const Duration(seconds: 45),
   }) : _links = linksLoader ?? _hostLinks {
     _resolver = SourceAutoResolver(
       library: library,
@@ -57,7 +58,7 @@ class SourceLanguageDetector {
         SourceLanguageDetector(library: SourceLibrary(settings));
   }
 
-  static const String _scanPrefix = 'sources.langscan.';
+  static const String _scanPrefix = 'sources.langscan.v2.';
 
   final SourceLibrary library;
   final int maxSourcesPerTitle;
@@ -65,6 +66,7 @@ class SourceLanguageDetector {
   final int maxTitlesPerSession;
   final int maxConcurrent;
   final Duration cooldown;
+  final Duration sourceTimeout;
   final SourceLinksLoader _links;
   late final SourceAutoResolver _resolver;
 
@@ -120,12 +122,13 @@ class SourceLanguageDetector {
           source,
     ];
     if (sources.isEmpty) return;
+    final List<SourceEntry> ranked = _rankForLanguage(sources, chosen);
     final int limit = maxSourcesPerTitle <= 0
-        ? sources.length
-        : (maxSourcesPerTitle < sources.length
+        ? ranked.length
+        : (maxSourcesPerTitle < ranked.length
             ? maxSourcesPerTitle
-            : sources.length);
-    final List<SourceEntry> sweep = sources.take(limit).toList(growable: false);
+            : ranked.length);
+    final List<SourceEntry> sweep = ranked.take(limit).toList(growable: false);
 
     _started++;
     _known.add(key);
@@ -159,29 +162,64 @@ class SourceLanguageDetector {
     final SourceCapabilityStore store = library.capabilities;
     final Set<String> found = <String>{};
     int probes = 0;
+
+    void refresh() {
+      found.addAll(store.audioForTitle(job.title.id));
+      found.addAll(store.audioForTitle(job.title.title));
+    }
+
+    // Records what one loaded result proves. Returns true once the chosen
+    // language is proven, so the sweep can stop.
+    Future<bool> useMatch(SourceAutoMatch? match) async {
+      if (match == null || match.media == null) return false;
+      // MovieBox-style sources name the audio in the result itself
+      // (`Clayface [Hindi]`, `Demon Slayer ... [Hindi] S1-S5`). That is a
+      // real source observation and is enough to draw the badge.
+      final Set<String> tagged = taggedAudioLanguages(match.result.name);
+      if (tagged.isNotEmpty) {
+        store.recordTitleAudio(job.title.id, tagged);
+        store.recordTitleAudio(job.title.title, tagged);
+      }
+      refresh();
+      if (_has(found, job.language)) return true;
+
+      if (maxLinkProbesPerTitle <= 0 || probes < maxLinkProbesPerTitle) {
+        probes++;
+        final ExtensionEpisode episode = _probeEpisode(match.media!);
+        final ExtensionLinks links = await _loadLinks(
+          match.provider,
+          episode.data,
+        );
+        store.recordLinks(
+          match.source,
+          links.links,
+          links.subtitles,
+          titleId: job.title.id,
+        );
+        refresh();
+        if (_has(found, job.language)) return true;
+      }
+      return false;
+    }
+
     try {
       for (final SourceEntry source in job.sources) {
         if (_disposed) return;
-        final SourceAutoMatch? match = await _match(source, job);
-        if (match == null || match.media == null) continue;
-        found.addAll(store.audioForTitle(job.title.id));
-        found.addAll(store.audioForTitle(job.title.title));
+        refresh();
         if (_has(found, job.language)) break;
 
-        if (maxLinkProbesPerTitle <= 0 || probes < maxLinkProbesPerTitle) {
-          probes++;
-          final ExtensionEpisode episode = _probeEpisode(match.media!);
-          final ExtensionLinks links =
-              await _loadLinks(match.provider, episode.data);
-          store.recordLinks(
-            source,
-            links.links,
-            links.subtitles,
-            titleId: job.title.id,
-          );
-          found.addAll(store.audioForTitle(job.title.id));
-          found.addAll(store.audioForTitle(job.title.title));
-          if (_has(found, job.language)) break;
+        final _DetectMatch attempt = await _match(source, job)
+            .timeout(sourceTimeout, onTimeout: () => const _DetectMatch());
+        if (await useMatch(attempt.match)) break;
+        // The plain query may have matched an untagged entry while the
+        // language-tagged one sits further down the list (or behind a
+        // `title + language` query). Only retry when the source actually uses
+        // tags or returned no result at all, so plain sources are not searched
+        // twice.
+        if (attempt.sawTagged || attempt.match == null) {
+          final SourceAutoMatch? taggedMatch = await _matchTagged(source, job)
+              .timeout(sourceTimeout, onTimeout: () => null);
+          if (await useMatch(taggedMatch)) break;
         }
       }
       if (found.isNotEmpty) {
@@ -198,12 +236,8 @@ class SourceLanguageDetector {
     }
   }
 
-  Future<SourceAutoMatch?> _match(SourceEntry source, _DetectJob job) async {
-    final SourceResolveRequest request = SourceResolveRequest(
-      title: job.title.title,
-      kind: SourceKind.streaming,
-      year: DateTime.tryParse(job.title.releaseDate)?.year,
-    );
+  Future<_DetectMatch> _match(SourceEntry source, _DetectJob job) async {
+    final SourceResolveRequest request = _request(job);
     final SourceAutoMatch? saved = _resolver.cached(request);
     if (saved != null && saved.source.id == source.id) {
       final SourceAutoMatch? match = await _resolver.chooseResult(
@@ -212,23 +246,125 @@ class SourceLanguageDetector {
         query: saved.query,
         titleId: job.title.id,
       );
-      if (match != null) return match;
+      if (match != null) return _DetectMatch(match: match);
     }
+    bool sawTagged = false;
     for (final String query in request.queries.take(2)) {
-      if (_disposed) return null;
+      if (_disposed) return const _DetectMatch();
       final List<ExtensionSearchResult> results =
           await _resolver.searchSource(source, query);
-      final ExtensionSearchResult? hit = bestSearchMatch(results, request);
-      if (hit == null) continue;
+      sawTagged = sawTagged ||
+          results.any(
+            (ExtensionSearchResult result) =>
+                taggedAudioLanguages(result.name).isNotEmpty,
+          );
+      final SourceAutoMatch? match = await _choose(
+        source,
+        results,
+        request,
+        job,
+        query,
+      );
+      if (match != null) {
+        return _DetectMatch(match: match, sawTagged: sawTagged);
+      }
+    }
+    return _DetectMatch(sawTagged: sawTagged);
+  }
+
+  /// Second chance for sources that name the dub in the result
+  /// (`Clayface [Hindi]`). Only a result tagged with the chosen language is
+  /// accepted, so an unrelated `[Tamil]` entry cannot prove Hindi.
+  Future<SourceAutoMatch?> _matchTagged(
+    SourceEntry source,
+    _DetectJob job,
+  ) async {
+    if (_disposed) return null;
+    final SourceResolveRequest request = _request(job);
+    final String query = '${job.title.title} ${job.language}'.trim();
+    final List<ExtensionSearchResult> results =
+        await _resolver.searchSource(source, query);
+    final List<ExtensionSearchResult> tagged = <ExtensionSearchResult>[
+      for (final ExtensionSearchResult result in results)
+        if (taggedAudioLanguages(
+          result.name,
+        ).any((String value) =>
+            value.toLowerCase() == job.language.toLowerCase()))
+          result,
+    ];
+    if (tagged.isEmpty) return null;
+    return _choose(source, tagged, request, job, query);
+  }
+
+  /// Picks an exact match, preferring one whose name already carries the
+  /// wanted audio tag. The language evidence then needs no link probe.
+  Future<SourceAutoMatch?> _choose(
+    SourceEntry source,
+    List<ExtensionSearchResult> results,
+    SourceResolveRequest request,
+    _DetectJob job,
+    String query,
+  ) async {
+    final String wanted = job.language.toLowerCase();
+    final List<ExtensionSearchResult> ordered = <ExtensionSearchResult>[
+      for (final ExtensionSearchResult result in results)
+        if (taggedAudioLanguages(result.name)
+            .any((String value) => value.toLowerCase() == wanted))
+          result,
+      ...results,
+    ];
+    final Set<String> tried = <String>{};
+    for (final ExtensionSearchResult result in ordered) {
+      if (!tried.add(result.url)) continue;
+      if (!request.titleKeys.contains(normalizedTitleKey(result.name))) {
+        continue;
+      }
       final SourceAutoMatch? match = await _resolver.chooseResult(
         source,
-        hit,
+        result,
         query: query,
         titleId: job.title.id,
       );
       if (match != null) return match;
     }
     return null;
+  }
+
+  SourceResolveRequest _request(_DetectJob job) {
+    return SourceResolveRequest(
+      title: job.title.title,
+      kind: SourceKind.streaming,
+      year: DateTime.tryParse(job.title.releaseDate)?.year,
+    );
+  }
+
+  /// MovieBox-style sources are the broadest multi-language catalogue, and a
+  /// source that already returned the chosen language is the best witness for
+  /// the next poster. Both move ahead of the user's priority order.
+  List<SourceEntry> _rankForLanguage(
+    List<SourceEntry> sources,
+    String language,
+  ) {
+    final String wanted = language.toLowerCase();
+    final List<SourceEntry> base = library.resolveSources;
+    int rank(SourceEntry source) {
+      final Set<String> known =
+          library.capabilities.read(source).audioLanguages;
+      if (known.any((String value) => value.toLowerCase() == wanted)) return 0;
+      if (source.name.toLowerCase().contains('moviebox')) return 1;
+      return 2;
+    }
+
+    final List<SourceEntry> ranked = sources.toList();
+    final Map<String, int> order = <String, int>{
+      for (int index = 0; index < base.length; index++) base[index].id: index,
+    };
+    ranked.sort((SourceEntry a, SourceEntry b) {
+      final int byRank = rank(a).compareTo(rank(b));
+      if (byRank != 0) return byRank;
+      return (order[a.id] ?? 1 << 20).compareTo(order[b.id] ?? 1 << 20);
+    });
+    return ranked;
   }
 
   ExtensionEpisode _probeEpisode(ExtensionMedia media) {
@@ -314,4 +450,14 @@ class _DetectJob {
   final String language;
   final List<SourceEntry> sources;
   final Completer<void> done = Completer<void>();
+}
+
+/// What one source lookup found, including whether its result list showed any
+/// bracketed audio tags. That flag decides whether a language-qualified search
+/// is worth a second network call.
+class _DetectMatch {
+  const _DetectMatch({this.match, this.sawTagged = false});
+
+  final SourceAutoMatch? match;
+  final bool sawTagged;
 }

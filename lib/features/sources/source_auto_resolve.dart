@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import 'extension_host.dart';
+import 'source_capabilities.dart';
 import 'source_host.dart';
 import 'source_library.dart';
 import 'source_models.dart';
@@ -610,12 +611,19 @@ final RegExp _titleDecorations = RegExp(
   r'(?:19|20)\d{2}'
   r'|s\d{1,2}(?:e\d{1,3})?'
   r'|season\s*\d+|part\s*\d+|episode\s*\d+'
+  r'|the\s*movie'
   r'|watch|online|full\s*movie|free'
   r'|dual\s*audio|multi\s*audio|dubbed|subbed'
   r'|\d{3,4}p|4k|uhd|hd|cam|hdrip|webrip|bluray'
   r')\b',
   caseSensitive: false,
 );
+
+/// Removes bracketed audio tags such as `[Hindi]`, `(Tamil Dub)` or
+/// `[English + Hindi]` before titles are compared. MovieBox names a dubbed
+/// show `Clayface [Hindi]`; that is the same title as `Clayface`, and only the
+/// tag carries the language evidence.
+final RegExp _bracketedAudioTag = RegExp(r'[\[\(\{]([^\]\)\}]*)[\]\)\}]');
 
 const Map<String, String> _foldedLetters = <String, String>{
   'à': 'a',
@@ -663,6 +671,11 @@ String normalizedTitleKey(String value) {
   _foldedLetters.forEach((String accented, String plain) {
     if (out.contains(accented)) out = out.replaceAll(accented, plain);
   });
+  out = out.replaceAllMapped(
+    _bracketedAudioTag,
+    (Match match) =>
+        taggedAudioLanguages(match.group(0)).isEmpty ? match.group(0)! : ' ',
+  );
   final String stripped = out.replaceAll(_titleDecorations, ' ');
   final String key =
       stripped.replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');

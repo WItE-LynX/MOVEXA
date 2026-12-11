@@ -256,6 +256,28 @@ Set<String> audioLanguagesFromText(String? text) {
   return result;
 }
 
+/// Audio languages a source tags directly in a result name, such as
+/// `Clayface [Hindi]`, `Demon Slayer [Hindi] S1-S5` or `Tamil Dub`.
+///
+/// Only bracketed tags and explicit dub/audio phrases count. A title like
+/// `Hindi Medium` is not a language claim, so it stays empty.
+Set<String> taggedAudioLanguages(String? text) {
+  if (text == null || text.trim().isEmpty) return <String>{};
+  final String lower = text.toLowerCase();
+  final Set<String> result = <String>{};
+  for (final RegExpMatch match
+      in RegExp(r'[\[\(\{]([^\]\)\}]*)[\]\)\}]').allMatches(lower)) {
+    result.addAll(audioLanguagesFromText(match.group(1)));
+  }
+  // Some extensions write `Hindi Dub` without brackets.
+  for (final RegExpMatch match in RegExp(
+    r'(?:^|[^a-z])([a-z]+)\s*(?:dub(?:bed)?|audio)',
+  ).allMatches(lower)) {
+    result.addAll(audioLanguagesFromText(match.group(0)));
+  }
+  return result;
+}
+
 const Map<String, String> _languageAliases = <String, String>{
   'en': 'english',
   'eng': 'english',
