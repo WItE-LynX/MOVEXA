@@ -1509,14 +1509,55 @@ queries; add native `searchPage` / `homePage`; persist
 badge reads the local index for instant HINDI and the per-poster detector only
 fills gaps; warm MovieBox first, silent, low priority, persistent.
 
-**Current state:** 625 tests passed at the last checkpoint; profile APK
-195,238,271 B, SHA-256
-`1FB29EEFC1D85671EA0A98FCD6F4E29195A3E3CDE81B0FBF6E5FB2A93569A049`.
-The phone `RZ8N824RNGF` was offline at handoff (ADB reconnected while starting
-this session); `/sdcard/MOVEXA_TEST` cleanup is still pending. Recent commits
-`fa135c2`, `7d2c495`, `5d55835`, `5a80ce5` are local only, not pushed. Batch B
-has not started.
+## 12 Dec 2026 — device verification: silent extension CF + tag badges
 
-**Next move:** implement Phase 0 + Phase 1, run analyzer/tests, rebuild and
-device-verify now that ADB is back, then commit locally. Do not push; do not
-start Batch B; never read or print `env/dev.json`.
+**Root cause of the remaining popups:** the installed AnimePahe `.cs3` carries
+its own Cloudflare system (`com.phisher98.cf.CfWebViewDialog`,
+`CfSilentSolver`, `CfWebFetch`). It never calls MOVEXA's
+`CloudflareKiller`/`SourceWebViewActivity`. `CFBypassInterceptor` only handles
+headers and cookies. Its `show()` is gated by `CfPrefs.popupAllowed()`, which
+reads unprefixed, JSON-encoded DataStore keys from the shared `cloudstream3`
+prefs. Device prefs had no `ANIMEPAHE_CF_*` or `CF_POPUP_*` keys, so the
+extension defaults (popup on, WebView on, silent solver on) were active.
+
+**Fix:** `CloudflarePopupGuard.install()` runs in `CloudStreamHost.init()`
+before `CloudStreamNetwork.configure`. It seeds only absent keys, using the
+same JSON encoding as `CloudStreamApp.setKey()`:
+`CF_POPUP_HIDDEN = "1"`, `CF_AUTO_TICK_OFF = "1"`,
+`ANIMEPAHE_CF_WEBVIEW_ENABLED = false`,
+`ANIMEPAHE_CF_SILENT_ENABLED = false`. Explicit choices made in an extension's
+own settings screen therefore stay authoritative.
+
+**Device verification** (`RZ8N824RNGF`, Android 12, SM-A217F; profile APK
+195,238,271 B, SHA-256
+`AC71E15486C5CFC5A29A4461D5F8DA9DBECC20EE58B1C061620B6196C6D8F0B1`):
+
+- Home scan: zero `CfWebViewDialog`, zero `showing WebView dialog`, zero visible
+  "Verifying…" overlay. The extension still opens its own 1×1 hidden
+  `CfWebFetch` page on `animepahe.pw`; it is invisible and does not block the
+  UI. Its searches fail quietly with 403/429 instead of popping a dialog.
+- AnimePahe source browse: the search ran but AnimePahe returned no poster
+  rows (CF 403/429) and showed no popup or visible WebView. Separately, the
+  global metadata search returned 7 `Steins;Gate` titles (TMDB/AniList path).
+- Detail Auto Resolve + Play: sheet opened, scan ran, no popup, `Found
+  "Steins;Gate"`, `30 episodes ready · Stremio`. The Play tap produced no CF
+  overlay but stayed on the detail page, so it did not prove a stream played.
+- Badge behavior: `BAD DAY` shows a **HINDI** poster badge; `Steins;Gate`,
+  `Steins;Gate 0` and the movies stay badge-free and their titles are not
+  renamed or suffixed. The hidden extension WebView is not a badge or metadata
+  source.
+
+Not yet proven on device in this pass: the optional non-blocking "Solve
+Cloudflare" chip on an affected source row. Code/tests cover it, but no device
+screenshot was taken.
+
+**Current state:** 631 tests passed and `flutter analyze --no-pub` is clean;
+profile APK 195,238,271 B, SHA-256
+`AC71E15486C5CFC5A29A4461D5F8DA9DBECC20EE58B1C061620B6196C6D8F0B1`.
+Code commit `0f4f5bc` is local only, not pushed. Earlier local commits
+`fa135c2`, `7d2c495`, `5d55835`, `5a80ce5` remain unpushed. Phase 2 has not
+started; Batch B has not started.
+
+**Next move:** owner recheck on the phone. If the silent behavior and badges
+pass, commit the docs and open Phase 2 (MovieBox Hindi catalogue index). Do not
+push; do not start Batch B; never read or print `env/dev.json`.
