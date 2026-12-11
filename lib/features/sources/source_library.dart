@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
+
 import '../../core/settings/app_settings.dart';
 import 'source_capabilities.dart';
 import 'source_models.dart';
@@ -13,6 +15,24 @@ import 'source_network.dart';
 /// extension host; this class only keeps their provider/path bookkeeping.
 class SourceLibrary {
   SourceLibrary(this.settings) : capabilities = SourceCapabilityStore(settings);
+
+  /// Bumped when a source is installed, removed, enabled, disabled or updated.
+  /// Poster badges listen so a newly installed MovieBox immediately asks the
+  /// detector to recheck titles that previously had no language evidence.
+  static final ValueNotifier<int> revision = ValueNotifier<int>(0);
+
+  static const String _installEpochKey = 'sources.installEpoch';
+
+  /// Persisted counter that changes whenever the installed-source set changes.
+  /// The detector keeps a title's *miss* valid only for the epoch it was
+  /// recorded in, so installing a new provider (MovieBox) rechecks the next
+  /// poster instead of waiting for the miss cooldown to expire.
+  int get installEpoch => settings.getPref<int>(_installEpochKey, 0);
+
+  void _markSourcesChanged() {
+    settings.setPrefInt(_installEpochKey, installEpoch + 1);
+    revision.value++;
+  }
 
   final AppSettingsController settings;
   final SourceCapabilityStore capabilities;
@@ -78,6 +98,7 @@ class SourceLibrary {
 
   void setSourceEnabled(SourceEntry source, bool value) {
     settings.setPrefBool('sources.source.${source.id}.enabled', value);
+    _markSourcesChanged();
   }
 
   void setSourceInstalled(SourceEntry source, bool value) {
@@ -86,6 +107,7 @@ class SourceLibrary {
     if (value) {
       settings.setPrefBool('sources.repo.${source.repoId}.installed', true);
     }
+    _markSourcesChanged();
   }
 
   /// Zangetsu-style pinned sources: the per-title picker and the Sources shelf
@@ -119,6 +141,7 @@ class SourceLibrary {
       settings.setPrefBool('sources.source.${source.id}.installed', value);
       settings.setPrefBool('sources.source.${source.id}.enabled', value);
     }
+    _markSourcesChanged();
   }
 
   // -------------------------------------------------------------------------
@@ -134,6 +157,7 @@ class SourceLibrary {
   }) {
     settings.setPrefString('sources.ext.${source.id}.provider', provider);
     settings.setPrefString('sources.ext.${source.id}.path', path);
+    _markSourcesChanged();
   }
 
   String extensionProvider(SourceEntry source) {
@@ -154,6 +178,7 @@ class SourceLibrary {
   void clearExtensionInstall(SourceEntry source) {
     settings.setPrefString('sources.ext.${source.id}.provider', '');
     settings.setPrefString('sources.ext.${source.id}.path', '');
+    _markSourcesChanged();
   }
 
   String sourceVersion(SourceEntry source) {
@@ -177,6 +202,7 @@ class SourceLibrary {
     settings.setPrefString('sources.source.${source.id}.version', latest);
     settings.setPrefBool('sources.source.${source.id}.installed', true);
     settings.setPrefBool('sources.source.${source.id}.enabled', true);
+    _markSourcesChanged();
   }
 
   int installedSourceCount(SourceEcosystem ecosystem) {

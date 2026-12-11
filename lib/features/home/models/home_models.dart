@@ -41,6 +41,7 @@ class MediaTitle {
     this.inCinemas = false,
     this.newRelease = false,
     this.originalLanguage = '',
+    this.alternativeTitles = const <String>[],
   });
 
   final String id;
@@ -131,6 +132,11 @@ class MediaTitle {
   /// the provider has no original-language data (SAMPLE, AniList).
   final String originalLanguage;
 
+  /// English, romaji, native and synonym spellings a source may use for this
+  /// title. The language detector searches these too; they never replace the
+  /// displayed [title].
+  final List<String> alternativeTitles;
+
   bool get hasNetworkArtwork =>
       (posterUrl != null && posterUrl!.isNotEmpty) ||
       (bannerUrl != null && bannerUrl!.isNotEmpty);
@@ -201,7 +207,6 @@ class HomeRow {
 }
 
 enum HomeRowStatus { ready, error }
-
 
 class HomeFeed {
   const HomeFeed({

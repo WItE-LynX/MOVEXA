@@ -9,6 +9,7 @@ import '../theme/app_theme.dart';
 import '../../features/home/models/home_models.dart';
 import '../../features/sources/source_capabilities.dart';
 import '../../features/sources/source_language_detector.dart';
+import '../../features/sources/source_library.dart';
 
 /// CR-30 rating pill. Always placed in the poster's top-left corner.
 class PosterRatingPill extends StatelessWidget {
@@ -113,6 +114,26 @@ class PosterLanguageBadge extends StatefulWidget {
 
 class _PosterLanguageBadgeState extends State<PosterLanguageBadge> {
   String? _scanLanguage;
+
+  @override
+  void initState() {
+    super.initState();
+    // Installing MovieBox (or enabling another provider) is new evidence.
+    // Re-ask immediately instead of trusting a miss from the old source set.
+    SourceLibrary.revision.addListener(_sourcesChanged);
+  }
+
+  @override
+  void dispose() {
+    SourceLibrary.revision.removeListener(_sourcesChanged);
+    super.dispose();
+  }
+
+  void _sourcesChanged() {
+    if (!mounted) return;
+    _scanLanguage = null;
+    _requestScan();
+  }
 
   @override
   void didChangeDependencies() {

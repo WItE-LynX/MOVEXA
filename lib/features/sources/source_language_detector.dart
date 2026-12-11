@@ -33,11 +33,12 @@ class SourceLanguageDetector {
     SourceMediaLoader? mediaLoader,
     SourceExtensionLoader? extensionLoader,
     SourceLinksLoader? linksLoader,
-    this.maxSourcesPerTitle = 0,
-    this.maxLinkProbesPerTitle = 0,
-    this.maxTitlesPerSession = 240,
-    this.maxConcurrent = 3,
+    this.maxSourcesPerTitle = 24,
+    this.maxLinkProbesPerTitle = 6,
+    this.maxTitlesPerSession = 600,
+    this.maxConcurrent = 5,
     this.cooldown = const Duration(hours: 12),
+    this.missCooldown = const Duration(minutes: 30),
     this.sourceTimeout = const Duration(seconds: 45),
   }) : _links = linksLoader ?? _hostLinks {
     _resolver = SourceAutoResolver(
@@ -58,7 +59,7 @@ class SourceLanguageDetector {
         SourceLanguageDetector(library: SourceLibrary(settings));
   }
 
-  static const String _scanPrefix = 'sources.langscan.v2.';
+  static const String _scanPrefix = 'sources.langscan.v3.';
 
   final SourceLibrary library;
   final int maxSourcesPerTitle;
@@ -66,6 +67,7 @@ class SourceLanguageDetector {
   final int maxTitlesPerSession;
   final int maxConcurrent;
   final Duration cooldown;
+  final Duration missCooldown;
   final Duration sourceTimeout;
   final SourceLinksLoader _links;
   late final SourceAutoResolver _resolver;
@@ -74,6 +76,7 @@ class SourceLanguageDetector {
   final Set<String> _known = <String>{};
   int _active = 0;
   int _started = 0;
+  late int _sourceEpoch = library.installEpoch;
   bool _disposed = false;
 
   /// Queues one poster's title. Cheap when the language is already proven, the
@@ -86,6 +89,14 @@ class SourceLanguageDetector {
     String? language,
   }) async {
     if (_disposed || type.isReading) return;
+    // A newly installed source changes what a sweep can prove. Reset the
+    // session budget so MovieBox is not stuck behind the previous cap, and let
+    // the miss-cooldown check below see the new install epoch.
+    final int epoch = library.installEpoch;
+    if (epoch != _sourceEpoch) {
+      _sourceEpoch = epoch;
+      _started = 0;
+    }
     final String chosen = (language ?? library.settings.contentLanguage).trim();
     if (chosen.isEmpty || chosen.toLowerCase() == 'english') return;
     // The metadata list or an earlier source sweep already names this audio;
@@ -162,6 +173,7 @@ class SourceLanguageDetector {
     final SourceCapabilityStore store = library.capabilities;
     final Set<String> found = <String>{};
     int probes = 0;
+    bool proven = false;
 
     void refresh() {
       found.addAll(store.audioForTitle(job.title.id));
@@ -206,20 +218,31 @@ class SourceLanguageDetector {
       for (final SourceEntry source in job.sources) {
         if (_disposed) return;
         refresh();
-        if (_has(found, job.language)) break;
+        if (_has(found, job.language)) {
+          proven = true;
+          break;
+        }
 
         final _DetectMatch attempt = await _match(source, job)
             .timeout(sourceTimeout, onTimeout: () => const _DetectMatch());
-        if (await useMatch(attempt.match)) break;
+        if (await useMatch(attempt.match)) {
+          proven = true;
+          break;
+        }
         // The plain query may have matched an untagged entry while the
         // language-tagged one sits further down the list (or behind a
-        // `title + language` query). Only retry when the source actually uses
-        // tags or returned no result at all, so plain sources are not searched
-        // twice.
-        if (attempt.sawTagged || attempt.match == null) {
+        // `title + language` query). Retry when the source uses tags, when no
+        // exact result was found, or when this source already proved the
+        // chosen language for another title (MovieBox indexes dubs with tags).
+        if (attempt.sawTagged ||
+            attempt.match == null ||
+            _tagFriendly(source, job.language)) {
           final SourceAutoMatch? taggedMatch = await _matchTagged(source, job)
               .timeout(sourceTimeout, onTimeout: () => null);
-          if (await useMatch(taggedMatch)) break;
+          if (await useMatch(taggedMatch)) {
+            proven = true;
+            break;
+          }
         }
       }
       if (found.isNotEmpty) {
@@ -232,7 +255,7 @@ class SourceLanguageDetector {
       // A broken/offline source is not a language miss. The cooldown below
       // still keeps it from being retried on every poster rebuild.
     } finally {
-      _writeScan(job.key, found);
+      _writeScan(job.key, found, proven: proven);
     }
   }
 
@@ -274,26 +297,33 @@ class SourceLanguageDetector {
 
   /// Second chance for sources that name the dub in the result
   /// (`Clayface [Hindi]`). Only a result tagged with the chosen language is
-  /// accepted, so an unrelated `[Tamil]` entry cannot prove Hindi.
+  /// accepted, so an unrelated `[Tamil]` entry cannot prove Hindi. Tries the
+  /// primary title and then the first alias, because AniList/TMDB and a source
+  /// often spell an anime differently.
   Future<SourceAutoMatch?> _matchTagged(
     SourceEntry source,
     _DetectJob job,
   ) async {
     if (_disposed) return null;
     final SourceResolveRequest request = _request(job);
-    final String query = '${job.title.title} ${job.language}'.trim();
-    final List<ExtensionSearchResult> results =
-        await _resolver.searchSource(source, query);
-    final List<ExtensionSearchResult> tagged = <ExtensionSearchResult>[
-      for (final ExtensionSearchResult result in results)
-        if (taggedAudioLanguages(
-          result.name,
-        ).any((String value) =>
-            value.toLowerCase() == job.language.toLowerCase()))
-          result,
-    ];
-    if (tagged.isEmpty) return null;
-    return _choose(source, tagged, request, job, query);
+    for (final String base in request.queries.take(2)) {
+      final String query = '$base ${job.language}'.trim();
+      final List<ExtensionSearchResult> results =
+          await _resolver.searchSource(source, query);
+      final List<ExtensionSearchResult> tagged = <ExtensionSearchResult>[
+        for (final ExtensionSearchResult result in results)
+          if (taggedAudioLanguages(
+            result.name,
+          ).any((String value) =>
+              value.toLowerCase() == job.language.toLowerCase()))
+            result,
+      ];
+      if (tagged.isEmpty) continue;
+      final SourceAutoMatch? match =
+          await _choose(source, tagged, request, job, query);
+      if (match != null) return match;
+    }
+    return null;
   }
 
   /// Picks an exact match, preferring one whose name already carries the
@@ -334,8 +364,24 @@ class SourceLanguageDetector {
     return SourceResolveRequest(
       title: job.title.title,
       kind: SourceKind.streaming,
-      year: DateTime.tryParse(job.title.releaseDate)?.year,
+      alternativeTitles: job.title.alternativeTitles,
+      year: job.title.year > 0
+          ? job.title.year
+          : DateTime.tryParse(job.title.releaseDate)?.year,
     );
+  }
+
+  /// True when a source is known to advertise dubs as name tags, so a
+  /// language-qualified search is worth one extra call even when the first
+  /// result page showed no tag. MovieBox is the common case; any source that
+  /// already proved the chosen language for another title counts too.
+  bool _tagFriendly(SourceEntry source, String language) {
+    if (source.name.toLowerCase().contains('moviebox')) return true;
+    final String wanted = language.toLowerCase();
+    return library.capabilities
+        .read(source)
+        .audioLanguages
+        .any((String value) => value.toLowerCase() == wanted);
   }
 
   /// MovieBox-style sources are the broadest multi-language catalogue, and a
@@ -394,7 +440,14 @@ class SourceLanguageDetector {
       final Object? at = decoded['at'];
       if (at is! num) return false;
       final DateTime time = DateTime.fromMillisecondsSinceEpoch(at.toInt());
-      return DateTime.now().difference(time) < cooldown;
+      final Duration age = DateTime.now().difference(time);
+      // A proven language stays true for the long cooldown. A miss is only
+      // valid while the installed-source set is unchanged, and then only for
+      // the short miss cooldown so a temporary source failure heals quickly.
+      if (decoded['hit'] == true) return age < cooldown;
+      final Object? epoch = decoded['epoch'];
+      if (epoch is num && epoch.toInt() != library.installEpoch) return false;
+      return age < missCooldown;
     } catch (_) {
       return false;
     }
@@ -405,11 +458,13 @@ class SourceLanguageDetector {
     return lang.isEmpty ? titleKey : '$titleKey.$lang';
   }
 
-  void _writeScan(String key, Set<String> found) {
+  void _writeScan(String key, Set<String> found, {required bool proven}) {
     library.settings.setPrefString(
       '$_scanPrefix$key',
       jsonEncode(<String, Object?>{
         'at': DateTime.now().millisecondsSinceEpoch,
+        'hit': proven,
+        'epoch': library.installEpoch,
         if (found.isNotEmpty) 'audio': found.toList()..sort(),
       }),
     );

@@ -505,4 +505,138 @@ void main() {
       'HINDI',
     );
   });
+
+  test('a romaji alias finds the MovieBox Hindi dub', () async {
+    final SourceLibrary library = await _library();
+    final SourceCapabilityStore store = library.capabilities;
+    final MediaTitle title = MediaTitle(
+      id: 'anilist-9103',
+      title: 'Attack on Titan',
+      alternativeTitles: const <String>['Shingeki no Kyojin'],
+      tagline: '2013 · TV',
+      synopsis: '',
+      type: 'TV',
+      year: 2013,
+      rating: 8.6,
+      genres: const <String>['Animation'],
+      artIndex: 1,
+      originalLanguage: 'Japanese',
+      releaseDate: '2013-04-07',
+    );
+    final List<String> queries = <String>[];
+
+    final SourceLanguageDetector detector = SourceLanguageDetector(
+      library: library,
+      search: ({
+        required String provider,
+        required String query,
+      }) async {
+        queries.add(query);
+        // MovieBox indexes the anime by its romaji name, not the English
+        // title AniList displays. The detector must search aliases.
+        if (query.toLowerCase().contains('shingeki')) {
+          return <ExtensionSearchResult>[
+            ExtensionSearchResult(
+              name: 'Shingeki no Kyojin [Hindi]',
+              url: 'https://example.com/aot-hindi',
+              apiName: provider,
+            ),
+          ];
+        }
+        return const <ExtensionSearchResult>[];
+      },
+      mediaLoader: ({
+        required String provider,
+        required String url,
+        String? name,
+      }) async {
+        return _media(dub: null);
+      },
+      linksLoader: ({
+        required String provider,
+        required String data,
+      }) async {
+        return const ExtensionLinks(
+          links: <ExtensionLink>[],
+          subtitles: <ExtensionSubtitle>[],
+        );
+      },
+    );
+
+    await detector.scan(title, ContentType.anime);
+
+    expect(queries, contains('Shingeki no Kyojin'));
+    expect(store.audioForTitle(title.id), contains('hindi'));
+    expect(
+      posterLanguageBadge(
+        title,
+        ContentType.anime,
+        'Hindi',
+        observedAudio: store.audioForTitle(title.id),
+      ),
+      'HINDI',
+    );
+  });
+
+  test('enabling a source after a miss rechecks the poster immediately',
+      () async {
+    final SourceLibrary library = await _library();
+    final SourceCapabilityStore store = library.capabilities;
+    final MediaTitle title = _title(id: 'tmdb-movie-9201');
+    final SourceEntry second = library.resolveSources.firstWhere(
+        (SourceEntry source) =>
+            source.name == 'Source B' && source.kind == SourceKind.streaming);
+    library.setSourceEnabled(second, false);
+    final String secondProvider = 'Provider-${second.id}';
+    final List<String> searches = <String>[];
+
+    final SourceLanguageDetector detector = SourceLanguageDetector(
+      library: library,
+      search: ({
+        required String provider,
+        required String query,
+      }) async {
+        searches.add(provider);
+        if (provider == secondProvider) {
+          return <ExtensionSearchResult>[
+            ExtensionSearchResult(
+              name: 'Source Verified [Hindi]',
+              url: 'https://example.com/source-verified-hindi',
+              apiName: provider,
+            ),
+          ];
+        }
+        return const <ExtensionSearchResult>[];
+      },
+      mediaLoader: ({
+        required String provider,
+        required String url,
+        String? name,
+      }) async {
+        return _media(dub: null);
+      },
+      linksLoader: ({
+        required String provider,
+        required String data,
+      }) async {
+        return const ExtensionLinks(
+          links: <ExtensionLink>[],
+          subtitles: <ExtensionSubtitle>[],
+        );
+      },
+    );
+
+    await detector.scan(title, ContentType.movieTv);
+    expect(store.audioForTitle(title.id), isNot(contains('hindi')));
+    final int missSearches = searches.length;
+    expect(searches, isNot(contains(secondProvider)));
+
+    // Installing or enabling MovieBox must not wait for the miss cooldown.
+    library.setSourceEnabled(second, true);
+    await detector.scan(title, ContentType.movieTv);
+
+    expect(searches.length, greaterThan(missSearches));
+    expect(searches, contains(secondProvider));
+    expect(store.audioForTitle(title.id), contains('hindi'));
+  });
 }

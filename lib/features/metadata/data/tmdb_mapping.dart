@@ -36,6 +36,12 @@ MediaTitle mapTmdbTitle(
   return MediaTitle(
     id: tmdbId(title.mediaType, title.id),
     title: title.title,
+    alternativeTitles: <String>[
+      if ((title.originalTitle ?? '').trim().isNotEmpty &&
+          title.originalTitle!.trim().toLowerCase() !=
+              title.title.trim().toLowerCase())
+        title.originalTitle!.trim(),
+    ],
     tagline: year == 0 ? kind : '$year · $kind',
     synopsis: title.overview ?? '',
     type: kind,
@@ -104,6 +110,11 @@ MediaTitle mapTmdbDetailsToMediaTitle(
   return MediaTitle(
     id: base.id.isNotEmpty ? base.id : tmdbId(mediaType, details.id),
     title: details.title.isNotEmpty ? details.title : base.title,
+    alternativeTitles: _tmdbAliases(
+      base,
+      details.originalTitle,
+      details.title.isNotEmpty ? details.title : base.title,
+    ),
     tagline: (details.tagline ?? '').trim().isNotEmpty
         ? details.tagline!
         : base.tagline,
@@ -148,6 +159,27 @@ MediaTitle mapTmdbDetailsToMediaTitle(
     newRelease: newRelease,
     originalLanguage: language.isEmpty ? base.originalLanguage : language,
   );
+}
+
+/// Keeps every known spelling of a TMDB title and adds the original-language
+/// name when TMDB supplies one that differs from the displayed title.
+List<String> _tmdbAliases(
+  MediaTitle base,
+  String? originalTitle,
+  String displayTitle,
+) {
+  final List<String> aliases = base.alternativeTitles.toList();
+  final String primary = displayTitle.trim().toLowerCase();
+  final Set<String> seen = <String>{
+    for (final String value in aliases) value.trim().toLowerCase(),
+  };
+  final String original = (originalTitle ?? '').trim();
+  if (original.isNotEmpty &&
+      original.toLowerCase() != primary &&
+      seen.add(original.toLowerCase())) {
+    aliases.add(original);
+  }
+  return aliases;
 }
 
 /// Parses the prefixed id back to the API shape. Null for any other id.

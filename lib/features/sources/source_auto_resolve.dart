@@ -40,7 +40,8 @@ class SourceResolveRequest {
   final int? year;
 
   /// Distinct search queries, primary first. Metadata providers often know a
-  /// title by a different name than a source uses.
+  /// title by a different name than a source uses. Four spellings are enough
+  /// for one source sweep; more would multiply every search.
   List<String> get queries {
     final List<String> values = <String>[];
     final Set<String> seen = <String>{};
@@ -49,15 +50,18 @@ class SourceResolveRequest {
       final String key = normalizedTitleKey(trimmed);
       if (trimmed.isEmpty || key.isEmpty || !seen.add(key)) continue;
       values.add(trimmed);
-      if (values.length == 3) break;
+      if (values.length == 4) break;
     }
     return values;
   }
 
+  /// Every key an exact source result may carry, including synonym spellings
+  /// that are not searched because the query budget stopped earlier.
   Set<String> get titleKeys {
     return <String>{
-      for (final String query in queries)
-        if (normalizedTitleKey(query).isNotEmpty) normalizedTitleKey(query),
+      for (final String candidate in <String>[title, ...alternativeTitles])
+        if (normalizedTitleKey(candidate).isNotEmpty)
+          normalizedTitleKey(candidate),
     };
   }
 

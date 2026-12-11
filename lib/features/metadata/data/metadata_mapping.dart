@@ -30,13 +30,13 @@ MediaTitle mapAniListMedia(
     for (final AniListTag tag in media.tags)
       if (!tag.isMediaSpoiler && !tag.isGeneralSpoiler) tag.name,
   ];
-  final int count = effective.isReading
-      ? (media.chapters ?? 0)
-      : (media.episodes ?? 0);
+  final int count =
+      effective.isReading ? (media.chapters ?? 0) : (media.episodes ?? 0);
   final AniListTrailer? trailer = media.trailer;
   return MediaTitle(
     id: 'anilist-${media.id}',
     title: media.preferredTitle,
+    alternativeTitles: _anilistAliases(media),
     tagline: _tagline(media, kind),
     synopsis: media.description ?? '',
     type: format,
@@ -54,9 +54,7 @@ MediaTitle mapAniListMedia(
     releaseDate: media.startDate?.iso ?? '',
     kind: kind,
     colour: effective == ContentType.manga ? _colour(media) : '',
-    demographic: effective == ContentType.manga
-        ? _demographic(media.tags)
-        : '',
+    demographic: effective == ContentType.manga ? _demographic(media.tags) : '',
     posterUrl: media.coverImage?.best,
     bannerUrl: media.bannerImage,
     trailerId: trailer != null && trailer.isYoutube ? trailer.id : null,
@@ -64,6 +62,29 @@ MediaTitle mapAniListMedia(
     tags: tags,
     durationMinutes: media.duration ?? 0,
   );
+}
+
+/// Every other spelling AniList knows for [media], primary title excluded.
+/// Sources such as MovieBox index some anime by romaji while AniList shows the
+/// English title, so the language detector searches all of these.
+List<String> _anilistAliases(AniListMedia media) {
+  final String primary = media.preferredTitle.trim().toLowerCase();
+  final List<String> values = <String>[
+    if (media.title.romaji != null) media.title.romaji!,
+    if (media.title.english != null) media.title.english!,
+    if (media.title.native != null) media.title.native!,
+    ...media.synonyms,
+  ];
+  final List<String> aliases = <String>[];
+  final Set<String> seen = <String>{};
+  for (final String value in values) {
+    final String trimmed = value.trim();
+    final String key = trimmed.toLowerCase();
+    if (trimmed.isEmpty || key == primary || !seen.add(key)) continue;
+    aliases.add(trimmed);
+    if (aliases.length == 8) break;
+  }
+  return aliases;
 }
 
 String kindForCountry(ContentType type, String country) {
@@ -187,22 +208,22 @@ String _countryName(String? code) {
 }
 
 bool _isWestern(String country) => const <String>{
-  'United States',
-  'Canada',
-  'United Kingdom',
-  'France',
-  'Germany',
-  'Spain',
-  'Italy',
-  'Australia',
-  'New Zealand',
-  'Ireland',
-}.contains(country);
+      'United States',
+      'Canada',
+      'United Kingdom',
+      'France',
+      'Germany',
+      'Spain',
+      'Italy',
+      'Australia',
+      'New Zealand',
+      'Ireland',
+    }.contains(country);
 
 String _tagline(AniListMedia media, String kind) {
   if (media.season != null && media.seasonYear != null) {
-    final String season = media.season![0] +
-        media.season!.substring(1).toLowerCase();
+    final String season =
+        media.season![0] + media.season!.substring(1).toLowerCase();
     return '$season ${media.seasonYear} · $kind';
   }
   if (media.startDate?.year != null) {
