@@ -2,7 +2,7 @@
 
 **Backup created:** 7 December 2026, end of the repository-import session.
 **Project:** `D:\MOVEXA\app` (Flutter, Android, `com.lynxd.movexa`).
-**Checkpoint commit:** `14bc4dc Make content language badge-only with real source detection`
+**Checkpoint commit:** `fa135c2 Make language detector alias-aware and reactive to new sources`
 (local only, **not pushed**). The working tree is clean at this checkpoint. The older
 bundle at `D:\MOVEXA\backups\movexa_app_20261207.bundle` (71.7 MB) predates it.
 **Phone:** `RZ8N824RNGF` (Samsung SM-A217F) was connected for the 11 Dec check;
@@ -15,11 +15,18 @@ the bottom. The checkpoint commit above is the last known-good backup.
 **Checkpoint (11 Dec 2026):** content language is a poster-badge preference only;
 metadata titles stay English and the `[Language]` suffix is gone. HINDI appears only
 when metadata lists that dub or an installed source reports that audio, via the new
-`SourceLanguageDetector` all-source sweep. Full suite **619 passed**; `flutter analyze`
-clean. Profile APK 181,395,479 B (173.0 MB), SHA-256
-`EB9D70E5D9B25D950CE069516B960652A8F2E2F9777B0E4AFDEBA5402D05A035`, installed on
-`RZ8N824RNGF`: Home titles stayed English and `Clayface` drew HINDI while its title
-stayed `Clayface`. Commit `14bc4dc`, local only. See the 11 Dec section at the bottom.
+`SourceLanguageDetector` all-source sweep. The detector now searches English, romaji,
+native and synonym title spellings, treats MovieBox `[Hindi]` result tags as real
+source evidence, and rechecks stale misses as soon as a source is installed or
+enabled. Full suite **625 passed**; `flutter analyze` clean. Profile APK
+195,238,271 B (186.2 MB), SHA-256
+`1FB29EEFC1D85671EA0A98FCD6F4E29195A3E3CDE81B0FBF6E5FB2A93569A049`, installed on
+`RZ8N824RNGF`: Movies & Series kept HINDI on `Clayface`, `Josephine`,
+`Rob Lowe: The Outsider`, `Way of the Warrior Kid`, `Doraemon`, and Anime Home drew
+HINDI on `ONE PIECE`, `Black Clover`, `Overgeared`, `Attack on Titan`, `Fullmetal
+Alchemist: Brotherhood`, `Gintama`, `Spirited Away` and `Re:ZERO`, while unproven
+titles stayed blank or DUB. Commit `fa135c2`, local only. See the 11 Dec sections at
+the bottom.
 
 **Previous checkpoint (10 Dec 2026):** native Mihon manga extension host, resolver/detail
 chapters and real source reading are committed. Device-verified on `RZ8N824RNGF`:
@@ -1325,4 +1332,53 @@ and download flow were studied and re-implemented for MOVEXA.
   reports Hindi audio.
 - **State:** commit `14bc4dc` (local only, **not pushed**); working tree clean;
   Batch B not started.
+
+## 11 Dec 2026 - Advanced detector: aliases, MovieBox tags and source-install epoch
+
+- **MovieBox is real evidence:** the installed `MovieBoxProvider` (Phisher Repo,
+  `v47`) results name the dub in the title. Confirmed in the source browser:
+  `ONE PIECE [Hindi]`, `One Piece [Hindi] S1-S2`, `Demon Slayer: Kimetsu no
+  Yaiba [Hindi] S1-S5`, `Demon Slayer -Kimetsu no Yaiba- The Movie: Infinity
+  Castle [Hindi]`, and `Clayface [Hindi]`. Bracket tags are stripped only for
+  title comparison; they never rename the metadata title.
+- **Commit `376a115`:** `taggedAudioLanguages` parses `[Hindi]`, `(Tamil Dub)`
+  and multi-language brackets. A tagged result alone proves the chosen audio,
+  so no link probe is needed. The detector ranks MovieBox and sources that
+  already proved the chosen language first, retries `title + language` when a
+  source uses tags or returns no exact result, allows 45 s per source, and
+  records only observed audio. Scan cooldown keys moved to `v2`, so old misses
+  were rechecked after upgrade.
+- **Commit `fa135c2`:** `MediaTitle.alternativeTitles` now carries TMDB's
+  original title and AniList's romaji, English, native and synonym spellings.
+  `SourceResolveRequest` searches up to four distinct spellings and accepts any
+  of them as an exact result key, which fixes anime whose AniList English title
+  differs from MovieBox's romaji title. MovieBox and already-proven sources get
+  one language-qualified retry even when the first result page showed no tag.
+  `sources.installEpoch` is persisted and bumped whenever a source is
+  installed, enabled, disabled, updated or removed; a title's *miss* recorded
+  under an older epoch is stale, so installing MovieBox immediately rechecks
+  the next poster instead of waiting for the miss cooldown. Poster badges also
+  listen to `SourceLibrary.revision`, so the visible rail re-asks at once.
+  Miss cooldown is 30 minutes (a proven hit keeps the 12-hour cooldown), five
+  titles run concurrently, each title probes at most six links, and the
+  session budget is 600 titles. Scan keys moved to `v3`.
+- **On-device (this build):** profile APK 195,238,271 B (186.2 MB), SHA-256
+  `1FB29EEFC1D85671EA0A98FCD6F4E29195A3E3CDE81B0FBF6E5FB2A93569A049`,
+  installed over the existing app. After a cold start and profile entry,
+  Movies & Series still showed HINDI on `The Murder of JonBenét Ramsey`,
+  `Rob Lowe: The Outsider`, `Way of the Warrior Kid`, `Josephine`, `Doraemon`
+  and `Clayface`; `Permafrost` and `Focker In-Law` stayed DUB. Anime Home then
+  drew HINDI on `ONE PIECE`, `Overgeared`, `Black Clover`, `The Ramparts of
+  Ice Season 2`, `Fool Night`, `The Apothecary Diaries Season 3`, `Blue Box
+  Season 2`, `Gintama Season 3`, `Fullmetal Alchemist: Brotherhood`, `Attack
+  on Titan Season 3 Part 2`, `Spirited Away` and the two `Re:ZERO` seasons.
+  `Steins;Gate` showed DUB, and titles without any source evidence stayed
+  blank, so no false HINDI was observed. Captures:
+  `visual_ref/verify/home_movies.png`, `anime_new.png`, `anime_scroll.png`,
+  `movies_back2.png`; `/sdcard/MOVEXA_TEST` was deleted afterwards.
+- **Verification this build:** `flutter analyze --no-pub` 0 issues; full suite
+  **625 passed**, including new tests for a romaji alias finding a MovieBox
+  Hindi dub and for enabling a source after a miss rechecking immediately.
+- **State:** commit `fa135c2` (local only, **not pushed**); working tree clean
+  after the docs commit; Batch B not started.
 
