@@ -384,6 +384,9 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
       title: action == SourceMenuAction.solveCloudflare
           ? 'Solve Cloudflare'
           : 'Sign in',
+      // A challenge screen closes itself once cf_clearance lands; a sign-in
+      // screen belongs to the viewer.
+      stayOpen: action != SourceMenuAction.solveCloudflare,
     );
     if (!mounted || !closed) return;
     _snack('Returned from ${source.name}. Checking it again…');

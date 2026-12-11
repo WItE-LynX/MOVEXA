@@ -119,6 +119,24 @@ class SourceResolveProgress {
   final int total;
 }
 
+/// One search attempt, keeping the difference between "the source answered
+/// with no results" and "the source could not be asked". Only the first is a
+/// language miss; an error, timeout or Cloudflare challenge must not start the
+/// detector's miss cooldown.
+class SourceSearchOutcome {
+  const SourceSearchOutcome({
+    this.results = const <ExtensionSearchResult>[],
+    this.error,
+    this.timedOut = false,
+  });
+
+  final List<ExtensionSearchResult> results;
+  final Object? error;
+  final bool timedOut;
+
+  bool get failed => error != null || timedOut;
+}
+
 /// Finds the first installed extension that has [SourceResolveRequest.title].
 ///
 /// The sweep follows the user's Source Priority order and stops at the first
@@ -131,8 +149,10 @@ class SourceAutoResolver {
     SourceSearch? search,
     SourceMediaLoader? mediaLoader,
     SourceExtensionLoader? extensionLoader,
+    bool silentLoads = false,
   })  : _search = search ?? _hostSearch,
-        _mediaLoader = mediaLoader ?? _hostMedia,
+        _mediaLoader = mediaLoader ??
+            (silentLoads ? _hostSilentMedia : _hostMedia),
         _extensionLoader = extensionLoader ??
             (SourceHost.supported ? SourceHost.load : _emptyLoader) {
     _canLoadExtensions = extensionLoader != null || SourceHost.supported;
@@ -162,6 +182,19 @@ class SourceAutoResolver {
     String? name,
   }) {
     return SourceHost.loadMedia(provider: provider, url: url, name: name);
+  }
+
+  static Future<ExtensionMedia?> _hostSilentMedia({
+    required String provider,
+    required String url,
+    String? name,
+  }) {
+    return SourceHost.loadMedia(
+      provider: provider,
+      url: url,
+      name: name,
+      silent: true,
+    );
   }
 
   /// Installed extensions that can actually be executed, in priority order.
@@ -332,20 +365,35 @@ class SourceAutoResolver {
     };
   }
 
+  /// Searches exactly [source] and preserves whether the call failed, so the
+  /// detector never records a miss for an offline or challenged source.
+  Future<SourceSearchOutcome> searchSourceOutcome(
+    SourceEntry source,
+    String query,
+  ) async {
+    if (!isRunnable(source)) {
+      return const SourceSearchOutcome(error: 'Source is not runnable');
+    }
+    final String provider = await ensureReady(source);
+    if (provider.isEmpty) {
+      return const SourceSearchOutcome(error: 'Extension is not loaded');
+    }
+    try {
+      return SourceSearchOutcome(
+        results: await _search(provider: provider, query: query),
+      );
+    } catch (error) {
+      return SourceSearchOutcome(error: error);
+    }
+  }
+
   /// Searches exactly [source] (used by the Wrong title sheet). Returns an
   /// empty list when the extension cannot be loaded or the query fails.
   Future<List<ExtensionSearchResult>> searchSource(
     SourceEntry source,
     String query,
   ) async {
-    if (!isRunnable(source)) return const <ExtensionSearchResult>[];
-    final String provider = await ensureReady(source);
-    if (provider.isEmpty) return const <ExtensionSearchResult>[];
-    try {
-      return await _search(provider: provider, query: query);
-    } catch (_) {
-      return const <ExtensionSearchResult>[];
-    }
+    return (await searchSourceOutcome(source, query)).results;
   }
 
   /// Loads [result] from [source] and turns it into a match the detail page can
@@ -598,16 +646,72 @@ class SourceAutoResolver {
 /// Accepts only an exact normalized title match (after decorations such as
 /// "Season 2", "(2024)" or "Hindi dubbed" are removed). A source's first
 /// result is never trusted blindly.
+///
+/// Year and season guards keep a sequel/remake or an `S1-S5` catalogue entry
+/// from proving the wrong title: when both sides carry a year they must agree,
+/// and a movie can never be matched by a result that advertises seasons.
 ExtensionSearchResult? bestSearchMatch(
   List<ExtensionSearchResult> results,
-  SourceResolveRequest request,
-) {
+  SourceResolveRequest request, {
+  bool isMovie = false,
+}) {
   final Set<String> wanted = request.titleKeys;
   if (wanted.isEmpty) return null;
   for (final ExtensionSearchResult result in results) {
-    if (wanted.contains(normalizedTitleKey(result.name))) return result;
+    if (sourceResultMatchesTruth(
+      name: result.name,
+      titleKeys: wanted,
+      year: request.year,
+      isMovie: isMovie,
+    )) {
+      return result;
+    }
   }
   return null;
+}
+
+/// The first four-digit year in a source result name, if it advertises one.
+int? sourceResultYear(String name) {
+  final Match? match = RegExp(r'\b((?:19|20)\d{2})\b').firstMatch(name);
+  return match == null ? null : int.tryParse(match.group(1) ?? '');
+}
+
+/// The season range a source result advertises, e.g. `S1-S5` or `Season 1-5`.
+/// A single `S2` is returned as `2-2`.
+({int start, int end})? sourceResultSeasonRange(String name) {
+  final Match? range = RegExp(
+    r'\b(?:s|season\s*)(\d{1,2})\s*[-–—~]\s*(?:s|season\s*)?(\d{1,2})\b',
+    caseSensitive: false,
+  ).firstMatch(name);
+  if (range != null) {
+    final int? start = int.tryParse(range.group(1) ?? '');
+    final int? end = int.tryParse(range.group(2) ?? '');
+    if (start != null && end != null) return (start: start, end: end);
+  }
+  final Match? single = RegExp(
+    r'\b(?:s|season\s*)(\d{1,2})\b',
+    caseSensitive: false,
+  ).firstMatch(name);
+  final int? season = int.tryParse(single?.group(1) ?? '');
+  return season == null ? null : (start: season, end: season);
+}
+
+/// Exact title key plus the truth guards above. This is the only path allowed
+/// to turn a `[Hindi]` tag into badge evidence.
+bool sourceResultMatchesTruth({
+  required String name,
+  required Set<String> titleKeys,
+  int? year,
+  bool isMovie = false,
+}) {
+  if (titleKeys.isEmpty) return false;
+  if (!titleKeys.contains(normalizedTitleKey(name))) return false;
+  final int? resultYear = sourceResultYear(name);
+  if (year != null && year > 0 && resultYear != null && resultYear != year) {
+    return false;
+  }
+  if (isMovie && sourceResultSeasonRange(name) != null) return false;
+  return true;
 }
 
 final RegExp _titleDecorations = RegExp(

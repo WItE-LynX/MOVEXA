@@ -46,6 +46,9 @@ class SourceLanguageDetector {
       search: search,
       mediaLoader: mediaLoader,
       extensionLoader: extensionLoader,
+      // A poster scan is background work. Its detail loads must never open a
+      // Cloudflare WebView or start a host's negative cache.
+      silentLoads: true,
     );
   }
 
@@ -87,6 +90,7 @@ class SourceLanguageDetector {
     MediaTitle title,
     ContentType type, {
     String? language,
+    bool visible = true,
   }) async {
     if (_disposed || type.isReading) return;
     // A newly installed source changes what a sweep can prove. Reset the
@@ -122,7 +126,11 @@ class SourceLanguageDetector {
     // Hindi must not stop a later Tamil check for the same poster.
     final String key = _languageScanKey(titleKey, chosen);
     if (_known.contains(key) || _fresh(key)) return;
-    if (_started >= maxTitlesPerSession) return;
+    if (_started >= maxTitlesPerSession && !visible) {
+      // A background catalogue scan gives way to visible posters. Returning
+      // here means the next poster build asks again, which is the requeue.
+      return;
+    }
 
     final List<SourceEntry> sources = <SourceEntry>[
       for (final SourceEntry source in library.resolveSources)
@@ -148,6 +156,8 @@ class SourceLanguageDetector {
       title: title,
       language: chosen,
       sources: sweep,
+      isMovie: _isMovie(title),
+      visible: visible,
     );
     _queue.add(job);
     _pump();
@@ -156,7 +166,11 @@ class SourceLanguageDetector {
 
   void _pump() {
     while (!_disposed && _active < maxConcurrent && _queue.isNotEmpty) {
-      final _DetectJob job = _queue.removeAt(0);
+      // Visible posters are served before background catalogue work, while
+      // preserving arrival order inside each priority.
+      final int visibleAt =
+          _queue.indexWhere((_DetectJob job) => job.visible);
+      final _DetectJob job = _queue.removeAt(visibleAt < 0 ? 0 : visibleAt);
       _active++;
       unawaited(
         _run(job).whenComplete(() {
@@ -174,19 +188,22 @@ class SourceLanguageDetector {
     final Set<String> found = <String>{};
     int probes = 0;
     bool proven = false;
+    bool failed = false;
+    bool searched = false;
 
     void refresh() {
       found.addAll(store.audioForTitle(job.title.id));
       found.addAll(store.audioForTitle(job.title.title));
     }
 
-    // Records what one loaded result proves. Returns true once the chosen
-    // language is proven, so the sweep can stop.
+    // Records what one loaded (or tag-only) result proves. Returns true once
+    // the chosen language is proven, so the sweep can stop.
     Future<bool> useMatch(SourceAutoMatch? match) async {
-      if (match == null || match.media == null) return false;
+      if (match == null) return false;
       // MovieBox-style sources name the audio in the result itself
       // (`Clayface [Hindi]`, `Demon Slayer ... [Hindi] S1-S5`). That is a
-      // real source observation and is enough to draw the badge.
+      // real source observation and is enough to draw the badge; no media
+      // load and no link probe are needed.
       final Set<String> tagged = taggedAudioLanguages(match.result.name);
       if (tagged.isNotEmpty) {
         store.recordTitleAudio(job.title.id, tagged);
@@ -195,9 +212,11 @@ class SourceLanguageDetector {
       refresh();
       if (_has(found, job.language)) return true;
 
+      final ExtensionMedia? media = match.media;
+      if (media == null) return false;
       if (maxLinkProbesPerTitle <= 0 || probes < maxLinkProbesPerTitle) {
         probes++;
-        final ExtensionEpisode episode = _probeEpisode(match.media!);
+        final ExtensionEpisode episode = _probeEpisode(media);
         final ExtensionLinks links = await _loadLinks(
           match.provider,
           episode.data,
@@ -223,8 +242,16 @@ class SourceLanguageDetector {
           break;
         }
 
-        final _DetectMatch attempt = await _match(source, job)
-            .timeout(sourceTimeout, onTimeout: () => const _DetectMatch());
+        final _DetectMatch attempt;
+        try {
+          attempt = await _match(source, job).timeout(sourceTimeout);
+        } on TimeoutException {
+          // A timeout is not an honest miss; leave the cooldown untouched.
+          failed = true;
+          continue;
+        }
+        if (attempt.failed) failed = true;
+        if (attempt.searched) searched = true;
         if (await useMatch(attempt.match)) {
           proven = true;
           break;
@@ -237,9 +264,18 @@ class SourceLanguageDetector {
         if (attempt.sawTagged ||
             attempt.match == null ||
             _tagFriendly(source, job.language)) {
-          final SourceAutoMatch? taggedMatch = await _matchTagged(source, job)
-              .timeout(sourceTimeout, onTimeout: () => null);
-          if (await useMatch(taggedMatch)) {
+          final _DetectMatch taggedAttempt;
+          try {
+            taggedAttempt = await _matchTagged(source, job).timeout(
+              sourceTimeout,
+            );
+          } on TimeoutException {
+            failed = true;
+            continue;
+          }
+          if (taggedAttempt.failed) failed = true;
+          if (taggedAttempt.searched) searched = true;
+          if (await useMatch(taggedAttempt.match)) {
             proven = true;
             break;
           }
@@ -252,10 +288,16 @@ class SourceLanguageDetector {
         store.recordTitleAudio(job.title.title, found);
       }
     } catch (_) {
-      // A broken/offline source is not a language miss. The cooldown below
-      // still keeps it from being retried on every poster rebuild.
+      // A broken/offline source is not a language miss.
+      failed = true;
     } finally {
-      _writeScan(job.key, found, proven: proven);
+      if (proven) {
+        _writeScan(job.key, found, proven: true);
+      } else if (!failed && searched) {
+        // Only an honestly completed sweep records a miss. A source error,
+        // timeout or Cloudflare challenge must not silence the next scan.
+        _writeScan(job.key, found, proven: false);
+      }
     }
   }
 
@@ -263,19 +305,34 @@ class SourceLanguageDetector {
     final SourceResolveRequest request = _request(job);
     final SourceAutoMatch? saved = _resolver.cached(request);
     if (saved != null && saved.source.id == source.id) {
+      // The saved result's name can already carry the chosen tag. Prove it
+      // before loading any media.
+      final SourceAutoMatch? tagOnly =
+          _tagOnlyMatch(source, saved.result, request, job, saved.query);
+      if (tagOnly != null) {
+        return _DetectMatch(match: tagOnly, searched: true);
+      }
       final SourceAutoMatch? match = await _resolver.chooseResult(
         source,
         saved.result,
         query: saved.query,
         titleId: job.title.id,
       );
-      if (match != null) return _DetectMatch(match: match);
+      if (match != null) return _DetectMatch(match: match, searched: true);
     }
     bool sawTagged = false;
+    bool searched = false;
+    bool failed = false;
     for (final String query in request.queries.take(2)) {
       if (_disposed) return const _DetectMatch();
-      final List<ExtensionSearchResult> results =
-          await _resolver.searchSource(source, query);
+      final SourceSearchOutcome outcome =
+          await _resolver.searchSourceOutcome(source, query);
+      if (outcome.failed) {
+        failed = true;
+        continue;
+      }
+      searched = true;
+      final List<ExtensionSearchResult> results = outcome.results;
       sawTagged = sawTagged ||
           results.any(
             (ExtensionSearchResult result) =>
@@ -289,10 +346,18 @@ class SourceLanguageDetector {
         query,
       );
       if (match != null) {
-        return _DetectMatch(match: match, sawTagged: sawTagged);
+        return _DetectMatch(
+          match: match,
+          sawTagged: sawTagged,
+          searched: true,
+        );
       }
     }
-    return _DetectMatch(sawTagged: sawTagged);
+    return _DetectMatch(
+      sawTagged: sawTagged,
+      searched: searched,
+      failed: failed && !searched,
+    );
   }
 
   /// Second chance for sources that name the dub in the result
@@ -300,18 +365,26 @@ class SourceLanguageDetector {
   /// accepted, so an unrelated `[Tamil]` entry cannot prove Hindi. Tries the
   /// primary title and then the first alias, because AniList/TMDB and a source
   /// often spell an anime differently.
-  Future<SourceAutoMatch?> _matchTagged(
+  Future<_DetectMatch> _matchTagged(
     SourceEntry source,
     _DetectJob job,
   ) async {
-    if (_disposed) return null;
+    if (_disposed) return const _DetectMatch();
     final SourceResolveRequest request = _request(job);
+    bool sawTagged = false;
+    bool searched = false;
+    bool failed = false;
     for (final String base in request.queries.take(2)) {
       final String query = '$base ${job.language}'.trim();
-      final List<ExtensionSearchResult> results =
-          await _resolver.searchSource(source, query);
+      final SourceSearchOutcome outcome =
+          await _resolver.searchSourceOutcome(source, query);
+      if (outcome.failed) {
+        failed = true;
+        continue;
+      }
+      searched = true;
       final List<ExtensionSearchResult> tagged = <ExtensionSearchResult>[
-        for (final ExtensionSearchResult result in results)
+        for (final ExtensionSearchResult result in outcome.results)
           if (taggedAudioLanguages(
             result.name,
           ).any((String value) =>
@@ -319,15 +392,24 @@ class SourceLanguageDetector {
             result,
       ];
       if (tagged.isEmpty) continue;
+      sawTagged = true;
       final SourceAutoMatch? match =
           await _choose(source, tagged, request, job, query);
-      if (match != null) return match;
+      if (match != null) {
+        return _DetectMatch(match: match, sawTagged: true, searched: true);
+      }
     }
-    return null;
+    return _DetectMatch(
+      sawTagged: sawTagged,
+      searched: searched,
+      failed: failed && !searched,
+    );
   }
 
-  /// Picks an exact match, preferring one whose name already carries the
-  /// wanted audio tag. The language evidence then needs no link probe.
+  /// Picks an exact match. A result whose name already carries the chosen
+  /// audio tag is immediate evidence: no `loadMedia`, no link probe. Only
+  /// untagged (or wrongly tagged) exact results are loaded for their episode
+  /// labels. Year and season guards run before either path.
   Future<SourceAutoMatch?> _choose(
     SourceEntry source,
     List<ExtensionSearchResult> results,
@@ -336,6 +418,14 @@ class SourceLanguageDetector {
     String query,
   ) async {
     final String wanted = job.language.toLowerCase();
+    // 1. Tag-only evidence.
+    for (final ExtensionSearchResult result in results) {
+      final SourceAutoMatch? tagOnly =
+          _tagOnlyMatch(source, result, request, job, query);
+      if (tagOnly != null) return tagOnly;
+    }
+    // 2. Exact results without usable tag evidence still need their media
+    // loaded so episode dub labels or links can prove the language.
     final List<ExtensionSearchResult> ordered = <ExtensionSearchResult>[
       for (final ExtensionSearchResult result in results)
         if (taggedAudioLanguages(result.name)
@@ -346,7 +436,12 @@ class SourceLanguageDetector {
     final Set<String> tried = <String>{};
     for (final ExtensionSearchResult result in ordered) {
       if (!tried.add(result.url)) continue;
-      if (!request.titleKeys.contains(normalizedTitleKey(result.name))) {
+      if (!sourceResultMatchesTruth(
+        name: result.name,
+        titleKeys: request.titleKeys,
+        year: request.year,
+        isMovie: job.isMovie,
+      )) {
         continue;
       }
       final SourceAutoMatch? match = await _resolver.chooseResult(
@@ -360,6 +455,36 @@ class SourceLanguageDetector {
     return null;
   }
 
+  /// A tag-only match when the result is the exact title, passes the year and
+  /// season guards, and names the chosen language.
+  SourceAutoMatch? _tagOnlyMatch(
+    SourceEntry source,
+    ExtensionSearchResult result,
+    SourceResolveRequest request,
+    _DetectJob job,
+    String query,
+  ) {
+    if (!sourceResultMatchesTruth(
+      name: result.name,
+      titleKeys: request.titleKeys,
+      year: request.year,
+      isMovie: job.isMovie,
+    )) {
+      return null;
+    }
+    final String wanted = job.language.toLowerCase();
+    final Set<String> tagged = taggedAudioLanguages(result.name);
+    if (!tagged.any((String value) => value.toLowerCase() == wanted)) {
+      return null;
+    }
+    return SourceAutoMatch(
+      source: source,
+      provider: library.extensionProvider(source),
+      result: result,
+      query: query,
+    );
+  }
+
   SourceResolveRequest _request(_DetectJob job) {
     return SourceResolveRequest(
       title: job.title.title,
@@ -369,6 +494,11 @@ class SourceLanguageDetector {
           ? job.title.year
           : DateTime.tryParse(job.title.releaseDate)?.year,
     );
+  }
+
+  static bool _isMovie(MediaTitle title) {
+    final String type = title.type.trim().toLowerCase();
+    return type.contains('movie') || type == 'film';
   }
 
   /// True when a source is known to advertise dubs as name tags, so a
@@ -479,7 +609,11 @@ class SourceLanguageDetector {
     required String provider,
     required String data,
   }) {
-    return ExtensionHost.links(provider: provider, data: data);
+    return ExtensionHost.links(
+      provider: provider,
+      data: data,
+      silent: true,
+    );
   }
 
   void dispose() {
@@ -498,21 +632,40 @@ class _DetectJob {
     required this.title,
     required this.language,
     required this.sources,
+    required this.isMovie,
+    required this.visible,
   });
 
   final String key;
   final MediaTitle title;
   final String language;
   final List<SourceEntry> sources;
+
+  /// Season-range results can never prove a movie.
+  final bool isMovie;
+
+  /// Visible posters outrank background catalogue scans in the queue.
+  final bool visible;
   final Completer<void> done = Completer<void>();
 }
 
 /// What one source lookup found, including whether its result list showed any
 /// bracketed audio tags. That flag decides whether a language-qualified search
 /// is worth a second network call.
+///
+/// [searched] separates an honest empty answer (safe to record as a miss) from
+/// [failed], where the source could not be asked at all. A failed lookup must
+/// never start the miss cooldown.
 class _DetectMatch {
-  const _DetectMatch({this.match, this.sawTagged = false});
+  const _DetectMatch({
+    this.match,
+    this.sawTagged = false,
+    this.searched = false,
+    this.failed = false,
+  });
 
   final SourceAutoMatch? match;
   final bool sawTagged;
+  final bool searched;
+  final bool failed;
 }

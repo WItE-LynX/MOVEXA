@@ -38,49 +38,141 @@ class WebkitCookieJar : CookieJar {
 }
 
 /**
- * `cf_clearance` is bound to the User-Agent that solved the challenge. When a
- * request already carries that cookie, realign its UA to the WebView's UA.
+ * `cf_clearance` is bound to the exact User-Agent that solved the challenge.
+ * When a request already carries that cookie, realign its UA to the UA recorded
+ * for that host.
+ *
+ * Zangetsu keeps one persisted UA per host and only rewrites the UA on requests
+ * that actually carry `cf_clearance`; MOVEXA now does the same, with the old
+ * global UA kept as a fallback for data written by earlier builds.
  */
 object CfClearance {
     private const val PREFS = "movexa_cloudstream"
     private const val KEY_UA = "cf_user_agent"
+    private const val KEY_HOST_UA_PREFIX = "cf_user_agent."
+    private const val FRESH_SOLVE_MS = 90_000L
+
+    /** Fallback browser UA used when no solve UA is known yet. */
+    const val defaultUserAgent =
+        "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 " +
+            "(KHTML, like Gecko) Chrome/125.0.0.0 Mobile Safari/537.36"
 
     /**
-     * Greater than zero while provider searches are running. The WebView
-     * challenge solver stays silent during search (it fans out over many
-     * sources); a host solved on play still searches silently via its cookie.
+     * Greater than zero while a background operation (search, detector load or
+     * link session) is running. [CloudflareKiller] returns the challenge
+     * untouched instead of opening a WebView or starting the 30-minute
+     * negative cache. A host solved earlier still works silently via its
+     * cookie.
      */
-    val searchDepth = java.util.concurrent.atomic.AtomicInteger(0)
+    val silentDepth = java.util.concurrent.atomic.AtomicInteger(0)
+
+    /** Compatibility alias for callers written against the search-only name. */
+    val searchDepth: java.util.concurrent.atomic.AtomicInteger
+        get() = silentDepth
+
+    @Volatile
+    var lastSolveAtMs: Long = 0L
+        private set
+
+    private val lastSolveByHost =
+        java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val hostUaCache =
+        java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val visitedAtMs =
+        java.util.concurrent.ConcurrentHashMap<String, Long>()
 
     @Volatile
     private var cached: String? = null
 
+    private fun prefs(): android.content.SharedPreferences? = runCatching {
+        com.lagradost.cloudstream3.CloudStreamApp.getContext()
+            ?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    }.getOrNull()
+
     var userAgent: String?
         get() {
             cached?.let { return it }
-            val restored = runCatching {
-                com.lagradost.cloudstream3.CloudStreamApp.getContext()
-                    ?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                    ?.getString(KEY_UA, null)
-            }.getOrNull()
+            val restored = runCatching { prefs()?.getString(KEY_UA, null) }.getOrNull()
             cached = restored
             return restored
         }
         set(value) {
             cached = value
-            runCatching {
-                com.lagradost.cloudstream3.CloudStreamApp.getContext()
-                    ?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                    ?.edit()?.putString(KEY_UA, value)?.apply()
-            }
+            runCatching { prefs()?.edit()?.putString(KEY_UA, value)?.apply() }
         }
+
+    /** The UA a host's challenge was solved with, or the global fallback. */
+    fun solveUaFor(host: String?): String? {
+        val key = host?.trim()?.lowercase().orEmpty()
+        if (key.isEmpty()) return userAgent
+        hostUaCache[key]?.let { return it }
+        val stored = runCatching {
+            prefs()?.getString(KEY_HOST_UA_PREFIX + key, null)
+        }.getOrNull()
+        if (!stored.isNullOrBlank()) {
+            hostUaCache[key] = stored
+            return stored
+        }
+        return userAgent
+    }
+
+    /**
+     * Persists the UA a challenge was solved with. The global value is updated
+     * too, so plugins that read the old field (and cached data from previous
+     * builds) keep working.
+     */
+    fun rememberSolveUa(host: String?, ua: String?) {
+        val agent = ua?.trim().orEmpty()
+        if (agent.isEmpty()) return
+        userAgent = agent
+        val key = host?.trim()?.lowercase().orEmpty()
+        if (key.isEmpty()) return
+        hostUaCache[key] = agent
+        runCatching {
+            prefs()?.edit()
+                ?.putString(KEY_HOST_UA_PREFIX + key, agent)
+                ?.putString(KEY_UA, agent)
+                ?.apply()
+        }
+    }
+
+    /** Marks a real (foreground or hand-solved) clearance as fresh. */
+    fun markSolved(host: String?) {
+        val now = System.currentTimeMillis()
+        lastSolveAtMs = now
+        val key = host?.trim()?.lowercase().orEmpty()
+        if (key.isNotEmpty()) {
+            lastSolveByHost[key] = now
+            visitedAtMs[key] = android.os.SystemClock.elapsedRealtime()
+        }
+    }
+
+    /** Records a source-browser visit for this host (login/challenge screen). */
+    fun markVisited(host: String?) {
+        val key = host?.trim()?.lowercase().orEmpty()
+        if (key.isNotEmpty()) {
+            visitedAtMs[key] = android.os.SystemClock.elapsedRealtime()
+        }
+    }
+
+    /** True while a hand/foreground solve is too fresh to overwrite. */
+    fun freshClearance(host: String?): Boolean {
+        val key = host?.trim()?.lowercase().orEmpty()
+        val at = if (key.isNotEmpty()) lastSolveByHost[key] else null
+        val stamp = at ?: lastSolveAtMs
+        return stamp > 0L && System.currentTimeMillis() - stamp < FRESH_SOLVE_MS
+    }
 
     val interceptor = Interceptor { chain ->
         val request = chain.request()
-        val agent = userAgent
         val cookie = request.header("Cookie")
-        if (agent != null && cookie != null && cookie.contains("cf_clearance")) {
-            chain.proceed(request.newBuilder().header("User-Agent", agent).build())
+        if (cookie != null && cookie.contains("cf_clearance")) {
+            val agent = solveUaFor(request.url.host) ?: userAgent
+            if (agent != null) {
+                chain.proceed(request.newBuilder().header("User-Agent", agent).build())
+            } else {
+                chain.proceed(request)
+            }
         } else {
             chain.proceed(request)
         }

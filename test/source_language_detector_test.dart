@@ -378,6 +378,7 @@ void main() {
     final SourceCapabilityStore store = library.capabilities;
     final MediaTitle title = _title(id: 'tmdb-movie-9101');
     int linkCalls = 0;
+    int mediaCalls = 0;
 
     final SourceLanguageDetector detector = SourceLanguageDetector(
       library: library,
@@ -398,6 +399,7 @@ void main() {
         required String url,
         String? name,
       }) async {
+        mediaCalls++;
         return _media(dub: null);
       },
       linksLoader: ({
@@ -414,7 +416,9 @@ void main() {
 
     await detector.scan(title, ContentType.movieTv);
 
-    // The tag is source evidence; no link probe is needed.
+    // The tag is source evidence; neither the detail load nor the link probe
+    // is needed for a tag-only proof.
+    expect(mediaCalls, 0);
     expect(linkCalls, 0);
     expect(store.audioForTitle(title.id), contains('hindi'));
     expect(
@@ -638,5 +642,326 @@ void main() {
     expect(searches.length, greaterThan(missSearches));
     expect(searches, contains(secondProvider));
     expect(store.audioForTitle(title.id), contains('hindi'));
+  });
+
+  test('a movie is never proven by an S1-S5 tagged result', () async {
+    final SourceLibrary library = await _library();
+    final SourceCapabilityStore store = library.capabilities;
+    final MediaTitle title = _title(id: 'tmdb-movie-9301');
+    int mediaCalls = 0;
+
+    final SourceLanguageDetector detector = SourceLanguageDetector(
+      library: library,
+      search: ({
+        required String provider,
+        required String query,
+      }) async {
+        return <ExtensionSearchResult>[
+          ExtensionSearchResult(
+            name: 'Source Verified [Hindi] S1-S5',
+            url: 'https://example.com/title-seasons',
+            apiName: provider,
+          ),
+        ];
+      },
+      mediaLoader: ({
+        required String provider,
+        required String url,
+        String? name,
+      }) async {
+        mediaCalls++;
+        return _media(dub: 'Hindi Dub');
+      },
+      linksLoader: ({
+        required String provider,
+        required String data,
+      }) async {
+        return const ExtensionLinks(
+          links: <ExtensionLink>[],
+          subtitles: <ExtensionSubtitle>[],
+        );
+      },
+    );
+
+    await detector.scan(title, ContentType.movieTv);
+
+    // A season range cannot describe a movie, so the result is rejected
+    // before a detail load could invent a HINDI badge.
+    expect(mediaCalls, 0);
+    expect(store.audioForTitle(title.id), isNot(contains('hindi')));
+    expect(
+      posterLanguageBadge(
+        title,
+        ContentType.movieTv,
+        'Hindi',
+        observedAudio: store.audioForTitle(title.id),
+      ),
+      isNot('HINDI'),
+    );
+  });
+
+  test('a result with a different year is rejected', () async {
+    final SourceLibrary library = await _library();
+    final SourceCapabilityStore store = library.capabilities;
+    final MediaTitle title = _title(id: 'tmdb-movie-9302');
+    int mediaCalls = 0;
+
+    final SourceLanguageDetector detector = SourceLanguageDetector(
+      library: library,
+      search: ({
+        required String provider,
+        required String query,
+      }) async {
+        return <ExtensionSearchResult>[
+          ExtensionSearchResult(
+            name: 'Source Verified (2019) [Hindi]',
+            url: 'https://example.com/title-2019',
+            apiName: provider,
+          ),
+        ];
+      },
+      mediaLoader: ({
+        required String provider,
+        required String url,
+        String? name,
+      }) async {
+        mediaCalls++;
+        return _media(dub: 'Hindi Dub');
+      },
+      linksLoader: ({
+        required String provider,
+        required String data,
+      }) async {
+        return const ExtensionLinks(
+          links: <ExtensionLink>[],
+          subtitles: <ExtensionSubtitle>[],
+        );
+      },
+    );
+
+    await detector.scan(title, ContentType.movieTv);
+
+    // The metadata title is 2026; the 2019 remake must not inherit its badge.
+    expect(mediaCalls, 0);
+    expect(store.audioForTitle(title.id), isNot(contains('hindi')));
+  });
+
+  test('a failed search is not cached as a language miss', () async {
+    final SourceLibrary library = await _library();
+    final SourceCapabilityStore store = library.capabilities;
+    final MediaTitle title = _title(id: 'tmdb-movie-9303');
+    int searches = 0;
+    bool offline = true;
+
+    final SourceLanguageDetector detector = SourceLanguageDetector(
+      library: library,
+      search: ({
+        required String provider,
+        required String query,
+      }) async {
+        searches++;
+        if (offline) throw StateError('source offline');
+        return <ExtensionSearchResult>[
+          ExtensionSearchResult(
+            name: 'Source Verified [Hindi]',
+            url: 'https://example.com/title-late',
+            apiName: provider,
+          ),
+        ];
+      },
+      mediaLoader: ({
+        required String provider,
+        required String url,
+        String? name,
+      }) async {
+        return _media(dub: null);
+      },
+      linksLoader: ({
+        required String provider,
+        required String data,
+      }) async {
+        return const ExtensionLinks(
+          links: <ExtensionLink>[],
+          subtitles: <ExtensionSubtitle>[],
+        );
+      },
+    );
+
+    await detector.scan(title, ContentType.movieTv);
+    expect(store.audioForTitle(title.id), isNot(contains('hindi')));
+    final int afterFailure = searches;
+    expect(afterFailure, greaterThan(0));
+
+    // A source error is not a miss: the next poster build must retry instead
+    // of waiting for the 30-minute cooldown.
+    offline = false;
+    await detector.scan(title, ContentType.movieTv);
+    expect(searches, greaterThan(afterFailure));
+    expect(store.audioForTitle(title.id), contains('hindi'));
+  });
+
+  test('a timed-out detail load is not cached as a language miss', () async {
+    final SourceLibrary library = await _library();
+    final SourceCapabilityStore store = library.capabilities;
+    final MediaTitle title = _title(id: 'tmdb-movie-9304');
+    int searches = 0;
+    bool slow = true;
+
+    final SourceLanguageDetector detector = SourceLanguageDetector(
+      library: library,
+      sourceTimeout: const Duration(milliseconds: 20),
+      search: ({
+        required String provider,
+        required String query,
+      }) async {
+        searches++;
+        return <ExtensionSearchResult>[
+          ExtensionSearchResult(
+            name: slow ? 'Source Verified' : 'Source Verified [Hindi]',
+            url: 'https://example.com/title-slow',
+            apiName: provider,
+          ),
+        ];
+      },
+      mediaLoader: ({
+        required String provider,
+        required String url,
+        String? name,
+      }) async {
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+        return _media(dub: null);
+      },
+      linksLoader: ({
+        required String provider,
+        required String data,
+      }) async {
+        return const ExtensionLinks(
+          links: <ExtensionLink>[],
+          subtitles: <ExtensionSubtitle>[],
+        );
+      },
+    );
+
+    await detector.scan(title, ContentType.movieTv);
+    expect(store.audioForTitle(title.id), isNot(contains('hindi')));
+    final int afterTimeout = searches;
+    expect(afterTimeout, greaterThan(0));
+
+    slow = false;
+    await detector.scan(title, ContentType.movieTv);
+    expect(searches, greaterThan(afterTimeout));
+    expect(store.audioForTitle(title.id), contains('hindi'));
+  });
+
+  test('Steins;Gate stays DUB without real Hindi evidence', () async {
+    final SourceLibrary library = await _library();
+    final SourceCapabilityStore store = library.capabilities;
+    final MediaTitle title = MediaTitle(
+      id: 'tmdb-tv-9305',
+      title: 'Steins;Gate',
+      tagline: '2011 · TV',
+      synopsis: '',
+      type: 'TV',
+      year: 2011,
+      rating: 9.1,
+      genres: const <String>['Sci-Fi'],
+      artIndex: 1,
+      originalLanguage: 'Japanese',
+      releaseDate: '2011-04-06',
+    );
+
+    final SourceLanguageDetector detector = SourceLanguageDetector(
+      library: library,
+      search: ({
+        required String provider,
+        required String query,
+      }) async {
+        return <ExtensionSearchResult>[
+          ExtensionSearchResult(
+            name: 'Steins;Gate (Tamil Dub)',
+            url: 'https://example.com/steins-tamil',
+            apiName: provider,
+          ),
+        ];
+      },
+      mediaLoader: ({
+        required String provider,
+        required String url,
+        String? name,
+      }) async {
+        return _media(dub: 'English');
+      },
+      linksLoader: ({
+        required String provider,
+        required String data,
+      }) async {
+        return const ExtensionLinks(
+          links: <ExtensionLink>[],
+          subtitles: <ExtensionSubtitle>[],
+        );
+      },
+    );
+
+    await detector.scan(title, ContentType.anime);
+
+    expect(store.audioForTitle(title.id), isNot(contains('hindi')));
+    expect(
+      posterLanguageBadge(
+        title,
+        ContentType.anime,
+        'Hindi',
+        observedAudio: store.audioForTitle(title.id),
+      ),
+      'DUB',
+    );
+  });
+
+  test('visible posters bypass the background session cap', () async {
+    final SourceLibrary library = await _library();
+    int searches = 0;
+    final SourceLanguageDetector detector = SourceLanguageDetector(
+      library: library,
+      maxTitlesPerSession: 1,
+      maxConcurrent: 1,
+      search: ({
+        required String provider,
+        required String query,
+      }) async {
+        searches++;
+        return const <ExtensionSearchResult>[];
+      },
+      mediaLoader: ({
+        required String provider,
+        required String url,
+        String? name,
+      }) async {
+        return null;
+      },
+      linksLoader: ({
+        required String provider,
+        required String data,
+      }) async {
+        return const ExtensionLinks(
+          links: <ExtensionLink>[],
+          subtitles: <ExtensionSubtitle>[],
+        );
+      },
+    );
+
+    await detector.scan(_title(id: 'tmdb-movie-9402'), ContentType.movieTv);
+    final int afterFirst = searches;
+    expect(afterFirst, greaterThan(0));
+
+    // The session budget is spent; a background scan waits for the next build.
+    await detector.scan(
+      _title(id: 'tmdb-movie-9403'),
+      ContentType.movieTv,
+      visible: false,
+    );
+    expect(searches, afterFirst);
+
+    // The same poster, now visible, must still be served immediately.
+    await detector.scan(_title(id: 'tmdb-movie-9403'), ContentType.movieTv);
+    expect(searches, greaterThan(afterFirst));
   });
 }

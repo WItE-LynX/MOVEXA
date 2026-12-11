@@ -1,11 +1,13 @@
 package com.lynxd.movexa.mihon
 
+import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.webkit.CookieManager
 import eu.kanade.tachiyomi.AppInfo
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor
+import eu.kanade.tachiyomi.network.interceptor.CloudflareUaInterceptor
 import eu.kanade.tachiyomi.network.interceptor.UncaughtExceptionInterceptor
 import eu.kanade.tachiyomi.network.interceptor.UserAgentInterceptor
 import kotlinx.serialization.json.Json
@@ -40,6 +42,9 @@ object MihonRuntime {
     private var appContext: Context? = null
 
     @Volatile
+    private var activityRef: java.lang.ref.WeakReference<Activity>? = null
+
+    @Volatile
     private var injektReady = false
 
     val client: OkHttpClient by lazy {
@@ -50,6 +55,10 @@ object MihonRuntime {
             .addInterceptor(UncaughtExceptionInterceptor())
             .addInterceptor(UserAgentInterceptor())
             .addInterceptor(CloudflareInterceptor())
+            // Runs after the cookie jar attached cf_clearance, so only those
+            // requests get the per-host solving UA (Cloudflare binds the cookie
+            // to it). Non-Cloudflare traffic keeps its own UA.
+            .addNetworkInterceptor(CloudflareUaInterceptor())
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
             .writeTimeout(60, TimeUnit.SECONDS)
@@ -92,6 +101,13 @@ object MihonRuntime {
 
     fun context(): Context =
         appContext ?: throw IllegalStateException("Mihon host is not initialised")
+
+    /** The live activity, used only to host a headless challenge WebView. */
+    fun setActivity(activity: Activity?) {
+        activityRef = activity?.let { java.lang.ref.WeakReference(it) }
+    }
+
+    fun webViewContext(): Context = activityRef?.get() ?: context()
 
     /** Shares cookies with the system WebView so login/challenge flows agree. */
     private object WebViewCookieJar : CookieJar {

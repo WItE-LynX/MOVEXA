@@ -102,6 +102,10 @@ object CloudStreamHost {
 
         @Volatile
         var done = false
+
+        /** True while this session holds one silent-depth slot. */
+        @Volatile
+        var silentHeld = false
     }
 
     /** Live sessions keyed by `provider|data`; oldest is cancelled past the cap. */
@@ -111,7 +115,10 @@ object CloudStreamHost {
             eldest: MutableMap.MutableEntry<String, LinkSession>,
         ): Boolean {
             val over = size > LINK_SESSIONS_MAX
-            if (over) eldest.value.job?.cancel()
+            if (over) {
+                eldest.value.job?.cancel()
+                releaseSilent(eldest.value)
+            }
             return over
         }
     }
@@ -326,7 +333,7 @@ object CloudStreamHost {
             ?: return mapOf("items" to emptyList<Any?>(), "error" to "missing")
         // Keep the WebView challenge solver silent while a search fans out
         // across sources; playback still solves on demand.
-        CfClearance.searchDepth.incrementAndGet()
+        CfClearance.silentDepth.incrementAndGet()
         var lastError: Throwable? = null
         val results = try {
             runBlocking {
@@ -343,7 +350,7 @@ object CloudStreamHost {
                 }
             }
         } finally {
-            CfClearance.searchDepth.decrementAndGet()
+            CfClearance.silentDepth.decrementAndGet()
         }
         return when {
             results != null -> mapOf("items" to results.map { searchMap(it) })
@@ -367,7 +374,26 @@ object CloudStreamHost {
             "score" to result.score?.toString(),
         )
 
-    fun loadMedia(providerName: String, url: String): Map<String, Any?> {
+    /**
+     * Loads a title's details. [silent] is used by poster/tag detection: the
+     * Cloudflare solver must never open a WebView during a background sweep,
+     * and an unsolved host must not start its negative cache either.
+     */
+    fun loadMedia(
+        providerName: String,
+        url: String,
+        silent: Boolean = false,
+    ): Map<String, Any?> {
+        if (!silent) return loadMediaNow(providerName, url)
+        CfClearance.silentDepth.incrementAndGet()
+        return try {
+            loadMediaNow(providerName, url)
+        } finally {
+            CfClearance.silentDepth.decrementAndGet()
+        }
+    }
+
+    private fun loadMediaNow(providerName: String, url: String): Map<String, Any?> {
         val provider = findProvider(providerName)
         val response = runBlocking {
             withTimeoutOrNull(LOAD_TIMEOUT_MS) { provider.load(url) }
@@ -438,7 +464,12 @@ object CloudStreamHost {
      * running in the background and [pollLinks] reads the growing set. Without
      * [fast] it waits for the provider to finish, bounded by [LINK_TIMEOUT_MS].
      */
-    fun links(providerName: String, data: String, fast: Boolean = false): Map<String, Any?> {
+    fun links(
+        providerName: String,
+        data: String,
+        fast: Boolean = false,
+        silent: Boolean = false,
+    ): Map<String, Any?> {
         val provider = findProvider(providerName)
         val key = "$providerName|$data"
         val session = synchronized(linkSessions) {
@@ -447,24 +478,35 @@ object CloudStreamHost {
                 android.os.SystemClock.elapsedRealtime() - existing.startedAt <
                 LINK_SESSION_REUSE_MS
             ) {
+                if (silent) holdSilent(existing)
                 existing
             } else {
                 val fresh = LinkSession()
-                linkSessions.put(key, fresh)?.job?.cancel()
+                linkSessions.put(key, fresh)?.let { old ->
+                    old.job?.cancel()
+                    releaseSilent(old)
+                }
+                if (silent) holdSilent(fresh)
                 fresh.job = linkScope.launch {
-                    withTimeoutOrNull(LINK_SESSION_CAP_MS) {
-                        runCatching {
-                            provider.loadLinks(
-                                data,
-                                false,
-                                { subtitle -> fresh.subtitles.add(subtitle) },
-                                { link -> fresh.links.add(link) },
-                            )
-                        }.onFailure {
-                            Log.w(TAG, "loadLinks failed for $providerName", it)
+                    try {
+                        withTimeoutOrNull(LINK_SESSION_CAP_MS) {
+                            runCatching {
+                                provider.loadLinks(
+                                    data,
+                                    false,
+                                    { subtitle -> fresh.subtitles.add(subtitle) },
+                                    { link -> fresh.links.add(link) },
+                                )
+                            }.onFailure {
+                                Log.w(TAG, "loadLinks failed for $providerName", it)
+                            }
                         }
+                    } finally {
+                        fresh.done = true
+                        // The silent slot lives for the whole resolve, not just
+                        // the first fast() call that started it.
+                        synchronized(linkSessions) { releaseSilent(fresh) }
                     }
-                    fresh.done = true
                 }
                 fresh
             }
@@ -504,10 +546,24 @@ object CloudStreamHost {
     /** Stops a resolve the viewer walked away from. Idempotent. */
     fun cancelLinks(providerName: String, data: String) {
         val session = synchronized(linkSessions) {
-            linkSessions.remove("$providerName|$data")
+            linkSessions.remove("$providerName|$data")?.also { releaseSilent(it) }
         }
         session?.job?.cancel()
         if (session != null) session.done = true
+    }
+
+    /** Caller must hold the [linkSessions] monitor. Idempotent. */
+    private fun holdSilent(session: LinkSession) {
+        if (session.silentHeld) return
+        session.silentHeld = true
+        CfClearance.silentDepth.incrementAndGet()
+    }
+
+    /** Caller must hold the [linkSessions] monitor. Idempotent. */
+    private fun releaseSilent(session: LinkSession) {
+        if (!session.silentHeld) return
+        session.silentHeld = false
+        CfClearance.silentDepth.decrementAndGet()
     }
 
     /** Serialises a session's links + subtitles; shared by links() and pollLinks(). */
@@ -533,19 +589,26 @@ object CloudStreamHost {
         url: String,
         headers: Map<String, String>,
     ): CloudStreamHlsFilter.MasterInfo? = runCatching {
-        val builder = okhttp3.Headers.Builder()
-        headers.forEach { (name, value) -> builder.add(name, value) }
-        val request = okhttp3.Request.Builder()
-            .url(url)
-            .headers(builder.build())
-            .build()
-        val client = com.lagradost.cloudstream3.app.baseClient.newBuilder()
-            .callTimeout(5, java.util.concurrent.TimeUnit.SECONDS)
-            .build()
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) return@runCatching null
-            val body = response.body?.string() ?: return@runCatching null
-            CloudStreamHlsFilter.parseMaster(body, response.request.url.toString())
+        // A probe is never worth a challenge popup; keep it silent even when
+        // it runs just after a session released its silent slot.
+        CfClearance.silentDepth.incrementAndGet()
+        try {
+            val builder = okhttp3.Headers.Builder()
+            headers.forEach { (name, value) -> builder.add(name, value) }
+            val request = okhttp3.Request.Builder()
+                .url(url)
+                .headers(builder.build())
+                .build()
+            val client = com.lagradost.cloudstream3.app.baseClient.newBuilder()
+                .callTimeout(5, java.util.concurrent.TimeUnit.SECONDS)
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@runCatching null
+                val body = response.body?.string() ?: return@runCatching null
+                CloudStreamHlsFilter.parseMaster(body, response.request.url.toString())
+            }
+        } finally {
+            CfClearance.silentDepth.decrementAndGet()
         }
     }.getOrNull()
 
@@ -745,8 +808,9 @@ object CloudStreamHost {
         }
 
         if (!has("User-Agent")) {
+            val host = runCatching { java.net.URI(url).host }.getOrNull()
             output["User-Agent"] = if (hasClearance) {
-                CfClearance.userAgent ?: DEFAULT_BROWSER_UA
+                CfClearance.solveUaFor(host) ?: DEFAULT_BROWSER_UA
             } else {
                 DEFAULT_BROWSER_UA
             }

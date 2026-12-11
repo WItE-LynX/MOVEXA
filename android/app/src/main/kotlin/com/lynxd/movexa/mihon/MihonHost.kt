@@ -260,6 +260,17 @@ object MihonHost {
 
     @Synchronized
     fun search(provider: String, query: String): List<Map<String, Any?>> {
+        // Searches fan out across every source; never let one challenge open
+        // the hidden solver or start a negative cache.
+        MihonCloudflare.silentDepth.incrementAndGet()
+        return try {
+            searchNow(provider, query)
+        } finally {
+            MihonCloudflare.silentDepth.decrementAndGet()
+        }
+    }
+
+    private fun searchNow(provider: String, query: String): List<Map<String, Any?>> {
         val extension = extensionFor(provider)
         val filters = runCatching { extension.source.getFilterList() }
             .getOrDefault(FilterList(emptyList<Filter<*>>()))
@@ -290,6 +301,21 @@ object MihonHost {
      */
     @Synchronized
     fun loadMedia(
+        provider: String,
+        url: String,
+        title: String?,
+        silent: Boolean = false,
+    ): Map<String, Any?> {
+        if (!silent) return loadMediaNow(provider, url, title)
+        MihonCloudflare.silentDepth.incrementAndGet()
+        return try {
+            loadMediaNow(provider, url, title)
+        } finally {
+            MihonCloudflare.silentDepth.decrementAndGet()
+        }
+    }
+
+    private fun loadMediaNow(
         provider: String,
         url: String,
         title: String?,
@@ -344,6 +370,17 @@ object MihonHost {
     /** Returns reader pages for one chapter (the `data` value above). */
     @Synchronized
     fun pages(provider: String, data: String): List<Map<String, Any?>> {
+        // Page resolution runs while the reader opens; keep it silent and let
+        // the visible Solve chip handle a blocked host.
+        MihonCloudflare.silentDepth.incrementAndGet()
+        return try {
+            pagesNow(provider, data)
+        } finally {
+            MihonCloudflare.silentDepth.decrementAndGet()
+        }
+    }
+
+    private fun pagesNow(provider: String, data: String): List<Map<String, Any?>> {
         val extension = extensionFor(provider)
         val chapter = chapterCache[cacheKey(extension.packageName, data)] ?: run {
             SChapter.create().apply {

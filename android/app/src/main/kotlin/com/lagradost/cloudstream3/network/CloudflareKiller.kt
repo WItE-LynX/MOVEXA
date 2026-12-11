@@ -51,7 +51,10 @@ class CloudflareKiller : Interceptor {
      */
     fun getCookieHeaders(url: String): okhttp3.Headers {
         val builder = okhttp3.Headers.Builder()
-        CfClearance.userAgent?.let { builder.add("User-Agent", it) }
+        val host = runCatching { android.net.Uri.parse(url).host }.getOrNull()
+        (CfClearance.solveUaFor(host) ?: CfClearance.userAgent)?.let {
+            builder.add("User-Agent", it)
+        }
         runCatching { CookieManager.getInstance().getCookie(url) }
             .getOrNull()
             ?.takeIf { it.isNotBlank() }
@@ -65,40 +68,65 @@ class CloudflareKiller : Interceptor {
         val response = chain.proceed(applySaved(request, host))
         if (!isCloudflareChallenge(response)) return response
 
-        // During a provider search we never pop the solver, exactly like
-        // CloudStream. A cached clearance was already applied above, so a host
-        // solved earlier still searches silently.
-        if (CfClearance.searchDepth.get() > 0) return response
+        // Background work (search, detector load, link session) never pops the
+        // solver and never starts the 30-minute negative cache. A clearance
+        // solved earlier was already applied by the shared cookie jar, so a
+        // host solved once still works silently. This mirrors Zangetsu's
+        // `searchDepth` contract, widened to every silent operation.
+        if (CfClearance.silentDepth.get() > 0) return response
 
         val finalUrl = response.request.url
         val finalHost = finalUrl.host
+
+        // A hand-solved clearance is fresh for 90 seconds. Retry with it once
+        // instead of re-solving; never delete or overwrite it.
+        if (CfClearance.freshClearance(finalHost)) {
+            val freshCookie = webViewCookie(finalUrl.toString())
+            if (!freshCookie.isNullOrBlank() && freshCookie.contains("cf_clearance")) {
+                response.close()
+                return chain.proceed(retryWith(request, finalUrl.toString(), freshCookie, finalHost))
+            }
+        }
+
         synchronized(locks.getOrPut(finalHost) { Any() }) {
             if (!cookieByHost.containsKey(finalHost)) {
                 val until = failedUntil[finalHost]
                 if (until != null && System.currentTimeMillis() < until) return response
-                val solved = CfWebViewSolver.solve(finalUrl.toString())
+                val solved = CfWebViewSolver.solve(
+                    finalUrl.toString(),
+                    CfClearance.solveUaFor(finalHost) ?: request.header("User-Agent"),
+                )
                 if (solved == null) {
+                    // Only a real foreground solve failure starts the backoff.
                     failedUntil[finalHost] = System.currentTimeMillis() + 30 * 60 * 1000L
                     return response
                 }
                 failedUntil.remove(finalHost)
                 cookieByHost[finalHost] = solved.cookie
-                CfClearance.userAgent = solved.userAgent
+                CfClearance.rememberSolveUa(finalHost, solved.userAgent)
+                CfClearance.markSolved(finalHost)
             }
         }
         response.close()
-        val cookie = cookieByHost[finalHost]
-        val retried = request.newBuilder()
-            .url(finalUrl)
-            .apply {
-                if (cookie != null) {
-                    val existing = request.header("Cookie")
-                    header("Cookie", if (existing.isNullOrBlank()) cookie else "$existing; $cookie")
-                }
-                CfClearance.userAgent?.let { header("User-Agent", it) }
-            }
-            .build()
-        return chain.proceed(retried)
+        val cookie = cookieByHost[finalHost] ?: webViewCookie(finalUrl.toString())
+        return chain.proceed(retryWith(request, finalUrl.toString(), cookie, finalHost))
+    }
+
+    private fun retryWith(
+        request: Request,
+        url: String,
+        cookie: String?,
+        host: String,
+    ): Request {
+        val builder = request.newBuilder().url(url)
+        if (!cookie.isNullOrBlank()) {
+            val existing = request.header("Cookie")
+            builder.header("Cookie", if (existing.isNullOrBlank()) cookie else "$existing; $cookie")
+        }
+        (CfClearance.solveUaFor(host) ?: CfClearance.userAgent)?.let {
+            builder.header("User-Agent", it)
+        }
+        return builder.build()
     }
 
     private fun applySaved(request: Request, host: String): Request {
@@ -106,9 +134,15 @@ class CloudflareKiller : Interceptor {
         val builder = request.newBuilder()
         val existing = request.header("Cookie")
         builder.header("Cookie", if (existing.isNullOrBlank()) cookie else "$existing; $cookie")
-        CfClearance.userAgent?.let { builder.header("User-Agent", it) }
+        (CfClearance.solveUaFor(host) ?: CfClearance.userAgent)?.let {
+            builder.header("User-Agent", it)
+        }
         return builder.build()
     }
+
+    private fun webViewCookie(url: String): String? = runCatching {
+        CookieManager.getInstance().getCookie(url)
+    }.getOrNull()
 
     private fun isCloudflareChallenge(response: Response): Boolean {
         val server = response.header("Server").orEmpty().lowercase()
@@ -156,7 +190,7 @@ object CfWebViewSolver {
 
     data class Result(val cookie: String, val userAgent: String)
 
-    fun solve(url: String): Result? {
+    fun solve(url: String, preferredUserAgent: String? = null): Result? {
         val activity = com.lagradost.cloudstream3.CommonActivity.getActivity()
             ?: (CloudStreamApp.getContext() as? Activity)
         if (activity == null) {
@@ -174,7 +208,7 @@ object CfWebViewSolver {
             }
         }
         return try {
-            val result = solveNow(activity, url)
+            val result = solveNow(activity, url, preferredUserAgent)
             mine.complete(result)
             result
         } finally {
@@ -185,7 +219,11 @@ object CfWebViewSolver {
     private val inFlight = ConcurrentHashMap<String, java.util.concurrent.CompletableFuture<Result?>>()
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun solveNow(activity: Activity, url: String): Result? {
+    private fun solveNow(
+        activity: Activity,
+        url: String,
+        preferredUserAgent: String?,
+    ): Result? {
         val latch = CountDownLatch(1)
         val result = AtomicReference<Result?>(null)
         val webViewRef = AtomicReference<WebView?>()
@@ -204,7 +242,9 @@ object CfWebViewSolver {
                 runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull(),
             ).firstOrNull { it.contains("cf_clearance") } ?: return
             val userAgent = webView.settings.userAgentString ?: ""
-            if (userAgent.isNotEmpty()) CfClearance.userAgent = userAgent
+            if (userAgent.isNotEmpty()) {
+                CfClearance.rememberSolveUa(safeHost(url), userAgent)
+            }
             if (result.compareAndSet(null, Result(cookie, userAgent))) latch.countDown()
         }
 
@@ -235,9 +275,16 @@ object CfWebViewSolver {
                 webView.settings.domStorageEnabled = true
                 webView.settings.databaseEnabled = true
                 webView.settings.mediaPlaybackRequiresUserGesture = false
-                webView.settings.userAgentString = webView.settings.userAgentString
-                    .replace("; wv", "")
-                    .replace(Regex("Version/\\d+\\.\\d+ "), "")
+                // Solve under the same UA the challenged request sent, exactly
+                // like Zangetsu's per-host `solveUaFor` model. Cloudflare binds
+                // cf_clearance to this string.
+                val solveUa = preferredUserAgent
+                    ?.trim()
+                    ?.takeIf { it.isNotEmpty() }
+                    ?: webView.settings.userAgentString
+                        .replace("; wv", "")
+                        .replace(Regex("Version/\\d+\\.\\d+ "), "")
+                webView.settings.userAgentString = solveUa
                 CookieManager.getInstance().setAcceptCookie(true)
                 CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
                 webView.webViewClient = object : WebViewClient() {

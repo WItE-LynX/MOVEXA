@@ -43,15 +43,21 @@ class SourceHost {
     required String provider,
     required String url,
     String? name,
+    bool silent = false,
   }) {
     if (isMihonProvider(provider)) {
       return MihonHost.loadMedia(
         provider: provider,
         url: url,
         name: name,
+        silent: silent,
       );
     }
-    return ExtensionHost.loadMedia(provider: provider, url: url);
+    return ExtensionHost.loadMedia(
+      provider: provider,
+      url: url,
+      silent: silent,
+    );
   }
 
   static Future<List<SourcePage>> pages({
@@ -100,11 +106,13 @@ class SourceHost {
     required String url,
     required String title,
     String? provider,
+    bool stayOpen = false,
   }) {
     return ExtensionHost.openWebView(
       url: url,
       title: title,
       provider: provider,
+      stayOpen: stayOpen,
     );
   }
 

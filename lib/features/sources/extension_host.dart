@@ -69,11 +69,13 @@ class ExtensionHost {
   static Future<ExtensionMedia?> loadMedia({
     required String provider,
     required String url,
+    bool silent = false,
   }) async {
     _ensureSupported();
     final Object? reply = await _channel.invokeMethod<Object?>('loadMedia', {
       'provider': provider,
       'url': url,
+      'silent': silent,
     });
     final Map<String, Object?>? map = _map(reply);
     return map == null ? null : ExtensionMedia.fromMap(map);
@@ -83,12 +85,14 @@ class ExtensionHost {
     required String provider,
     required String data,
     bool fast = false,
+    bool silent = false,
   }) async {
     _ensureSupported();
     final Object? reply = await _channel.invokeMethod<Object?>('links', {
       'provider': provider,
       'data': data,
       'fast': fast,
+      'silent': silent,
     });
     return ExtensionLinks.fromMap(_map(reply) ?? const <String, Object?>{});
   }
@@ -147,11 +151,17 @@ class ExtensionHost {
     required String url,
     required String title,
     String? provider,
+    bool stayOpen = false,
   }) async {
     _ensureSupported();
     final Object? reply = await _channel.invokeMethod<Object?>(
       'openWebView',
-      <String, Object?>{'url': url, 'title': title, 'provider': provider},
+      <String, Object?>{
+        'url': url,
+        'title': title,
+        'provider': provider,
+        'stayOpen': stayOpen,
+      },
     );
     return reply == true;
   }

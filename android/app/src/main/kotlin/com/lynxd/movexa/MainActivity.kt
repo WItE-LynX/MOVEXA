@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioManager
+import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
@@ -18,7 +19,9 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.lagradost.cloudstream3.CommonActivity
+import com.lynxd.movexa.extensions.CfClearance
 import com.lynxd.movexa.extensions.CloudStreamHost
+import com.lynxd.movexa.mihon.MihonCloudflare
 import com.lynxd.movexa.extensions.CloudStreamSettingsActivity
 import com.lynxd.movexa.mihon.MihonHost
 import com.lynxd.movexa.mihon.MihonRuntime
@@ -345,10 +348,14 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
                         return@setMethodCallHandler
                     }
                     val provider = call.argument<String>("provider")
+                    val host = runCatching { Uri.parse(url).host }.getOrNull()
+                    // Cloudflare binds cf_clearance to the exact UA that solved
+                    // it. Use the per-host UA the extension already sent; never
+                    // fall back to a generic WebView UA when one is known.
                     val userAgent = if (provider?.startsWith("mihon:") == true) {
-                        MihonRuntime.USER_AGENT
+                        MihonCloudflare.solveUaFor(host) ?: MihonRuntime.USER_AGENT
                     } else {
-                        null
+                        CfClearance.solveUaFor(host) ?: CfClearance.defaultUserAgent
                     }
                     val title = call.argument<String>("title") ?: "Source"
                     if (pendingWebViewResult != null) {
@@ -369,6 +376,8 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
                                     url,
                                     title,
                                     userAgent,
+                                    provider = provider,
+                                    stayOpen = call.argument<Boolean>("stayOpen") == true,
                                 ),
                                 WEB_VIEW_REQUEST,
                             )
@@ -397,7 +406,10 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
                         result.error("bad_arguments", "Missing provider or title URL", null)
                         return@setMethodCallHandler
                     }
-                    runExtension(result) { CloudStreamHost.loadMedia(provider, url) }
+                    val silent = call.argument<Boolean>("silent") == true
+                    runExtension(result) {
+                        CloudStreamHost.loadMedia(provider, url, silent)
+                    }
                 }
                 "links" -> {
                     val provider = call.argument<String>("provider")
@@ -407,8 +419,9 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
                         return@setMethodCallHandler
                     }
                     val fast = call.argument<Boolean>("fast") == true
+                    val silent = call.argument<Boolean>("silent") == true
                     runExtension(result) {
-                        CloudStreamHost.links(provider, data, fast)
+                        CloudStreamHost.links(provider, data, fast, silent)
                     }
                 }
                 "pollLinks" -> {
@@ -492,6 +505,7 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
                             provider,
                             url,
                             call.argument<String>("name"),
+                            call.argument<Boolean>("silent") == true,
                         )
                     }
                 }
@@ -656,15 +670,18 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
         super.onResume()
         CommonActivity.setActivityInstance(this)
         CloudStreamHost.setActivity(this)
+        MihonRuntime.setActivity(this)
     }
 
     override fun onPause() {
+        MihonRuntime.setActivity(null)
         CloudStreamHost.setActivity(null)
         CommonActivity.setActivityInstance(null)
         super.onPause()
     }
 
     override fun onDestroy() {
+        MihonRuntime.setActivity(null)
         CloudStreamHost.setActivity(null)
         if (CommonActivity.getActivity() === this) {
             CommonActivity.setActivityInstance(null)

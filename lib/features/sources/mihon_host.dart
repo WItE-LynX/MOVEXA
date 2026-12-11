@@ -61,12 +61,14 @@ class MihonHost {
     required String provider,
     required String url,
     String? name,
+    bool silent = false,
   }) async {
     _ensureSupported();
     final Object? reply = await _channel.invokeMethod<Object?>('loadMedia', {
       'provider': provider,
       'url': url,
       'name': name,
+      'silent': silent,
     });
     final Map<String, Object?>? map = _map(reply);
     return map == null ? null : ExtensionMedia.fromMap(map);

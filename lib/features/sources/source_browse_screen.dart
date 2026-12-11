@@ -199,6 +199,9 @@ class _SourceBrowseScreenState extends State<SourceBrowseScreen> {
       url: url,
       title: 'Open source site',
       provider: _provider,
+      // The source browser doubles as the sign-in screen; let the viewer
+      // close it. Only the explicit Solve Cloudflare action auto-closes.
+      stayOpen: true,
     );
   }
 
