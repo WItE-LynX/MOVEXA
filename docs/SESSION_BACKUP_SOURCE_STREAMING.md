@@ -1386,3 +1386,137 @@ and download flow were studied and re-implemented for MOVEXA.
   only, **not pushed**; Batch B not started. Phone capture cleanup stays pending
   until `RZ8N824RNGF` reconnects.
 
+
+## 11 Dec 2026 — Cloudflare parity + fast tag-only HINDI badges (planned)
+
+**Goal:** every title with a real Hindi (or other chosen-language) dub shows a
+truthful poster badge quickly across all installed MovieBox/Phisher sources.
+Repeated Cloudflare prompts must stop: port Zangetsu's cookie + exact-UA reuse
+model, make every background scan silent, and treat an exact-title result that
+already carries `[Hindi]` as immediate audio evidence — no `loadMedia`, no link
+probe.
+
+**Owner decisions (locked, do not re-litigate):**
+
+- A source result name carrying `[Hindi]` / `[Tamil]` / etc. is real audio
+  evidence.
+- Tag-only evidence is enough. No `loadMedia` and no link probe when the exact
+  normalised title match carries the chosen-language tag.
+- Metadata titles are never translated, renamed or suffixed. Badges only.
+- TMDB/AniList stay the metadata providers. MovieBox and every installed
+  Phisher source are audio evidence only.
+- A badge needs an explicit metadata dub list or a real source observation.
+  `originalLanguage` alone never creates a badge.
+- Truth guards: exact normalised title key; year guard when both sides know it;
+  season-range guard (`S1-S5` only covers those seasons, never a movie); reject
+  unrelated results.
+- `Steins;Gate` must stay DUB until a source really proves Hindi.
+
+**Zangetsu findings (already researched, `D:\MOVEXA\zangetsu_src`, MPL-2.0):**
+
+- `CloudflareKiller.kt`: the hidden `CfWebViewSolver.solve()` is owner-disabled
+  since 3 Oct 2026 — Zangetsu does not auto-pop a verifying WebView. Its
+  `CfClearance.searchDepth` keeps the solver silent during search; a shared
+  30-minute per-host `failedUntil` negative cache and per-host locks stop a
+  failed host re-popping. `getCookieHeaders(url)` is kept for plugins.
+- `CfClearance.kt`: `cf_clearance` is bound to the exact solving UA. The UA is
+  persisted in SharedPreferences and a network interceptor rewrites the UA only
+  on requests already carrying `cf_clearance`.
+- `NetworkHelper.kt`: the device WebView UA (with `; wv` stripped) is the app
+  default; per-host `solveUaFor(host)` / `rememberSolveUa(host, ua)` plus a
+  global `challengeUserAgent` fallback; `lastSolveAtMs` marks a fresh manual
+  solve; the wire-level interceptor pins the solve UA when clearance is present.
+- `SourceWebViewActivity.kt`: one visible solve screen loaded with the UA of the
+  challenged request, auto-closes when `cf_clearance` appears, flushes cookies,
+  records per-host `WebViewVisits`; login mode stays open.
+- `CloudflareInterceptor.kt` (Mihon): 12 s headless try, then throws
+  `CloudflareRequiredException(url)` for the UI; a 90 s fresh hand-solve grace
+  keeps the cookie across the next reload.
+- `PluginHost.kt`: `cfChallengeInterceptor` flags 403/503 challenges and search
+  wraps `searchDepth`. `NovelHttp.kt` + `WebkitCookieJar.kt`: a fresh WebView
+  cookie wins over a stale stored one, per host.
+
+**MOVEXA gaps observed:**
+
+1. `CloudStreamHost.searchWithStatus` is silent, but detector `loadMedia` and
+   `links` run outside `CfClearance.searchDepth`. A scan can pop the solver, or
+   fail with no foreground activity and then negative-cache the host for
+   30 minutes, breaking later playback too.
+2. `MainActivity.openWebView` passes `userAgent = null` for CloudStream. The
+   visible solve uses the WebView default UA, not the UA the extension sends, so
+   the resulting `cf_clearance` is rejected on retry.
+3. `CfClearance.userAgent` is one global value; one host's solve can mismatch
+   another host's request.
+4. `SourceWebViewActivity` neither publishes the solved UA nor auto-closes when
+   `cf_clearance` appears.
+5. `MihonRuntime` wires a no-op `CloudflareInterceptor` placeholder; CF-gated
+   Mihon sources never solve.
+6. `SourceLanguageDetector._match` calls `chooseResult()` (which loads media)
+   before checking tag evidence. A tag hit is lost if the detail load fails.
+7. `SourceAutoResolver.searchSource` swallows errors into an empty list; the
+   detector records that as a miss and starts the 30-minute cooldown.
+8. The detector queue is FIFO with a 600-title session cap and no visible-poster
+   priority.
+
+**Phase 0 — Cloudflare foundation (Zangetsu parity):**
+
+- `CloudStreamNetwork.kt`: per-host UA store (`solveUaFor`, `rememberSolveUa`),
+  persisted with a global fallback; `lastSolveAtMs`; general `silentDepth`
+  (search depth aliases it); network-level UA interceptor reads the per-host UA.
+- `CloudflareKiller.kt`: silent depth returns the challenge untouched — never
+  opens the solver, never sets `failedUntil`; 30-minute backoff only after a
+  real foreground solve failure; keep per-host lock and `getCookieHeaders`; a
+  fresh hand-solved cookie (90 s) is retried, never deleted/overwritten.
+- `SourceWebViewActivity.kt`: always use the exact challenged UA
+  (`solveUaFor(host) ?: CfClearance.defaultUserAgent`), auto-close when
+  `cf_clearance` appears unless stay-open login mode, publish the actual WebView
+  UA per host, flush cookies, record the per-host visit.
+- `MainActivity.openWebView`: CloudStream passes the per-host UA, Mihon passes
+  the device/extension UA; add a stay-open flag.
+- `MihonRuntime.kt` / `Interceptors.kt`: real 12 s headless
+  `CloudflareInterceptor`, cookie jar, per-host UA, 90 s grace,
+  `CloudflareRequiredException(url)` on failure.
+- `CloudStreamHost.kt`: `silent` on `loadMedia` and `links`; hold the depth for
+  the full link-session lifetime; keep search silent.
+- Dart `extension_host.dart`, `source_host.dart`, `mihon_host.dart`: `silent`
+  plumbing, detector passes true.
+- Optional non-blocking "Solve Cloudflare" chip on the affected source row; no
+  full-screen auto popup.
+
+**Phase 1 — Fast tag-only detector:**
+
+- Check exact title-key results for the chosen-language tag before any
+  `chooseResult`/`loadMedia`; record `recordTitleAudio` for both the title id
+  and display name immediately; `useMatch` accepts tag-only evidence; load/probe
+  only untagged matches.
+- `source_auto_resolve.dart`: expose search outcome (error/timeout vs honest
+  empty); add a tag-only path that needs no media.
+- Never write a miss record for an errored/timed-out/Cloudflare search; keep
+  the miss cooldown for honest empty results. Visible poster scans bypass the
+  background session cap and are requeued on the next poster build.
+- Priority: visible posters high, background catalogue low; keep max 5
+  concurrent titles, 45 s per source, 6 link probes, 24 sources.
+- Canonical key: strip tags/season ranges/quality, then compare title + year +
+  season, so `[Hindi] S1-S5` cannot prove a movie or the wrong season.
+- Tests: tag-only proves HINDI with zero media loads; error/timeout writes no
+  miss; season/year guards reject false positives.
+
+**Phase 2 — MovieBox Hindi catalogue index (after device pass):** inspect the
+installed MovieBox `.cs3` (`MainAPI.getMainPage`, `search(query, page)` and any
+language/category filter); harvest a Hindi/language category or paginate seed
+queries; add native `searchPage` / `homePage`; persist
+`canonical title + season/year -> languages, source, evidence, observedAt`;
+badge reads the local index for instant HINDI and the per-poster detector only
+fills gaps; warm MovieBox first, silent, low priority, persistent.
+
+**Current state:** 625 tests passed at the last checkpoint; profile APK
+195,238,271 B, SHA-256
+`1FB29EEFC1D85671EA0A98FCD6F4E29195A3E3CDE81B0FBF6E5FB2A93569A049`.
+The phone `RZ8N824RNGF` was offline at handoff (ADB reconnected while starting
+this session); `/sdcard/MOVEXA_TEST` cleanup is still pending. Recent commits
+`fa135c2`, `7d2c495`, `5d55835`, `5a80ce5` are local only, not pushed. Batch B
+has not started.
+
+**Next move:** implement Phase 0 + Phase 1, run analyzer/tests, rebuild and
+device-verify now that ADB is back, then commit locally. Do not push; do not
+start Batch B; never read or print `env/dev.json`.
