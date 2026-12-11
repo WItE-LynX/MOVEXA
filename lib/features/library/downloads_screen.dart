@@ -13,8 +13,9 @@ import '../downloads/download_service.dart';
 
 /// S07 - Downloads.
 ///
-/// Real HTTP downloads grouped by content type and then by title, so a season
-/// reads like one folder with a poster and its downloaded episodes inside.
+/// Real HTTP downloads grouped by content type and then by title. The list is
+/// made of title folders; opening one shows the large hero poster and every
+/// downloaded episode/chapter inside, matching the title detail page.
 class DownloadsScreen extends StatefulWidget {
   const DownloadsScreen({super.key, this.initialType});
 
@@ -38,22 +39,20 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
     unawaited(DownloadService.instance.load());
   }
 
-  Future<void> _remove(DownloadTask item) async {
-    final bool confirmed = await showAppDialog(
-      context,
-      title: 'Remove download?',
-      message: 'The saved file and its entry are removed. This does not '
-          'affect My List.',
-      confirmLabel: 'Remove',
-      destructive: true,
-    );
-    if (!confirmed || !mounted) return;
-    await DownloadService.instance.remove(item);
-  }
-
   void _open(DownloadTask item) {
     unawaited(openDownloadedEpisode(context, item));
   }
+
+  void _openFolder(ContentType type, String title) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => DownloadFolderScreen(type: type, title: title),
+      ),
+    );
+  }
+
+  Future<void> _remove(DownloadTask item) =>
+      _confirmRemoveDownload(context, item);
 
   @override
   Widget build(BuildContext context) {
@@ -130,6 +129,7 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
                           .toList(growable: false),
                       onOpen: _open,
                       onRemove: _remove,
+                      onOpenFolder: _openFolder,
                     ),
                   ),
               const SliverToBoxAdapter(
@@ -143,18 +143,36 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
   }
 }
 
+Future<void> _confirmRemoveDownload(
+  BuildContext context,
+  DownloadTask item,
+) async {
+  final bool confirmed = await showAppDialog(
+    context,
+    title: 'Remove download?',
+    message: 'The saved file and its entry are removed. This does not '
+        'affect My List.',
+    confirmLabel: 'Remove',
+    destructive: true,
+  );
+  if (!confirmed) return;
+  await DownloadService.instance.remove(item);
+}
+
 class _TypeSection extends StatelessWidget {
   const _TypeSection({
     required this.type,
     required this.tasks,
     required this.onOpen,
     required this.onRemove,
+    required this.onOpenFolder,
   });
 
   final ContentType type;
   final List<DownloadTask> tasks;
   final ValueChanged<DownloadTask> onOpen;
   final ValueChanged<DownloadTask> onRemove;
+  final void Function(ContentType type, String title) onOpenFolder;
 
   @override
   Widget build(BuildContext context) {
@@ -218,8 +236,7 @@ class _TypeSection extends StatelessWidget {
                 ),
                 type: type,
                 folder: folder,
-                onOpen: onOpen,
-                onRemove: onRemove,
+                onOpenFolder: () => onOpenFolder(type, folder.title),
               ),
         ],
       ),
@@ -260,127 +277,435 @@ class _TitleFolder {
       .where((DownloadTask task) => task.status == DownloadStatus.completed)
       .length;
 
+  int get active => tasks
+      .where((DownloadTask task) =>
+          task.status == DownloadStatus.downloading ||
+          task.status == DownloadStatus.queued)
+      .length;
+
   int get bytes => tasks.fold<int>(
         0,
         (int sum, DownloadTask task) =>
             sum +
             (task.status == DownloadStatus.completed ? task.receivedBytes : 0),
       );
+
+  double get progress {
+    if (tasks.isEmpty) return 0;
+    return tasks.fold<double>(
+          0,
+          (double sum, DownloadTask task) => sum + task.progress,
+        ) /
+        tasks.length;
+  }
 }
 
+/// The compact folder row on the Downloads list. The poster and the title are
+/// one tap target: both enter the title folder.
 class _TitleFolderCard extends StatelessWidget {
   const _TitleFolderCard({
     super.key,
     required this.type,
     required this.folder,
-    required this.onOpen,
-    required this.onRemove,
+    required this.onOpenFolder,
   });
 
   final ContentType type;
   final _TitleFolder folder;
-  final ValueChanged<DownloadTask> onOpen;
-  final ValueChanged<DownloadTask> onRemove;
+  final VoidCallback onOpenFolder;
 
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
     final String? poster = folder.posterUrl;
-    return Container(
-      margin: const EdgeInsets.only(bottom: AppSpacing.x3),
-      decoration: BoxDecoration(
-        color: palette.surface,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(color: palette.divider),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        children: <Widget>[
-          Padding(
-            padding: const EdgeInsets.all(AppSpacing.x3),
-            child: Row(
-              children: <Widget>[
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(AppRadius.small),
-                  child: SizedBox(
-                    width: 48,
-                    height: 66,
-                    child: poster == null
-                        ? Container(
-                            color: palette.surface2,
-                            child: Icon(
-                              type.icon,
-                              color: palette.textTertiary,
+    final bool downloading = folder.active > 0;
+    final String subtitle = downloading
+        ? 'Downloading ${folder.active} · '
+            '${(folder.progress * 100).round()}%'
+        : '${folder.completed}/${folder.tasks.length} '
+            '${type.unitPlural.toLowerCase()} · '
+            '${DownloadTask.bytes(folder.bytes)}';
+    return Semantics(
+      button: true,
+      label: 'Open ${folder.title} downloads',
+      child: Container(
+        margin: const EdgeInsets.only(bottom: AppSpacing.x3),
+        decoration: BoxDecoration(
+          color: palette.surface,
+          borderRadius: BorderRadius.circular(AppRadius.card),
+          border: Border.all(color: palette.divider),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Material(
+          color: AppColors.transparent,
+          child: InkWell(
+            onTap: onOpenFolder,
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.x3),
+              child: Row(
+                children: <Widget>[
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(AppRadius.small),
+                    child: SizedBox(
+                      key: ValueKey<String>(
+                        'download-folder-poster-${type.name}-${folder.title}',
+                      ),
+                      width: 58,
+                      height: 80,
+                      child: poster == null || poster.trim().isEmpty
+                          ? _PosterFallback(type: type, title: folder.title)
+                          : Image.network(
+                              poster,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => _PosterFallback(
+                                  type: type, title: folder.title),
                             ),
-                          )
-                        : Image.network(
-                            poster,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => Container(
-                              color: palette.surface2,
-                              child: Icon(
-                                type.icon,
-                                color: palette.textTertiary,
-                              ),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.x3),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          folder.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.rowTitle,
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.caption.copyWith(
+                            color: downloading
+                                ? palette.accent
+                                : palette.textTertiary,
+                          ),
+                        ),
+                        if (downloading) ...<Widget>[
+                          const SizedBox(height: AppSpacing.x2),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(AppRadius.pill),
+                            child: LinearProgressIndicator(
+                              value:
+                                  folder.progress == 0 ? null : folder.progress,
+                              minHeight: 3,
+                              backgroundColor: palette.surface2,
+                              color: palette.accent,
                             ),
                           ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.x2),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: 22,
+                    color: palette.textTertiary,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PosterFallback extends StatelessWidget {
+  const _PosterFallback({required this.type, required this.title});
+
+  final ContentType type;
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    final List<Color> colors = AppColors.posterGradients[
+        title.hashCode.abs() % AppColors.posterGradients.length];
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: colors,
+        ),
+      ),
+      child: Center(
+        child: Icon(type.icon, color: palette.textPrimary, size: 22),
+      ),
+    );
+  }
+}
+
+/// One title's download folder: a detail-page-style hero with the large main
+/// poster and the downloaded episodes beneath it.
+class DownloadFolderScreen extends StatefulWidget {
+  const DownloadFolderScreen({
+    super.key,
+    required this.type,
+    required this.title,
+  });
+
+  final ContentType type;
+  final String title;
+
+  @override
+  State<DownloadFolderScreen> createState() => _DownloadFolderScreenState();
+}
+
+class _DownloadFolderScreenState extends State<DownloadFolderScreen> {
+  void _open(DownloadTask item) {
+    unawaited(openDownloadedEpisode(context, item));
+  }
+
+  Future<void> _remove(DownloadTask item) =>
+      _confirmRemoveDownload(context, item);
+
+  @override
+  Widget build(BuildContext context) {
+    final DownloadService service = DownloadService.instance;
+    return AnimatedBuilder(
+      animation: service,
+      builder: (BuildContext context, Widget? _) {
+        final List<DownloadTask> tasks = <DownloadTask>[
+          for (final DownloadTask task in service.tasks)
+            if (task.contentType == widget.type &&
+                task.titleKey == widget.title)
+              task,
+        ]..sort((DownloadTask a, DownloadTask b) =>
+            a.createdAt.compareTo(b.createdAt));
+        if (tasks.isEmpty) {
+          return AppPageScaffold(
+            key: const ValueKey<String>('download-folder-screen'),
+            title: widget.title,
+            body: AppEmptyView(
+              key: const ValueKey<String>('download-folder-empty'),
+              icon: Icons.folder_off_outlined,
+              title: 'Folder is empty',
+              message: 'Every download for this title was removed.',
+            ),
+          );
+        }
+        final _TitleFolder folder =
+            _TitleFolder(title: widget.title, tasks: tasks);
+        return Scaffold(
+          key: const ValueKey<String>('download-folder-screen'),
+          backgroundColor: AppPalette.of(context).bg,
+          body: CustomScrollView(
+            slivers: <Widget>[
+              SliverAppBar(
+                pinned: false,
+                stretch: true,
+                expandedHeight: AppSizes.detailHeroHeight,
+                backgroundColor: AppPalette.of(context).bg,
+                surfaceTintColor: AppColors.transparent,
+                leading: IconButton(
+                  key: const ValueKey<String>('download-folder-back'),
+                  tooltip: 'Back',
+                  onPressed: () => Navigator.of(context).maybePop(),
+                  icon: const Icon(Icons.arrow_back_rounded),
+                ),
+                flexibleSpace: FlexibleSpaceBar(
+                  background: _FolderHero(
+                    type: widget.type,
+                    folder: folder,
                   ),
                 ),
-                const SizedBox(width: AppSpacing.x3),
-                Expanded(
+              ),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.pageInset,
+                    AppSpacing.x4,
+                    AppSpacing.pageInset,
+                    AppSpacing.x2,
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      Text(
-                        folder.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppText.rowTitle,
+                      Wrap(
+                        spacing: AppSpacing.x2,
+                        runSpacing: AppSpacing.x2,
+                        children: <Widget>[
+                          MetaPill(
+                            label: widget.type.label,
+                            color: AppPalette.of(context).accent,
+                          ),
+                          MetaPill(
+                            label: '${folder.completed}/${folder.tasks.length} '
+                                '${widget.type.unitPlural.toLowerCase()}',
+                          ),
+                          MetaPill(label: DownloadTask.bytes(folder.bytes)),
+                        ],
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${folder.completed}/${folder.tasks.length} '
-                        '${type.unitPlural.toLowerCase()} · '
-                        '${DownloadTask.bytes(folder.bytes)}',
-                        style: AppText.caption.copyWith(
-                          color: palette.textTertiary,
+                      if (folder.active > 0) ...<Widget>[
+                        const SizedBox(height: AppSpacing.x3),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(AppRadius.pill),
+                          child: LinearProgressIndicator(
+                            value:
+                                folder.progress == 0 ? null : folder.progress,
+                            minHeight: 4,
+                            backgroundColor: AppPalette.of(context).surface2,
+                            color: AppPalette.of(context).accent,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: AppSpacing.x4),
+                      Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: Text(
+                              widget.type.isReading ? 'Chapters' : 'Episodes',
+                              style: AppText.railTitle.copyWith(fontSize: 17),
+                            ),
+                          ),
+                          Text(
+                            '${folder.tasks.length} saved',
+                            style: AppText.caption.copyWith(
+                              color: AppPalette.of(context).textTertiary,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.x2),
+                      Container(
+                        decoration: BoxDecoration(
+                          color: AppPalette.of(context).surface,
+                          borderRadius: BorderRadius.circular(AppRadius.card),
+                          border: Border.all(
+                            color: AppPalette.of(context).divider,
+                          ),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: Column(
+                          children: <Widget>[
+                            for (int index = 0;
+                                index < folder.tasks.length;
+                                index++) ...<Widget>[
+                              if (index > 0)
+                                Divider(
+                                  height: 1,
+                                  indent: 52,
+                                  endIndent: AppSpacing.x3,
+                                  color: AppPalette.of(context).divider,
+                                ),
+                              _DownloadEpisodeRow(
+                                key: ValueKey<String>(
+                                  'download-${folder.tasks[index].id}',
+                                ),
+                                task: folder.tasks[index],
+                                posterUrl:
+                                    (folder.tasks[index].episodePosterUrl ?? '')
+                                            .trim()
+                                            .isNotEmpty
+                                        ? folder.tasks[index].episodePosterUrl
+                                        : folder.posterUrl,
+                                fallbackIcon: widget.type.icon,
+                                onOpen: () => _open(folder.tasks[index]),
+                                onRemove: () => _remove(folder.tasks[index]),
+                              ),
+                            ],
+                          ],
                         ),
                       ),
                     ],
                   ),
                 ),
-                MetaPill(
-                  label: type.shortLabel,
-                  color: palette.accent,
+              ),
+              SliverToBoxAdapter(
+                child: SizedBox(
+                  height: AppSizes.shellBottomInset + AppSpacing.x4,
                 ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Detail-page style hero: the folder poster fills the top, a dark gradient
+/// keeps the back button and title legible, and the title sits over the art.
+class _FolderHero extends StatelessWidget {
+  const _FolderHero({required this.type, required this.folder});
+
+  final ContentType type;
+  final _TitleFolder folder;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    final String? poster = folder.posterUrl;
+    final Widget fallback = _PosterFallback(type: type, title: folder.title);
+    return Stack(
+      key: const ValueKey<String>('download-folder-hero'),
+      fit: StackFit.expand,
+      children: <Widget>[
+        if (poster == null || poster.trim().isEmpty)
+          fallback
+        else
+          Image.network(
+            poster,
+            fit: BoxFit.cover,
+            alignment: Alignment.topCenter,
+            errorBuilder: (_, __, ___) => fallback,
+          ),
+        const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: <Color>[
+                AppColors.overlaySoft,
+                AppColors.overlayMedium,
+                AppColors.bg,
               ],
+              stops: <double>[0, 0.58, 1],
             ),
           ),
-          Divider(height: 1, color: palette.divider),
-          for (int index = 0; index < folder.tasks.length; index++) ...<Widget>[
-            if (index > 0)
-              Divider(
-                height: 1,
-                indent: 52,
-                endIndent: AppSpacing.x3,
-                color: palette.divider,
+        ),
+        Positioned(
+          left: AppSpacing.pageInset,
+          right: AppSpacing.pageInset,
+          bottom: AppSpacing.x4,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                type.label.toUpperCase(),
+                style: AppText.overline.copyWith(
+                  color: palette.textSecondary,
+                ),
               ),
-            _DownloadEpisodeRow(
-              key: ValueKey<String>('download-${folder.tasks[index].id}'),
-              task: folder.tasks[index],
-              // The episode's own artwork wins; the title folder poster is the
-              // fallback so a row still reads as part of its folder.
-              posterUrl:
-                  (folder.tasks[index].episodePosterUrl ?? '').trim().isNotEmpty
-                      ? folder.tasks[index].episodePosterUrl
-                      : poster,
-              fallbackIcon: type.icon,
-              onOpen: () => onOpen(folder.tasks[index]),
-              onRemove: () => onRemove(folder.tasks[index]),
-            ),
-          ],
-        ],
-      ),
+              const SizedBox(height: AppSpacing.x1),
+              Text(
+                folder.title,
+                key: const ValueKey<String>('download-folder-title'),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: AppText.headline.copyWith(
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.x1),
+              Text(
+                '${folder.completed}/${folder.tasks.length} '
+                '${type.unitPlural.toLowerCase()} ready',
+                style: AppText.caption.copyWith(
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

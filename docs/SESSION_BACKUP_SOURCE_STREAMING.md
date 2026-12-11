@@ -1232,3 +1232,58 @@ and download flow were studied and re-implemented for MOVEXA.
   Trending TV Series with real drama content.
 - **Cleanup:** `/sdcard/MOVEXA_TEST` deleted; the test download removed; no push
   and no Batch B work.
+
+## 11 Dec 2026 - Downloads folders, background service and throughput
+
+- **Folder drill-in:** the Downloads list is now a folder list. A title card
+  shows its poster, completion count and size; tapping anywhere on the card,
+  including the poster, opens that title's folder. Episodes are no longer
+  expanded on the index, which keeps a long downloads list readable.
+- **Folder page:** `DownloadFolderScreen` mirrors the title detail hero: a
+  `SliverAppBar` with `AppSizes.detailHeroHeight`, the large folder poster,
+  the detail-page dark-to-background gradient, the title over the art, metadata
+  pills (`content type`, `ready count`, `size`), and the saved episode/chapter
+  rows underneath. Completed rows still open offline playback, active rows keep
+  their progress/ETA label, and the row menu still removes the file.
+- **Background downloads:** Android now runs a `dataSync` foreground service
+  (`DownloadForegroundService`) with an ongoing MOVEXA notification and a
+  partial wake lock. `DownloadService` starts it when a task becomes
+  queued/downloading, updates its text on status changes, and stops it when no
+  task remains. `MainActivity` exposes the `com.lynxd.movexa/downloads` channel,
+  requests `POST_NOTIFICATIONS` once on Android 13+, and stops the service when
+  the activity/engine is destroyed so a stale notification cannot linger.
+- **Throughput:** DASH now uses up to 16 segment workers for a solo download;
+  HLS fetches batches of up to 8 segments concurrently and writes them in
+  playlist order. At most three episodes run at once, and each running task
+  divides the segment budget instead of every episode opening sixteen sockets.
+  Init sections and AES keys are fetched once up front, requests use
+  `Accept-Encoding: identity` with auto-decompression off, and segment reads
+  have retries plus connect/read timeouts. UI notifications are throttled.
+- **Verification:** `flutter analyze --no-pub` is clean. The full suite result
+  and the rebuilt profile APK hash are recorded after the rebuild.
+
+## 11 Dec 2026 - Content language step and live poster badges
+
+- **First-open step:** the content-language onboarding is now versioned
+  (`content_prefs.onboardingVersion`). A fresh install, and an existing install
+  that only had the old `languageChosen` flag, sees the
+  `Choose your content language` glass sheet once after Home opens. Picking a
+  language or Skip writes the current version; Reset all settings writes it too
+  so the sheet does not nag.
+- **Live Home badges:** `languageAvailableFor` now treats the title's real
+  `originalLanguage` as available audio, alongside dub lists and installed
+  source observations. TMDB list items always carry `original_language`, so
+  live Home posters can show `HINDI`, `KOREAN` or `JAPANESE` at the top right
+  instead of having no badge at all. A verified English original shows
+  `ENGLISH`; an English-only dub list still shows `DUB`, and a selected
+  language with no evidence stays blank.
+- **Consistency:** the `[Language]` title suffix uses the same availability
+  rule, and Settings > Content language explains that original audio counts.
+  Reading types still never show language badges.
+- **Verification:** `flutter analyze --no-pub` is clean and
+  `flutter test --no-pub` passes all 613 tests, including the
+  live-original-language badge, top-right poster badge and versioned first-open
+  picker cases. Rebuilt profile APK: 181,395,479 bytes, SHA-256
+  `FC674F6001A837FA4FBDC2C7521936602BFB39480EB49A18EA0ECE25DB709EEE`.
+  Device install and visual checks are pending because `adb devices` is empty.
+

@@ -186,17 +186,20 @@ returns a real media/episode list.
 
 **Done.** `posterLanguageBadge` prints HINDI (or another language) only when the
 metadata title or an installed source observation really contains that audio;
-English-only or unverified dubs stay `DUB`, subtitles-only stays `SUB`, and
-reading types show no language badge. `SourceCapabilityStore` records audio
-words from resolved link names, subtitle languages and the episode labels
-(`Hindi Dub`) returned by `loadMedia`, keyed by metadata id and extension title,
-so the detector finds languages before the first play. The first-launch
-`Choose your content language` sheet exists and marks itself answered on Skip.
-Manual Wrong title picks feed the same observations, because the chosen source is
-loaded under the metadata title too.
+the title's `originalLanguage` from TMDB now counts as verified audio too.
+English-only dub lists or unverified dubs stay `DUB`, a verified English
+original reads `ENGLISH`, subtitles-only stays `SUB`, and reading types show no
+language badge. `SourceCapabilityStore` records audio words from resolved link
+names, subtitle languages and the episode labels (`Hindi Dub`) returned by
+`loadMedia`, keyed by metadata id and extension title, so the detector finds
+languages before the first play. The first-launch `Choose your content language`
+sheet exists, marks itself answered on Skip, and is versioned so existing
+installs see the current step once. Manual Wrong title picks feed the same
+observations, because the chosen source is loaded under the metadata title too.
 
 - `lib/core/content/title_language.dart`
 - `lib/core/ui/poster_badges.dart`
+- `lib/core/settings/app_settings.dart`
 - `lib/features/sources/source_capabilities.dart`
 - `lib/features/settings/content_language_sheet.dart`
 - `lib/features/home/home_screen.dart`
@@ -278,6 +281,34 @@ Captures were pulled to `visual_ref/verify/` (gitignored) and the phone folder
 
 Everything else in this checklist is implemented and covered by the automated
 suite.
+
+## Follow-up requested after the device pass (11 Dec 2026)
+
+The owner asked for three Downloads changes after the checklist pass:
+
+1. **Folder drill-in:** the Downloads index is now title folders only. Tapping
+   the card or its main poster opens that title's folder instead of expanding
+   episode rows on the index.
+2. **Detail-style folder page:** `DownloadFolderScreen` uses a large
+   `SliverAppBar` hero with the title poster, the same dark gradient and title
+   treatment as the title detail page, then metadata pills and the downloaded
+   episode/chapter rows underneath.
+3. **Background + speed:** Android runs a `dataSync` foreground service with a
+   wake lock while downloads are active; DASH uses up to 16 parallel segment
+   workers (HLS batches up to 8), with at most three episodes downloading at
+   once and the segment budget split across them.
+4. **Selected-language badges:** first open shows the content-language picker
+   once (versioned so existing installs see it after this update). Home posters
+   draw the chosen language at the top right when the title really has that
+   audio — its original language, a metadata dub list, or an installed-source
+   observation — and keep the truthful DUB/SUB fallback otherwise. Selecting
+   English on a verified English original now reads `ENGLISH`, while an
+   unverified English dub claim stays `DUB`.
+
+The automated and device gates for these follow-ups are recorded below once
+the rebuilt profile APK is verified. `flutter test --no-pub` currently passes
+all 613 tests, including the selected-language badge and versioned first-open
+picker coverage.
 
 ## Known limits beyond the checklist
 

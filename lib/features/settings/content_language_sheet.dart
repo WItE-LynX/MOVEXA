@@ -75,9 +75,8 @@ class _ContentLanguageListState extends State<ContentLanguageList> {
                   color: palette.textTertiary,
                 ),
               ),
-        trailing: selected
-            ? Icon(Icons.check_rounded, color: palette.accent)
-            : null,
+        trailing:
+            selected ? Icon(Icons.check_rounded, color: palette.accent) : null,
         onTap: () => widget.onSelected(language.name),
       );
     }
@@ -145,9 +144,10 @@ Future<void> showContentLanguageSheet(
                 children: <Widget>[
                   Expanded(
                     child: Text(
-                      'Pick the language you want posters and titles to '
-                      'prefer. You can change this any time in Settings > '
-                      'Content language.',
+                      'Pick the language you want Home posters and titles to '
+                      'prefer. Posters that really have that audio show its '
+                      'badge at the top right. You can change this any time in '
+                      'Settings > Content language.',
                       style: AppText.caption.copyWith(
                         color: AppPalette.of(sheetContext).textTertiary,
                       ),

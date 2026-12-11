@@ -692,6 +692,11 @@ class _DownloadSheetState extends State<_DownloadSheet> {
     final String provider =
         (media?.apiName.isNotEmpty ?? false) ? media!.apiName : match.provider;
     int started = 0;
+    // The sheet closes before the source resolves this batch. Promote the
+    // foreground service now, while the activity is still visible; otherwise
+    // Android 12+ rejects the start if the viewer backgrounds the app while
+    // links are still resolving.
+    DownloadService.instance.beginBackgroundHold();
     try {
       for (final ExtensionEpisode episode in choice.episodes) {
         final ExtensionLinks links = await ExtensionHost.links(
@@ -741,6 +746,8 @@ class _DownloadSheetState extends State<_DownloadSheet> {
           SnackBar(content: Text('Download failed: $error')),
         );
       return;
+    } finally {
+      DownloadService.instance.endBackgroundHold();
     }
     messenger
       ..hideCurrentSnackBar()

@@ -13,6 +13,8 @@ Future<AppSettingsController> testSettings([
   // `content_prefs.languageChosen: false` explicitly.
   SharedPreferences.setMockInitialValues(<String, Object>{
     'content_prefs.languageChosen': true,
+    'content_prefs.onboardingVersion':
+        AppSettingsController.contentOnboardingVersionCurrent,
     // The CR-53 dance loops forever; widget tests opt in explicitly so
     // pumpAndSettle never waits on the ticker.
     'appearance.profileDance': false,

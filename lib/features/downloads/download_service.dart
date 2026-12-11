@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/content/content_type.dart';
 import 'dash_download.dart';
+import 'download_background.dart';
 
 enum DownloadStatus { queued, downloading, completed, failed, cancelled }
 
@@ -348,8 +349,20 @@ class DownloadService extends ChangeNotifier {
       'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 '
       '(KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36';
 
+  /// A single download gets the whole segment budget; batch downloads split it
+  /// so the app does not open dozens of sockets at once and stall the CDN.
+  static const int _maxActiveDownloads = 3;
+  static const int _maxDashWorkers = 16;
+  static const int _maxHlsWorkers = 8;
+
   final List<DownloadTask> _tasks = <DownloadTask>[];
   bool _loaded = false;
+  int _running = 0;
+  bool _backgroundActive = false;
+  bool _backgroundHold = false;
+  String _backgroundText = '';
+  int _backgroundAttempt = 0;
+  Timer? _backgroundRetry;
 
   List<DownloadTask> get tasks => List<DownloadTask>.unmodifiable(_tasks);
 
@@ -378,9 +391,143 @@ class DownloadService extends ChangeNotifier {
       }
       await _removeOrphanOutputs();
       notifyListeners();
+      _syncBackground();
     } catch (_) {
       // No preferences plugin (tests) or a corrupt list: start empty.
     }
+  }
+
+  /// Starts the next queued episodes while keeping at most
+  /// [_maxActiveDownloads] running. Each running task then splits the segment
+  /// budget with its peers, so a batch saturates the connection without
+  /// opening an unbounded number of sockets.
+  void _schedule() {
+    while (_running < _maxActiveDownloads) {
+      DownloadTask? next;
+      for (final DownloadTask task in _tasks.reversed) {
+        if (task.status == DownloadStatus.queued && !task.cancelRequested) {
+          next = task;
+          break;
+        }
+      }
+      if (next == null) break;
+      _running++;
+      unawaited(
+        _run(next).whenComplete(() {
+          _running = math.max(0, _running - 1);
+          _schedule();
+        }),
+      );
+    }
+    _syncBackground();
+  }
+
+  /// Tells the Android host whether a foreground download service is needed.
+  /// Only status changes call this, never the per-chunk progress path.
+  void _syncBackground() {
+    final int active = _tasks
+        .where((DownloadTask task) =>
+            task.status == DownloadStatus.downloading ||
+            task.status == DownloadStatus.queued)
+        .length;
+    if (active <= 0 && !_backgroundHold) {
+      _backgroundRetry?.cancel();
+      _backgroundRetry = null;
+      _backgroundAttempt++;
+      if (!_backgroundActive) return;
+      _backgroundActive = false;
+      _backgroundText = '';
+      unawaited(DownloadBackground.stop());
+      return;
+    }
+    final String text;
+    if (active <= 0) {
+      text = 'Preparing downloads';
+    } else if (active == 1) {
+      final DownloadTask task = _tasks.firstWhere(
+        (DownloadTask item) => item.status == DownloadStatus.downloading,
+        orElse: () => _tasks.firstWhere(
+          (DownloadTask item) => item.status == DownloadStatus.queued,
+        ),
+      );
+      final String episode = task.episodeKey.trim();
+      text = episode.isEmpty || episode == task.titleKey
+          ? task.titleKey
+          : '${task.titleKey} · $episode';
+    } else {
+      text = 'Downloading $active episodes';
+    }
+    if (_backgroundActive && text == _backgroundText) return;
+    _backgroundActive = true;
+    _backgroundText = text;
+    final int attempt = ++_backgroundAttempt;
+    unawaited(
+      DownloadBackground.start(text).then((bool started) {
+        if (started || attempt != _backgroundAttempt || !_backgroundActive) {
+          return;
+        }
+        // Android refused the start because the app was already backgrounded.
+        // Retry shortly; promotion succeeds once the app is foreground again.
+        _backgroundActive = false;
+        _backgroundText = '';
+        _scheduleBackgroundRetry();
+      }),
+    );
+  }
+
+  void _scheduleBackgroundRetry() {
+    if (_backgroundRetry != null) return;
+    _backgroundRetry = Timer(const Duration(seconds: 20), () {
+      _backgroundRetry = null;
+      _syncBackground();
+    });
+  }
+
+  /// Starts the foreground service before the download sheet resolves episode
+  /// links. That resolution can outlive both the sheet and the foreground
+  /// activity; holding the service here means a user who backgrounds the app
+  /// immediately still gets uninterrupted downloads.
+  void beginBackgroundHold() {
+    _backgroundHold = true;
+    _syncBackground();
+  }
+
+  void endBackgroundHold() {
+    _backgroundHold = false;
+    _syncBackground();
+  }
+
+  /// Segment workers for one task. A solo download gets the full budget; a
+  /// batch divides it so three episodes do not each open sixteen sockets.
+  int _workerCount(int available, int soloCap) {
+    if (available <= 1) return available;
+    final int active = _tasks
+        .where((DownloadTask task) => task.status == DownloadStatus.downloading)
+        .length;
+    final int shared = active <= 1 ? soloCap : math.max(4, soloCap ~/ active);
+    return math.max(1, math.min(shared, available));
+  }
+
+  HttpClient _newClient() {
+    return HttpClient()
+      ..connectionTimeout = const Duration(seconds: 20)
+      ..idleTimeout = const Duration(seconds: 15)
+      ..autoUncompress = false;
+  }
+
+  /// Test seam: drops in-memory tasks and the loader guard so a widget test
+  /// can seed SharedPreferences and pump the real screen.
+  @visibleForTesting
+  void debugReset() {
+    _tasks.clear();
+    _loaded = false;
+    _running = 0;
+    _backgroundActive = false;
+    _backgroundHold = false;
+    _backgroundText = '';
+    _backgroundAttempt++;
+    _backgroundRetry?.cancel();
+    _backgroundRetry = null;
   }
 
   /// Deletes partial output that no saved task points at any more. Android can
@@ -458,7 +605,7 @@ class DownloadService extends ChangeNotifier {
     _tasks.insert(0, task);
     await _persist();
     notifyListeners();
-    unawaited(_run(task));
+    _schedule();
     return task;
   }
 
@@ -468,6 +615,7 @@ class DownloadService extends ChangeNotifier {
     task.status = DownloadStatus.cancelled;
     notifyListeners();
     unawaited(_persist());
+    _schedule();
   }
 
   Future<void> remove(DownloadTask task) async {
@@ -496,6 +644,7 @@ class DownloadService extends ChangeNotifier {
     }
     notifyListeners();
     await _persist();
+    _schedule();
   }
 
   Future<void> _run(DownloadTask task) async {
@@ -545,10 +694,11 @@ class DownloadService extends ChangeNotifier {
     }
     notifyListeners();
     await _persist();
+    _syncBackground();
   }
 
   Future<void> _downloadFile(DownloadTask task, File target) async {
-    final HttpClient client = HttpClient();
+    final HttpClient client = _newClient();
     final File partial = File('${target.path}.part');
     try {
       final HttpClientRequest request =
@@ -561,17 +711,24 @@ class DownloadService extends ChangeNotifier {
       task.totalBytes =
           response.contentLength > 0 ? response.contentLength : null;
       final IOSink sink = partial.openWrite();
+      int lastNotified = 0;
       try {
         await for (final List<int> chunk in response) {
           if (task.cancelRequested) break;
           sink.add(chunk);
           task.receivedBytes += chunk.length;
-          notifyListeners();
+          // One rebuild per half-megabyte keeps the UI smooth without
+          // interrupting the socket read loop for every network packet.
+          if (task.receivedBytes - lastNotified >= 512 * 1024) {
+            lastNotified = task.receivedBytes;
+            notifyListeners();
+          }
         }
       } finally {
         await sink.flush();
         await sink.close();
       }
+      notifyListeners();
       if (task.cancelRequested) {
         if (await partial.exists()) await partial.delete();
         return;
@@ -599,7 +756,7 @@ class DownloadService extends ChangeNotifier {
     );
     if (await folder.exists()) await folder.delete(recursive: true);
     await folder.create(recursive: true);
-    final HttpClient client = HttpClient();
+    final HttpClient client = _newClient();
     try {
       final ({String text, Uri url}) manifest = await _getDocument(
         client,
@@ -632,8 +789,8 @@ class DownloadService extends ChangeNotifier {
       for (final String parent in parents) {
         await Directory(parent).create(recursive: true);
       }
-      // A long episode is hundreds of small segment requests; four at a time
-      // cuts the wall-clock time without overwhelming the CDN.
+      // A long episode is hundreds of small segment requests. A solo download
+      // uses up to sixteen in parallel; batch downloads divide that budget.
       int nextIndex = 0;
       Object? failure;
       Future<void> worker() async {
@@ -665,7 +822,7 @@ class DownloadService extends ChangeNotifier {
         }
       }
 
-      final int workers = math.min(4, plan.resources.length);
+      final int workers = _workerCount(plan.resources.length, _maxDashWorkers);
       await Future.wait(<Future<void>>[
         for (int index = 0; index < workers; index++) worker(),
       ]);
@@ -725,7 +882,7 @@ class DownloadService extends ChangeNotifier {
     Directory dir,
     String safe,
   ) async {
-    final HttpClient client = HttpClient();
+    final HttpClient client = _newClient();
     try {
       final ({String url, String text}) resolved =
           await _resolveMediaPlaylist(client, task);
@@ -745,55 +902,101 @@ class DownloadService extends ChangeNotifier {
       task.receivedBytes = 0;
       task.downloadedBytes = 0;
 
+      // Init sections and encryption keys are tiny and shared by many
+      // segments. Fetch each unique one once, in parallel, before the media
+      // batches start.
+      final Map<String, Uint8List?> initSections = <String, Uint8List?>{};
       final Map<String, Uint8List?> keys = <String, Uint8List?>{};
+      final List<String> mapUrls = <String>{
+        for (final _HlsSegment segment in playlist.segments)
+          if (segment.mapUrl != null) segment.mapUrl!,
+      }.toList(growable: false);
+      final List<String> keyUrls = <String>{
+        for (final _HlsSegment segment in playlist.segments)
+          if (segment.key != null) segment.key!.url,
+      }.toList(growable: false);
+      if (mapUrls.isNotEmpty) {
+        final List<Uint8List?> fetched = await Future.wait(
+          <Future<Uint8List?>>[
+            for (final String url in mapUrls) _fetchBytes(client, url, task),
+          ],
+        );
+        for (int index = 0; index < mapUrls.length; index++) {
+          initSections[mapUrls[index]] = fetched[index];
+        }
+      }
+      if (keyUrls.isNotEmpty) {
+        final List<Uint8List?> fetched = await Future.wait(
+          <Future<Uint8List?>>[
+            for (final String url in keyUrls) _fetchBytes(client, url, task),
+          ],
+        );
+        for (int index = 0; index < keyUrls.length; index++) {
+          keys[keyUrls[index]] = fetched[index];
+        }
+      }
+
       final Set<String> writtenMaps = <String>{};
       final IOSink sink = partial.openWrite();
+      final int workers =
+          _workerCount(playlist.segments.length, _maxHlsWorkers);
       try {
-        for (int index = 0; index < playlist.segments.length; index++) {
+        for (int start = 0;
+            start < playlist.segments.length;
+            start += workers) {
           if (task.cancelRequested) break;
-          final _HlsSegment segment = playlist.segments[index];
-          final String? mapUrl = segment.mapUrl;
-          if (mapUrl != null && writtenMaps.add(mapUrl)) {
-            final Uint8List? init = await _fetchBytes(client, mapUrl, task);
-            if (init == null) {
-              throw const HttpException(
-                'The HLS init segment could not be downloaded.',
+          final int end = math.min(start + workers, playlist.segments.length);
+          // Fetch one batch concurrently, then write it in playlist order so
+          // the output stays a valid MPEG-TS/MP4 stream.
+          final List<Uint8List?> batch = await Future.wait(
+            <Future<Uint8List?>>[
+              for (int index = start; index < end; index++)
+                _fetchBytes(client, playlist.segments[index].url, task),
+            ],
+          );
+          if (task.cancelRequested) break;
+          for (int index = start; index < end; index++) {
+            final _HlsSegment segment = playlist.segments[index];
+            Uint8List? data = batch[index - start];
+            if (data == null) {
+              throw HttpException(
+                'Segment ${index + 1} of ${playlist.segments.length} '
+                'could not be downloaded.',
               );
             }
-            sink.add(init);
-            task.downloadedBytes += init.length;
-          }
-          Uint8List? data = await _fetchBytes(client, segment.url, task);
-          if (data == null) {
-            if (task.cancelRequested) break;
-            throw HttpException(
-              'Segment ${index + 1} of ${playlist.segments.length} '
-              'could not be downloaded.',
-            );
-          }
-          final _HlsKey? key = segment.key;
-          if (key != null) {
-            Uint8List? keyBytes = keys[key.url];
-            if (!keys.containsKey(key.url)) {
-              keyBytes = await _fetchBytes(client, key.url, task);
-              keys[key.url] = keyBytes;
+            final String? mapUrl = segment.mapUrl;
+            if (mapUrl != null && writtenMaps.add(mapUrl)) {
+              final Uint8List? init = initSections[mapUrl];
+              if (init == null) {
+                throw const HttpException(
+                  'The HLS init segment could not be downloaded.',
+                );
+              }
+              sink.add(init);
+              task.downloadedBytes += init.length;
             }
-            if (keyBytes == null || keyBytes.length != 16) {
-              throw const HttpException(
-                'The HLS decryption key could not be downloaded.',
+            final _HlsKey? key = segment.key;
+            if (key != null) {
+              final Uint8List? keyBytes = keys[key.url];
+              if (keyBytes == null || keyBytes.length != 16) {
+                throw const HttpException(
+                  'The HLS decryption key could not be downloaded.',
+                );
+              }
+              final Uint8List iv = key.iv ?? hlsSeqIv(segment.sequence);
+              data = await compute(
+                _hlsDecryptSegment,
+                <Uint8List>[data, keyBytes, iv],
               );
             }
-            final Uint8List iv = key.iv ?? hlsSeqIv(segment.sequence);
-            data = await compute(
-              _hlsDecryptSegment,
-              <Uint8List>[data, keyBytes, iv],
-            );
+            if (!fmp4) data = hlsStripToTsSync(data);
+            sink.add(data);
+            task.downloadedBytes += data.length;
+            task.receivedBytes = index + 1;
+            if (task.receivedBytes % 4 == 0 || index == end - 1) {
+              notifyListeners();
+            }
           }
-          if (!fmp4) data = hlsStripToTsSync(data);
-          sink.add(data);
-          task.downloadedBytes += data.length;
-          task.receivedBytes = index + 1;
-          notifyListeners();
         }
       } finally {
         await sink.flush();
@@ -877,10 +1080,13 @@ class DownloadService extends ChangeNotifier {
       try {
         final HttpClientRequest request = await client.getUrl(Uri.parse(url));
         _headers(task).forEach(request.headers.set);
-        final HttpClientResponse response = await request.close();
+        final HttpClientResponse response =
+            await request.close().timeout(const Duration(seconds: 30));
         if (response.statusCode >= 200 && response.statusCode < 300) {
           final BytesBuilder builder = BytesBuilder(copy: false);
-          await response.forEach(builder.add);
+          await response
+              .forEach(builder.add)
+              .timeout(const Duration(seconds: 120));
           return builder.takeBytes();
         }
         await response.drain<void>();
@@ -902,6 +1108,10 @@ class DownloadService extends ChangeNotifier {
       'User-Agent': _userAgent,
       'Accept': '*/*',
       ...task.headers,
+      // Segment files are already compressed media. Asking for identity
+      // avoids a pointless gzip decode for every one of the hundreds of
+      // segment requests in an episode.
+      'Accept-Encoding': 'identity',
     };
   }
 

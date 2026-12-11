@@ -8,6 +8,7 @@ import 'package:movexa/core/content/languages.dart';
 import 'package:movexa/core/content/title_language.dart';
 import 'package:movexa/core/progress/progress_models.dart';
 import 'package:movexa/core/settings/app_settings.dart';
+import 'package:movexa/core/ui/poster_card.dart';
 import 'package:movexa/features/catalogue/data/mock_catalogue.dart';
 import 'package:movexa/features/catalogue/data/mock_providers.dart';
 import 'package:movexa/features/detail/title_detail_screen.dart';
@@ -16,6 +17,7 @@ import 'package:movexa/features/discovery/search_screen.dart';
 import 'package:movexa/features/discovery/see_all_screen.dart';
 import 'package:movexa/features/home/data/mock_home_repository.dart';
 import 'package:movexa/features/home/home_screen.dart';
+import 'package:movexa/features/home/models/home_models.dart';
 import 'package:movexa/features/settings/content_language_sheet.dart';
 import 'package:movexa/features/settings/customise_home_screen.dart';
 import 'package:movexa/features/settings/settings_screen.dart';
@@ -704,6 +706,95 @@ void main() {
       );
     });
 
+    test('live original audio makes the chosen language available', () {
+      const MediaTitle hindiOriginal = MediaTitle(
+        id: 'tmdb-movie-9001',
+        title: 'Hindi Original',
+        tagline: '2026 · Movie',
+        synopsis: '',
+        type: 'Movie',
+        year: 2026,
+        rating: 8.1,
+        genres: <String>['Drama'],
+        artIndex: 1,
+        originalLanguage: 'Hindi',
+      );
+      expect(
+        languageAvailableFor(hindiOriginal, ContentType.movieTv, 'Hindi'),
+        isTrue,
+      );
+      expect(
+        posterLanguageBadge(hindiOriginal, ContentType.movieTv, 'Hindi'),
+        'HINDI',
+      );
+      expect(
+        titleWithLanguage(hindiOriginal, ContentType.movieTv, 'Hindi'),
+        'Hindi Original [Hindi]',
+      );
+      // A different chosen language has no evidence and stays blank.
+      expect(
+        posterLanguageBadge(hindiOriginal, ContentType.movieTv, 'Korean'),
+        isNull,
+      );
+
+      const MediaTitle englishOriginal = MediaTitle(
+        id: 'tmdb-movie-9002',
+        title: 'English Original',
+        tagline: '2026 · Movie',
+        synopsis: '',
+        type: 'Movie',
+        year: 2026,
+        rating: 7.2,
+        genres: <String>['Drama'],
+        artIndex: 2,
+        originalLanguage: 'English',
+      );
+      // An original English track is a real claim, unlike an English-only dub
+      // list, which the existing Astra case keeps as DUB.
+      expect(
+        posterLanguageBadge(englishOriginal, ContentType.movieTv, 'English'),
+        'ENGLISH',
+      );
+    });
+
+    testWidgets('a live Home poster draws the chosen language top-right',
+        (WidgetTester tester) async {
+      usePhoneSize(tester);
+      const MediaTitle hindiOriginal = MediaTitle(
+        id: 'tmdb-movie-9001',
+        title: 'Hindi Original',
+        tagline: '2026 · Movie',
+        synopsis: '',
+        type: 'Movie',
+        year: 2026,
+        rating: 8.1,
+        genres: <String>['Drama'],
+        artIndex: 1,
+        originalLanguage: 'Hindi',
+      );
+      final AppSettingsController settings = await testSettings(
+        <String, Object>{'content_prefs.language': 'Hindi'},
+      );
+      await tester.pumpWidget(
+        testApp(
+          Scaffold(
+            body: Center(
+              child: PosterCard(
+                title: hindiOriginal.title,
+                artIndex: hindiOriginal.artIndex,
+                mediaTitle: hindiOriginal,
+                contentType: ContentType.movieTv,
+                rating: hindiOriginal.rating,
+              ),
+            ),
+          ),
+          settings,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('HINDI'), findsOneWidget);
+    });
+
     test('the title suffix appears only when the language is available', () {
       final CatalogueEntry astra = MockCatalogue.entryFor('astra-vale')!;
       expect(
@@ -753,16 +844,19 @@ void main() {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
       final AppSettingsController first = AppSettingsController(prefs);
       expect(first.contentLanguageChosen, isFalse);
+      expect(first.contentLanguagePromptPending, isTrue);
       first.setContentLanguage('Hindi');
 
       final AppSettingsController second = AppSettingsController(prefs);
       expect(second.contentLanguage, 'Hindi');
       expect(second.contentLanguageChosen, isTrue);
+      expect(second.contentLanguagePromptPending, isFalse);
 
       second.skipContentLanguage();
       final AppSettingsController third = AppSettingsController(prefs);
       expect(third.contentLanguage, 'Hindi');
       expect(third.contentLanguageChosen, isTrue);
+      expect(third.contentLanguagePromptPending, isFalse);
     });
 
     testWidgets('the first-launch sheet appears once and Skip is remembered',
@@ -801,6 +895,41 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Choose your content language'), findsNothing);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+
+    testWidgets('an existing install sees the versioned picker exactly once',
+        (WidgetTester tester) async {
+      usePhoneSize(tester);
+      final AppSettingsController settings = await testSettings(
+        <String, Object>{
+          'content_prefs.languageChosen': true,
+          'content_prefs.onboardingVersion': 0,
+        },
+      );
+      expect(settings.contentLanguagePromptPending, isTrue);
+      await tester.pumpWidget(
+        testApp(
+          const HomeScreen(
+            repository: MockHomeRepository(delay: Duration.zero),
+          ),
+          settings,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Choose your content language'), findsOneWidget);
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('content-language-skip')),
+      );
+      await tester.pumpAndSettle();
+      expect(settings.contentLanguagePromptPending, isFalse);
+
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final AppSettingsController restarted = AppSettingsController(prefs);
+      expect(restarted.contentLanguagePromptPending, isFalse);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();

@@ -24,25 +24,26 @@ class ContentLanguageScreen extends StatelessWidget {
           AppSpacing.x8,
         ),
         children: <Widget>[
-            Text(
-              'Posters show this language when a dub or translation exists. '
-              'Otherwise the badge falls back to DUB or SUB.',
-              style: AppText.caption.copyWith(color: palette.textSecondary),
-            ),
-            const SizedBox(height: AppSpacing.x3),
-            ContentLanguageList(
-              selected: settings.contentLanguage,
-              onSelected: (String language) {
-                settings.setContentLanguage(language);
-                ScaffoldMessenger.of(context)
-                  ..hideCurrentSnackBar()
-                  ..showSnackBar(
-                    SnackBar(content: Text('Content language: $language')),
-                  );
-              },
-            ),
-          ],
-        ),
+          Text(
+            'Posters show this language when the title really has that '
+            'audio, including the original track. Otherwise the badge falls '
+            'back to DUB or SUB.',
+            style: AppText.caption.copyWith(color: palette.textSecondary),
+          ),
+          const SizedBox(height: AppSpacing.x3),
+          ContentLanguageList(
+            selected: settings.contentLanguage,
+            onSelected: (String language) {
+              settings.setContentLanguage(language);
+              ScaffoldMessenger.of(context)
+                ..hideCurrentSnackBar()
+                ..showSnackBar(
+                  SnackBar(content: Text('Content language: $language')),
+                );
+            },
+          ),
+        ],
+      ),
     );
   }
 }

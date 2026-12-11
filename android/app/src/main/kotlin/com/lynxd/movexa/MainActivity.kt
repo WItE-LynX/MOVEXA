@@ -1,5 +1,6 @@
 package com.lynxd.movexa
 
+import android.Manifest
 import android.app.ActivityManager
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
@@ -8,11 +9,14 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.os.BatteryManager
+import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import com.lagradost.cloudstream3.CommonActivity
 import com.lynxd.movexa.extensions.CloudStreamHost
 import com.lynxd.movexa.extensions.CloudStreamSettingsActivity
@@ -43,10 +47,14 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
         private const val NORMAL_THEME_META_DATA_KEY =
             "io.flutter.embedding.android.NormalTheme"
         private const val WEB_VIEW_REQUEST = 4412
+        private const val NOTIFICATION_PERMISSION_REQUEST = 4413
     }
 
     /** Set while a source WebView is open; completed in [onActivityResult]. */
     private var pendingWebViewResult: MethodChannel.Result? = null
+
+    /** Android 13+ only asks once per process; repeated prompts are noisy. */
+    private var notificationPermissionRequested = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         switchLaunchThemeForNormalTheme()
@@ -98,6 +106,32 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
                     val manager =
                         getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
                     result.success(manager.isLowRamDevice)
+                }
+                else -> result.notImplemented()
+            }
+        }
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "com.lynxd.movexa/downloads",
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "start" -> {
+                    val text = call.argument<String>("text")
+                        ?: "Downloading in the background"
+                    requestDownloadNotificationPermission()
+                    try {
+                        DownloadForegroundService.start(this, text)
+                        result.success(true)
+                    } catch (error: Exception) {
+                        // Android 12+ can refuse a background FGS start. The
+                        // Dart download keeps running while the app lives.
+                        Log.w(TAG, "Could not start download service", error)
+                        result.success(false)
+                    }
+                }
+                "stop" -> {
+                    DownloadForegroundService.stop(this)
+                    result.success(true)
                 }
                 else -> result.notImplemented()
             }
@@ -536,6 +570,21 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
         }
     }
 
+    private fun requestDownloadNotificationPermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val granted = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.POST_NOTIFICATIONS,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (granted || notificationPermissionRequested) return
+        notificationPermissionRequested = true
+        ActivityCompat.requestPermissions(
+            this,
+            arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+            NOTIFICATION_PERMISSION_REQUEST,
+        )
+    }
+
     private fun runExtension(result: MethodChannel.Result, block: () -> Any?) {
         Thread {
             try {
@@ -620,6 +669,7 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
         if (CommonActivity.getActivity() === this) {
             CommonActivity.setActivityInstance(null)
         }
+        DownloadForegroundService.stop(this)
         super.onDestroy()
     }
 

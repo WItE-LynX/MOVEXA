@@ -121,13 +121,13 @@ class HomeScreenState extends State<HomeScreen> {
   }
 
   void _maybeShowLanguageSheet(AppSettingsController settings) {
-    if (_languageSheetShown || settings.contentLanguageChosen) return;
+    if (_languageSheetShown || !settings.contentLanguagePromptPending) return;
     _languageSheetShown = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       showContentLanguageSheet(context, firstLaunch: true).then((_) {
         // Swiping the sheet away is treated as Skip so it never nags again.
-        if (!mounted || settings.contentLanguageChosen) return;
+        if (!mounted || !settings.contentLanguagePromptPending) return;
         settings.skipContentLanguage();
       });
     });

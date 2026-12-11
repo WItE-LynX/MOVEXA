@@ -338,6 +338,11 @@ class AppSettingsController extends ChangeNotifier {
   String _contentLanguage = 'English';
   bool _contentLanguageChosen = false;
 
+  /// The first-open language step is versioned so installs that already
+  /// answered the old one-line flag still see the new picker exactly once.
+  static const int contentOnboardingVersionCurrent = 1;
+  int _contentOnboardingVersion = 0;
+
   /// Per-type rail order. CR-04 makes the Home catalogue configurable for
   /// each content type, so a change to Anime never reshuffles Movies.
   final Map<ContentType, List<String>> _homeRowsOrderByType =
@@ -538,6 +543,9 @@ class AppSettingsController extends ChangeNotifier {
         _prefs.getString('content_prefs.language') ?? _contentLanguage;
     _contentLanguageChosen = _prefs.getBool('content_prefs.languageChosen') ??
         _contentLanguageChosen;
+    _contentOnboardingVersion =
+        _prefs.getInt('content_prefs.onboardingVersion') ??
+            _contentOnboardingVersion;
 
     _readLibrary();
     _readProgress();
@@ -1209,8 +1217,13 @@ class AppSettingsController extends ChangeNotifier {
     _writeBool('history_prefs.incognito', false);
     _contentLanguage = 'English';
     _contentLanguageChosen = true;
+    _contentOnboardingVersion = contentOnboardingVersionCurrent;
     _writeString('content_prefs.language', _contentLanguage);
     _writeBool('content_prefs.languageChosen', true);
+    _writeInt(
+      'content_prefs.onboardingVersion',
+      contentOnboardingVersionCurrent,
+    );
     _metadataLanguage = _contentLanguage;
     _metadataRegion = _deviceRegion;
     _prefs.remove('metadata_prefs.language');
@@ -1605,24 +1618,41 @@ class AppSettingsController extends ChangeNotifier {
 
   bool get contentLanguageChosen => _contentLanguageChosen;
 
+  /// True until the current first-open language step has been answered. The
+  /// old `languageChosen` flag alone would hide the new picker on every
+  /// install that had already skipped it once.
+  bool get contentLanguagePromptPending =>
+      !_contentLanguageChosen ||
+      _contentOnboardingVersion < contentOnboardingVersionCurrent;
+
   /// Marks the first-launch sheet as answered without changing the default.
   void skipContentLanguage() {
-    if (_contentLanguageChosen) return;
+    final bool changed = contentLanguagePromptPending;
     _contentLanguageChosen = true;
+    _contentOnboardingVersion = contentOnboardingVersionCurrent;
     _writeBool('content_prefs.languageChosen', true);
-    notifyListeners();
+    _writeInt(
+      'content_prefs.onboardingVersion',
+      contentOnboardingVersionCurrent,
+    );
+    if (changed) notifyListeners();
   }
 
   void setContentLanguage(String language) {
     final String trimmed = language.trim();
     if (trimmed.isEmpty) return;
-    final bool changed = _contentLanguage != trimmed || !_contentLanguageChosen;
+    final bool changed =
+        _contentLanguage != trimmed || contentLanguagePromptPending;
     _contentLanguage = trimmed;
     _contentLanguageChosen = true;
-    if (!changed) return;
+    _contentOnboardingVersion = contentOnboardingVersionCurrent;
     _writeString('content_prefs.language', trimmed);
     _writeBool('content_prefs.languageChosen', true);
-    notifyListeners();
+    _writeInt(
+      'content_prefs.onboardingVersion',
+      contentOnboardingVersionCurrent,
+    );
+    if (changed) notifyListeners();
   }
 
   // ---------------------------------------------------------------------------
