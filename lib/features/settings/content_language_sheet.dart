@@ -144,9 +144,10 @@ Future<void> showContentLanguageSheet(
                 children: <Widget>[
                   Expanded(
                     child: Text(
-                      'Pick the language you want Home posters and titles to '
-                      'prefer. Posters that really have that audio show its '
-                      'badge at the top right. You can change this any time in '
+                      'Pick the language you want poster badges to prefer. '
+                      'A poster shows its badge at the top right only when an '
+                      'installed source confirms that audio; titles keep their '
+                      'original names. You can change this any time in '
                       'Settings > Content language.',
                       style: AppText.caption.copyWith(
                         color: AppPalette.of(sheetContext).textTertiary,

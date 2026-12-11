@@ -394,6 +394,32 @@ void main() {
     expect(explicit.contentType, ContentType.novel);
   });
 
+  test('content language never translates metadata titles', () async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'content_prefs.languageChosen': true,
+      'content_prefs.onboardingVersion':
+          AppSettingsController.contentOnboardingVersionCurrent,
+      'appearance.profileDance': false,
+    });
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    final AppSettingsController settings = AppSettingsController(prefs);
+    expect(settings.metadataLanguage, 'English');
+
+    settings.setContentLanguage('Hindi');
+    expect(settings.contentLanguage, 'Hindi');
+    expect(settings.metadataLanguage, 'English');
+
+    final AppSettingsController restored = AppSettingsController(prefs);
+    expect(restored.contentLanguage, 'Hindi');
+    expect(restored.metadataLanguage, 'English');
+
+    // An explicit Metadata language choice is still separate and persists.
+    restored.metadataLanguage = 'Korean';
+    final AppSettingsController explicit = AppSettingsController(prefs);
+    expect(explicit.contentLanguage, 'Hindi');
+    expect(explicit.metadataLanguage, 'Korean');
+  });
+
   test('library status, recycle bin and history survive a restart', () async {
     final AppSettingsController settings = await testSettings();
     settings.setLibraryStatus(

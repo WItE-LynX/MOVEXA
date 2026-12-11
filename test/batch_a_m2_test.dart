@@ -23,6 +23,7 @@ import 'package:movexa/features/settings/customise_home_screen.dart';
 import 'package:movexa/features/settings/settings_screen.dart';
 import 'package:movexa/features/settings/streaming_provider_screen.dart';
 import 'package:movexa/features/settings/streaming_services_screen.dart';
+import 'package:movexa/features/sources/source_capabilities.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'test_harness.dart';
@@ -706,7 +707,7 @@ void main() {
       );
     });
 
-    test('live original audio makes the chosen language available', () {
+    test('the original language alone never invents a dub badge', () {
       const MediaTitle hindiOriginal = MediaTitle(
         id: 'tmdb-movie-9001',
         title: 'Hindi Original',
@@ -719,50 +720,38 @@ void main() {
         artIndex: 1,
         originalLanguage: 'Hindi',
       );
+      // The language picker is about available audio a source can serve, not
+      // about translating catalogue titles. Only a source observation (or an
+      // explicit metadata dub list) proves the chosen language.
       expect(
         languageAvailableFor(hindiOriginal, ContentType.movieTv, 'Hindi'),
-        isTrue,
+        isFalse,
       );
       expect(
         posterLanguageBadge(hindiOriginal, ContentType.movieTv, 'Hindi'),
-        'HINDI',
+        isNull,
       );
       expect(
         titleWithLanguage(hindiOriginal, ContentType.movieTv, 'Hindi'),
-        'Hindi Original [Hindi]',
+        'Hindi Original',
       );
-      // A different chosen language has no evidence and stays blank.
       expect(
-        posterLanguageBadge(hindiOriginal, ContentType.movieTv, 'Korean'),
-        isNull,
-      );
-
-      const MediaTitle englishOriginal = MediaTitle(
-        id: 'tmdb-movie-9002',
-        title: 'English Original',
-        tagline: '2026 · Movie',
-        synopsis: '',
-        type: 'Movie',
-        year: 2026,
-        rating: 7.2,
-        genres: <String>['Drama'],
-        artIndex: 2,
-        originalLanguage: 'English',
-      );
-      // An original English track is a real claim, unlike an English-only dub
-      // list, which the existing Astra case keeps as DUB.
-      expect(
-        posterLanguageBadge(englishOriginal, ContentType.movieTv, 'English'),
-        'ENGLISH',
+        posterLanguageBadge(
+          hindiOriginal,
+          ContentType.movieTv,
+          'Hindi',
+          observedAudio: const <String>['hindi'],
+        ),
+        'HINDI',
       );
     });
 
-    testWidgets('a live Home poster draws the chosen language top-right',
+    testWidgets('an installed-source observation draws the chosen badge',
         (WidgetTester tester) async {
       usePhoneSize(tester);
-      const MediaTitle hindiOriginal = MediaTitle(
+      const MediaTitle title = MediaTitle(
         id: 'tmdb-movie-9001',
-        title: 'Hindi Original',
+        title: 'Source Verified',
         tagline: '2026 · Movie',
         synopsis: '',
         type: 'Movie',
@@ -770,21 +759,24 @@ void main() {
         rating: 8.1,
         genres: <String>['Drama'],
         artIndex: 1,
-        originalLanguage: 'Hindi',
+        originalLanguage: 'English',
       );
       final AppSettingsController settings = await testSettings(
         <String, Object>{'content_prefs.language': 'Hindi'},
       );
+      SourceCapabilityStore(settings).recordTitleAudio(title.id, <String>{
+        'hindi',
+      });
       await tester.pumpWidget(
         testApp(
           Scaffold(
             body: Center(
               child: PosterCard(
-                title: hindiOriginal.title,
-                artIndex: hindiOriginal.artIndex,
-                mediaTitle: hindiOriginal,
+                title: title.title,
+                artIndex: title.artIndex,
+                mediaTitle: title,
                 contentType: ContentType.movieTv,
-                rating: hindiOriginal.rating,
+                rating: title.rating,
               ),
             ),
           ),
@@ -795,18 +787,47 @@ void main() {
       expect(find.text('HINDI'), findsOneWidget);
     });
 
-    test('the title suffix appears only when the language is available', () {
+    testWidgets('choosing Hindi changes the badge, never the poster title',
+        (WidgetTester tester) async {
+      usePhoneSize(tester);
+      final CatalogueEntry astra = MockCatalogue.entryFor('astra-vale')!;
+      final AppSettingsController settings = await testSettings(
+        <String, Object>{'content_prefs.language': 'Hindi'},
+      );
+      await tester.pumpWidget(
+        testApp(
+          Scaffold(
+            body: Center(
+              child: PosterCard(
+                title: astra.title.title,
+                artIndex: astra.title.artIndex,
+                mediaTitle: astra.title,
+                contentType: ContentType.anime,
+                rating: astra.title.rating,
+              ),
+            ),
+          ),
+          settings,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Astra Vale'), findsOneWidget);
+      expect(find.text('HINDI'), findsOneWidget);
+      expect(find.textContaining('[Hindi]'), findsNothing);
+    });
+
+    test('content language never rewrites the title text', () {
       final CatalogueEntry astra = MockCatalogue.entryFor('astra-vale')!;
       expect(
         titleWithLanguage(astra.title, ContentType.anime, 'Hindi'),
-        'Astra Vale [Hindi]',
+        'Astra Vale',
       );
       expect(
-        titleWithLanguage(astra.title, ContentType.anime, 'Tamil'),
+        titleWithLanguage(astra.title, ContentType.anime, 'English'),
         'Astra Vale',
       );
 
-      // CR-38: the suffix is watching-only even when the translation exists.
+      // Reading types keep their metadata names too.
       final CatalogueEntry ink = MockCatalogue.entryFor('ink-and-iron')!;
       expect(
         titleWithLanguage(ink.title, ContentType.manga, 'Hindi'),
@@ -963,7 +984,7 @@ void main() {
       await tester.pump();
     });
 
-    testWidgets('list rows carry the title suffix too',
+    testWidgets('list rows keep the metadata title without a language suffix',
         (WidgetTester tester) async {
       usePhoneSize(tester);
       final AppSettingsController settings = await testSettings();
@@ -977,7 +998,8 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 600));
       await tester.pumpAndSettle();
-      expect(find.text('Astra Vale [English]'), findsOneWidget);
+      expect(find.text('Astra Vale'), findsOneWidget);
+      expect(find.textContaining('[English]'), findsNothing);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();

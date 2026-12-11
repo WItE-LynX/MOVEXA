@@ -271,7 +271,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           Text(
             'Phase 2 stores every preference on this device only. Service '
             'rows stay gated while their credentials are placeholders. '
-            'Content language changes poster badges and title suffixes.',
+            'Content language changes poster badges only; titles keep their '
+            'original names.',
             textAlign: TextAlign.center,
             style: AppText.caption.copyWith(color: palette.textTertiary),
           ),
@@ -339,7 +340,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _SettingsEntry(
         section: 'Appearance & navigation',
         title: 'Content language',
-        subtitle: '${settings.contentLanguage} · badges and title suffixes',
+        subtitle: '${settings.contentLanguage} · poster badges',
         icon: Icons.translate_rounded,
         onTap: () => _open(context, const ContentLanguageScreen()),
       ),

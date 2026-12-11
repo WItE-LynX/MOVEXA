@@ -185,14 +185,18 @@ returns a real media/episode list.
 ## 17. Real Hindi badge, DUB fallback, first-launch language sheet
 
 **Done.** `posterLanguageBadge` prints HINDI (or another language) only when the
-metadata title or an installed source observation really contains that audio;
-the title's `originalLanguage` from TMDB now counts as verified audio too.
-English-only dub lists or unverified dubs stay `DUB`, a verified English
-original reads `ENGLISH`, subtitles-only stays `SUB`, and reading types show no
-language badge. `SourceCapabilityStore` records audio words from resolved link
-names, subtitle languages and the episode labels (`Hindi Dub`) returned by
-`loadMedia`, keyed by metadata id and extension title, so the detector finds
-languages before the first play. The first-launch `Choose your content language`
+metadata title or an installed source observation really contains that audio.
+Choosing a content language never translates, renames or suffixes metadata
+titles: it only chooses which badge to prefer, and the metadata-language
+fallback stays English unless the user changes it explicitly. A selected
+language that a source does not confirm keeps the truthful `DUB`/`SUB` fallback
+instead of inventing the language. `SourceLanguageDetector` sweeps every installed,
+enabled, runnable streaming extension for each visible poster, loads the
+matched media, reads episode `dub` labels, probes link names and records only
+the audio languages the source actually returned. `SourceCapabilityStore`
+persists those observations under the metadata id and title, keyed for a
+12-hour cooldown, and its revision notifier refreshes badges in place. Reading
+types show no language badge. The first-launch `Choose your content language`
 sheet exists, marks itself answered on Skip, and is versioned so existing
 installs see the current step once. Manual Wrong title picks feed the same
 observations, because the chosen source is loaded under the metadata title too.
@@ -201,10 +205,11 @@ observations, because the chosen source is loaded under the metadata title too.
 - `lib/core/ui/poster_badges.dart`
 - `lib/core/settings/app_settings.dart`
 - `lib/features/sources/source_capabilities.dart`
+- `lib/features/sources/source_language_detector.dart`
 - `lib/features/settings/content_language_sheet.dart`
 - `lib/features/home/home_screen.dart`
 - `test/source_capability_test.dart`, `test/batch_a_m2_test.dart`,
-  `test/batch_a2_m1_test.dart`
+  `test/source_language_detector_test.dart`, `test/batch_a2_m1_test.dart`
 
 ## 18. Download menu has a language selector
 

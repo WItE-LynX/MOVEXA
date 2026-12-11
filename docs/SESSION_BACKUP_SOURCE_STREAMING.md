@@ -1259,31 +1259,59 @@ and download flow were studied and re-implemented for MOVEXA.
   Init sections and AES keys are fetched once up front, requests use
   `Accept-Encoding: identity` with auto-decompression off, and segment reads
   have retries plus connect/read timeouts. UI notifications are throttled.
-- **Verification:** `flutter analyze --no-pub` is clean. The full suite result
-  and the rebuilt profile APK hash are recorded after the rebuild.
+- **Verification:** `flutter analyze --no-pub` is clean and the full suite passes
+  (619 tests). The rebuilt profile APK is recorded in the 11 Dec
+  content-language section below.
 
-## 11 Dec 2026 - Content language step and live poster badges
+## 11 Dec 2026 - Content language picker, source detector and poster badges
 
-- **First-open step:** the content-language onboarding is now versioned
+- **First-open step:** the content-language onboarding is versioned
   (`content_prefs.onboardingVersion`). A fresh install, and an existing install
   that only had the old `languageChosen` flag, sees the
   `Choose your content language` glass sheet once after Home opens. Picking a
   language or Skip writes the current version; Reset all settings writes it too
   so the sheet does not nag.
-- **Live Home badges:** `languageAvailableFor` now treats the title's real
-  `originalLanguage` as available audio, alongside dub lists and installed
-  source observations. TMDB list items always carry `original_language`, so
-  live Home posters can show `HINDI`, `KOREAN` or `JAPANESE` at the top right
-  instead of having no badge at all. A verified English original shows
-  `ENGLISH`; an English-only dub list still shows `DUB`, and a selected
-  language with no evidence stays blank.
-- **Consistency:** the `[Language]` title suffix uses the same availability
-  rule, and Settings > Content language explains that original audio counts.
-  Reading types still never show language badges.
-- **Verification:** `flutter analyze --no-pub` is clean and
-  `flutter test --no-pub` passes all 613 tests, including the
-  live-original-language badge, top-right poster badge and versioned first-open
-  picker cases. Rebuilt profile APK: 181,395,479 bytes, SHA-256
-  `FC674F6001A837FA4FBDC2C7521936602BFB39480EB49A18EA0ECE25DB709EEE`.
-  Device install and visual checks are pending because `adb devices` is empty.
+- **Titles are untouched by this picker:** the old settings load fell back to
+  `contentLanguage` when `metadata_prefs.language` was absent, so picking Hindi
+  turned the Home hero into Hindi script. That fallback is gone; metadata titles
+  stay English unless the user explicitly changes Metadata language. The
+  content language is now only a poster-badge preference; the old `[Language]`
+  title suffix is gone, so titles keep exactly the metadata text on posters,
+  rows, search and details.
+- **Real source detection:** `SourceLanguageDetector` sweeps every installed,
+  enabled, runnable streaming extension for a poster when the chosen language
+  is non-English. It finds the exact title, loads the matched media, reads
+  episode `dub` labels, probes the link set for each matched source and records
+  only the audio languages the source actually returned under the metadata id
+  and title. The cooldown is per title and language, so a Hindi miss does not
+  block a later Tamil sweep. An observation that already proves the language
+  short-circuits the sweep. `SourceCapabilityStore` has a revision notifier, so
+  the badge appears in place without reloading Home.
+- **Badge rule restored:** a selected language badge (for example `HINDI`)
+  requires an explicit metadata dub list or a source observation. TMDB's
+  `originalLanguage` alone never creates a badge or a title annotation; the
+  previous DUB/SUB fallback is unchanged. Reading types still show nothing.
+- **On-device (this build):** the profile APK (`app-profile.apk`,
+  181,395,479 bytes, SHA-256
+  `EB9D70E5D9B25D950CE069516B960652A8F2E2F9777B0E4AFDEBA5402D05A035`) was
+  installed over the existing app with `adb install -r -d`. After a cold start
+  and profile entry, the Home hero and every poster row kept their English
+  metadata titles with no `[Language]` suffix. The background source sweep
+  finished for the visible posters and `Clayface` drew `HINDI` at the top right
+  while its title stayed `Clayface`; neighbouring titles without a
+  source-confirmed track showed no HINDI pill. Captures are
+  `visual_ref/verify/01_home.png`, `02_rows.png` and `03_hindi_card.png`;
+  `/sdcard/MOVEXA_TEST` was deleted from the phone afterwards.
+- **Earlier on-device (previous build):** the versioned picker appeared on the
+  existing install, picking Hindi persisted across a force-stop and did not
+  reappear, and Home titles stayed in English after the metadata fix. A stored
+  MovieBox observation drew `HINDI` on `Something About 1%`. The 524.1 MB
+  `How to Rob a Bank` download continued with the `MOVEXA downloads`
+  foreground notification and `MOVEXA:downloads` wake lock while the app was in
+  the background, completed, and released both. Folder drill-in works from the
+  poster and the title tile.
+- **Verification this build:** full analyzer and test suite pass, and the
+  installed profile build above confirms metadata titles stay unchanged while a
+  source-confirmed `HINDI` badge appears only where the installed source
+  reports Hindi audio.
 

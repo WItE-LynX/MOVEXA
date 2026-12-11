@@ -1,0 +1,354 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:movexa/core/content/content_type.dart';
+import 'package:movexa/core/content/title_language.dart';
+import 'package:movexa/features/home/models/home_models.dart';
+import 'package:movexa/features/sources/extension_host.dart';
+import 'package:movexa/features/sources/source_capabilities.dart';
+import 'package:movexa/features/sources/source_language_detector.dart';
+import 'package:movexa/features/sources/source_library.dart';
+import 'package:movexa/features/sources/source_models.dart';
+import 'package:movexa/features/sources/source_network.dart';
+
+import 'test_harness.dart';
+
+const RemoteRepoDraft _draft = RemoteRepoDraft(
+  name: 'Language repo',
+  author: 'Test',
+  sources: <RemoteSourceDraft>[
+    RemoteSourceDraft(
+      name: 'Source A',
+      language: 'en',
+      version: '1.0',
+      pluginUrl: 'https://example.com/a.cs3',
+    ),
+    RemoteSourceDraft(
+      name: 'Source B',
+      language: 'en',
+      version: '1.0',
+      pluginUrl: 'https://example.com/b.cs3',
+    ),
+  ],
+);
+
+Future<SourceLibrary> _library({String language = 'Hindi'}) async {
+  final SourceLibrary library = SourceLibrary(await testSettings());
+  final SourceRepo repo = library.addRemoteRepo(
+    'mangayomi',
+    url: 'https://example.com/index.json',
+    kind: SourceKind.streaming,
+    draft: _draft,
+  );
+  for (final SourceEntry source in repo.sources) {
+    library.setSourceInstalled(source, true);
+    library.recordExtensionInstall(
+      source,
+      provider: 'Provider-${source.id}',
+      path: '/tmp/${source.id}.cs3',
+    );
+  }
+  library.setPriority(repo.sources);
+  library.settings.setContentLanguage(language);
+  return library;
+}
+
+MediaTitle _title({String id = 'tmdb-movie-9001'}) {
+  return MediaTitle(
+    id: id,
+    title: 'Source Verified',
+    tagline: '2026 · Movie',
+    synopsis: '',
+    type: 'Movie',
+    year: 2026,
+    rating: 8.1,
+    genres: const <String>['Drama'],
+    artIndex: 1,
+    originalLanguage: 'English',
+    releaseDate: '2026-01-10',
+  );
+}
+
+ExtensionMedia _media({String? dub = 'Hindi Dub'}) {
+  return ExtensionMedia(
+    name: 'Source Verified',
+    url: 'https://example.com/title',
+    apiName: 'Provider',
+    episodes: <ExtensionEpisode>[
+      ExtensionEpisode(name: 'Episode 1', data: 'episode-1', dub: dub),
+    ],
+  );
+}
+
+void main() {
+  test('a source episode label becomes the chosen HINDI badge', () async {
+    final SourceLibrary library = await _library();
+    final SourceCapabilityStore store = library.capabilities;
+    final MediaTitle title = _title();
+    int searches = 0;
+
+    final SourceLanguageDetector detector = SourceLanguageDetector(
+      library: library,
+      search: ({
+        required String provider,
+        required String query,
+      }) async {
+        searches++;
+        return <ExtensionSearchResult>[
+          ExtensionSearchResult(
+            name: title.title,
+            url: 'https://example.com/title',
+            apiName: provider,
+          ),
+        ];
+      },
+      mediaLoader: ({
+        required String provider,
+        required String url,
+        String? name,
+      }) async {
+        return _media(dub: 'Hindi Dub');
+      },
+      linksLoader: ({
+        required String provider,
+        required String data,
+      }) async {
+        return const ExtensionLinks(
+          links: <ExtensionLink>[
+            ExtensionLink(
+              url: 'https://example.com/video.mp4',
+              name: '1080p Hindi',
+              isM3u8: false,
+            ),
+          ],
+          subtitles: <ExtensionSubtitle>[],
+        );
+      },
+    );
+
+    await detector.scan(title, ContentType.movieTv);
+
+    expect(searches, greaterThan(0));
+    expect(store.audioForTitle(title.id), contains('hindi'));
+    expect(
+      posterLanguageBadge(
+        title,
+        ContentType.movieTv,
+        'Hindi',
+        observedAudio: store.audioForTitle(title.id),
+      ),
+      'HINDI',
+    );
+    expect(searches, 1);
+  });
+
+  test('link names alone can verify the chosen language', () async {
+    final SourceLibrary library = await _library(language: 'Tamil');
+    final SourceCapabilityStore store = library.capabilities;
+    final MediaTitle title = _title(id: 'tmdb-tv-7001');
+
+    final SourceLanguageDetector detector = SourceLanguageDetector(
+      library: library,
+      search: ({
+        required String provider,
+        required String query,
+      }) async {
+        return <ExtensionSearchResult>[
+          ExtensionSearchResult(
+            name: title.title,
+            url: 'https://example.com/title',
+            apiName: provider,
+          ),
+        ];
+      },
+      mediaLoader: ({
+        required String provider,
+        required String url,
+        String? name,
+      }) async {
+        return _media(dub: null);
+      },
+      linksLoader: ({
+        required String provider,
+        required String data,
+      }) async {
+        return const ExtensionLinks(
+          links: <ExtensionLink>[
+            ExtensionLink(
+              url: 'https://example.com/video.mp4',
+              name: 'Tamil Original Audio',
+              isM3u8: false,
+            ),
+          ],
+          subtitles: <ExtensionSubtitle>[],
+        );
+      },
+    );
+
+    await detector.scan(title, ContentType.movieTv);
+
+    expect(store.audioForTitle(title.id), contains('tamil'));
+    expect(
+      posterLanguageBadge(
+        title,
+        ContentType.movieTv,
+        'Tamil',
+        observedAudio: store.audioForTitle(title.id),
+      ),
+      'TAMIL',
+    );
+  });
+
+  test('a source with only English audio never invents a HINDI badge',
+      () async {
+    final SourceLibrary library = await _library();
+    final SourceCapabilityStore store = library.capabilities;
+    final MediaTitle title = _title(id: 'tmdb-movie-9002');
+    int searches = 0;
+
+    final SourceLanguageDetector detector = SourceLanguageDetector(
+      library: library,
+      search: ({
+        required String provider,
+        required String query,
+      }) async {
+        searches++;
+        return <ExtensionSearchResult>[
+          ExtensionSearchResult(
+            name: title.title,
+            url: 'https://example.com/title',
+            apiName: provider,
+          ),
+        ];
+      },
+      mediaLoader: ({
+        required String provider,
+        required String url,
+        String? name,
+      }) async {
+        return _media(dub: 'English');
+      },
+      linksLoader: ({
+        required String provider,
+        required String data,
+      }) async {
+        return const ExtensionLinks(
+          links: <ExtensionLink>[
+            ExtensionLink(
+              url: 'https://example.com/video.mp4',
+              name: '1080p English',
+              isM3u8: false,
+            ),
+          ],
+          subtitles: <ExtensionSubtitle>[],
+        );
+      },
+    );
+
+    await detector.scan(title, ContentType.movieTv);
+
+    // Both installed sources were swept; stopping at the first miss would
+    // hide a Hindi track offered by the second source.
+    expect(searches, 2);
+    expect(store.audioForTitle(title.id), isNot(contains('hindi')));
+    expect(
+      posterLanguageBadge(
+        title,
+        ContentType.movieTv,
+        'Hindi',
+        observedAudio: store.audioForTitle(title.id),
+      ),
+      'DUB',
+    );
+  });
+
+  test('the cooldown stops repeated source sweeps for the same poster',
+      () async {
+    final SourceLibrary library = await _library();
+    final MediaTitle title = _title(id: 'tmdb-movie-9003');
+    int searches = 0;
+    final SourceLanguageDetector detector = SourceLanguageDetector(
+      library: library,
+      search: ({
+        required String provider,
+        required String query,
+      }) async {
+        searches++;
+        return <ExtensionSearchResult>[
+          ExtensionSearchResult(
+            name: title.title,
+            url: 'https://example.com/title',
+            apiName: provider,
+          ),
+        ];
+      },
+      mediaLoader: ({
+        required String provider,
+        required String url,
+        String? name,
+      }) async {
+        return _media(dub: 'Hindi Dub');
+      },
+      linksLoader: ({
+        required String provider,
+        required String data,
+      }) async {
+        return const ExtensionLinks(
+          links: <ExtensionLink>[],
+          subtitles: <ExtensionSubtitle>[],
+        );
+      },
+    );
+
+    await detector.scan(title, ContentType.movieTv);
+    final int first = searches;
+    expect(first, greaterThan(0));
+
+    await detector.scan(title, ContentType.movieTv);
+    expect(searches, first);
+  });
+
+  test('a Hindi miss does not block a later Tamil sweep', () async {
+    final SourceLibrary library = await _library();
+    final MediaTitle title = _title(id: 'tmdb-tv-7002');
+    int searches = 0;
+    final SourceLanguageDetector detector = SourceLanguageDetector(
+      library: library,
+      maxLinkProbesPerTitle: 0,
+      search: ({
+        required String provider,
+        required String query,
+      }) async {
+        searches++;
+        return <ExtensionSearchResult>[
+          ExtensionSearchResult(
+            name: title.title,
+            url: 'https://example.com/title',
+            apiName: provider,
+          ),
+        ];
+      },
+      mediaLoader: ({
+        required String provider,
+        required String url,
+        String? name,
+      }) async {
+        return _media(dub: 'English');
+      },
+      linksLoader: ({
+        required String provider,
+        required String data,
+      }) async {
+        return const ExtensionLinks(
+          links: <ExtensionLink>[],
+          subtitles: <ExtensionSubtitle>[],
+        );
+      },
+    );
+
+    await detector.scan(title, ContentType.movieTv, language: 'Hindi');
+    final int hindiSearches = searches;
+    expect(hindiSearches, greaterThan(0));
+
+    await detector.scan(title, ContentType.movieTv, language: 'Tamil');
+    expect(searches, greaterThan(hindiSearches));
+  });
+}

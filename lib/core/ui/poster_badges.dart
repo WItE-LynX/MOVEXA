@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../content/content_type.dart';
@@ -6,6 +8,7 @@ import '../settings/app_settings.dart';
 import '../theme/app_theme.dart';
 import '../../features/home/models/home_models.dart';
 import '../../features/sources/source_capabilities.dart';
+import '../../features/sources/source_language_detector.dart';
 
 /// CR-30 rating pill. Always placed in the poster's top-left corner.
 class PosterRatingPill extends StatelessWidget {
@@ -86,7 +89,11 @@ class PosterLanguagePill extends StatelessWidget {
 
 /// Resolves and draws the CR-30 top-right badge, or nothing when the title has
 /// no available language. [chosenLanguage] defaults to the saved setting.
-class PosterLanguageBadge extends StatelessWidget {
+///
+/// While the card is alive, an installed-source detector is asked for this
+/// exact title. The badge refreshes when a source observation arrives; until
+/// then it keeps the metadata-only DUB/SUB fallback.
+class PosterLanguageBadge extends StatefulWidget {
   const PosterLanguageBadge({
     super.key,
     required this.mediaTitle,
@@ -101,32 +108,89 @@ class PosterLanguageBadge extends StatelessWidget {
   final bool enabled;
 
   @override
-  Widget build(BuildContext context) {
-    if (!enabled) return const SizedBox.shrink();
+  State<PosterLanguageBadge> createState() => _PosterLanguageBadgeState();
+}
+
+class _PosterLanguageBadgeState extends State<PosterLanguageBadge> {
+  String? _scanLanguage;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _requestScan();
+  }
+
+  @override
+  void didUpdateWidget(covariant PosterLanguageBadge oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.mediaTitle.id != widget.mediaTitle.id ||
+        oldWidget.type != widget.type ||
+        oldWidget.enabled != widget.enabled ||
+        oldWidget.chosenLanguage != widget.chosenLanguage) {
+      _scanLanguage = null;
+      _requestScan();
+    }
+  }
+
+  void _requestScan() {
+    if (!widget.enabled) return;
     final AppSettingsController? settings = AppSettingsScope.maybeOf(context);
-    final String? language = chosenLanguage ?? settings?.contentLanguage;
-    // Installed sources report audio under the metadata id on the detail page
-    // and under the extension's own title name in a source browse, so check
-    // both spellings before deciding HINDI vs DUB.
-    final Set<String> observed = settings == null
-        ? const <String>{}
-        : <String>{
-            ...SourceCapabilityStore(settings).audioForTitle(mediaTitle.id),
-            ...SourceCapabilityStore(settings).audioForTitle(mediaTitle.title),
-          };
-    final String? label = posterLanguageBadge(
-      mediaTitle,
-      type,
-      language,
-      observedAudio: observed,
+    if (settings == null) return;
+    // The first sweep is for the language that was selected when the poster
+    // appeared. If the setting changes while it is on screen, sweep again for
+    // the new language instead of trusting the old result.
+    final String language =
+        (widget.chosenLanguage ?? settings.contentLanguage).trim();
+    if (language.isEmpty || language == _scanLanguage) return;
+    _scanLanguage = language;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(
+        SourceLanguageDetector.forSettings(settings).scan(
+          widget.mediaTitle,
+          widget.type,
+          language: language,
+        ),
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.enabled) return const SizedBox.shrink();
+    return ValueListenableBuilder<int>(
+      valueListenable: SourceCapabilityStore.revision,
+      builder: (BuildContext context, int revision, Widget? child) {
+        final AppSettingsController? settings =
+            AppSettingsScope.maybeOf(context);
+        final String? language =
+            widget.chosenLanguage ?? settings?.contentLanguage;
+        // Installed sources report audio under the metadata id on the detail
+        // page and under the extension's own title name in a source browse, so
+        // check both spellings before deciding HINDI vs DUB.
+        final Set<String> observed = settings == null
+            ? const <String>{}
+            : <String>{
+                ...SourceCapabilityStore(settings)
+                    .audioForTitle(widget.mediaTitle.id),
+                ...SourceCapabilityStore(settings)
+                    .audioForTitle(widget.mediaTitle.title),
+              };
+        final String? label = posterLanguageBadge(
+          widget.mediaTitle,
+          widget.type,
+          language,
+          observedAudio: observed,
+        );
+        if (label == null || label.isEmpty) return const SizedBox.shrink();
+        return PosterLanguagePill(label: label);
+      },
     );
-    if (label == null || label.isEmpty) return const SizedBox.shrink();
-    return PosterLanguagePill(label: label);
   }
 }
 
-/// CR-30 title line. When the chosen language is available the suffix stays
-/// visible: the base title ellipsizes, the ` [Language]` part does not.
+/// CR-30 title line. The text is always the metadata title; the content
+/// language only drives the top-right badge, never a suffix or a translation.
 class PosterTitleText extends StatelessWidget {
   const PosterTitleText({
     super.key,
@@ -134,7 +198,6 @@ class PosterTitleText extends StatelessWidget {
     required this.type,
     required this.style,
     this.maxLines = 2,
-    this.chosenLanguage,
     this.textAlign,
   });
 
@@ -142,93 +205,17 @@ class PosterTitleText extends StatelessWidget {
   final ContentType type;
   final TextStyle style;
   final int maxLines;
-  final String? chosenLanguage;
   final TextAlign? textAlign;
 
   @override
   Widget build(BuildContext context) {
-    final String? language =
-        chosenLanguage ?? AppSettingsScope.maybeOf(context)?.contentLanguage;
-    final String base = mediaTitle.title;
-    final bool hasSuffix = language != null &&
-        language.isNotEmpty &&
-        languageAvailableFor(mediaTitle, type, language);
-    if (!hasSuffix) {
-      return Text(
-        base,
-        key: ValueKey<String>('poster-title-${mediaTitle.id}'),
-        maxLines: maxLines,
-        overflow: TextOverflow.ellipsis,
-        style: style,
-        textAlign: textAlign,
-      );
-    }
-    final String suffix = ' [$language]';
-    return LayoutBuilder(
-      builder: (BuildContext context, BoxConstraints constraints) {
-        final TextDirection direction = Directionality.of(context);
-        final TextScaler scaler = MediaQuery.textScalerOf(context);
-        final double maxWidth = constraints.hasBoundedWidth
-            ? constraints.maxWidth
-            : double.infinity;
-        // A Text widget merges its style with the ambient DefaultTextStyle.
-        // Measure and paint with that same merged style, or a theme font can
-        // make the painted line wider than the measured one and clip the
-        // language suffix.
-        final TextStyle effective =
-            DefaultTextStyle.of(context).style.merge(style);
-
-        TextPainter measure(String text) {
-          return TextPainter(
-            text: TextSpan(text: text, style: effective),
-            maxLines: maxLines,
-            textDirection: direction,
-            textScaler: scaler,
-          )..layout(maxWidth: maxWidth);
-        }
-
-        // Keep the base and the suffix in one paragraph so the suffix lands at
-        // the end of the last line. The old split row put " [English]" after
-        // the first line of a wrapped title, reading as "Midnight [English
-        // Signal".
-        final String full = '$base$suffix';
-        if (!measure(full).didExceedMaxLines) {
-          return Text(
-            full,
-            key: ValueKey<String>('poster-title-${mediaTitle.id}'),
-            maxLines: maxLines,
-            overflow: TextOverflow.ellipsis,
-            style: effective,
-            textAlign: textAlign,
-          );
-        }
-
-        // The full string needs more lines than the card has. Shorten the base
-        // until the visible suffix fits at the end, so the language never
-        // disappears behind the ellipsis.
-        int low = 0;
-        int high = base.length;
-        String best = suffix.trim();
-        while (low <= high) {
-          final int mid = (low + high) ~/ 2;
-          final String candidate =
-              '${base.substring(0, mid).trimRight()}…$suffix';
-          if (!measure(candidate).didExceedMaxLines) {
-            best = candidate;
-            low = mid + 1;
-          } else {
-            high = mid - 1;
-          }
-        }
-        return Text(
-          best,
-          key: ValueKey<String>('poster-title-${mediaTitle.id}'),
-          maxLines: maxLines,
-          overflow: TextOverflow.ellipsis,
-          style: effective,
-          textAlign: textAlign,
-        );
-      },
+    return Text(
+      titleWithLanguage(mediaTitle, type, null),
+      key: ValueKey<String>('poster-title-${mediaTitle.id}'),
+      maxLines: maxLines,
+      overflow: TextOverflow.ellipsis,
+      style: style,
+      textAlign: textAlign,
     );
   }
 }

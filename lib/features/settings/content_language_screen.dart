@@ -25,9 +25,9 @@ class ContentLanguageScreen extends StatelessWidget {
         ),
         children: <Widget>[
           Text(
-            'Posters show this language when the title really has that '
-            'audio, including the original track. Otherwise the badge falls '
-            'back to DUB or SUB.',
+            'Posters show this language only when an installed source reports '
+            'that audio or the title metadata lists that dub. Otherwise the '
+            'badge falls back to DUB or SUB.',
             style: AppText.caption.copyWith(color: palette.textSecondary),
           ),
           const SizedBox(height: AppSpacing.x3),

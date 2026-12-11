@@ -166,7 +166,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('language suffix stays on the title last line in a narrow card',
+  testWidgets('poster title keeps the metadata text without a suffix',
       (tester) async {
     usePhoneSize(tester);
     final AppSettingsController settings = await testSettings();
@@ -194,7 +194,6 @@ void main() {
                 mediaTitle: title(name),
                 type: ContentType.movieTv,
                 style: AppText.posterTitle,
-                chosenLanguage: 'English',
               ),
             ),
           ),
@@ -205,17 +204,16 @@ void main() {
     }
 
     await pump('Midnight Signal');
-    final Finder combined = find.textContaining('[English]');
-    expect(combined, findsOneWidget);
-    final String shortTitle = tester.widget<Text>(combined).data!;
-    expect(shortTitle, startsWith('Midnight'));
-    expect(shortTitle, endsWith('[English]'));
-    expect(find.text(' [English]'), findsNothing);
+    expect(find.text('Midnight Signal'), findsOneWidget);
+    expect(find.textContaining('[English]'), findsNothing);
 
     await pump('The Last Cartographer and the Very Long Journey');
-    final Text trimmed = tester.widget<Text>(find.textContaining('[English]'));
-    expect(trimmed.data, endsWith('[English]'));
-    expect(trimmed.data, contains('…'));
+    final Text trimmed = tester.widget<Text>(
+      find.text('The Last Cartographer and the Very Long Journey'),
+    );
+    expect(trimmed.overflow, TextOverflow.ellipsis);
+    expect(trimmed.maxLines, 2);
+    expect(find.textContaining('['), findsNothing);
     expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox.shrink());

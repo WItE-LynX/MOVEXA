@@ -6,7 +6,7 @@
 class ContentLanguage {
   const ContentLanguage(this.name, this.nativeName);
 
-  /// English name, also used in badges and the `[Hindi]` title suffix.
+  /// English name, also used in poster badges.
   final String name;
 
   /// Native name shown as the secondary line in the picker.
@@ -15,8 +15,7 @@ class ContentLanguage {
 
 const String kDefaultContentLanguage = 'English';
 
-const List<ContentLanguage> kCommonContentLanguages =
-    <ContentLanguage>[
+const List<ContentLanguage> kCommonContentLanguages = <ContentLanguage>[
   ContentLanguage('English', 'English'),
   ContentLanguage('Hindi', 'हिन्दी'),
   ContentLanguage('Japanese', '日本語'),
@@ -44,8 +43,7 @@ const List<ContentLanguage> kCommonContentLanguages =
   ContentLanguage('Urdu', 'اردو'),
 ];
 
-const List<ContentLanguage> kMoreContentLanguages =
-    <ContentLanguage>[
+const List<ContentLanguage> kMoreContentLanguages = <ContentLanguage>[
   ContentLanguage('Afrikaans', 'Afrikaans'),
   ContentLanguage('Albanian', 'Shqip'),
   ContentLanguage('Amharic', 'አማርኛ'),

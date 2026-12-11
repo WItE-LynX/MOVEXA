@@ -272,7 +272,7 @@ class _AppPreferencesScreenState extends State<AppPreferencesScreen> {
               SettingsTile(
                 icon: Icons.translate_rounded,
                 title: 'Content language',
-                subtitle: '${settings.contentLanguage} · badges and suffixes',
+                subtitle: '${settings.contentLanguage} · poster badges',
                 onTap: () => _push(context, const ContentLanguageScreen()),
               ),
             ],

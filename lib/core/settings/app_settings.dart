@@ -728,7 +728,10 @@ class AppSettingsController extends ChangeNotifier {
     if (metadataLanguage != null && metadataLanguage.trim().isNotEmpty) {
       _metadataLanguage = metadataLanguage.trim();
     } else {
-      _metadataLanguage = _contentLanguage;
+      // Choosing an audio language must never translate catalogue titles. Only
+      // the explicit Metadata language preference does that; the default stays
+      // English so Home names remain as before.
+      _metadataLanguage = 'English';
     }
     final String? metadataRegion = _prefs.getString('metadata_prefs.region');
     if (metadataRegion != null &&
@@ -1224,7 +1227,7 @@ class AppSettingsController extends ChangeNotifier {
       'content_prefs.onboardingVersion',
       contentOnboardingVersionCurrent,
     );
-    _metadataLanguage = _contentLanguage;
+    _metadataLanguage = 'English';
     _metadataRegion = _deviceRegion;
     _prefs.remove('metadata_prefs.language');
     _prefs.remove('metadata_prefs.region');

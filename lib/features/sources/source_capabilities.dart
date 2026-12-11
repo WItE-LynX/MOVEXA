@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
+
 import '../../core/settings/app_settings.dart';
 import '../player/playback_source.dart';
 import 'extension_host.dart';
@@ -93,6 +95,11 @@ class SourceCapabilityStore {
   static const String _prefix = 'sources.capability.';
   static const String _titleAudioPrefix = 'sources.title.audio.';
 
+  /// Bumped whenever one title's learned audio languages change. Poster
+  /// language badges listen to this so a completed background scan updates the
+  /// top-right pill without rebuilding the whole Home feed.
+  static final ValueNotifier<int> revision = ValueNotifier<int>(0);
+
   SourceCapability read(SourceEntry source) {
     final String raw = settings.getPref<String>('$_prefix${source.id}', '');
     if (raw.isEmpty) return const SourceCapability();
@@ -128,11 +135,14 @@ class SourceCapabilityStore {
     if (audio.isEmpty) return;
     final String key = _titleAudioKey(titleId);
     if (key.isEmpty) return;
-    final Set<String> merged = <String>{...audioForTitle(key), ...audio};
+    final Set<String> existing = audioForTitle(key);
+    final Set<String> merged = <String>{...existing, ...audio};
+    if (setEquals(existing, merged)) return;
     settings.setPrefString(
       '$_titleAudioPrefix$key',
       jsonEncode(merged.toList()..sort()),
     );
+    revision.value++;
   }
 
   /// Reads the loaded title's sub/dub episode counts. These are the same

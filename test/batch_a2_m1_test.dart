@@ -215,7 +215,8 @@ void main() {
     );
   });
 
-  test('CR-38 language badges and suffixes are watching-only and real', () {
+  test('CR-38 language badges are watching-only and real, titles stay plain',
+      () {
     final MediaTitle anime = _title(type: 'TV');
     final MediaTitle manga =
         _title(type: 'Manga', translations: <String>['English']);
@@ -225,8 +226,8 @@ void main() {
     expect(
         posterLanguageBadge(anime, ContentType.anime, 'Japanese'), 'JAPANESE');
     expect(posterLanguageBadge(anime, ContentType.anime, 'Hindi'), 'DUB');
-    expect(titleWithLanguage(anime, ContentType.anime, 'Japanese'),
-        'Fixture [Japanese]');
+    // Content language is a badge preference, never a title suffix.
+    expect(titleWithLanguage(anime, ContentType.anime, 'Japanese'), 'Fixture');
     expect(titleWithLanguage(anime, ContentType.anime, 'Hindi'), 'Fixture');
 
     expect(posterLanguageBadge(manga, ContentType.manga, 'English'), isNull);

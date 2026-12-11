@@ -78,7 +78,7 @@ Future<void> _scrollTo(WidgetTester tester, Finder target) async {
 
 void main() {
   group('CR-76 metadata settings', () {
-    test('language follows Content language and region follows the device',
+    test('content language is separate from metadata language and region',
         () async {
       SharedPreferences.setMockInitialValues(<String, Object>{
         'content_prefs.languageChosen': true,
@@ -88,7 +88,10 @@ void main() {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
       final AppSettingsController settings =
           AppSettingsController(prefs, deviceRegion: 'US');
-      expect(settings.metadataLanguage, 'Hindi');
+      // Choosing Hindi for badge preference must not ask TMDB for Hindi
+      // titles. Only the explicit Metadata language does that.
+      expect(settings.contentLanguage, 'Hindi');
+      expect(settings.metadataLanguage, 'English');
       expect(settings.metadataRegion, 'US');
 
       settings.metadataLanguage = 'Japanese';
@@ -96,6 +99,7 @@ void main() {
 
       final AppSettingsController reloaded =
           AppSettingsController(prefs, deviceRegion: 'US');
+      expect(reloaded.contentLanguage, 'Hindi');
       expect(reloaded.metadataLanguage, 'Japanese');
       expect(reloaded.metadataRegion, 'JP');
     });
