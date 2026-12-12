@@ -1708,7 +1708,34 @@ unproven / DUB.
 **Verification:** `flutter analyze --no-pub` clean; 15 targeted index tests
 pass; full suite 647 tests pass. The profile APK rebuilt successfully
 (195,238,271 B, SHA-256
-`905FC8C39DFE4238DD5903FD36D9C08728A0909F29B1680215F027478F243A2D`). The
-honest phone re-harvest is pending because ADB currently reports no device. Do
-not claim a device pass until the new feed log and poster badges are checked on
-`RZ8N824RNGF`.
+`905FC8C39DFE4238DD5903FD36D9C08728A0909F29B1680215F027478F243A2D`).
+
+**Device re-harvest** (`RZ8N824RNGF`, Android 12, SM-A217F): the new APK was
+installed over the old one, the app was force-stopped and cold-started. On the
+first Home poster build the silent harvest ran and finished in 63 s:
+
+`MOVEXA_HINDI_INDEX recorded=1479 sources=1 feeds={Anime series (Japan) —
+Hindi dub: 319, Anime movies (Japan) — Hindi dub: 199, Anime channel (Japan) —
+Hindi dub: 438, Animation series — Hindi dub: 160, Anime channel — Hindi dub:
+186, Movies — Hindi dub: 98, Series — Hindi dub: 79}`
+
+Stored prefs now hold `feedVersion=2`, `updatedAt=1797050393504` and 1204
+unique index titles (608 series, 596 movies), every one with
+`languages=["hindi"]` and evidence `moviebox.classify.hindi`. The previously
+missing anime are present, e.g. `Spy x Family` (series), `Black Clover`
+(series), `The Apothecary Diaries`, `Solo Leveling`, `Handyman Saitou in
+another world`, `Reborn as a Vending Machine, I Now Wander the Dungeon`,
+`Farming Life in Another World`, `Spirited Away`, `Jujutsu Kaisen`, `Frieren`,
+`Bleach`, `Naruto` and `Fullmetal Alchemist: Brotherhood`. `Steins;Gate` and
+`Demon Slayer` still have no index entry, so they stay unproven.
+
+On Home the badges painted from recorded evidence with the catalogue titles
+unchanged; the `BAD DAY` card's HINDI badge was cross-checked against a real
+`Bad Day [Hindi]` (2026-12-11) catalogue row. Only one
+`MOVEXA_HINDI_INDEX` harvest line was observed before the phone disconnected.
+
+**Still pending:** the phone dropped off ADB again before the per-title badge
+spot-checks (Apothecary Diaries, Black Clover, Spy x Family, Steins;Gate DUB)
+and the `/sdcard/MOVEXA_TEST` cleanup. Do not claim a full device pass until
+those are checked; the harvest, stored index and general badge paint are
+verified.
