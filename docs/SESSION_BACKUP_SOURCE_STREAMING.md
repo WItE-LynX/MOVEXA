@@ -1706,7 +1706,9 @@ Work! [Hindi]`, `Spirited Away [Hindi]` and `JUJUTSU KAISEN [Hindi]`. No
 unproven / DUB.
 
 **Verification:** `flutter analyze --no-pub` clean; 15 targeted index tests
-pass; full suite 647 tests pass. Profile APK rebuild is running; the honest
-phone re-harvest is pending because ADB currently reports no device. Do not
-claim a device pass until the new feed log and poster badges are checked on
+pass; full suite 647 tests pass. The profile APK rebuilt successfully
+(195,238,271 B, SHA-256
+`905FC8C39DFE4238DD5903FD36D9C08728A0909F29B1680215F027478F243A2D`). The
+honest phone re-harvest is pending because ADB currently reports no device. Do
+not claim a device pass until the new feed log and poster badges are checked on
 `RZ8N824RNGF`.
