@@ -232,6 +232,16 @@ void main() {
 
     expect(posterLanguageBadge(manga, ContentType.manga, 'English'), isNull);
     expect(posterLanguageBadge(novel, ContentType.novel, 'Hindi'), isNull);
+    // Every watching catalogue poster keeps a truthful badge even when no
+    // installed source has been scanned for it yet.
+    for (final CatalogueEntry entry in MockCatalogue.visibleAll()) {
+      if (entry.contentType.isReading) continue;
+      expect(
+        posterLanguageBadge(entry.title, entry.contentType, 'English'),
+        isNotNull,
+        reason: entry.id,
+      );
+    }
     expect(titleWithLanguage(manga, ContentType.manga, 'English'), 'Fixture');
     expect(languagesFor(manga, ContentType.manga), isEmpty);
     expect(languagesFor(novel, ContentType.novel), isEmpty);

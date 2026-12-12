@@ -439,14 +439,33 @@ class LibraryRow extends StatelessWidget {
                 child: SizedBox(
                   width: AppSizes.listThumbWidth,
                   height: AppSizes.listThumbHeight,
-                  child: Artwork(
-                    artIndex: entry.title.artIndex,
-                    seed: entry.title.title,
-                    asset: entry.title.artAsset,
-                    glyphSize: AppSizes.sheetGlyph,
-                    glyphOpacity: 0.18,
-                    imageUrl: entry.title.posterUrl,
-                    imageCacheWidth: imageCacheWidth,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: <Widget>[
+                      Artwork(
+                        artIndex: entry.title.artIndex,
+                        seed: entry.title.title,
+                        asset: entry.title.artAsset,
+                        glyphSize: AppSizes.sheetGlyph,
+                        glyphOpacity: 0.18,
+                        imageUrl: entry.title.posterUrl,
+                        imageCacheWidth: imageCacheWidth,
+                      ),
+                      // List results keep the same truthful language badge as
+                      // the poster card. No autonomous source sweep here: rows
+                      // stay instant and read metadata plus evidence already
+                      // recorded by Home or the detail page.
+                      Positioned(
+                        top: 3,
+                        right: 3,
+                        child: PosterLanguageBadge(
+                          mediaTitle: entry.title,
+                          type: entry.contentType,
+                          compact: true,
+                          autoScan: false,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),

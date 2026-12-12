@@ -8,6 +8,7 @@ import '../home/models/home_models.dart';
 import 'extension_host.dart';
 import 'source_auto_resolve.dart';
 import 'source_capabilities.dart';
+import 'source_language_index.dart';
 import 'source_library.dart';
 import 'source_models.dart';
 
@@ -108,6 +109,7 @@ class SourceLanguageDetector {
     final Set<String> alreadyObserved = <String>{
       ...library.capabilities.audioForTitle(title.id),
       ...library.capabilities.audioForTitle(title.title),
+      ...SourceLanguageIndex(library.settings).languagesFor(title, type),
     };
     if (languageAvailableFor(
       title,
@@ -154,6 +156,7 @@ class SourceLanguageDetector {
     final _DetectJob job = _DetectJob(
       key: key,
       title: title,
+      type: type,
       language: chosen,
       sources: sweep,
       isMovie: _isMovie(title),
@@ -168,8 +171,7 @@ class SourceLanguageDetector {
     while (!_disposed && _active < maxConcurrent && _queue.isNotEmpty) {
       // Visible posters are served before background catalogue work, while
       // preserving arrival order inside each priority.
-      final int visibleAt =
-          _queue.indexWhere((_DetectJob job) => job.visible);
+      final int visibleAt = _queue.indexWhere((_DetectJob job) => job.visible);
       final _DetectJob job = _queue.removeAt(visibleAt < 0 ? 0 : visibleAt);
       _active++;
       unawaited(
@@ -194,6 +196,12 @@ class SourceLanguageDetector {
     void refresh() {
       found.addAll(store.audioForTitle(job.title.id));
       found.addAll(store.audioForTitle(job.title.title));
+      found.addAll(
+        SourceLanguageIndex(library.settings).languagesFor(
+          job.title,
+          job.type,
+        ),
+      );
     }
 
     // Records what one loaded (or tag-only) result proves. Returns true once
@@ -630,6 +638,7 @@ class _DetectJob {
   _DetectJob({
     required this.key,
     required this.title,
+    required this.type,
     required this.language,
     required this.sources,
     required this.isMovie,
@@ -638,6 +647,7 @@ class _DetectJob {
 
   final String key;
   final MediaTitle title;
+  final ContentType type;
   final String language;
   final List<SourceEntry> sources;
 

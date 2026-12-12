@@ -51,6 +51,7 @@ object CloudStreamHost {
             "(KHTML, like Gecko) Chrome/125.0.0.0 Mobile Safari/537.36"
     private const val SEARCH_TIMEOUT_MS = 15_000L
     private const val LOAD_TIMEOUT_MS = 60_000L
+    private const val HOME_TIMEOUT_MS = 25_000L
 
     /** Fast playback wait: first link, then a short grace for alternatives. */
     private const val LINK_FAST_CAP_MS = 15_000L
@@ -374,6 +375,51 @@ object CloudStreamHost {
             "quality" to result.quality?.name,
             "score" to result.score?.toString(),
         )
+
+    /**
+     * Reads one page of a provider's home/list feed. The Hindi index harvest
+     * uses this to enumerate MovieBox's explicit `classify=Hindi dub` lists
+     * without loading any media page or opening a WebView.
+     */
+    fun homePage(
+        providerName: String,
+        data: String,
+        page: Int = 1,
+        silent: Boolean = true,
+    ): Map<String, Any?> {
+        val provider = findProvider(providerName)
+        val call = {
+            runBlocking {
+                withTimeoutOrNull(HOME_TIMEOUT_MS) {
+                    provider.getMainPage(
+                        page.coerceAtLeast(1),
+                        com.lagradost.cloudstream3.MainPageRequest(data, data, true),
+                    )
+                }
+            }
+        }
+        val response = if (silent) {
+            CfClearance.silentDepth.incrementAndGet()
+            try {
+                call()
+            } finally {
+                CfClearance.silentDepth.decrementAndGet()
+            }
+        } else {
+            call()
+        } ?: throw IllegalStateException("Provider returned no home rows")
+
+        val lists = ArrayList<Map<String, Any?>>()
+        for (list in response.items) {
+            lists.add(
+                mapOf(
+                    "name" to list.name,
+                    "items" to list.list.map { searchMap(it) },
+                ),
+            )
+        }
+        return mapOf("lists" to lists, "hasNext" to response.hasNext)
+    }
 
     /**
      * Loads a title's details. [silent] is used by poster/tag detection: the

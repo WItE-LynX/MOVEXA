@@ -1575,3 +1575,138 @@ Phase 2 has not started; Batch B has not started.
 complete for the popup ban, HINDI/DUB badges and the optional source menu. If
 the owner accepts it, open Phase 2 (MovieBox Hindi catalogue index). Do not
 push; do not start Batch B; never read or print `env/dev.json`.
+
+## 12 Dec 2026 — MovieBox inspection + every-poster language fallback
+
+**MovieBox files on the phone:** the MovieBox app (`com.community.oneroom`,
+label `MovieBox`) is installed and its Anime tab / search were inspected. Its
+poster language corner is the catalogue `corner` field, and the same `[Hindi]`
+tag appears in the title. The CloudStream extension remains the app-side
+evidence source: `files/cloudstream/MovieBoxProvider.cs3` (plugin
+`MovieBoxProvider`, v47) and
+`shared_prefs/MovieBox.xml`. The XML holds `moviebox_bearer_token_v3`, a JWT
+valid until Mar 2027 (the token value is a secret and is not recorded here).
+`jadx` decompile of the extension shows:
+
+- Host pool rotates between `apig/apii.inmoviebox.com` and
+  `api3`–`api7`/`api4sg.aoneroom.com`, with GSLB domain conversion through
+  `gslb.shalltry.com`; the extension signs requests with per-build headers.
+- Search result names carry raw bracketed audio tags such as `[Hindi]` or
+  `[Tamil]`; the extension strips everything from `[` for its own display.
+  MOVEXA's tag-only detector already treats exactly those tags as audio
+  evidence, so this is the useful part and needs no new API.
+- `getMainPage` exposes explicit `classify=Hindi dub` sections (USA
+  movies/series, Action/Crime/Comedy) plus country sections. Those sections are
+  the only catalogue-level audio signal; they are a Phase 2 harvest candidate.
+- Detail JSON has no per-title dub/audio list. Only captions expose language
+  fields (`lanName`, `language`, `lan`), so no extra poster-level badge data
+  exists unless the Hindi-dub browse sections are indexed.
+- `sources.langscan.*` in `FlutterSharedPreferences.xml` has 190 records, 46 of
+  them with recorded Hindi hits and real audio arrays; `sources.title.audio.*`
+  has 207 observations and `sources.capability.*` 15 source caches with real
+  audio/subtitle arrays and sub/dub episode counts. No token values printed.
+
+**Code changes:** `posterLanguageBadge` keeps the chosen-language → HINDI/DUB/
+SUB precedence, then falls back to the title's real original audio language
+(`originalLanguage`, or the AniList country of origin for anime). The chosen
+original language now reads as itself (`ENGLISH`, `HINDI`, `JAPANESE`) instead
+of being mislabelled DUB. HINDI still requires original Hindi or a source
+observation; `Steins;Gate` stays DUB without one. Reading types remain exempt.
+Unknown TMDB language codes no longer become raw badges such as `SV`; common
+display names were added and unknown codes return empty.
+
+**Search rows:** the shared `LibraryRow` (Search, History, Recycle Bin) draws a
+compact version of the same badge over its thumbnail. It passes
+`autoScan: false`, so Search stays instant and only reads metadata plus
+evidence already recorded by Home or the detail page. `PosterLanguagePill`
+accepts a compact size for these rows.
+
+### Phase 2 — MovieBox Hindi index (owner-approved)
+
+**Native bridge:** `CloudStreamHost.homePage(provider, data, page, silent)` calls
+the provider's own `getMainPage(page, MainPageRequest(data, ...))` and returns
+`{lists: [{name, items}], hasNext}`. It never loads a title, never resolves a
+link, and wraps the call in `CfClearance.silentDepth` when `silent` is true, so
+the harvest cannot open a Cloudflare WebView. `MainActivity` exposes it on
+`com.lynxd.movexa/extensions` as `homePage`; Dart wraps it in
+`ExtensionHost.homePage`.
+
+**Index:** `SourceLanguageIndex` stores real catalogue audio observations per
+normalized title key (`sources.langindex.v1.entry.*`) with title/year/season
+range/kind, source, evidence and `observedAt`. `MovieBoxHindiIndex` harvests the
+provider's own explicit `classify=Hindi dub` lists for Anime (`1|1006`), Movies
+(`1|1`) and Series (`1|2`), 20 rows per page, silently at low priority. The
+first Home poster starts one refresh; later builds only do a stale check
+(20-hour freshness, 10-minute attempt cooldown). No detail or link probes are
+used.
+
+**Truth guards:** a poster gets index languages only when the normalized title
+key is exact, a known year must match, a movie poster rejects rows advertising
+seasons or a `TvSeries` kind, and a show rejects a same-named movie row.
+Unrelated catalogue rows cannot prove anything. Index evidence is lowercased
+audio-only; reading types never read it. Metadata titles stay untouched.
+
+**Badge path:** `PosterLanguageBadge` merges index languages into its observed
+audio set, so HINDI appears for indexed dubs without re-searching. The
+background detector also treats index evidence as already proven and skips its
+own search/probe sweep for that title. Search rows read the same index
+instantly through the shared badge.
+
+**Tests:** `test/moviebox_hindi_index_test.dart` (15 tests) covers harvest
+recording, exact-key matching, year guard, movie/series separation, season
+guard, unrelated-row rejection, tag merging, HINDI badge + unchanged title,
+reading exemption, merge idempotence, empty-page stop, non-MovieBox rejection,
+the search-row badge reading the index without scanning, the Japan feed data
+strings, the forced re-harvest after a feed-version bump, and the stored feed
+version.
+
+**Verification:** analyzer clean; full suite pending after the final widget
+test. Profile APK rebuild and on-device HINDI coverage check are pending. Do
+not claim device pass yet.
+
+### Phase 2 follow-up �?" Japan feeds and the cold Search case
+
+**Why HINDI was still missing:** the two targeted Anime feeds asked for
+`country=Japan;genre=Animation;classify=Hindi dub`. The provider's own mobile
+filter accepts `classify` and `country`, but adding `genre=Animation` to that
+combination returns an empty page. On the phone those feeds recorded zero rows,
+leaving only the broad `1|1006;classify=Hindi dub` rows in the index.
+
+**Fix:** the harvest now asks for the provider's Japan lists without the
+invalid genre value, and adds the mixed Anime channel with the country guard:
+
+- `2|2;classify=Hindi dub;country=Japan` �?" anime series (Japan)
+- `1|1;classify=Hindi dub;country=Japan` �?" anime movies (Japan)
+- `1|1006;classify=Hindi dub;country=Japan` �?" mixed Anime channel (Japan)
+- `2|2;classify=Hindi dub;genre=Animation` �?" non-Japan animation series
+- `1|1006;classify=Hindi dub` �?" mixed Anime channel
+- `1|1;classify=Hindi dub` and `1|2;classify=Hindi dub` �?" broad movie/series
+
+`MovieBoxHindiFeed` pages stay silent through the existing `homePage` bridge.
+`kMovieBoxHindiFeedVersion = 2` and `SourceLanguageIndex.feedVersionKey` force
+an immediate refresh after this update even when the previous 20-hour window is
+still fresh, while keeping the already-recorded evidence.
+
+**Cold Search:** the global index refresh now starts in `_requestScan` before
+the `autoScan` early return. Search rows still do not run a per-title source
+sweep, but a Search-only session can now populate HINDI from the index instead
+of waiting for Home to be visited. Every visible poster still reads only
+already-recorded evidence synchronously.
+
+**Catalogue evidence:** the partner h5 endpoint
+`POST /wefeed-h5api-bff/subject/filter` was used only to inspect the same
+mobile filter server-side, never as an app runtime dependency. With
+`classify=Hindi dub; country=Japan; genre=All` it returned about 271 unique
+series from channel 2, 194 movies from channel 1, and 400+ mixed anime rows
+from channel 1006. Every sampled row carried `corner=Hindi` and a `[Hindi]`
+name tag. Named hits include `SPY x FAMILY [Hindi]`, `Handyman Saitou in
+another world [Hindi]`, `Farming Life in Another World [Hindi]`, `Cells at
+Work! [Hindi]`, `Spirited Away [Hindi]` and `JUJUTSU KAISEN [Hindi]`. No
+`Demon Slayer` Hindi row was found, and `Steins;Gate` has none, so both stay
+unproven / DUB.
+
+**Verification:** `flutter analyze --no-pub` clean; 15 targeted index tests
+pass; full suite 647 tests pass. Profile APK rebuild is running; the honest
+phone re-harvest is pending because ADB currently reports no device. Do not
+claim a device pass until the new feed log and poster badges are checked on
+`RZ8N824RNGF`.

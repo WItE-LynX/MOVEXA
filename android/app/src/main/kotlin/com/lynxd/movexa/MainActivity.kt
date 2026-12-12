@@ -304,6 +304,19 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
                         CloudStreamHost.searchWithStatus(provider, query)
                     }
                 }
+                "homePage" -> {
+                    val provider = call.argument<String>("provider")
+                    val data = call.argument<String>("data")
+                    if (provider.isNullOrBlank() || data.isNullOrBlank()) {
+                        result.error("bad_arguments", "Missing provider or home data", null)
+                        return@setMethodCallHandler
+                    }
+                    val page = call.argument<Int>("page") ?: 1
+                    val silent = call.argument<Boolean>("silent") != false
+                    runExtension(result) {
+                        CloudStreamHost.homePage(provider, data, page, silent)
+                    }
+                }
                 "hasPluginSettings" -> {
                     val provider = call.argument<String>("provider")
                     if (provider.isNullOrBlank()) {

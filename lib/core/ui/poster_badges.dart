@@ -9,6 +9,7 @@ import '../theme/app_theme.dart';
 import '../../features/home/models/home_models.dart';
 import '../../features/sources/source_capabilities.dart';
 import '../../features/sources/source_language_detector.dart';
+import '../../features/sources/source_language_index.dart';
 import '../../features/sources/source_library.dart';
 
 /// CR-30 rating pill. Always placed in the poster's top-left corner.
@@ -54,9 +55,14 @@ class PosterRatingPill extends StatelessWidget {
 
 /// CR-30 language / DUB / SUB pill. Placed in the poster's top-right corner.
 class PosterLanguagePill extends StatelessWidget {
-  const PosterLanguagePill({super.key, required this.label});
+  const PosterLanguagePill({
+    super.key,
+    required this.label,
+    this.compact = false,
+  });
 
   final String label;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -64,8 +70,11 @@ class PosterLanguagePill extends StatelessWidget {
     final bool badgeAccent =
         AppSettingsScope.maybeOf(context)?.badgeAccent ?? true;
     return Container(
-      constraints: const BoxConstraints(maxWidth: 72),
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+      constraints: BoxConstraints(maxWidth: compact ? 64 : 72),
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 4 : 6,
+        vertical: compact ? 2 : 3,
+      ),
       decoration: BoxDecoration(
         color: AppColors.scrim,
         borderRadius: BorderRadius.circular(AppRadius.badge),
@@ -82,6 +91,8 @@ class PosterLanguagePill extends StatelessWidget {
         style: AppText.badge.copyWith(
           color: Colors.white,
           fontWeight: FontWeight.w600,
+          fontSize: compact ? 8 : null,
+          letterSpacing: compact ? 0.2 : null,
         ),
       ),
     );
@@ -101,12 +112,22 @@ class PosterLanguageBadge extends StatefulWidget {
     required this.type,
     this.chosenLanguage,
     this.enabled = true,
+    this.compact = false,
+    this.autoScan = true,
   });
 
   final MediaTitle mediaTitle;
   final ContentType type;
   final String? chosenLanguage;
   final bool enabled;
+
+  /// Smaller pill for list thumbnails such as Search rows.
+  final bool compact;
+
+  /// Whether this badge may start a new installed-source sweep. Search rows
+  /// keep this off to stay instant; they still read evidence that Home or the
+  /// detail page already recorded.
+  final bool autoScan;
 
   @override
   State<PosterLanguageBadge> createState() => _PosterLanguageBadgeState();
@@ -147,6 +168,7 @@ class _PosterLanguageBadgeState extends State<PosterLanguageBadge> {
     if (oldWidget.mediaTitle.id != widget.mediaTitle.id ||
         oldWidget.type != widget.type ||
         oldWidget.enabled != widget.enabled ||
+        oldWidget.autoScan != widget.autoScan ||
         oldWidget.chosenLanguage != widget.chosenLanguage) {
       _scanLanguage = null;
       _requestScan();
@@ -157,6 +179,12 @@ class _PosterLanguageBadgeState extends State<PosterLanguageBadge> {
     if (!widget.enabled) return;
     final AppSettingsController? settings = AppSettingsScope.maybeOf(context);
     if (settings == null) return;
+    // The MovieBox Hindi index is global, not per-title. Every poster — Home,
+    // Search or a list row — may start one silent harvest; later builds are a
+    // stale-check no-op. This runs even for `autoScan: false` rows so a cold
+    // Search screen does not stay badge-less until Home is visited.
+    unawaited(MovieBoxHindiIndex.forSettings(settings).refreshIfStale());
+    if (!widget.autoScan) return;
     // The first sweep is for the language that was selected when the poster
     // appeared. If the setting changes while it is on screen, sweep again for
     // the new language instead of trusting the old result.
@@ -196,6 +224,10 @@ class _PosterLanguageBadgeState extends State<PosterLanguageBadge> {
                     .audioForTitle(widget.mediaTitle.id),
                 ...SourceCapabilityStore(settings)
                     .audioForTitle(widget.mediaTitle.title),
+                ...SourceLanguageIndex(settings).languagesFor(
+                  widget.mediaTitle,
+                  widget.type,
+                ),
               };
         final String? label = posterLanguageBadge(
           widget.mediaTitle,
@@ -204,7 +236,7 @@ class _PosterLanguageBadgeState extends State<PosterLanguageBadge> {
           observedAudio: observed,
         );
         if (label == null || label.isEmpty) return const SizedBox.shrink();
-        return PosterLanguagePill(label: label);
+        return PosterLanguagePill(label: label, compact: widget.compact);
       },
     );
   }

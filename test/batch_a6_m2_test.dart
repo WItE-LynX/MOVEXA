@@ -186,6 +186,9 @@ void main() {
       expect(tmdbLanguageCode('Tamil'), 'ta');
       expect(tmdbLanguageCode('Klingon'), isNull);
       expect(tmdbLanguageName('hi'), 'Hindi');
+      expect(tmdbLanguageName('sv'), 'Swedish');
+      // A code with no known display name must never reach the language badge.
+      expect(tmdbLanguageName('xx'), '');
     });
   });
 

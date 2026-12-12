@@ -66,6 +66,25 @@ class ExtensionHost {
         .toList(growable: false);
   }
 
+  /// Reads one page of a provider's home/list feed. Used by the MovieBox Hindi
+  /// index harvest; it never loads a title or opens a WebView.
+  static Future<ExtensionHomePage?> homePage({
+    required String provider,
+    required String data,
+    int page = 1,
+    bool silent = true,
+  }) async {
+    _ensureSupported();
+    final Object? reply = await _channel.invokeMethod<Object?>('homePage', {
+      'provider': provider,
+      'data': data,
+      'page': page,
+      'silent': silent,
+    });
+    final Map<String, Object?>? map = _map(reply);
+    return map == null ? null : ExtensionHomePage.fromMap(map);
+  }
+
   static Future<ExtensionMedia?> loadMedia({
     required String provider,
     required String url,
@@ -263,6 +282,45 @@ class ExtensionSearchResult {
       posterUrl: _text(map['posterUrl']),
       quality: _text(map['quality']),
       score: _text(map['score']),
+    );
+  }
+}
+
+/// One page of a provider's home/list feed, grouped by the list name the
+/// provider returned.
+class ExtensionHomePage {
+  const ExtensionHomePage({
+    this.lists = const <ExtensionHomeList>[],
+    this.hasNext = false,
+  });
+
+  final List<ExtensionHomeList> lists;
+  final bool hasNext;
+
+  static ExtensionHomePage fromMap(Map<String, Object?> map) {
+    return ExtensionHomePage(
+      lists: _rows(map['lists'])
+          .map(ExtensionHomeList.fromMap)
+          .whereType<ExtensionHomeList>()
+          .toList(growable: false),
+      hasNext: map['hasNext'] == true,
+    );
+  }
+}
+
+class ExtensionHomeList {
+  const ExtensionHomeList({required this.name, required this.items});
+
+  final String name;
+  final List<ExtensionSearchResult> items;
+
+  static ExtensionHomeList? fromMap(Map<String, Object?> map) {
+    return ExtensionHomeList(
+      name: _text(map['name']) ?? '',
+      items: _rows(map['items'])
+          .map(ExtensionSearchResult.fromMap)
+          .whereType<ExtensionSearchResult>()
+          .toList(growable: false),
     );
   }
 }

@@ -8,6 +8,7 @@ import 'package:movexa/core/content/languages.dart';
 import 'package:movexa/core/content/title_language.dart';
 import 'package:movexa/core/progress/progress_models.dart';
 import 'package:movexa/core/settings/app_settings.dart';
+import 'package:movexa/core/ui/content_widgets.dart';
 import 'package:movexa/core/ui/poster_card.dart';
 import 'package:movexa/features/catalogue/data/mock_catalogue.dart';
 import 'package:movexa/features/catalogue/data/mock_providers.dart';
@@ -707,7 +708,7 @@ void main() {
       );
     });
 
-    test('the original language alone never invents a dub badge', () {
+    test('original language proves only itself, never a chosen dub', () {
       const MediaTitle hindiOriginal = MediaTitle(
         id: 'tmdb-movie-9001',
         title: 'Hindi Original',
@@ -720,16 +721,34 @@ void main() {
         artIndex: 1,
         originalLanguage: 'Hindi',
       );
-      // The language picker is about available audio a source can serve, not
-      // about translating catalogue titles. Only a source observation (or an
-      // explicit metadata dub list) proves the chosen language.
+      // The original audio is really available; the picker is about audio a
+      // source can serve, and original Hindi is exactly that.
       expect(
         languageAvailableFor(hindiOriginal, ContentType.movieTv, 'Hindi'),
-        isFalse,
+        isTrue,
       );
       expect(
         posterLanguageBadge(hindiOriginal, ContentType.movieTv, 'Hindi'),
-        isNull,
+        'HINDI',
+      );
+      // Even a different dub list cannot turn an original Hindi title into a
+      // DUB pill for the chosen Hindi audio.
+      const MediaTitle hindiWithEnglishDub = MediaTitle(
+        id: 'tmdb-movie-9002',
+        title: 'Hindi Original',
+        tagline: '2026 · Movie',
+        synopsis: '',
+        type: 'Movie',
+        year: 2026,
+        rating: 8.1,
+        genres: <String>['Drama'],
+        artIndex: 1,
+        originalLanguage: 'Hindi',
+        dubLanguages: <String>['English'],
+      );
+      expect(
+        posterLanguageBadge(hindiWithEnglishDub, ContentType.movieTv, 'Hindi'),
+        'HINDI',
       );
       expect(
         titleWithLanguage(hindiOriginal, ContentType.movieTv, 'Hindi'),
@@ -744,6 +763,94 @@ void main() {
         ),
         'HINDI',
       );
+
+      // An English original is named as ENGLISH, never HINDI. Only a real
+      // source observation can add the chosen Hindi badge on top.
+      const MediaTitle englishOriginal = MediaTitle(
+        id: 'tmdb-movie-9003',
+        title: 'English Original',
+        tagline: '2026 · Movie',
+        synopsis: '',
+        type: 'Movie',
+        year: 2026,
+        rating: 8.1,
+        genres: <String>['Drama'],
+        artIndex: 1,
+        originalLanguage: 'English',
+      );
+      expect(
+        posterLanguageBadge(englishOriginal, ContentType.movieTv, 'Hindi'),
+        'ENGLISH',
+      );
+      expect(
+        posterLanguageBadge(englishOriginal, ContentType.movieTv, 'English'),
+        'ENGLISH',
+      );
+      expect(
+        posterLanguageBadge(
+          englishOriginal,
+          ContentType.movieTv,
+          'Hindi',
+          observedAudio: const <String>['hindi'],
+        ),
+        'HINDI',
+      );
+
+      // Anime has no originalLanguage in AniList metadata, so the real
+      // country of origin supplies the original audio language.
+      const MediaTitle animeJapan = MediaTitle(
+        id: 'anilist-100',
+        title: 'Anime Original',
+        tagline: '2026 · TV',
+        synopsis: '',
+        type: 'TV',
+        year: 2026,
+        rating: 8.1,
+        genres: <String>['Action'],
+        artIndex: 1,
+        origin: 'Japan',
+      );
+      expect(
+        posterLanguageBadge(animeJapan, ContentType.anime, 'Hindi'),
+        'JAPANESE',
+      );
+      // Reading types still never show an audio badge.
+      expect(
+        posterLanguageBadge(hindiOriginal, ContentType.manga, 'Hindi'),
+        isNull,
+      );
+    });
+
+    testWidgets('search result rows keep the compact language badge',
+        (WidgetTester tester) async {
+      usePhoneSize(tester);
+      final AppSettingsController settings = await testSettings(
+        <String, Object>{'app.startupType': 'Anime'},
+      );
+      await tester.pumpWidget(testApp(const SearchScreen(), settings));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('search-field')),
+        'astra',
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey<String>('search-result-astra-vale')),
+        findsOneWidget,
+      );
+      // Astra is a Japanese anime with real English/Hindi dubs; the default
+      // English choice is the fallback dub pill, exactly like its poster.
+      expect(find.text('DUB'), findsWidgets);
+
+      // Reading rows never draw an audio badge, even with the same layout.
+      final CatalogueEntry ink = MockCatalogue.entryFor('ink-and-iron')!;
+      await tester.pumpWidget(
+        testApp(Scaffold(body: LibraryRow(entry: ink)), settings),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('DUB'), findsNothing);
+      expect(find.text('HINDI'), findsNothing);
     });
 
     testWidgets('an installed-source observation draws the chosen badge',
