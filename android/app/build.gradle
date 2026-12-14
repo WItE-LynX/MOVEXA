@@ -27,8 +27,17 @@ if (flutterVersionName == null) {
 
 // Release signing is read from android/key.properties. The real file is
 // intentionally not committed. See android/key.properties.example.
+//
+// A missing or incomplete file makes release builds fail with a clear message.
+// Pass -PallowDebugSigning=true to keep the old debug-key fallback for a
+// non-shipping build. Debug and profile builds are not affected.
 def keystoreProperties = new Properties()
 def keystorePropertiesFile = rootProject.file("key.properties")
+def allowDebugSigning = project.hasProperty("allowDebugSigning") &&
+    project.property("allowDebugSigning").toString().equalsIgnoreCase("true")
+def releaseStoreFile = null
+def releaseSigningProblem = null
+
 if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
 
@@ -45,17 +54,32 @@ if (keystorePropertiesFile.exists()) {
             value.trim() == "REPLACE_ME"
     }
     if (!missingSigningKeys.isEmpty()) {
-        throw new GradleException(
+        releaseSigningProblem =
             "android/key.properties is missing required keys: " +
             missingSigningKeys.join(", ")
-        )
+    } else {
+        // key.properties is a Java properties file. Backslashes are escape
+        // characters there, so use forward slashes in storeFile.
+        def configuredStoreFile = keystoreProperties
+            .getProperty("storeFile")
+            .trim()
+            .replace("\\", "/")
+        releaseStoreFile = file(configuredStoreFile)
+        if (!releaseStoreFile.isFile()) {
+            releaseSigningProblem =
+                "android/key.properties storeFile does not point to an " +
+                "existing file. Use forward slashes and a path relative to " +
+                "android/app/ or an absolute path."
+        }
     }
 } else {
-    logger.warn(
-        "android/key.properties not found. Release builds will use debug " +
-        "signing until the file is created. See android/key.properties.example."
-    )
+    releaseSigningProblem =
+        "android/key.properties was not found. Release builds need it for " +
+        "signing. See android/key.properties.example."
 }
+
+def releaseSigningReady =
+    keystorePropertiesFile.exists() && releaseSigningProblem == null
 
 android {
     namespace "com.lynxd.movexa"
@@ -81,8 +105,8 @@ android {
 
     signingConfigs {
         release {
-            if (keystorePropertiesFile.exists()) {
-                storeFile file(keystoreProperties.getProperty("storeFile"))
+            if (releaseSigningReady) {
+                storeFile releaseStoreFile
                 storePassword keystoreProperties.getProperty("storePassword")
                 keyAlias keystoreProperties.getProperty("keyAlias")
                 keyPassword keystoreProperties.getProperty("keyPassword")
@@ -92,11 +116,11 @@ android {
 
     buildTypes {
         release {
-            signingConfig(
-                keystorePropertiesFile.exists()
-                    ? signingConfigs.release
-                    : signingConfigs.debug
-            )
+            if (releaseSigningReady) {
+                signingConfig signingConfigs.release
+            } else if (allowDebugSigning) {
+                signingConfig signingConfigs.debug
+            }
             minifyEnabled true
             shrinkResources true
             proguardFiles(
@@ -112,6 +136,32 @@ android {
                 "META-INF/versions/9/OSGI-INF/MANIFEST.MF",
                 "META-INF/versions/**/OSGI-INF/MANIFEST.MF",
             ]
+        }
+    }
+}
+
+if (!releaseSigningReady) {
+    gradle.taskGraph.whenReady { taskGraph ->
+        def releaseTask = taskGraph.allTasks.find { task ->
+            task.name.contains("Release")
+        }
+        if (releaseTask != null) {
+            if (allowDebugSigning) {
+                logger.warn(
+                    "WARNING: release signing is not configured (" +
+                    releaseSigningProblem + "). Using the debug key because " +
+                    "-PallowDebugSigning=true was supplied. Do not ship this APK."
+                )
+            } else {
+                throw new GradleException(
+                    "Release signing is not configured: " +
+                    releaseSigningProblem +
+                    " Create android/key.properties (see " +
+                    "android/key.properties.example) or run with " +
+                    "-PallowDebugSigning=true to use the debug key for a " +
+                    "non-shipping build."
+                )
+            }
         }
     }
 }
