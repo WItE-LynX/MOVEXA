@@ -77,8 +77,30 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager --install "platforms;android-36" "ndk;28.2.13676358" > /dev/null
+          SDK_ROOT=""
+          for candidate in "${ANDROID_SDK_ROOT:-}" "${ANDROID_HOME:-}" /usr/local/lib/android/sdk /opt/android-sdk "${HOME}/Android/Sdk" /usr/lib/android-sdk; do
+            if [[ -n "${candidate}" && -d "${candidate}" ]]; then
+              SDK_ROOT="${candidate}"
+              break
+            fi
+          done
+          if [[ -z "${SDK_ROOT}" ]]; then
+            echo "::error::Android SDK root not found on the runner."
+            exit 1
+          fi
+          echo "ANDROID_SDK_ROOT=${SDK_ROOT}" >> "${GITHUB_ENV}"
+          echo "ANDROID_HOME=${SDK_ROOT}" >> "${GITHUB_ENV}"
+          SDKMANAGER="$(command -v sdkmanager || true)"
+          if [[ -z "${SDKMANAGER}" ]]; then
+            SDKMANAGER="$(find "${SDK_ROOT}" -type f -path '*/bin/sdkmanager' 2>/dev/null | sort | tail -n 1 || true)"
+          fi
+          if [[ -z "${SDKMANAGER}" || ! -x "${SDKMANAGER}" ]]; then
+            echo "::error::sdkmanager not found under ${SDK_ROOT}."
+            exit 1
+          fi
+          export PATH="$(dirname "${SDKMANAGER}"):${PATH}"
+          yes | "${SDKMANAGER}" --licenses > /dev/null || true
+          "${SDKMANAGER}" --install "platforms;android-36" "ndk;28.2.13676358" > /dev/null
 
       - name: Write env/dev.json from repository secrets
         shell: bash
