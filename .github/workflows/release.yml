@@ -217,9 +217,10 @@ jobs:
               echo "::error::apksigner could not verify ${apk}."
               exit 1
             }
-            ACTUAL="$(printf '%s\n' "${VERIFY_OUT}" | sed -n 's/.*Signer #1 certificate SHA-256 digest: *//p' | head -n1 | tr -d '\r:' | tr '[:lower:]' '[:upper:]')"
+            ACTUAL="$(printf '%s\n' "${VERIFY_OUT}" | sed -n 's/.*certificate SHA-256 digest: *//p' | head -n1 | tr -d '\r:' | tr '[:lower:]' '[:upper:]' | tr -d '[:space:]')"
             echo "${apk}: ${ACTUAL}"
             if [[ -z "${ACTUAL}" || "${ACTUAL}" != "${EXPECTED}" ]]; then
+              echo "${VERIFY_OUT}"
               echo "::error::${apk} was not signed by the expected MOVEXA release key."
               exit 1
             fi
@@ -242,9 +243,10 @@ jobs:
               echo "::error::apksigner could not verify ${apk}."
               exit 1
             }
-            ACTUAL="$(printf '%s\n' "${VERIFY_OUT}" | sed -n 's/.*Signer #1 certificate SHA-256 digest: *//p' | head -n1 | tr -d '\r:' | tr '[:lower:]' '[:upper:]')"
+            ACTUAL="$(printf '%s\n' "${VERIFY_OUT}" | sed -n 's/.*certificate SHA-256 digest: *//p' | head -n1 | tr -d '\r:' | tr '[:lower:]' '[:upper:]' | tr -d '[:space:]')"
             echo "${apk}: ${ACTUAL}"
             if [[ -z "${ACTUAL}" || "${ACTUAL}" != "${EXPECTED}" ]]; then
+              echo "${VERIFY_OUT}"
               echo "::error::${apk} was not signed by the expected MOVEXA release key."
               exit 1
             fi
