@@ -185,6 +185,22 @@ jobs:
       - name: Build split-per-ABI release APKs
         run: flutter build apk --release --split-per-abi --dart-define-from-file=env/dev.json
 
+      - name: Locate apksigner
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          APKSIGNER="$(command -v apksigner || true)"
+          if [[ -z "${APKSIGNER}" && -n "${SDK_ROOT}" ]]; then
+            APKSIGNER="$(find "${SDK_ROOT}" -type f -path '*/build-tools/*/apksigner' 2>/dev/null | sort -V | tail -n 1 || true)"
+          fi
+          if [[ -z "${APKSIGNER}" || ! -x "${APKSIGNER}" ]]; then
+            echo "::error::apksigner not found under ${SDK_ROOT:-<unset>}."
+            exit 1
+          fi
+          echo "APKSIGNER=${APKSIGNER}" >> "${GITHUB_ENV}"
+          echo "Using ${APKSIGNER}"
+
       - name: Collect split APKs and verify signing
         shell: bash
         env:
@@ -194,11 +210,16 @@ jobs:
           mkdir -p dist
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "dist/MOVEXA-v${VERSION}-arm64-v8a.apk"
           cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk "dist/MOVEXA-v${VERSION}-armeabi-v7a.apk"
-          EXPECTED="$(printf '%s' "${EXPECTED_SIGNING_SHA256}" | tr '[:lower:]' '[:upper:]' | tr -d '[:space:]')"
+          EXPECTED="$(printf '%s' "${EXPECTED_SIGNING_SHA256}" | tr -d ':' | tr '[:lower:]' '[:upper:]' | tr -d '[:space:]')"
           for apk in dist/*.apk; do
-            ACTUAL="$(keytool -printcert -jarfile "$apk" | sed -n 's/.*SHA256: *//p' | head -n1 | tr -d '\r' | tr '[:lower:]' '[:upper:]')"
+            VERIFY_OUT="$("${APKSIGNER}" verify --print-certs "$apk" 2>&1)" || {
+              echo "${VERIFY_OUT}"
+              echo "::error::apksigner could not verify ${apk}."
+              exit 1
+            }
+            ACTUAL="$(printf '%s\n' "${VERIFY_OUT}" | sed -n 's/.*Signer #1 certificate SHA-256 digest: *//p' | head -n1 | tr -d '\r:' | tr '[:lower:]' '[:upper:]')"
             echo "${apk}: ${ACTUAL}"
-            if [[ "${ACTUAL}" != "${EXPECTED}" ]]; then
+            if [[ -z "${ACTUAL}" || "${ACTUAL}" != "${EXPECTED}" ]]; then
               echo "::error::${apk} was not signed by the expected MOVEXA release key."
               exit 1
             fi
@@ -214,11 +235,16 @@ jobs:
         run: |
           set -euo pipefail
           cp build/app/outputs/flutter-apk/app-release.apk "dist/MOVEXA-v${VERSION}-universal.apk"
-          EXPECTED="$(printf '%s' "${EXPECTED_SIGNING_SHA256}" | tr '[:lower:]' '[:upper:]' | tr -d '[:space:]')"
+          EXPECTED="$(printf '%s' "${EXPECTED_SIGNING_SHA256}" | tr -d ':' | tr '[:lower:]' '[:upper:]' | tr -d '[:space:]')"
           for apk in dist/MOVEXA-v"${VERSION}"-universal.apk; do
-            ACTUAL="$(keytool -printcert -jarfile "$apk" | sed -n 's/.*SHA256: *//p' | head -n1 | tr -d '\r' | tr '[:lower:]' '[:upper:]')"
+            VERIFY_OUT="$("${APKSIGNER}" verify --print-certs "$apk" 2>&1)" || {
+              echo "${VERIFY_OUT}"
+              echo "::error::apksigner could not verify ${apk}."
+              exit 1
+            }
+            ACTUAL="$(printf '%s\n' "${VERIFY_OUT}" | sed -n 's/.*Signer #1 certificate SHA-256 digest: *//p' | head -n1 | tr -d '\r:' | tr '[:lower:]' '[:upper:]')"
             echo "${apk}: ${ACTUAL}"
-            if [[ "${ACTUAL}" != "${EXPECTED}" ]]; then
+            if [[ -z "${ACTUAL}" || "${ACTUAL}" != "${EXPECTED}" ]]; then
               echo "::error::${apk} was not signed by the expected MOVEXA release key."
               exit 1
             fi
