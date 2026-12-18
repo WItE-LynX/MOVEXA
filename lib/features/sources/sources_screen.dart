@@ -622,9 +622,7 @@ class _InstalledSourceRow extends StatelessWidget {
               visualDensity: VisualDensity.compact,
               onPressed: onPin,
               icon: Icon(
-                pinned
-                    ? Icons.push_pin_rounded
-                    : Icons.push_pin_outlined,
+                pinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
                 size: 19,
                 color: pinned ? palette.accent : palette.textTertiary,
               ),

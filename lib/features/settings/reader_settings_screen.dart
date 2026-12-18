@@ -33,6 +33,7 @@ class ReaderSettingsScreen extends StatelessWidget {
     'reader.manga.sidePadding',
     'reader.manga.smoothAutoScroll',
     'reader.manga.animatePageTransitions',
+    'reader.manga.aiEnhance',
     'reader.manga.splitWidePages',
     'reader.manga.rotateWidePages',
     'reader.manga.disableZoomOut',
@@ -79,7 +80,7 @@ class ReaderSettingsScreen extends StatelessWidget {
         settings.resetPrefs(_extraKeys);
       },
       resetMessage:
-          'Manga and novel defaults return to vertical, fit width, dark theme, '
+          'Manga and novel defaults return to long strip, fit width, dark theme, '
           '16 sp body and 1.5 line height; extended reader rows return to their '
           'stored defaults.',
       children: <Widget>[
@@ -184,6 +185,15 @@ class ReaderSettingsScreen extends StatelessWidget {
                 'reader.manga.imageScale',
                 value,
               ),
+            ),
+            _PrefSwitch(
+              keyName: 'reader-manga-ai-enhance',
+              title: 'AI 4K image enhancer',
+              subtitle: 'Upscale manga pages on-device with the bundled XLSR '
+                  'model. Free, offline and cached locally.',
+              value: settings.getPref<bool>('reader.manga.aiEnhance', false),
+              onChanged: (bool value) =>
+                  settings.setPrefBool('reader.manga.aiEnhance', value),
             ),
             _PrefSegmented(
               keyName: 'reader-manga-background',
@@ -579,7 +589,7 @@ class ReaderSettingsScreen extends StatelessWidget {
           ],
         ),
         Text(
-          'Manga defaults: vertical, fit width, dark. Novel defaults: 16 sp, '
+          'Manga defaults: long strip, fit width, dark. Novel defaults: 16 sp, '
           '1.5 line height, dark.',
           style: AppText.caption.copyWith(color: palette.textTertiary),
         ),

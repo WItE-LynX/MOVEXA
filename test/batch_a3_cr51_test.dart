@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:movexa/core/content/content_type.dart';
+import 'package:movexa/core/network/network_images.dart';
 import 'package:movexa/core/settings/app_settings.dart';
 import 'package:movexa/features/catalogue/data/mock_catalogue.dart';
 import 'package:movexa/features/detail/title_detail_screen.dart';
@@ -179,7 +180,7 @@ void main() {
         find.byKey(const ValueKey<String>('detail-language')),
         findsOneWidget,
       );
-      expect(find.text('Session 1'), findsOneWidget);
+      expect(find.text('Season 1'), findsOneWidget);
       final Finder seasons =
           find.byKey(const ValueKey<String>('detail-seasons'));
       expect(seasons, findsOneWidget);
@@ -192,7 +193,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(seasons);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Session 2').last);
+      await tester.tap(find.text('Season 2').last);
       await tester.pumpAndSettle();
       expect(find.text('Sequel Fixture'), findsWidgets);
     });
@@ -207,7 +208,7 @@ void main() {
           TitleDetailScreen(
             entry: entryFor(primary),
             metadataBundle: bundle(primary),
-            initialTab: 1,
+            initialTab: 2,
           ),
           settings,
         ),
@@ -232,7 +233,7 @@ void main() {
           TitleDetailScreen(
             entry: entryFor(primary),
             metadataBundle: bundle(primary),
-            initialTab: 2,
+            initialTab: 3,
           ),
           settings,
         ),
@@ -260,7 +261,7 @@ void main() {
           TitleDetailScreen(
             entry: entryFor(primary),
             metadataBundle: bundle(primary),
-            initialTab: 3,
+            initialTab: 4,
           ),
           settings,
         ),
@@ -327,7 +328,7 @@ void main() {
           TitleDetailScreen(
             entry: entryFor(primary),
             metadataBundle: data,
-            initialTab: 1,
+            initialTab: 2,
           ),
           settings,
         ),
@@ -509,5 +510,224 @@ void main() {
       expect(find.byKey(const ValueKey<String>('detail-metadata-retry')),
           findsOneWidget);
     });
+
+    testWidgets('franchise pills list sequels across loaded relations',
+        (WidgetTester tester) async {
+      usePhoneSize(tester);
+      final AppSettingsController settings = await testSettings();
+      AniListMedia season(
+        int id,
+        String title, {
+        String type = 'ANIME',
+        String? format = 'TV',
+        int? year,
+      }) {
+        return AniListMedia(
+          id: id,
+          title: AniListTitleNames(english: title, romaji: title),
+          coverImage: AniListImage(
+            medium: 'https://s4.anilist.co/cover$id.jpg',
+          ),
+          type: type,
+          format: format,
+          seasonYear: year,
+        );
+      }
+
+      final AniListMedia naruto = season(20, 'Naruto', year: 2002);
+      final AniListMedia shippuden =
+          season(1735, 'Naruto Shippuden', year: 2007);
+      final AniListMedia boruto = season(97938, 'Boruto', year: 2017);
+      final AniListMedia movie =
+          season(500, 'Naruto Movie', format: 'MOVIE', year: 2004);
+      final AniListMedia manga =
+          season(600, 'Naruto Manga', type: 'MANGA', format: 'MANGA');
+      final TitleMetadataBundle narutoBundle = TitleMetadataBundle(
+        media: naruto,
+        relations: <AniListRelation>[
+          AniListRelation(relationType: 'SEQUEL', media: shippuden),
+          AniListRelation(relationType: 'SIDE_STORY', media: movie),
+          AniListRelation(relationType: 'SOURCE', media: manga),
+        ],
+        streamingEpisodes: const <AniListStreamingEpisode>[
+          AniListStreamingEpisode(title: 'Episode 1', site: 'Crunchyroll'),
+        ],
+      );
+      final TitleMetadataBundle shippudenBundle = TitleMetadataBundle(
+        media: shippuden,
+        relations: <AniListRelation>[
+          AniListRelation(relationType: 'PREQUEL', media: naruto),
+          AniListRelation(relationType: 'SEQUEL', media: boruto),
+        ],
+      );
+      final List<String> requested = <String>[];
+
+      await tester.pumpWidget(
+        testApp(
+          TitleDetailScreen(
+            entry: entryFor(naruto),
+            metadataBundle: narutoBundle,
+            franchiseLoader: (String id) async {
+              requested.add(id);
+              return id == 'anilist-1735' ? shippudenBundle : null;
+            },
+          ),
+          settings,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey<String>('detail-franchise-pills')),
+          findsOneWidget);
+      expect(requested, contains('anilist-1735'));
+      final Finder current =
+          find.byKey(const ValueKey<String>('detail-franchise-pill-20'));
+      final Finder sequel =
+          find.byKey(const ValueKey<String>('detail-franchise-pill-1735'));
+      expect(current, findsOneWidget);
+      expect(sequel, findsOneWidget);
+      expect(tester.widget<ChoiceChip>(current).selected, isTrue);
+      expect(tester.widget<ChoiceChip>(sequel).selected, isFalse);
+      final Finder borutoPill =
+          find.byKey(const ValueKey<String>('detail-franchise-pill-97938'));
+      if (borutoPill.evaluate().isEmpty) {
+        await tester.scrollUntilVisible(
+          borutoPill,
+          100,
+          scrollable: find.descendant(
+            of: find.byKey(const ValueKey<String>('detail-franchise-pills')),
+            matching: find.byType(Scrollable),
+          ),
+        );
+      }
+      expect(borutoPill, findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('detail-franchise-pill-500')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('detail-franchise-pill-600')),
+        findsNothing,
+      );
+
+      await tester.ensureVisible(sequel);
+      await tester.tap(sequel);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey<String>('detail-franchise-pills')),
+        findsNothing,
+      );
+      expect(find.text('Naruto Shippuden'), findsWidgets);
+    });
+
+    testWidgets('episode rows load third-party stills and gate allowlisted ones',
+        (WidgetTester tester) async {
+      usePhoneSize(tester);
+      final AppSettingsController settings = await testSettings();
+      final bool Function() previousGate = NetworkImageGate.allowed;
+      addTearDown(() => NetworkImageGate.isAllowed = previousGate);
+      NetworkImageGate.isAllowed = () => false;
+
+      final AniListMedia primary = media(episodes: 2);
+      final TitleMetadataBundle data = TitleMetadataBundle(
+        media: primary,
+        cast: primary.characters,
+        staff: primary.staff,
+        relations: bundle(primary).relations,
+        recommendations: bundle(primary).recommendations,
+        streamingEpisodes: const <AniListStreamingEpisode>[
+          AniListStreamingEpisode(
+            title: 'Episode 1',
+            site: 'Crunchyroll',
+            thumbnail: 'https://img1.ak.crunchyroll.com/still1.jpg',
+          ),
+          AniListStreamingEpisode(title: 'Episode 2', site: 'Crunchyroll'),
+        ],
+        externalLinks: primary.externalLinks,
+      );
+
+      await tester.pumpWidget(
+        testApp(
+          TitleDetailScreen(
+            entry: entryFor(primary),
+            metadataBundle: data,
+          ),
+          settings,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final Finder row1 = find.byKey(const ValueKey<String>('detail-unit-1'));
+      await tester.scrollUntilVisible(
+        row1,
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: row1,
+          matching: find.byWidgetPredicate(
+            (Widget widget) =>
+                widget is Image &&
+                _providerUrl(widget.image) ==
+                    'https://img1.ak.crunchyroll.com/still1.jpg',
+          ),
+        ),
+        findsOneWidget,
+      );
+
+      // Episode 2 falls back to the series banner, which is allowlisted and
+      // therefore stays blocked while the image gate is closed.
+      final Finder row2 = find.byKey(const ValueKey<String>('detail-unit-2'));
+      await tester.scrollUntilVisible(
+        row2,
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: row2, matching: find.byType(Image)),
+        findsNothing,
+      );
+
+      NetworkImageGate.isAllowed = () => true;
+      await tester.pumpWidget(
+        testApp(
+          TitleDetailScreen(
+            entry: entryFor(primary),
+            metadataBundle: data,
+          ),
+          settings,
+        ),
+      );
+      await tester.pumpAndSettle();
+      final Finder row2Open =
+          find.byKey(const ValueKey<String>('detail-unit-2'));
+      await tester.scrollUntilVisible(
+        row2Open,
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: row2Open,
+          matching: find.byWidgetPredicate(
+            (Widget widget) =>
+                widget is Image &&
+                _providerUrl(widget.image) ==
+                    'https://s4.anilist.co/banner.jpg',
+          ),
+        ),
+        findsOneWidget,
+      );
+    });
   });
+}
+
+String? _providerUrl(ImageProvider<Object>? provider) {
+  if (provider is ResizeImage) return _providerUrl(provider.imageProvider);
+  if (provider is NetworkImage) return provider.url;
+  return null;
 }

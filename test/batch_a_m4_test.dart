@@ -64,7 +64,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Reader settings'), findsOneWidget);
-    expect(find.textContaining('Manga vertical'), findsOneWidget);
+    expect(find.textContaining('Manga long strip'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -155,6 +155,7 @@ void main() {
     settings.setMangaDirection(MangaDirection.rightToLeft);
     settings.setNovelFontSize(21);
     settings.setPrefString('reader.manga.background', '#123456');
+    settings.setPrefBool('reader.manga.aiEnhance', true);
     settings.setPrefBool('reader.novel.bold', true);
 
     await tester.pumpWidget(testApp(const ReaderSettingsScreen(), settings));
@@ -167,12 +168,13 @@ void main() {
     await tester.tap(find.text('Reset'));
     await tester.pumpAndSettle();
 
-    expect(settings.mangaDirection, MangaDirection.vertical);
+    expect(settings.mangaDirection, MangaDirection.longStrip);
     expect(settings.novelFontSize, 16);
     expect(
       settings.getPref<String>('reader.manga.background', '#000000'),
       '#000000',
     );
+    expect(settings.getPref<bool>('reader.manga.aiEnhance', false), isFalse);
     expect(settings.getPref<bool>('reader.novel.bold', false), isFalse);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -238,7 +240,7 @@ void main() {
     expect(settings.accentIndex, AppAccents.defaultIndex);
     expect(settings.fontFamily, 'Inter');
     expect(settings.textScale, 1);
-    expect(settings.mangaDirection, MangaDirection.vertical);
+    expect(settings.mangaDirection, MangaDirection.longStrip);
     expect(settings.contentLanguage, 'English');
     expect(
       settings.getPref<String>('player.defaultSpeed', '1×'),

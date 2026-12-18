@@ -124,8 +124,7 @@ void main() {
       expect(state.timerActive, isFalse);
     });
 
-    testWidgets('the toggle disables rotation',
-        (WidgetTester tester) async {
+    testWidgets('the toggle disables rotation', (WidgetTester tester) async {
       final AppSettingsController settings = await testSettings();
       await tester.pumpWidget(
         testApp(

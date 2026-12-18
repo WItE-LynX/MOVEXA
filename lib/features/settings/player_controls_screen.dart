@@ -22,13 +22,22 @@ class PlayerControlsScreen extends StatefulWidget {
 class _PlayerControlsScreenState extends State<PlayerControlsScreen> {
   AppSettingsController? _settings;
   PlayerControlsConfig? _config;
+  bool _migrationScheduled = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_config != null) return;
     _settings = AppSettingsScope.of(context);
-    _config = PlayerControlsConfig.load(_settings!);
+    _config = PlayerControlsConfig.loadMigrated(_settings!);
+    if (!_migrationScheduled) {
+      _migrationScheduled = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final AppSettingsController? settings = _settings;
+        if (!mounted || settings == null) return;
+        PlayerControlsConfig.ensureMigrated(settings);
+      });
+    }
   }
 
   PlayerControlsConfig get _layout => _config ?? PlayerControlsConfig.defaults;

@@ -59,7 +59,7 @@ class SourceWebViewActivity : AppCompatActivity() {
         }
         stayOpen = intent.getBooleanExtra(EXTRA_STAY_OPEN, false)
         isMihon = intent.getStringExtra(EXTRA_PROVIDER)
-            ?.startsWith("mihon:") == true
+            ?.let { it.startsWith("mihon:") || it.startsWith("aniyomi:") } == true
         siteHost = runCatching { Uri.parse(url).host }.getOrNull().orEmpty()
 
         supportActionBar?.setDisplayHomeAsUpEnabled(true)

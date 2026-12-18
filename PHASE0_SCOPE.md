@@ -33,7 +33,7 @@
 | Real Discord RPC | No application id; feature gated. | [CONFIRMED] | `README.md:77-83`; `lib/config/app_config.dart:18` |
 | Real AniList OAuth | No client id/redirect; feature gated. | [CONFIRMED] | `README.md:77-83`; `lib/config/app_config.dart:19-20` |
 | Other trackers (MAL, Simkl, MangaBaka) | Outside the Phase 0 five-key config. | [CONFIRMED] | `README.md:82-83` |
-| Full home/search/detail/player/reader | Phase 0 is a scaffold, not the rebuild. | [CONFIRMED] | `README.md:66-83` |
+| Full home/search/detail/player/reader | Phase 0 is a scaffold only; these screens arrive in later phases. | [CONFIRMED] | `README.md:66-83` |
 | Source ecosystems | Need external repo endpoints (U13). | [CONFIRMED] | `README.md:77-83`; `23_GAP_FILLS.md` C10 |
 | Push/analytics/crash | Firebase deferred. | [CONFIRMED] | `README.md:77-83`; `19_BRANDING_DECISIONS.md` §3 |
 | Production icon/splash | Deferred; the MOVEXA icon set is supplied in `07_ASSETS/`, not wired. | [CONFIRMED] | `README.md:80-81`; `07_ASSETS/ASSET_INDEX.md` |

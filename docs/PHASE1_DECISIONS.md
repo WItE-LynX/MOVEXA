@@ -1,6 +1,6 @@
 # Phase 1 decisions and assumptions
 
-This file records every `[UNKNOWN]` or rebuild judgement used in Phase 1. `[CONFIRMED]` behaviour
+This file records every `[UNKNOWN]` or implementation judgement used in Phase 1. `[CONFIRMED]` behaviour
 comes from the handoff; anything below is a documented Phase 1 choice, not recovered behaviour.
 
 ## Naming and scope

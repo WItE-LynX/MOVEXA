@@ -327,8 +327,7 @@ class _FilterSheetV3State extends State<FilterSheetV3> {
   }
 
   Widget _scoreSection() {
-    final bool hasScores =
-        widget.remote ||
+    final bool hasScores = widget.remote ||
         widget.entries.any((CatalogueEntry entry) => entry.title.rating > 0);
     final double value = _filters.minimumScore;
     return _section(

@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../../core/services/player_platform.dart';
 import '../../core/settings/app_settings.dart';
@@ -12,6 +14,7 @@ import '../sources/extension_host.dart';
 import '../sources/mihon_host.dart';
 import '../sources/source_auto_resolve.dart';
 import '../sources/source_host.dart';
+import 'manga_ai_enhancer.dart';
 import 'reader_chrome.dart';
 import 'reader_prefs.dart';
 import 'reader_settings_sheet.dart';
@@ -62,8 +65,14 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
   bool _platformApplied = false;
   bool _spread = false;
   bool _flash = false;
-  double _stripExtent = 0;
-  double _stripSyncedExtent = 0;
+  final GlobalKey _stripListKey = GlobalKey();
+  final Map<int, GlobalKey> _stripPageKeys = <int, GlobalKey>{};
+  final Map<int, double> _stripPageHeights = <int, double>{};
+  double _stripWidth = 0;
+  double _stripGap = 0;
+  double _stripContentWidth = 0;
+  bool _stripProgrammatic = false;
+  int _stripSettleToken = 0;
   Timer? _flashTimer;
   Timer? _quickTimer;
   String? _quickSetting;
@@ -73,6 +82,19 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
   bool _sourceLoading = false;
   String? _sourceError;
   int _pageGeneration = 0;
+  final List<_StripEntry> _stripEntries = <_StripEntry>[];
+  final Map<int, List<SourcePage>> _stripChapterPages =
+      <int, List<SourcePage>>{};
+  final Map<int, int> _stripChapterStart = <int, int>{};
+  int? _stripTailChapter;
+  bool _stripLoadingNext = false;
+  String? _stripNextError;
+  int _stripNextGeneration = 0;
+  bool _stripNextCheckScheduled = false;
+  final Map<String, String> _enhancedPages = <String, String>{};
+  final Set<String> _enhanceRequested = <String>{};
+  final Set<String> _enhanceFailed = <String>{};
+  bool _enhanceScheduled = false;
 
   ExtensionMedia? get _media => widget.sourceMatch?.media;
 
@@ -90,6 +112,94 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
     // placeholder page instead of pretending the sample has ten pages.
     if (widget.sourceMatch != null) return 1;
     return MockReader.mangaPageCount;
+  }
+
+  bool get _continuousStrip =>
+      widget.sourceMatch != null && _stripEntries.isNotEmpty;
+
+  int get _stripItemCount => _continuousStrip ? _stripEntries.length : _pageCount;
+
+  /// Global strip index of the current chapter/page, used so appended
+  /// chapters keep stable list indices and existing measurements.
+  int get _stripCurrentIndex {
+    if (_continuousStrip) {
+      final int? start = _stripChapterStart[_chapter];
+      if (start != null) {
+        final int count = _stripChapterPages[_chapter]?.length ?? 0;
+        final int local = _page.clamp(0, count > 0 ? count - 1 : 0).toInt();
+        return (start + local).clamp(0, _stripEntries.length - 1).toInt();
+      }
+    }
+    return _page;
+  }
+
+  void _scheduleStripNextCheck() {
+    if (_stripNextCheckScheduled) return;
+    _stripNextCheckScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _stripNextCheckScheduled = false;
+      if (!mounted) return;
+      _maybeLoadNextStripChapter();
+    });
+  }
+
+  void _maybeLoadNextStripChapter({bool retry = false}) {
+    if (!mounted || !_isStrip || widget.sourceMatch == null) return;
+    if (_stripLoadingNext) return;
+    if (_stripNextError != null && !retry) return;
+    final int? tail = _stripTailChapter;
+    if (tail == null || tail >= _chapterCount) return;
+    final int next = tail + 1;
+    final ExtensionEpisode? episode = _sourceEpisode(chapter: next);
+    final SourceAutoMatch? match = widget.sourceMatch;
+    if (episode == null || match == null) return;
+    final int generation = ++_stripNextGeneration;
+    setState(() {
+      _stripLoadingNext = true;
+      _stripNextError = null;
+    });
+    unawaited(() async {
+      try {
+        final List<SourcePage> pages = await SourceHost.pages(
+          provider: match.provider,
+          data: episode.data,
+        );
+        if (!mounted || generation != _stripNextGeneration) return;
+        if (!_isStrip) {
+          setState(() => _stripLoadingNext = false);
+          return;
+        }
+        if (pages.isEmpty) {
+          setState(() {
+            _stripLoadingNext = false;
+            _stripNextError = 'Chapter $next returned no pages.';
+          });
+          return;
+        }
+        setState(() {
+          _stripLoadingNext = false;
+          _stripNextError = null;
+          _stripChapterPages[next] = pages;
+          _stripChapterStart[next] = _stripEntries.length;
+          for (int i = 0; i < pages.length; i++) {
+            _stripEntries.add(
+              _StripEntry(
+                chapter: next,
+                pageIndex: i,
+                page: pages[i],
+              ),
+            );
+          }
+          _stripTailChapter = next;
+        });
+      } catch (error) {
+        if (!mounted || generation != _stripNextGeneration) return;
+        setState(() {
+          _stripLoadingNext = false;
+          _stripNextError = error.toString().replaceFirst('Exception: ', '');
+        });
+      }
+    }());
   }
 
   ExtensionEpisode? _sourceEpisode({int? chapter}) {
@@ -124,14 +234,37 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
         data: episode.data,
       );
       if (!mounted || generation != _pageGeneration) return;
+      _stripNextGeneration++;
       setState(() {
         _sourceLoading = false;
         _sourcePages = pages;
+        _enhanceRequested.clear();
+        _enhanceFailed.clear();
+        _stripPageHeights.clear();
+        _stripPageKeys.clear();
+        _stripEntries.clear();
+        _stripChapterPages.clear();
+        _stripChapterStart.clear();
+        _stripTailChapter = null;
+        _stripLoadingNext = false;
+        _stripNextError = null;
+        _stripSettleToken++;
+        _stripProgrammatic = false;
         _page = initial
             ? widget.initialPage
                 .clamp(0, pages.isEmpty ? 0 : pages.length - 1)
                 .toInt()
             : 0;
+        if (pages.isNotEmpty) {
+          _stripChapterPages[_chapter] = pages;
+          _stripChapterStart[_chapter] = 0;
+          for (int i = 0; i < pages.length; i++) {
+            _stripEntries.add(
+              _StripEntry(chapter: _chapter, pageIndex: i, page: pages[i]),
+            );
+          }
+          _stripTailChapter = _chapter;
+        }
       });
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _syncControllerToPage();
@@ -139,10 +272,17 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
       });
     } catch (error) {
       if (!mounted || generation != _pageGeneration) return;
+      _stripNextGeneration++;
       setState(() {
         _sourceLoading = false;
         _sourcePages = const <SourcePage>[];
         _sourceError = error.toString().replaceFirst('Exception: ', '');
+        _stripEntries.clear();
+        _stripChapterPages.clear();
+        _stripChapterStart.clear();
+        _stripTailChapter = null;
+        _stripLoadingNext = false;
+        _stripNextError = null;
       });
     }
   }
@@ -206,11 +346,207 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
     _controller.jumpToPage(target);
   }
 
+  GlobalKey _stripKeyFor(int index) =>
+      _stripPageKeys.putIfAbsent(index, GlobalKey.new);
+
+  double _stripFallbackExtent() {
+    final double width = _stripContentWidth > 0
+        ? _stripContentWidth
+        : (_stripWidth > 0 ? _stripWidth : 400);
+    return width * 1.5 + _stripGap;
+  }
+
+  /// Content-space top of a built strip item, read from its real RenderBox.
+  double? _stripMeasuredTop(int index) {
+    if (!_stripController.hasClients) return null;
+    final RenderObject? listObject =
+        _stripListKey.currentContext?.findRenderObject();
+    final RenderObject? itemObject =
+        _stripPageKeys[index]?.currentContext?.findRenderObject();
+    if (listObject is! RenderBox ||
+        itemObject is! RenderBox ||
+        !listObject.attached ||
+        !itemObject.attached ||
+        !listObject.hasSize ||
+        !itemObject.hasSize) {
+      return null;
+    }
+    final double y =
+        itemObject.localToGlobal(Offset.zero, ancestor: listObject).dy;
+    return y + _stripController.position.pixels;
+  }
+
+  double _stripEstimatedTop(int index) {
+    final double fallback = _stripFallbackExtent();
+    double total = 0;
+    for (int i = 0; i < index; i++) {
+      total += _stripPageHeights[i] ?? fallback;
+    }
+    return total;
+  }
+
+  double _stripTopFor(int index) =>
+      _stripMeasuredTop(index) ?? _stripEstimatedTop(index);
+
+  int? _stripTopBuiltPage(double pixels) {
+    int? best;
+    double bestTop = double.negativeInfinity;
+    for (final MapEntry<int, GlobalKey> entry in _stripPageKeys.entries) {
+      final int index = entry.key;
+      if (index < 0 || index >= _stripItemCount) continue;
+      final double? top = _stripMeasuredTop(index);
+      if (top == null) continue;
+      if (top <= pixels + 1.5 && top >= bestTop) {
+        bestTop = top;
+        best = index;
+      }
+    }
+    return best;
+  }
+
+  int _stripPageForPixels(double pixels) {
+    final int count = _stripItemCount;
+    if (count <= 0 || pixels <= 0) return 0;
+    // Scroll notifications arrive before the frame relayouts after a drag, so
+    // render-box positions can still hold the previous scroll offset. The
+    // stored item heights are offset independent and stay accurate.
+    final double fallback = _stripFallbackExtent();
+    double top = 0;
+    for (int i = 0; i < count; i++) {
+      final double height = _stripPageHeights[i] ?? fallback;
+      if (pixels < top + height) return i;
+      top += height;
+    }
+    return count - 1;
+  }
+
+  void _onStripItemSize(int index, double height) {
+    if (!mounted || index < 0 || index >= _stripItemCount) return;
+    final double? previous = _stripPageHeights[index];
+    if (previous != null && (previous - height).abs() < 0.5) return;
+    _stripPageHeights[index] = height;
+    if (!_stripController.hasClients || _stripProgrammatic) return;
+    // Keep the reading position steady when a page above the viewport
+    // finishes loading and changes height.
+    if (previous != null &&
+        index < _stripCurrentIndex &&
+        (height - previous).abs() >= 0.5) {
+      final ScrollPosition position = _stripController.position;
+      final double next = (position.pixels + (height - previous))
+          .clamp(position.minScrollExtent, position.maxScrollExtent)
+          .toDouble();
+      if ((next - position.pixels).abs() >= 0.5) {
+        _stripController.jumpTo(next);
+      }
+    }
+  }
+
   void _syncStripToPage() {
-    if (!mounted || !_stripController.hasClients || _stripExtent <= 0) return;
-    final double target = _page * _stripExtent;
-    if ((_stripController.offset - target).abs() < 2) return;
-    _stripController.jumpTo(target);
+    if (!mounted || !_isStrip || !_stripController.hasClients) return;
+    final int maxPage = _stripItemCount > 0 ? _stripItemCount - 1 : 0;
+    final int target = _stripCurrentIndex.clamp(0, maxPage).toInt();
+    final ScrollPosition position = _stripController.position;
+    final double? measured = _stripMeasuredTop(target);
+    if (measured != null &&
+        (position.pixels -
+                measured
+                    .clamp(position.minScrollExtent, position.maxScrollExtent))
+            .abs() <
+            2) {
+      return;
+    }
+    _jumpStripToPage(target, animate: false);
+  }
+
+  void _jumpStripToPage(int page, {required bool animate}) {
+    if (!_stripController.hasClients) return;
+    final int token = ++_stripSettleToken;
+    _stripProgrammatic = true;
+    final ScrollPosition position = _stripController.position;
+    final double offset = _stripTopFor(page)
+        .clamp(position.minScrollExtent, position.maxScrollExtent)
+        .toDouble();
+    if (animate) {
+      unawaited(
+        _stripController
+            .animateTo(
+              offset,
+              duration: AppDurations.normal,
+              curve: AppCurves.standard,
+            )
+            .whenComplete(() {
+          if (!mounted || token != _stripSettleToken) return;
+          _settleStripAt(page, token, attempt: 0);
+        }),
+      );
+      return;
+    }
+    _stripController.jumpTo(offset);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _settleStripAt(page, token, attempt: 0);
+    });
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
+  void _settleStripAt(int page, int token, {required int attempt}) {
+    if (!mounted ||
+        token != _stripSettleToken ||
+        !_stripController.hasClients) {
+      return;
+    }
+    final ScrollPosition position = _stripController.position;
+    void scheduleNext() {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _settleStripAt(page, token, attempt: attempt + 1);
+      });
+      WidgetsBinding.instance.scheduleFrame();
+    }
+
+    final double? exact = _stripMeasuredTop(page);
+    if (exact == null) {
+      final int? anchored = _stripTopBuiltPage(position.pixels);
+      if (anchored != null && anchored != page && attempt < 4) {
+        final double anchorTop =
+            _stripMeasuredTop(anchored) ?? position.pixels;
+        final double fallback = _stripFallbackExtent();
+        double delta = 0;
+        if (anchored > page) {
+          for (int i = page; i < anchored; i++) {
+            delta -= _stripPageHeights[i] ?? fallback;
+          }
+        } else {
+          for (int i = anchored; i < page; i++) {
+            delta += _stripPageHeights[i] ?? fallback;
+          }
+        }
+        final double next = (anchorTop + delta)
+            .clamp(position.minScrollExtent, position.maxScrollExtent)
+            .toDouble();
+        if ((next - position.pixels).abs() >= 0.5) {
+          _stripController.jumpTo(next);
+          scheduleNext();
+          return;
+        }
+      }
+      if (attempt < 2) {
+        scheduleNext();
+        return;
+      }
+      _stripProgrammatic = false;
+      return;
+    }
+
+    final double target = exact
+        .clamp(position.minScrollExtent, position.maxScrollExtent)
+        .toDouble();
+    if ((position.pixels - target).abs() > 0.75) {
+      _stripController.jumpTo(target);
+    }
+    if (attempt < 3) {
+      scheduleNext();
+      return;
+    }
+    _stripProgrammatic = false;
   }
 
   @override
@@ -275,8 +611,7 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
     final int target = page.clamp(0, max).toInt();
     if (_isStrip) {
       setState(() => _page = target.clamp(0, max - 1).toInt());
-      if (_stripController.hasClients && _stripExtent > 0) {
-        final double offset = _page * _stripExtent;
+      if (_stripController.hasClients) {
         final bool animate = (_settings?.getPref<bool>(
                   'reader.manga.animatePageTransitions',
                   true,
@@ -284,15 +619,7 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
                 true) &&
             !(_settings?.getPref<bool>('reader.manga.smoothAutoScroll', true) ??
                 false);
-        if (animate) {
-          _stripController.animateTo(
-            offset,
-            duration: AppDurations.normal,
-            curve: AppCurves.standard,
-          );
-        } else {
-          _stripController.jumpTo(offset);
-        }
+        _jumpStripToPage(_stripCurrentIndex, animate: animate);
       }
       _saveProgress();
       _flashPage();
@@ -350,12 +677,25 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
   }
 
   void _selectChapter(int chapter) {
+    _stripNextGeneration++;
     setState(() {
       _chapter = chapter;
       _page = 0;
       _sourcePages = const <SourcePage>[];
       _sourceError = null;
+      _enhanceRequested.clear();
+      _enhanceFailed.clear();
+      _stripPageHeights.clear();
+      _stripPageKeys.clear();
+      _stripEntries.clear();
+      _stripChapterPages.clear();
+      _stripChapterStart.clear();
+      _stripTailChapter = null;
+      _stripLoadingNext = false;
+      _stripNextError = null;
     });
+    _stripSettleToken++;
+    _stripProgrammatic = false;
     if (_controller.hasClients) _controller.jumpToPage(0);
     if (_stripController.hasClients) _stripController.jumpTo(0);
     unawaited(_loadSourcePages());
@@ -476,6 +816,14 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
         if (!mounted) return;
         _applyPlatformSettings();
         setState(() {});
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          if (_isStrip) {
+            _syncStripToPage();
+          } else {
+            _syncControllerToPage();
+          }
+        });
       },
       onTranslation: _toggleTranslation,
       translationOn: _translation,
@@ -548,8 +896,141 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
     _showQuickSetting(value ? 'On' : 'Off', Icons.crop_rounded);
   }
 
+  bool _aiEnhanceEnabled() =>
+      _settings?.getPref<bool>('reader.manga.aiEnhance', false) ?? false;
+
+  void _scheduleEnhancements() {
+    if (_enhanceScheduled) return;
+    if (!_aiEnhanceEnabled() || _sourcePages.isEmpty) return;
+    _enhanceScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _enhanceScheduled = false;
+      _ensureEnhancements();
+    });
+  }
+
+  void _ensureEnhancements() {
+    if (!mounted || !_aiEnhanceEnabled()) return;
+    SourcePage? currentPage;
+    SourcePage? nextPage;
+    if (_continuousStrip && _isStrip) {
+      final int index =
+          _stripCurrentIndex.clamp(0, _stripEntries.length - 1).toInt();
+      currentPage = _stripEntries[index].page;
+      if (index + 1 < _stripEntries.length) {
+        nextPage = _stripEntries[index + 1].page;
+      }
+    } else if (_sourcePages.isNotEmpty) {
+      final int current = _page.clamp(0, _sourcePages.length - 1).toInt();
+      currentPage = _sourcePages[current];
+      if (current + 1 < _sourcePages.length) {
+        nextPage = _sourcePages[current + 1];
+      }
+    }
+    if (currentPage == null) return;
+    final String currentUrl = currentPage.url;
+    final SourcePage? target =
+        (_enhancedPages.containsKey(currentUrl) ||
+                _enhanceFailed.contains(currentUrl))
+            ? nextPage
+            : currentPage;
+    if (target == null) return;
+    if (_enhancedPages.containsKey(target.url) ||
+        _enhanceRequested.contains(target.url) ||
+        _enhanceFailed.contains(target.url)) {
+      return;
+    }
+    final SourcePage page = target;
+    _enhanceRequested.add(page.url);
+    unawaited(
+      MangaAiEnhancer.enhancePage(url: page.url, headers: page.headers)
+          .then((String? path) {
+        if (!mounted) return;
+        _enhanceRequested.remove(page.url);
+        if (path == null) {
+          _enhanceFailed.add(page.url);
+          return;
+        }
+        setState(() {
+          _enhancedPages[page.url] = path;
+          if (_enhancedPages.length > 48) {
+            _enhancedPages.remove(_enhancedPages.keys.first);
+          }
+        });
+      }),
+    );
+  }
+
   Widget _sourcePageImage(SourcePage page, {bool fillWidth = false}) {
     final double width = fillWidth ? double.infinity : 400;
+    final String? enhancedPath =
+        _aiEnhanceEnabled() ? _enhancedPages[page.url] : null;
+    if (enhancedPath != null) {
+      final double physicalWidth = MediaQuery.sizeOf(context).width *
+          MediaQuery.devicePixelRatioOf(context);
+      final int cacheWidth =
+          (physicalWidth * 1.5).round().clamp(360, 1440).toInt();
+      final Widget enhancedPlaceholder = fillWidth
+          ? const AspectRatio(
+              aspectRatio: 2 / 3,
+              child: Center(
+                child: SizedBox(
+                  width: 28,
+                  height: 28,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+            )
+          : const SizedBox(
+              width: 400,
+              height: 600,
+              child: Center(
+                child: SizedBox(
+                  width: 28,
+                  height: 28,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+            );
+      return SizedBox(
+        width: width,
+        child: Image.file(
+          File(enhancedPath),
+          width: width,
+          fit: BoxFit.fitWidth,
+          gaplessPlayback: true,
+          cacheWidth: cacheWidth,
+          frameBuilder: (
+            BuildContext context,
+            Widget child,
+            int? frame,
+            bool wasSynchronouslyLoaded,
+          ) {
+            if (wasSynchronouslyLoaded || frame != null) return child;
+            return enhancedPlaceholder;
+          },
+          errorBuilder: (
+            BuildContext context,
+            Object error,
+            StackTrace? stack,
+          ) {
+            return _sourcePageImageOriginal(
+              page,
+              width: width,
+              fillWidth: fillWidth,
+            );
+          },
+        ),
+      );
+    }
+    return _sourcePageImageOriginal(page, width: width, fillWidth: fillWidth);
+  }
+
+  Widget _sourcePageImageOriginal(
+    SourcePage page, {
+    required double width,
+    required bool fillWidth,
+  }) {
     final Widget placeholder = fillWidth
         ? const AspectRatio(
             aspectRatio: 2 / 3,
@@ -698,6 +1179,7 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
     final String bgScale =
         settings.getPref<String>('reader.manga.imageScale', 'Fit screen');
     final int pageCount = _pageCount;
+    _scheduleEnhancements();
     final bool spread = doublePageLandscape &&
         !strip &&
         !vertical &&
@@ -804,12 +1286,15 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
       return result;
     }
 
-    Widget pageAt(int index, {bool stripPage = false}) {
-      final bool sourcePage =
-          _sourcePages.isNotEmpty && index < _sourcePages.length;
+    Widget pageAt(int index, {bool? stripPage, SourcePage? source}) {
+      final bool stripMode = stripPage ?? false;
+      final SourcePage? sourcePage = source ??
+          (_sourcePages.isNotEmpty && index < _sourcePages.length
+              ? _sourcePages[index]
+              : null);
       Widget page;
-      if (sourcePage) {
-        page = _sourcePageImage(_sourcePages[index], fillWidth: stripPage);
+      if (sourcePage != null) {
+        page = _sourcePageImage(sourcePage, fillWidth: stripMode);
       } else if (widget.sourceMatch != null) {
         page = _sourcePlaceholder();
       } else {
@@ -828,13 +1313,14 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
       }
       final double horizontalPadding =
           MediaQuery.sizeOf(context).width * sidePadding / 100;
-      if (stripPage) {
+      if (stripMode) {
         // Long-strip pages keep their own height. A fixed cell height clipped
         // tall pages at the bottom, which made source images look cut off.
         return Padding(
           padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
-          child:
-              sourcePage ? page : AspectRatio(aspectRatio: 2 / 3, child: page),
+          child: sourcePage != null
+              ? page
+              : AspectRatio(aspectRatio: 2 / 3, child: page),
         );
       }
       return Padding(
@@ -880,6 +1366,9 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
                         pageCount: pageCount,
                         pageAt: pageAt,
                         stripGaps: stripGaps,
+                        horizontalPadding: MediaQuery.sizeOf(context).width *
+                            sidePadding /
+                            100,
                         surface: surface,
                       );
                     }
@@ -1059,8 +1548,9 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
               visible: _chrome,
               top: _ReaderTopBar(
                 title: widget.entry.title.title,
-                subtitle: MockReader.chapterTitles[
-                    (_chapter - 1) % MockReader.chapterTitles.length],
+                subtitle: _sourceEpisode()?.name ??
+                    MockReader.chapterTitles[
+                        (_chapter - 1) % MockReader.chapterTitles.length],
                 art: art,
                 onBack: () => Navigator.of(context).maybePop(),
                 onToggleChrome: () => setState(() => _chrome = false),
@@ -1087,21 +1577,105 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
     );
   }
 
+  Widget _buildStripTail(BuildContext context) {
+    if (widget.sourceMatch == null || _stripEntries.isEmpty) {
+      return _EndCard(
+        chapter: _chapter,
+        ink: const Color(0xFF17131F),
+        onNext: _nextChapter,
+      );
+    }
+    final int? tail = _stripTailChapter;
+    if (tail != null && tail >= _chapterCount) {
+      return _EndCard(
+        chapter: _chapter,
+        ink: const Color(0xFF17131F),
+        onNext: null,
+        message: 'You have reached the latest chapter.',
+      );
+    }
+    if (_stripNextError != null) {
+      return ColoredBox(
+        color: const Color(0xFF17131F),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Text(
+                'Could not load Chapter ${(tail ?? _chapter) + 1}: '
+                '$_stripNextError',
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: _kReaderText, fontSize: 13),
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton(
+                key: const ValueKey<String>('manga-strip-retry'),
+                onPressed: () => _maybeLoadNextStripChapter(retry: true),
+                child: const Text('Retry'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    if (!_stripLoadingNext) _scheduleStripNextCheck();
+    return ColoredBox(
+      color: const Color(0xFF17131F),
+      child: SizedBox(
+        height: 160,
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              const SizedBox(
+                width: 26,
+                height: 26,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: _kReaderText,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'Loading Chapter ${(tail ?? _chapter) + 1}…',
+                style: const TextStyle(color: _kReaderMuted, fontSize: 13),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildLongStrip({
     required BoxConstraints constraints,
     required int pageCount,
-    required Widget Function(int, {bool stripPage}) pageAt,
+    required Widget Function(int, {bool? stripPage, SourcePage? source})
+        pageAt,
     required bool stripGaps,
+    required double horizontalPadding,
     required Color surface,
   }) {
-    final double pageHeight = constraints.maxWidth * 1.5;
     final double gap = stripGaps ? 8 : 0;
-    final double extent = pageHeight + gap;
-    _stripExtent = extent;
-    if (_stripSyncedExtent != extent) {
-      _stripSyncedExtent = extent;
+    final double contentWidth =
+        (constraints.maxWidth - horizontalPadding * 2)
+            .clamp(1.0, double.infinity)
+            .toDouble();
+    final bool layoutChanged =
+        (_stripWidth - constraints.maxWidth).abs() >= 0.5 ||
+            (_stripGap - gap).abs() >= 0.5 ||
+            (_stripContentWidth - contentWidth).abs() >= 0.5;
+    _stripWidth = constraints.maxWidth;
+    _stripGap = gap;
+    _stripContentWidth = contentWidth;
+    if (layoutChanged) {
+      // Page heights depend on the strip width and gap; measure them again.
+      _stripPageHeights.clear();
       WidgetsBinding.instance.addPostFrameCallback((_) => _syncStripToPage());
     }
+    final bool continuous = _continuousStrip;
+    final int itemCount = continuous ? _stripEntries.length : pageCount;
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
       onTapUp: (TapUpDetails details) => _handleZoneTap(
@@ -1119,42 +1693,161 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
       },
       child: NotificationListener<ScrollNotification>(
         onNotification: (ScrollNotification notification) {
+          if (notification.depth != 0) return false;
           if (notification.metrics.axis != Axis.vertical) return false;
-          final int page = (notification.metrics.pixels / extent)
-              .round()
-              .clamp(0, pageCount - 1)
-              .toInt();
-          if (page != _page) {
-            setState(() => _page = page);
-            _saveProgress();
-            _flashPage();
+          if (_stripProgrammatic) return false;
+          if (itemCount > 0) {
+            final int index = _stripPageForPixels(notification.metrics.pixels)
+                .clamp(0, itemCount - 1)
+                .toInt();
+            if (continuous) {
+              final _StripEntry entry = _stripEntries[index];
+              if (entry.chapter != _chapter || entry.pageIndex != _page) {
+                setState(() {
+                  final bool chapterChanged = entry.chapter != _chapter;
+                  _chapter = entry.chapter;
+                  _page = entry.pageIndex;
+                  if (chapterChanged) {
+                    _sourcePages = _stripChapterPages[entry.chapter] ??
+                        const <SourcePage>[];
+                    _sourceError = null;
+                  }
+                });
+                _saveProgress();
+                _flashPage();
+              }
+            } else {
+              final int page = index.clamp(0, pageCount - 1).toInt();
+              if (page != _page) {
+                setState(() => _page = page);
+                _saveProgress();
+                _flashPage();
+              }
+            }
+          }
+          if (notification.metrics.extentAfter < 2400) {
+            _scheduleStripNextCheck();
           }
           return false;
         },
-        child: ListView.builder(
-          key: const ValueKey<String>('manga-long-strip'),
-          controller: _stripController,
-          padding: EdgeInsets.zero,
-          itemCount: pageCount + 1,
-          itemBuilder: (BuildContext context, int index) {
-            if (index == pageCount) {
-              return _EndCard(
-                chapter: _chapter,
-                ink: const Color(0xFF17131F),
-                onNext: _nextChapter,
+        child: KeyedSubtree(
+          key: _stripListKey,
+          child: ListView.builder(
+            key: const ValueKey<String>('manga-long-strip'),
+            controller: _stripController,
+            padding: EdgeInsets.zero,
+            scrollCacheExtent: const ScrollCacheExtent.pixels(1200),
+            itemCount: itemCount + 1,
+            itemBuilder: (BuildContext context, int index) {
+              if (index == itemCount) {
+                return _buildStripTail(context);
+              }
+              if (continuous) {
+                final _StripEntry entry = _stripEntries[index];
+                return KeyedSubtree(
+                  key: _stripKeyFor(index),
+                  child: _StripItemMeasure(
+                    index: index,
+                    onHeight: _onStripItemSize,
+                    child: ColoredBox(
+                      color: surface,
+                      child: Padding(
+                        padding: EdgeInsets.only(bottom: gap),
+                        child: pageAt(
+                          index,
+                          stripPage: true,
+                          source: entry.page,
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              }
+              return KeyedSubtree(
+                key: _stripKeyFor(index),
+                child: _StripItemMeasure(
+                  index: index,
+                  onHeight: _onStripItemSize,
+                  child: ColoredBox(
+                    color: surface,
+                    child: Padding(
+                      padding: EdgeInsets.only(bottom: gap),
+                      child: pageAt(index, stripPage: true),
+                    ),
+                  ),
+                ),
               );
-            }
-            return ColoredBox(
-              color: surface,
-              child: Padding(
-                padding: EdgeInsets.only(bottom: gap),
-                child: pageAt(index, stripPage: true),
-              ),
-            );
-          },
+            },
+          ),
         ),
       ),
     );
+  }
+}
+
+class _StripEntry {
+  const _StripEntry({
+    required this.chapter,
+    required this.pageIndex,
+    required this.page,
+  });
+
+  final int chapter;
+  final int pageIndex;
+  final SourcePage page;
+}
+
+/// Reports a long-strip item's laid-out height after layout so page navigation
+/// uses real page boundaries instead of a fixed 3:2 guess.
+class _StripItemMeasure extends SingleChildRenderObjectWidget {
+  const _StripItemMeasure({
+    required this.index,
+    required this.onHeight,
+    super.child,
+  });
+
+  final int index;
+  final void Function(int index, double height) onHeight;
+
+  @override
+  _RenderStripItemMeasure createRenderObject(BuildContext context) =>
+      _RenderStripItemMeasure(index, onHeight);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    covariant _RenderStripItemMeasure renderObject,
+  ) {
+    renderObject
+      ..index = index
+      ..onHeight = onHeight
+      ..resetMeasurement();
+  }
+}
+
+class _RenderStripItemMeasure extends RenderProxyBox {
+  _RenderStripItemMeasure(this.index, this.onHeight);
+
+  int index;
+  void Function(int index, double height) onHeight;
+  double? _reportedHeight;
+
+  void resetMeasurement() {
+    _reportedHeight = null;
+  }
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    final double height = hasSize ? size.height : 0;
+    if (_reportedHeight != null && (_reportedHeight! - height).abs() < 0.5) {
+      return;
+    }
+    _reportedHeight = height;
+    final int reportIndex = index;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      onHeight(reportIndex, height);
+    });
   }
 }
 
@@ -1392,11 +2085,13 @@ class _EndCard extends StatelessWidget {
     required this.chapter,
     required this.ink,
     required this.onNext,
+    this.message = 'Progress is saved locally. The next chapter is a local sample.',
   });
 
   final int chapter;
   final Color ink;
-  final VoidCallback onNext;
+  final VoidCallback? onNext;
+  final String message;
 
   @override
   Widget build(BuildContext context) {
@@ -1414,19 +2109,21 @@ class _EndCard extends StatelessWidget {
               ),
               const SizedBox(height: AppSpacing.x2),
               Text(
-                'Progress is saved locally. The next chapter is a local sample.',
+                message,
                 textAlign: TextAlign.center,
                 style: AppText.body.copyWith(
                   color: ink.withValues(alpha: 0.70),
                 ),
               ),
-              const SizedBox(height: AppSpacing.x5),
-              FilledButton.icon(
-                key: const ValueKey<String>('manga-next-chapter'),
-                onPressed: onNext,
-                icon: const Icon(Icons.arrow_forward_rounded),
-                label: const Text('Next chapter'),
-              ),
+              if (onNext != null) ...<Widget>[
+                const SizedBox(height: AppSpacing.x5),
+                FilledButton.icon(
+                  key: const ValueKey<String>('manga-next-chapter'),
+                  onPressed: onNext,
+                  icon: const Icon(Icons.arrow_forward_rounded),
+                  label: const Text('Next chapter'),
+                ),
+              ],
             ],
           ),
         ),

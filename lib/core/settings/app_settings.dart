@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart'
+    show ValueListenable, ValueNotifier, kDebugMode;
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -274,6 +275,7 @@ class AppSettingsController extends ChangeNotifier {
   AppSettingsController(this._prefs, {String deviceRegion = 'IN'})
       : _deviceRegion = deviceRegion {
     _read();
+    _badgeAccentNotifier.value = _badgeAccent;
   }
 
   final SharedPreferences _prefs;
@@ -295,6 +297,7 @@ class AppSettingsController extends ChangeNotifier {
   double _textScale = 1;
   int _glassTint = 0xFF101013;
   bool _badgeAccent = true;
+  final ValueNotifier<bool> _badgeAccentNotifier = ValueNotifier<bool>(true);
   String _fontFamily = 'Inter';
   bool _reduceMotion = false;
   bool _profileDanceEnabled = true;
@@ -384,7 +387,7 @@ class AppSettingsController extends ChangeNotifier {
   final Set<String> _readNotifications = <String>{};
   final Set<String> _dismissedNotifications = <String>{};
 
-  MangaDirection _mangaDirection = MangaDirection.vertical;
+  MangaDirection _mangaDirection = MangaDirection.longStrip;
   ReaderFit _mangaFit = ReaderFit.width;
   ReaderTheme _mangaTheme = ReaderTheme.dark;
   double _novelFontSize = 16;
@@ -613,6 +616,24 @@ class AppSettingsController extends ChangeNotifier {
         );
       }
       _writeBool('settings_prefs.reader.manga.fitScreenMigrated', true);
+    }
+
+    // Manga reading now defaults to Long strip so pages stack at full height.
+    // Move existing installs once; an explicit choice after this flag wins.
+    if (_prefs.getBool('settings_prefs.reader.manga.longStripDefaultMigrated') !=
+        true) {
+      final String? direction =
+          _prefs.getString('reader_prefs.mangaDirection');
+      if (direction == MangaDirection.vertical.name) {
+        _writeString(
+          'reader_prefs.mangaDirection',
+          MangaDirection.longStrip.name,
+        );
+      }
+      _writeBool(
+        'settings_prefs.reader.manga.longStripDefaultMigrated',
+        true,
+      );
     }
 
     for (final NotificationCategory category in NotificationCategory.values) {
@@ -937,6 +958,12 @@ class AppSettingsController extends ChangeNotifier {
   double get textScale => _textScale;
   Color get glassTintColor => Color(_glassTint);
   bool get badgeAccent => _badgeAccent;
+
+  /// Separate notifier for the star/border badge accent. Poster badges listen
+  /// to this instead of the whole settings tree, so unrelated settings
+  /// notifications do not repaint every visible pill.
+  ValueListenable<bool> get badgeAccentListenable => _badgeAccentNotifier;
+
   String get fontFamily => _fontFamily;
   bool get reduceMotion => _reduceMotion;
 
@@ -1141,6 +1168,7 @@ class AppSettingsController extends ChangeNotifier {
   void setBadgeAccent(bool value) {
     if (_badgeAccent == value) return;
     _badgeAccent = value;
+    _badgeAccentNotifier.value = value;
     _writeBool('theme_prefs.badgeAccent', value);
     notifyListeners();
   }
@@ -1170,10 +1198,27 @@ class AppSettingsController extends ChangeNotifier {
     return value is T ? value : fallback;
   }
 
+  /// Snapshot of stored keys that start with [prefix]. Diagnostics only; this
+  /// never mutates storage and the returned list is safe to modify.
+  List<String> prefKeys(String prefix) {
+    return <String>[
+      for (final String key in _prefs.getKeys())
+        if (key.startsWith(prefix)) key,
+    ];
+  }
+
   void setPrefBool(String key, bool value) {
     if (getPref<bool>(key, !value) == value) return;
     _writeBool('settings_prefs.$key', value);
     notifyListeners();
+  }
+
+  /// Writes a bool pref without notifying listeners. Bookkeeping that has its
+  /// own explicit revision or is only read on the next build belongs here so
+  /// it cannot rebuild every settings-dependent widget in the app.
+  void setPrefBoolQuiet(String key, bool value) {
+    if (getPref<bool>(key, !value) == value) return;
+    _writeBool('settings_prefs.$key', value);
   }
 
   void setPrefInt(String key, int value) {
@@ -1182,16 +1227,38 @@ class AppSettingsController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Writes an int pref without notifying listeners.
+  ///
+  /// Playback position is saved every few seconds. Those writes only need to
+  /// survive a restart; they must not rebuild every settings-dependent widget
+  /// in the app, which froze the video for a frame each time.
+  void setPrefIntQuiet(String key, int value) {
+    if (getPref<int>(key, value + 1) == value) return;
+    _writeInt('settings_prefs.$key', value);
+  }
+
   void setPrefDouble(String key, double value) {
     if (getPref<double>(key, value + 1) == value) return;
     _writeDouble('settings_prefs.$key', value);
     notifyListeners();
   }
 
+  /// Writes a double pref without notifying listeners.
+  void setPrefDoubleQuiet(String key, double value) {
+    if (getPref<double>(key, value + 1) == value) return;
+    _writeDouble('settings_prefs.$key', value);
+  }
+
   void setPrefString(String key, String value) {
     if (getPref<String>(key, '') == value) return;
     _writeString('settings_prefs.$key', value);
     notifyListeners();
+  }
+
+  /// Writes a string pref without notifying listeners.
+  void setPrefStringQuiet(String key, String value) {
+    if (getPref<String>(key, '') == value) return;
+    _writeString('settings_prefs.$key', value);
   }
 
   void resetPrefs(Iterable<String> keys) {
@@ -1249,6 +1316,7 @@ class AppSettingsController extends ChangeNotifier {
       'reader.manga.sidePadding',
       'reader.manga.smoothAutoScroll',
       'reader.manga.animatePageTransitions',
+      'reader.manga.aiEnhance',
       'reader.manga.splitWidePages',
       'reader.manga.rotateWidePages',
       'reader.manga.disableZoomOut',
@@ -1309,6 +1377,9 @@ class AppSettingsController extends ChangeNotifier {
       'player.megaSkip',
       'player.showQualityLabel',
       'player.infoOverlay',
+      'player.aiUpscale',
+      'player.decoder',
+      'player.renderProfile',
       'player.info.source',
       'player.info.format',
       'player.info.speed',
@@ -1316,7 +1387,6 @@ class AppSettingsController extends ChangeNotifier {
       'player.nextEpisodePopup',
       'player.nextEpisodeCountdown',
       'player.seekButtons',
-      'player.seekbarStyle',
       'player.controlsTop',
       'player.controlsLeft',
       'player.controlsRight',
@@ -1446,6 +1516,7 @@ class AppSettingsController extends ChangeNotifier {
     _textScale = 1;
     _glassTint = 0xFF101013;
     _badgeAccent = true;
+    _badgeAccentNotifier.value = true;
     _fontFamily = 'Inter';
     _reduceMotion = false;
     _profileDanceEnabled = true;
@@ -2815,7 +2886,7 @@ class AppSettingsController extends ChangeNotifier {
   }
 
   void resetReader() {
-    _mangaDirection = MangaDirection.vertical;
+    _mangaDirection = MangaDirection.longStrip;
     _mangaFit = ReaderFit.width;
     _mangaTheme = ReaderTheme.dark;
     _novelFontSize = 16;
@@ -3128,6 +3199,12 @@ class AppSettingsController extends ChangeNotifier {
   void _writeStringList(String key, List<String> value) {
     unawaited(_prefs.setStringList(key, value));
   }
+
+  @override
+  void dispose() {
+    _badgeAccentNotifier.dispose();
+    super.dispose();
+  }
 }
 
 enum TapZone { left, center, right }
@@ -3188,5 +3265,21 @@ class AppSettingsScope extends InheritedNotifier<AppSettingsController> {
     return context
         .dependOnInheritedWidgetOfExactType<AppSettingsScope>()
         ?.notifier;
+  }
+
+  /// Reads the controller without registering an inherited dependency.
+  /// Widgets that own a filtered listener use this so unrelated settings
+  /// notifications cannot rebuild them.
+  static AppSettingsController? maybeRead(BuildContext context) {
+    final InheritedElement? element = context
+        .getElementForInheritedWidgetOfExactType<AppSettingsScope>();
+    final AppSettingsScope? scope = element?.widget as AppSettingsScope?;
+    return scope?.notifier;
+  }
+
+  static AppSettingsController read(BuildContext context) {
+    final AppSettingsController? settings = maybeRead(context);
+    assert(settings != null, 'AppSettingsScope is missing above this widget.');
+    return settings!;
   }
 }

@@ -252,7 +252,7 @@ The repository has no remote. The local identity is `MOVEXA Phase 1 <phase1@move
 
 ## 8. Assumptions
 
-Every `[UNKNOWN]` or rebuild judgement is recorded in `docs/PHASE1_DECISIONS.md`. The key
+Every `[UNKNOWN]` or implementation judgement is recorded in `docs/PHASE1_DECISIONS.md`. The key
 assumptions are:
 
 - The handoff’s “Phase 1” toolchain proof is Gate 0; this task’s Phase 1 is shell + Home + Settings.

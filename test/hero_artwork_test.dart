@@ -5,6 +5,7 @@ import 'package:movexa/core/content/content_type.dart';
 import 'package:movexa/core/network/hero_artwork.dart';
 import 'package:movexa/core/network/network_images.dart';
 import 'package:movexa/core/settings/app_settings.dart';
+import 'package:movexa/core/theme/app_theme.dart';
 import 'package:movexa/core/ui/artwork.dart';
 import 'package:movexa/features/home/models/home_models.dart';
 import 'package:movexa/features/home/widgets/hero_carousel.dart';
@@ -306,6 +307,52 @@ void main() {
       );
       expect(artwork.imageAlignment, Alignment.topCenter);
       expect(artwork.imageCacheWidth, HeroArtwork.decodeMaxWidth);
+    });
+
+    testWidgets('performance mode keeps the slow artwork drift',
+        (WidgetTester tester) async {
+      usePhoneSize(tester);
+      final PageController controller = PageController();
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SizedBox(
+            height: 600,
+            child: HeroCarousel(
+              items: <MediaTitle>[_title('artwork-drift')],
+              controller: controller,
+              index: 0,
+              // Performance mode may drop the slide/parallax; the artwork
+              // drift is a separate, explicit-motion setting.
+              reduceMotion: true,
+              artworkMotion: true,
+              onPageChanged: (int _) {},
+              onOpen: (MediaTitle _) {},
+              onInfo: (MediaTitle _) {},
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final Finder zoom = find
+          .ancestor(
+            of: find.byType(Artwork),
+            matching: find.byType(Transform),
+          )
+          .first;
+      expect(
+        tester.widget<Transform>(zoom).transform.storage[0],
+        AppSizes.heroArtworkZoom,
+      );
+
+      await pumpFrames(tester, frames: 60);
+
+      expect(
+        tester.widget<Transform>(zoom).transform.storage[0],
+        greaterThan(AppSizes.heroArtworkZoom),
+      );
     });
 
     testWidgets('the service resolves each title only once',

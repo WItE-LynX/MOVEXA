@@ -95,6 +95,26 @@ class SourceCapabilityStore {
   static const String _prefix = 'sources.capability.';
   static const String _titleAudioPrefix = 'sources.title.audio.';
 
+  /// Parsed `sources.title.audio.*` lists keyed by the exact stored JSON.
+  /// Poster grids read this twice per badge on every rebuild; decoding the
+  /// same string over and over was pure UI-thread overhead. A changed pref
+  /// produces a new string and therefore a cache miss.
+  static final Map<String, Set<String>> _audioCache = <String, Set<String>>{};
+
+  static Set<String> _parseAudio(String raw) {
+    final Set<String>? cached = _audioCache[raw];
+    if (cached != null) return cached;
+    Set<String> parsed;
+    try {
+      parsed = Set<String>.unmodifiable(SourceCapability._strings(jsonDecode(raw)));
+    } catch (_) {
+      parsed = const <String>{};
+    }
+    if (_audioCache.length >= 512) _audioCache.clear();
+    _audioCache[raw] = parsed;
+    return parsed;
+  }
+
   /// Bumped whenever one title's learned audio languages change. Poster
   /// language badges listen to this so a completed background scan updates the
   /// top-right pill without rebuilding the whole Home feed.
@@ -111,7 +131,7 @@ class SourceCapabilityStore {
   }
 
   void write(SourceEntry source, SourceCapability value) {
-    settings.setPrefString(
+    settings.setPrefStringQuiet(
       '$_prefix${source.id}',
       jsonEncode(value.toJson()),
     );
@@ -121,14 +141,10 @@ class SourceCapabilityStore {
   /// this title (keyed by metadata title id or normalized title name).
   Set<String> audioForTitle(String titleId) {
     final String key = _titleAudioKey(titleId);
-    if (key.isEmpty) return <String>{};
+    if (key.isEmpty) return const <String>{};
     final String raw = settings.getPref<String>('$_titleAudioPrefix$key', '');
-    if (raw.isEmpty) return <String>{};
-    try {
-      return SourceCapability._strings(jsonDecode(raw));
-    } catch (_) {
-      return <String>{};
-    }
+    if (raw.isEmpty) return const <String>{};
+    return _parseAudio(raw);
   }
 
   void recordTitleAudio(String titleId, Set<String> audio) {
@@ -138,7 +154,7 @@ class SourceCapabilityStore {
     final Set<String> existing = audioForTitle(key);
     final Set<String> merged = <String>{...existing, ...audio};
     if (setEquals(existing, merged)) return;
-    settings.setPrefString(
+    settings.setPrefStringQuiet(
       '$_titleAudioPrefix$key',
       jsonEncode(merged.toList()..sort()),
     );
@@ -146,7 +162,7 @@ class SourceCapabilityStore {
   }
 
   /// Reads the loaded title's sub/dub episode counts. These are the same
-  /// numbers Zangetsu uses for its Sub/Dub filters; older native builds that
+  /// numbers used for the Sub/Dub filters; older native builds that
   /// omit them fall back to the per-episode `dub` label.
   ///
   /// Episode labels such as `Hindi Dub` are also real language observations, so
@@ -224,7 +240,7 @@ class SourceCapabilityStore {
   }
 
   void clear(SourceEntry source) {
-    settings.setPrefString('$_prefix${source.id}', '');
+    settings.setPrefStringQuiet('$_prefix${source.id}', '');
   }
 }
 

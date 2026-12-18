@@ -37,8 +37,7 @@ class ProgressEntry {
   final int? chapter;
   final int? page;
 
-  bool get inContinueRange =>
-      percent >= continueMin && percent <= continueMax;
+  bool get inContinueRange => percent >= continueMin && percent <= continueMax;
 
   bool get finished => percent > continueMax;
 

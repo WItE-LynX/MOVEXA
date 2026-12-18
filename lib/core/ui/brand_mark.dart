@@ -55,9 +55,11 @@ class _BrandMarkPainter extends CustomPainter {
     final double h = size.height;
 
     final Path outer = Path()
-      ..addOval(Rect.fromCircle(center: Offset(w * 0.47, h * 0.5), radius: w * 0.4));
+      ..addOval(
+          Rect.fromCircle(center: Offset(w * 0.47, h * 0.5), radius: w * 0.4));
     final Path cut = Path()
-      ..addOval(Rect.fromCircle(center: Offset(w * 0.63, h * 0.4), radius: w * 0.36));
+      ..addOval(
+          Rect.fromCircle(center: Offset(w * 0.63, h * 0.4), radius: w * 0.36));
     final Path crescent = Path.combine(PathOperation.difference, outer, cut);
 
     canvas.drawPath(

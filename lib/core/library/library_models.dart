@@ -124,8 +124,7 @@ class LibraryEntry {
 
   bool get hasDefaultList => statuses.isNotEmpty;
 
-  bool get hasAnyMembership =>
-      statuses.isNotEmpty || customListIds.isNotEmpty;
+  bool get hasAnyMembership => statuses.isNotEmpty || customListIds.isNotEmpty;
 
   LibraryEntry copyWith({
     LibraryStatus? status,
@@ -208,9 +207,8 @@ class LibraryEntry {
       contentType: contentType,
       status: sorted.isEmpty ? null : sorted.first,
       addedAt: addedAt,
-      extraStatuses: sorted.length <= 1
-          ? const <LibraryStatus>[]
-          : sorted.sublist(1),
+      extraStatuses:
+          sorted.length <= 1 ? const <LibraryStatus>[] : sorted.sublist(1),
       customListIds: customIds,
       updatedAt: updatedAt,
     );
@@ -279,7 +277,8 @@ class DeletedLibraryEntry {
     if (rawEntry is! Map) return null;
     final LibraryEntry? entry = LibraryEntry.fromJson(
       rawEntry.map<String, Object?>(
-        (Object? key, Object? value) => MapEntry<String, Object?>('$key', value),
+        (Object? key, Object? value) =>
+            MapEntry<String, Object?>('$key', value),
       ),
     );
     if (entry == null) return null;

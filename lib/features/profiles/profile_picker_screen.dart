@@ -4,6 +4,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 
 import '../../core/app_strings.dart';
+import '../../core/auth/auth_service.dart';
 import '../../core/content/content_type.dart';
 import '../../core/navigation/app_navigator.dart';
 import '../../core/navigation/app_route.dart';
@@ -74,6 +75,64 @@ class ProfilePickerScreen extends StatelessWidget {
     );
   }
 
+  void _notify(BuildContext context, String message) {
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _login(BuildContext context) async {
+    final MovexaAuth auth = MovexaAuth.instance;
+    final MovexaAccount? current = auth.account.value;
+    if (current != null) {
+      final bool signOut = await showAppDialog(
+        context,
+        title: current.displayName,
+        message: '${current.email}\n\nSigned in with Google. Signing out '
+            'keeps the local profile on this device.',
+        confirmLabel: 'Sign out',
+        cancelLabel: 'Close',
+        destructive: true,
+      );
+      if (signOut) {
+        await auth.signOut();
+        if (context.mounted) {
+          _notify(context, 'Signed out. Local profile is still active.');
+        }
+      }
+      return;
+    }
+    if (!auth.isAvailable) {
+      await _showGate(
+        context,
+        title: 'Not configured',
+        message: 'Google sign-in is not configured for this build yet. The '
+            'local guest profile keeps working without an account.',
+      );
+      return;
+    }
+    try {
+      final MovexaAccount account = await auth.signInWithGoogle();
+      if (context.mounted) {
+        _notify(context, 'Signed in as ${account.displayName}.');
+      }
+    } on MovexaAuthException catch (error) {
+      if (!context.mounted) return;
+      await _showGate(
+        context,
+        title: 'Sign-in failed',
+        message: error.message,
+      );
+    } catch (error) {
+      if (!context.mounted) return;
+      await _showGate(
+        context,
+        title: 'Sign-in failed',
+        message: 'Google sign-in failed: $error',
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final AppSettingsController settings = AppSettingsScope.of(context);
@@ -94,9 +153,11 @@ class ProfilePickerScreen extends StatelessWidget {
             height: pictureHeight,
             child: RotatingProfileBackground(
               enabled: settings.rotatingBackground,
-              kenBurns: settings.kenBurnsActive,
-              reduceMotion:
-                  settings.motionDisabled || settings.performanceModeOn,
+              // Performance mode trims blur/shimmer, but the user asked for
+              // visible background motion; only an explicit reduce-motion or
+              // animation-off choice should freeze the picture.
+              kenBurns: settings.kenBurns,
+              reduceMotion: settings.motionDisabled,
             ),
           ),
           const Positioned.fill(
@@ -217,14 +278,7 @@ class ProfilePickerScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: AppSpacing.x6),
                         _LoginButton(
-                          onTap: () => _showGate(
-                            context,
-                            title: 'Not configured',
-                            message:
-                                'Sign-in is part of the account phase. You can '
-                                'keep using the local guest profile without '
-                                'logging in.',
-                          ),
+                          onTap: () => _login(context),
                         ),
                         const SizedBox(height: AppSpacing.x6),
                       ],
@@ -295,7 +349,7 @@ class ProfilePickerScreen extends StatelessWidget {
 class _LoginButton extends StatefulWidget {
   const _LoginButton({required this.onTap});
 
-  final VoidCallback onTap;
+  final Future<void> Function() onTap;
 
   @override
   State<_LoginButton> createState() => _LoginButtonState();
@@ -303,17 +357,63 @@ class _LoginButton extends StatefulWidget {
 
 class _LoginButtonState extends State<_LoginButton> {
   bool _pressed = false;
+  bool _busy = false;
 
   void _setPressed(bool value) {
     if (!mounted || _pressed == value) return;
     setState(() => _pressed = value);
   }
 
+  Future<void> _handleTap() async {
+    if (_busy) return;
+    // Only a real sign-in should show the spinner. Informational gates and the
+    // sign-out dialog must leave the pill showing its current state.
+    final bool signingIn = MovexaAuth.instance.isAvailable &&
+        MovexaAuth.instance.account.value == null;
+    if (signingIn) setState(() => _busy = true);
+    try {
+      await widget.onTap();
+    } finally {
+      if (signingIn && mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    return ValueListenableBuilder<MovexaAccount?>(
+      valueListenable: MovexaAuth.instance.account,
+      builder: (BuildContext context, MovexaAccount? account, _) {
+        return _buildButton(context, account);
+      },
+    );
+  }
+
+  Widget _buildButton(BuildContext context, MovexaAccount? account) {
     final AppSettingsController settings = AppSettingsScope.of(context);
     final bool reduceMotion = settings.motionDisabled;
     final double sigma = 10 * settings.glassBlurScale;
+    final bool available = MovexaAuth.instance.isAvailable;
+    final bool signedIn = account != null;
+    final String primary = _busy
+        ? 'Signing in…'
+        : signedIn
+            ? 'Signed in'
+            : 'Log in';
+    final String secondary = _busy
+        ? 'Google'
+        : signedIn
+            ? account.displayName
+            : available
+                ? 'Google'
+                : 'Not configured';
+    final String semantic = _busy
+        ? 'Signing in with Google.'
+        : signedIn
+            ? 'Signed in as ${account.displayName}. '
+                '${account.email}. Tap to sign out.'
+            : available
+                ? 'Log in with Google.'
+                : 'Log in. Not configured.';
 
     final Widget content = Container(
       constraints: const BoxConstraints(
@@ -323,10 +423,24 @@ class _LoginButtonState extends State<_LoginButton> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          const Icon(Icons.login_rounded, size: 18, color: Colors.white),
+          if (_busy)
+            const SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: Colors.white,
+              ),
+            )
+          else
+            Icon(
+              signedIn ? Icons.verified_user_outlined : Icons.login_rounded,
+              size: 18,
+              color: Colors.white,
+            ),
           const SizedBox(width: 8),
           Text(
-            'Log in',
+            primary,
             style: AppText.rowLabel.copyWith(
               fontWeight: FontWeight.w600,
               color: Colors.white,
@@ -339,11 +453,16 @@ class _LoginButtonState extends State<_LoginButton> {
             color: Colors.white.withValues(alpha: 0.24),
           ),
           const SizedBox(width: 10),
-          Text(
-            'Not configured',
-            style: AppText.ratingLabel.copyWith(
-              fontWeight: FontWeight.w400,
-              color: Colors.white.withValues(alpha: 0.62),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 128),
+            child: Text(
+              secondary,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppText.ratingLabel.copyWith(
+                fontWeight: FontWeight.w400,
+                color: Colors.white.withValues(alpha: signedIn ? 0.82 : 0.62),
+              ),
             ),
           ),
         ],
@@ -368,11 +487,11 @@ class _LoginButtonState extends State<_LoginButton> {
 
     return Semantics(
       button: true,
-      label: 'Log in. Not configured.',
+      label: semantic,
       child: GestureDetector(
         key: const ValueKey<String>('profile-login'),
         behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
+        onTap: _busy ? null : _handleTap,
         onTapDown: (_) => _setPressed(true),
         onTapUp: (_) => _setPressed(false),
         onTapCancel: () => _setPressed(false),

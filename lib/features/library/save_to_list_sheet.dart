@@ -261,7 +261,8 @@ class _CheckRow extends StatelessWidget {
                 side: BorderSide(color: palette.textTertiary),
               ),
               const SizedBox(width: AppSpacing.x1),
-              Icon(icon, size: AppSizes.iconSmall, color: palette.textSecondary),
+              Icon(icon,
+                  size: AppSizes.iconSmall, color: palette.textSecondary),
               const SizedBox(width: AppSpacing.x2),
               Expanded(
                 child: Text(

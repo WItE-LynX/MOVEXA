@@ -84,6 +84,19 @@ void main() {
     );
   });
 
+  test('estimates the finished size from bitrate and duration', () {
+    final DashPlan plan = buildDashPlan(
+      manifestText: _mpd,
+      manifestUrl: manifestUrl,
+      quality: '480p',
+    );
+    expect(
+      plan.estimatedBytes,
+      ((300000 * 12 / 8) + (128000 * 12 / 8)).round(),
+    );
+    expect(plan.duration, const Duration(seconds: 12));
+  });
+
   test('rewritten manifest points only at local files', () {
     final DashPlan plan = buildDashPlan(
       manifestText: _mpd,

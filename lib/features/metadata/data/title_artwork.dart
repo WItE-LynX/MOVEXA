@@ -2,7 +2,7 @@ import '../../../core/network/network_allowlist.dart';
 import '../../home/models/home_models.dart';
 import 'tmdb_models.dart';
 
-/// A provider that can resolve Zangetsu-style hero title art. Kept separate
+/// A provider that can resolve hero title art. Kept separate
 /// from [MetadataProvider] so every existing provider/fake compiles unchanged.
 abstract class TitleArtworkProvider {
   /// The stylised logo and a text-free backdrop for [title], or null when the
@@ -10,7 +10,7 @@ abstract class TitleArtworkProvider {
   Future<TitleArtwork?> titleArtwork(MediaTitle title);
 }
 
-/// Zangetsu-style hero title art: the TMDB title logo (the colourful name that
+/// Hero title art: the TMDB title logo (the colourful name that
 /// belongs to the artwork) plus a clean, text-free backdrop for the full-bleed
 /// hero. Both come from the one `/images` response.
 class TitleArtwork {

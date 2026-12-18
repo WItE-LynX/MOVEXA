@@ -138,6 +138,8 @@ class _CompanionLayer extends StatefulWidget {
 class _CompanionLayerState extends State<_CompanionLayer>
     with WidgetsBindingObserver {
   bool _resumed = true;
+  AppSettingsController? _settings;
+  _CompanionSnapshot? _snapshot;
 
   @override
   void initState() {
@@ -147,19 +149,46 @@ class _CompanionLayerState extends State<_CompanionLayer>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final AppSettingsController? settings = AppSettingsScope.maybeRead(context);
+    if (settings != null) _attachSettings(settings);
+  }
+
+  @override
   void didUpdateWidget(covariant _CompanionLayer oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.tracker != widget.tracker) {
       oldWidget.tracker.removeListener(_refresh);
       widget.tracker.addListener(_refresh);
     }
+    final AppSettingsController? settings = AppSettingsScope.maybeRead(context);
+    if (settings != null) _attachSettings(settings);
   }
 
   @override
   void dispose() {
+    _settings?.removeListener(_onSettingsChanged);
     widget.tracker.removeListener(_refresh);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  void _attachSettings(AppSettingsController settings) {
+    if (identical(_settings, settings)) return;
+    _settings?.removeListener(_onSettingsChanged);
+    _settings = settings;
+    _snapshot = _CompanionSnapshot.from(settings);
+    settings.addListener(_onSettingsChanged);
+  }
+
+  void _onSettingsChanged() {
+    final AppSettingsController? settings = _settings;
+    if (settings == null || !mounted) return;
+    final _CompanionSnapshot next = _CompanionSnapshot.from(settings);
+    if (next == _snapshot) return;
+    _snapshot = next;
+    setState(() {});
   }
 
   void _refresh() {
@@ -174,37 +203,128 @@ class _CompanionLayerState extends State<_CompanionLayer>
 
   @override
   Widget build(BuildContext context) {
-    final AppSettingsController settings = AppSettingsScope.of(context);
-    return AnimatedBuilder(
-      animation: settings,
-      builder: (BuildContext context, Widget? _) {
-        final CompanionLibrary library = CompanionLibrary(settings: settings);
-        final bool show = CompanionVisibilityPolicy.shouldShow(
-          routeName: widget.tracker.routeName,
-          popupOpen: widget.tracker.popupOpen,
-          scope: library.scope,
-          enabled: settings.companionEnabled,
-          unlocked: library.activeIsUnlocked,
-          appResumed: _resumed,
-        );
-        return Positioned.fill(
-          child: IgnorePointer(
-            ignoring: !show,
-            child: Offstage(
-              offstage: !show,
-              child: CompanionStage(
-                library: library,
-                active: show,
-                motionEnabled: widget.motionEnabled,
-                settings: settings,
-                navigatorKey: widget.navigatorKey,
-              ),
-            ),
+    final AppSettingsController settings = AppSettingsScope.read(context);
+    _attachSettings(settings);
+    final CompanionLibrary library = CompanionLibrary(settings: settings);
+    final bool watchTogether = library.watchTogether &&
+        CompanionVisibilityPolicy.isPlayerRoute(widget.tracker.routeName);
+    final bool show = CompanionVisibilityPolicy.shouldShow(
+      routeName: widget.tracker.routeName,
+      popupOpen: widget.tracker.popupOpen,
+      scope: library.scope,
+      enabled: settings.companionEnabled,
+      unlocked: library.activeIsUnlocked,
+      appResumed: _resumed,
+      watchTogether: watchTogether,
+    );
+    return Positioned.fill(
+      child: IgnorePointer(
+        ignoring: !show,
+        child: Offstage(
+          offstage: !show,
+          child: CompanionStage(
+            library: library,
+            active: show,
+            watchOnly: show && watchTogether,
+            motionEnabled: widget.motionEnabled,
+            settings: settings,
+            navigatorKey: widget.navigatorKey,
           ),
-        );
-      },
+        ),
+      ),
     );
   }
+}
+
+/// The only settings fields that can change what the companion layer draws
+/// or how the stage animates. Unrelated settings notifications (playback,
+/// filters, downloads, bookkeeping prefs) are ignored instead of rebuilding
+/// the overlay and stage.
+@immutable
+class _CompanionSnapshot {
+  const _CompanionSnapshot({
+    required this.companionEnabled,
+    required this.activeCompanionId,
+    required this.scope,
+    required this.watchTogether,
+    required this.size,
+    required this.speed,
+    required this.roamAnywhere,
+    required this.reactions,
+    required this.idleBehaviour,
+    required this.frameRateCap,
+    required this.effects,
+    required this.performanceModeOn,
+    required this.motionDisabled,
+  });
+
+  factory _CompanionSnapshot.from(AppSettingsController settings) {
+    final CompanionLibrary library = CompanionLibrary(settings: settings);
+    return _CompanionSnapshot(
+      companionEnabled: settings.companionEnabled,
+      activeCompanionId: library.activeCompanion.id,
+      scope: library.scope,
+      watchTogether: library.watchTogether,
+      size: library.size,
+      speed: library.speed,
+      roamAnywhere: library.roamAnywhere,
+      reactions: library.reactions,
+      idleBehaviour: library.idleBehaviour,
+      frameRateCap: library.frameRateCap,
+      effects: library.effects,
+      performanceModeOn: settings.performanceModeOn,
+      motionDisabled: settings.motionDisabled,
+    );
+  }
+
+  final bool companionEnabled;
+  final String activeCompanionId;
+  final CompanionShowScope scope;
+  final bool watchTogether;
+  final CompanionSize size;
+  final CompanionSpeed speed;
+  final bool roamAnywhere;
+  final bool reactions;
+  final CompanionIdleBehaviour idleBehaviour;
+  final int frameRateCap;
+  final bool effects;
+  final bool performanceModeOn;
+  final bool motionDisabled;
+
+  @override
+  bool operator ==(Object other) {
+    return other is _CompanionSnapshot &&
+        other.companionEnabled == companionEnabled &&
+        other.activeCompanionId == activeCompanionId &&
+        other.scope == scope &&
+        other.watchTogether == watchTogether &&
+        other.size == size &&
+        other.speed == speed &&
+        other.roamAnywhere == roamAnywhere &&
+        other.reactions == reactions &&
+        other.idleBehaviour == idleBehaviour &&
+        other.frameRateCap == frameRateCap &&
+        other.effects == effects &&
+        other.performanceModeOn == performanceModeOn &&
+        other.motionDisabled == motionDisabled;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+        companionEnabled,
+        activeCompanionId,
+        scope,
+        watchTogether,
+        size,
+        speed,
+        roamAnywhere,
+        reactions,
+        idleBehaviour,
+        frameRateCap,
+        effects,
+        performanceModeOn,
+        motionDisabled,
+      );
 }
 
 /// One ticker, one RepaintBoundary, sprite frames decoded near display size.
@@ -213,6 +333,7 @@ class CompanionStage extends StatefulWidget {
     super.key,
     required this.library,
     required this.active,
+    this.watchOnly = false,
     this.motionEnabled = true,
     required this.settings,
     this.navigatorKey,
@@ -221,6 +342,10 @@ class CompanionStage extends StatefulWidget {
 
   final CompanionLibrary library;
   final bool active;
+
+  /// Player-only mode: hold a seated pose and never wander. Dragging still
+  /// works, and the pose panel is limited to Sit, Sleep and Close.
+  final bool watchOnly;
   final bool motionEnabled;
   final AppSettingsController settings;
   final GlobalKey<NavigatorState>? navigatorKey;
@@ -238,6 +363,7 @@ class _CompanionStageState extends State<CompanionStage>
   late CompanionBehavior _behavior;
   final CompanionBlink _blink = CompanionBlink();
   final CompanionEffectSystem _effects = CompanionEffectSystem();
+  final ValueNotifier<int> _visualRevision = ValueNotifier<int>(0);
   final math.Random _random = math.Random();
 
   Duration _lastElapsed = Duration.zero;
@@ -311,6 +437,10 @@ class _CompanionStageState extends State<CompanionStage>
     );
     _ticker = createTicker(_onTick);
     _syncTicker();
+    if (widget.watchOnly) {
+      _behavior.watchPose('sit');
+      _applyPoseNow();
+    }
   }
 
   @override
@@ -320,6 +450,10 @@ class _CompanionStageState extends State<CompanionStage>
     if (!_initialised) {
       _placeAtStart();
       _initialised = true;
+      if (widget.watchOnly) {
+        _behavior.watchPose('sit');
+        _applyPoseNow();
+      }
     }
   }
 
@@ -341,6 +475,13 @@ class _CompanionStageState extends State<CompanionStage>
       _y = bounds.bottom;
       _targetY = bounds.bottom;
     }
+    if (widget.watchOnly) {
+      _behavior.watchPose(_behavior.pose == 'sleep' ? 'sleep' : 'sit');
+      _applyPoseNow();
+    } else if (oldWidget.watchOnly) {
+      _behavior.reset();
+      _applyPoseNow();
+    }
     if (!oldWidget.active && widget.active) {
       _precacheActive();
     }
@@ -355,7 +496,17 @@ class _CompanionStageState extends State<CompanionStage>
     _holdTimer?.cancel();
     _panelFadeTimer?.cancel();
     _ticker.dispose();
+    _visualRevision.dispose();
+    _effects.dispose();
     super.dispose();
+  }
+
+  /// Tick-driven updates only move the sprite. Rebuilding the whole stage
+  /// (effects layer, pose panel, Stack children) at 30 fps was the main source
+  /// of jank while the rest of the app was idle.
+  void _notifyVisual() {
+    if (!mounted) return;
+    _visualRevision.value++;
   }
 
   void _syncTicker() {
@@ -493,7 +644,7 @@ class _CompanionStageState extends State<CompanionStage>
 
     if (_dragging) {
       _advanceClip(dt);
-      setState(() {});
+      _notifyVisual();
       return;
     }
 
@@ -507,7 +658,7 @@ class _CompanionStageState extends State<CompanionStage>
         _velocityY = _pendingVelocityY;
         _clipSeconds = 0;
       }
-      setState(() {});
+      _notifyVisual();
       return;
     }
 
@@ -527,6 +678,7 @@ class _CompanionStageState extends State<CompanionStage>
         _airborne = false;
         _landing = 0;
         _behavior.land();
+        if (widget.watchOnly) _behavior.watchPose('sit');
         if (_effectsEnabled) {
           final Offset head = _headPosition();
           _effects.sparkles(head, count: 4, color: _sparkleColor);
@@ -534,12 +686,15 @@ class _CompanionStageState extends State<CompanionStage>
         }
       }
       _advanceClip(dt);
-      setState(() {});
+      _notifyVisual();
       return;
     }
 
-    _behavior.update(dt, canWander: !_panelOpen);
-    if (_behavior.consumeWalkRequest()) {
+    _behavior.update(
+      dt,
+      canWander: !_panelOpen && !widget.watchOnly,
+    );
+    if (!widget.watchOnly && _behavior.consumeWalkRequest()) {
       _pickTarget(bounds, near: _behavior.consumeShuffleRequest());
     }
     if (_behavior.moving) {
@@ -565,7 +720,7 @@ class _CompanionStageState extends State<CompanionStage>
     _facing += (targetFacing - _facing) * math.min(1, dt * 14);
     if ((_facing - targetFacing).abs() < 0.02) _facing = targetFacing;
     _advanceClip(dt);
-    setState(() {});
+    _notifyVisual();
   }
 
   void _updateAmbientEffects(double dt) {
@@ -641,6 +796,11 @@ class _CompanionStageState extends State<CompanionStage>
       _pose = nextPose;
       _transition = 0;
       _spawnForPose(nextPose);
+      if (_panelOpen || _panelFading) {
+        // The open pose menu highlights the behaviour pose; refresh it when
+        // the automatic behaviour changes while the menu is visible.
+        if (mounted) setState(() {});
+      }
     }
     final CompanionClip clip = _seed.clip(_pose);
     final double speed = widget.library.speed.scale;
@@ -768,9 +928,13 @@ class _CompanionStageState extends State<CompanionStage>
     _cancelHold();
     _holdFired = false;
     if (!widget.library.reactions) return;
+    _closePosePanel();
+    if (widget.watchOnly) {
+      _reactInPlace();
+      return;
+    }
     _haptic(HapticFeedback.lightImpact);
     if (_staticMode) return;
-    _closePosePanel();
     _behavior.doubleTap();
     _clipSeconds = 0;
     if (_effectsEnabled) {
@@ -806,7 +970,11 @@ class _CompanionStageState extends State<CompanionStage>
   void _selectPose(String key) {
     _haptic(HapticFeedback.selectionClick);
     _closePosePanel();
-    _behavior.setManualPose(key);
+    if (widget.watchOnly) {
+      _behavior.watchPose(key == 'sleep' ? 'sleep' : 'sit');
+    } else {
+      _behavior.setManualPose(key);
+    }
     _applyPoseNow();
     _spawnForPose(_behavior.pose);
     setState(() {});
@@ -851,10 +1019,9 @@ class _CompanionStageState extends State<CompanionStage>
   void _onPanUpdate(DragUpdateDetails details) {
     if (!_dragging) return;
     final Rect bounds = _currentBounds;
-    setState(() {
-      _x = (_x + details.delta.dx).clamp(bounds.left, bounds.right);
-      _y = (_y + details.delta.dy).clamp(bounds.top, bounds.bottom);
-    });
+    _x = (_x + details.delta.dx).clamp(bounds.left, bounds.right);
+    _y = (_y + details.delta.dy).clamp(bounds.top, bounds.bottom);
+    _notifyVisual();
   }
 
   void _onPanEnd(DragEndDetails details) {
@@ -876,6 +1043,7 @@ class _CompanionStageState extends State<CompanionStage>
       _velocityY = 0;
       _airborne = false;
       _behavior.land();
+      if (widget.watchOnly) _behavior.watchPose('sit');
       _applyPoseNow();
       setState(() {});
       return;
@@ -907,146 +1075,166 @@ class _CompanionStageState extends State<CompanionStage>
     final Size screen = MediaQuery.sizeOf(context);
     final Rect bounds = _boundsFor(screen);
     final double size = _spriteSize;
-    final double left = _x.clamp(bounds.left, bounds.right);
-    final double top = _y.clamp(bounds.top, bounds.bottom);
-    final CompanionClip clip = _seed.clip(_pose);
-    final int frame = clip.frames[_frameIndex.clamp(0, clip.frames.length - 1)];
+    final CompanionSeed seed = _seed;
     final double decodePx =
         (size * MediaQuery.devicePixelRatioOf(context)).clamp(48.0, 384.0);
-    final double canvasScale = size / _seed.canvas;
-    final double clipOffsetY = clip.y * canvasScale;
-    final double frameShift = _seed.frameShift(frame) * canvasScale;
-    final List<CompanionEye> eyes = _seed.eyesFor(frame);
-    final double blinkAlpha = _blink.lidAlpha;
-
-    final Widget spriteContent = SizedBox(
-      width: size,
-      height: size,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: <Widget>[
-          Image.asset(
-            _seed.frameAsset(frame),
-            width: size,
-            height: size,
-            fit: BoxFit.contain,
-            cacheWidth: decodePx.round(),
-            cacheHeight: decodePx.round(),
-            gaplessPlayback: true,
-            filterQuality: FilterQuality.medium,
-            semanticLabel: '${_seed.name}, ${_pose.replaceAll('_', ' ')}',
-          ),
-          Positioned.fill(
-            child: IgnorePointer(
-              child: CustomPaint(
-                key: const ValueKey<String>('companion-blink'),
-                painter: _BlinkPainter(
-                  eyes: eyes,
-                  sourceCanvas: _seed.canvas.toDouble(),
-                  size: size,
-                  alpha: blinkAlpha,
-                  skin: _seed.skinColor,
-                  lash: _seed.lashColor,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-
-    final double transition = _staticMode ? 1.0 : _transition;
-    final double landing = _staticMode ? 1.0 : _landing;
-    final double transitionEase = Curves.easeOutBack.transform(transition);
-    final double anticipate = (_anticipation / 0.12).clamp(0.0, 1.0);
-    final double squash = (1 - landing) * 0.12 + anticipate * 0.10;
-    final double breath = _staticMode ? 0 : math.sin(_breath * 2.4) * 0.008;
-    final double pop = 0.92 + 0.08 * transitionEase;
-    final double facing = _facing == 0 ? 1 : _facing;
-
-    final Widget sprite = Opacity(
-      opacity: (0.25 + 0.75 * transition).clamp(0.0, 1.0),
-      child: Transform.translate(
-        offset: Offset(0, _bounce * -4 - _reactionPulse * 2),
-        child: Transform.scale(
-          scaleX: facing * (pop + squash * 0.5 + breath),
-          scaleY: pop * (1 - squash) + breath,
-          alignment: Alignment.bottomCenter,
-          child: Transform.scale(
-            scale: clip.scale,
-            alignment: Alignment.bottomCenter,
-            child: Transform.translate(
-              offset: Offset(frameShift, clipOffsetY),
-              child: spriteContent,
-            ),
-          ),
-        ),
-      ),
-    );
-
     final AppPalette palette = AppPalette.of(context);
 
-    return Stack(
-      children: <Widget>[
-        Positioned.fill(
-          child: IgnorePointer(
-            child: RepaintBoundary(
-              child: CustomPaint(
-                key: const ValueKey<String>('companion-effects'),
-                painter: CompanionEffectsPainter(
-                  particles: _effects.particles,
-                  version: _effects.version,
+    return RepaintBoundary(
+      child: Stack(
+        children: <Widget>[
+          Positioned.fill(
+            child: IgnorePointer(
+              child: RepaintBoundary(
+                child: ValueListenableBuilder<int>(
+                  valueListenable: _effects.revision,
+                  builder: (BuildContext context, int revision, Widget? child) {
+                    return CustomPaint(
+                      key: const ValueKey<String>('companion-effects'),
+                      painter: CompanionEffectsPainter(
+                        particles: _effects.particles,
+                        version: revision,
+                      ),
+                    );
+                  },
                 ),
               ),
             ),
           ),
-        ),
-        Positioned(
-          left: left,
-          top: top,
-          width: size,
-          height: size,
-          child: GestureDetector(
-            key: const ValueKey<String>('companion-sprite'),
-            behavior: HitTestBehavior.opaque,
-            onTapDown: _onTapDown,
-            onTapUp: (_) => _cancelHold(),
-            onTapCancel: _cancelHold,
-            onTap: _onTap,
-            onDoubleTap: _onDoubleTap,
-            onPanStart: _onPanStart,
-            onPanUpdate: _onPanUpdate,
-            onPanEnd: _onPanEnd,
-            onPanCancel: _onPanCancel,
-            child: RepaintBoundary(child: sprite),
+          ValueListenableBuilder<int>(
+            valueListenable: _visualRevision,
+            builder: (BuildContext context, int revision, Widget? child) {
+              final double left = _x.clamp(bounds.left, bounds.right);
+              final double top = _y.clamp(bounds.top, bounds.bottom);
+              final CompanionClip clip = seed.clip(_pose);
+              final int frame =
+                  clip.frames[_frameIndex.clamp(0, clip.frames.length - 1)];
+              final double canvasScale = size / seed.canvas;
+              final double clipOffsetY = clip.y * canvasScale;
+              final double frameShift = seed.frameShift(frame) * canvasScale;
+              final List<CompanionEye> eyes = seed.eyesFor(frame);
+              final double blinkAlpha = _blink.lidAlpha;
+
+              final Widget spriteContent = SizedBox(
+                width: size,
+                height: size,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: <Widget>[
+                    Image.asset(
+                      seed.frameAsset(frame),
+                      width: size,
+                      height: size,
+                      fit: BoxFit.contain,
+                      cacheWidth: decodePx.round(),
+                      cacheHeight: decodePx.round(),
+                      gaplessPlayback: true,
+                      filterQuality: FilterQuality.medium,
+                      semanticLabel:
+                          '${seed.name}, ${_pose.replaceAll('_', ' ')}',
+                    ),
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: CustomPaint(
+                          key: const ValueKey<String>('companion-blink'),
+                          painter: _BlinkPainter(
+                            eyes: eyes,
+                            sourceCanvas: seed.canvas.toDouble(),
+                            size: size,
+                            alpha: blinkAlpha,
+                            skin: seed.skinColor,
+                            lash: seed.lashColor,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+
+              final double transition = _staticMode ? 1.0 : _transition;
+              final double landing = _staticMode ? 1.0 : _landing;
+              final double transitionEase =
+                  Curves.easeOutBack.transform(transition);
+              final double anticipate =
+                  (_anticipation / 0.12).clamp(0.0, 1.0);
+              final double squash =
+                  (1 - landing) * 0.12 + anticipate * 0.10;
+              final double breath =
+                  _staticMode ? 0 : math.sin(_breath * 2.4) * 0.008;
+              final double pop = 0.92 + 0.08 * transitionEase;
+              final double facing = _facing == 0 ? 1 : _facing;
+
+              final Widget sprite = Opacity(
+                opacity: (0.25 + 0.75 * transition).clamp(0.0, 1.0),
+                child: Transform.translate(
+                  offset: Offset(0, _bounce * -4 - _reactionPulse * 2),
+                  child: Transform.scale(
+                    scaleX: facing * (pop + squash * 0.5 + breath),
+                    scaleY: pop * (1 - squash) + breath,
+                    alignment: Alignment.bottomCenter,
+                    child: Transform.scale(
+                      scale: clip.scale,
+                      alignment: Alignment.bottomCenter,
+                      child: Transform.translate(
+                        offset: Offset(frameShift, clipOffsetY),
+                        child: spriteContent,
+                      ),
+                    ),
+                  ),
+                ),
+              );
+
+              return Positioned(
+                left: left,
+                top: top,
+                width: size,
+                height: size,
+                child: GestureDetector(
+                  key: const ValueKey<String>('companion-sprite'),
+                  behavior: HitTestBehavior.opaque,
+                  onTapDown: _onTapDown,
+                  onTapUp: (_) => _cancelHold(),
+                  onTapCancel: _cancelHold,
+                  onTap: _onTap,
+                  onDoubleTap: _onDoubleTap,
+                  onPanStart: _onPanStart,
+                  onPanUpdate: _onPanUpdate,
+                  onPanEnd: _onPanEnd,
+                  onPanCancel: _onPanCancel,
+                  child: RepaintBoundary(child: sprite),
+                ),
+              );
+            },
           ),
-        ),
-        if (_panelOpen)
-          Positioned.fill(
-            child: GestureDetector(
-              key: const ValueKey<String>('companion-menu-barrier'),
-              behavior: HitTestBehavior.translucent,
-              onTap: () => _closePosePanel(),
+          if (_panelOpen)
+            Positioned.fill(
+              child: GestureDetector(
+                key: const ValueKey<String>('companion-menu-barrier'),
+                behavior: HitTestBehavior.translucent,
+                onTap: () => _closePosePanel(),
+              ),
             ),
-          ),
-        if (_panelOpen || _panelFading)
-          _PosePanel(
-            seed: _seed,
-            currentPose: _behavior.pose,
-            onPose: _selectPose,
-            onClose: () => _closePosePanel(),
-            onGallery: _openGallery,
-            palette: palette,
-            opacity: _panelOpen ? 1 : 0,
-            maxHeight: math.max(
-              120,
-              screen.height -
-                  MediaQuery.paddingOf(context).top -
-                  MediaQuery.paddingOf(context).bottom -
-                  20,
+          if (_panelOpen || _panelFading)
+            _PosePanel(
+              seed: seed,
+              currentPose: _behavior.pose,
+              watchOnly: widget.watchOnly,
+              onPose: _selectPose,
+              onClose: () => _closePosePanel(),
+              onGallery: _openGallery,
+              palette: palette,
+              opacity: _panelOpen ? 1 : 0,
+              maxHeight: math.max(
+                120,
+                screen.height -
+                    MediaQuery.paddingOf(context).top -
+                    MediaQuery.paddingOf(context).bottom -
+                    20,
+              ),
             ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -1055,6 +1243,7 @@ class _PosePanel extends StatelessWidget {
   const _PosePanel({
     required this.seed,
     required this.currentPose,
+    required this.watchOnly,
     required this.onPose,
     required this.onClose,
     required this.onGallery,
@@ -1065,6 +1254,7 @@ class _PosePanel extends StatelessWidget {
 
   final CompanionSeed seed;
   final String currentPose;
+  final bool watchOnly;
   final ValueChanged<String> onPose;
   final VoidCallback onClose;
   final VoidCallback onGallery;
@@ -1106,8 +1296,9 @@ class _PosePanel extends StatelessWidget {
                         spacing: 4,
                         runSpacing: 3,
                         children: <Widget>[
-                          for (final String key
-                              in CompanionBehavior.poseMenuOrder)
+                          for (final String key in watchOnly
+                              ? const <String>['sit', 'sleep', 'close']
+                              : CompanionBehavior.poseMenuOrder)
                             _PoseButton(
                               key: ValueKey<String>('companion-pose-$key'),
                               label: key == 'close'

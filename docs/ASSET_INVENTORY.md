@@ -1,6 +1,6 @@
 # Batch A2 — supplied asset inventory
 
-**Date:** 1 December 2026
+**Date:** 1 December 2026; local additions updated 12 December 2026
 **Sources:** `D:\MOVEXA\user_assets\` (read-only; nothing in this inventory was modified)
 **Destination for optimised copies:** `D:\MOVEXA\app\assets\` via re-runnable scripts.
 
@@ -42,12 +42,12 @@ Brand families that share a name stem (`apple`/`apple-tv`, `disney`/`disney-plus
 
 ## Companions
 
-- **143 packages**, one folder per companion: `<id>_<slug>/`.
+- **146 packages**, one folder per companion: `<id>_<slug>/`.
 - Each package: `README.txt`, `<id>.json` (format version 1), `<id>_frames/frame01.png …`.
-- **2,466 PNG frames**, 7 to 46 per companion; 21 named clips per companion.
-- Canvas: 140 imported packs at 144 × 144 px; 3 originals (Hitori, Dazai, Gojo) at 128 × 128 px.
+- **2,530 PNG frames**, 7 to 46 per companion; 21 named clips per companion.
+- Canvas: 143 packs at 144 × 144 px (140 imported + local Sassy/Xeia/Konoha); 3 originals (Hitori, Dazai, Gojo) at 128 × 128 px.
 - Display intent from the README: 120 px standing height desktop / 96 px mobile.
-- Rights note: the READMEs mark the imported packs as fan-made, personal use only. The library `_ASK_LIST.md` says all 143 are currently Free / 0 tokens by inference and that token prices and commercial rights are unconfirmed.
+- Rights note: the READMEs mark the imported packs as fan-made, personal use only. The library `_ASK_LIST.md` says all 146 are currently Free / 0 tokens by inference and that token prices and commercial rights are unconfirmed. See A8 (Sassy), A9 (Xeia) and A10 (Konoha) for the local recolour notes.
 - `_ASK_LIST.md` items A1–A3 are carried into the Batch A2 ASK list; CR-42's product rule (first free, later ones locked in release) is implemented as asked, with mock prices logged as decisions.
 
 ## Constraints and risks

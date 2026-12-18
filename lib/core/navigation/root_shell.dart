@@ -99,8 +99,10 @@ class RootShellState extends State<RootShell> {
     }
     final String? label = dockTabByRoute(route)?.label;
     if (label != null) {
-      AppSettingsScope.maybeOf(context)
-          ?.setPrefString('app.startTab.last', label);
+      // Remember-last is only read on the next launch; writing it must not
+      // notify the whole settings tree and rebuild the shell on every tab tap.
+      AppSettingsScope.maybeRead(context)
+          ?.setPrefStringQuiet('app.startTab.last', label);
     }
     if (kProfileMode) {
       FrameTimingRecorder.instance.setScenario(

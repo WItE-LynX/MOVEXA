@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../core/settings/app_settings.dart';
 import 'source_capabilities.dart';
+import 'source_host.dart';
 import 'source_models.dart';
 import 'source_network.dart';
 
@@ -110,7 +111,7 @@ class SourceLibrary {
     _markSourcesChanged();
   }
 
-  /// Zangetsu-style pinned sources: the per-title picker and the Sources shelf
+  /// Pinned sources: the per-title picker and the Sources shelf
   /// sort these above the normal list. Pins survive reinstalls because they are
   /// stored through the same preferences as install/enable state.
   bool sourcePinned(SourceEntry source) {
@@ -600,6 +601,64 @@ class SourceLibrary {
       <SourceRepo>[...customRepos(ecosystemId), repo],
     );
     return repo;
+  }
+
+  // -------------------------------------------------------------------------
+  // MOVEXA providers onboarding
+  // -------------------------------------------------------------------------
+
+  static const String _movexaOnboardedKey = 'sources.movexa.onboarded';
+  static bool _movexaOnboardingInProgress = false;
+
+  /// Test seam: replaces the manifest fetch for the official MOVEXA providers
+  /// repository so widget tests never touch the network.
+  @visibleForTesting
+  static RemoteRepoLoader? debugOfficialRepoLoader;
+
+  /// Adds the official MOVEXA providers repository on first run.
+  ///
+  /// Only the manifest is fetched here; provider JavaScript is downloaded when
+  /// the user installs a source. The attempt is silent and retried on the next
+  /// launch if the device is offline or the repository is unreachable.
+  Future<bool> ensureOfficialMovexaRepo() async {
+    final RemoteRepoLoader? injected = debugOfficialRepoLoader;
+    if (!SourceHost.supported && injected == null) return false;
+    if (settings.getPref<bool>(_movexaOnboardedKey, false)) return false;
+    final List<SourceRepo> existing = customRepos('movexa');
+    final bool present = existing.any(
+      (SourceRepo repo) => (repo.url ?? '').trim() == kMovexaOfficialRepoUrl,
+    );
+    if (present) {
+      settings.setPrefBool(_movexaOnboardedKey, true);
+      return false;
+    }
+    if (_movexaOnboardingInProgress) return false;
+    _movexaOnboardingInProgress = true;
+    try {
+      final RemoteRepoDraft draft =
+          await (injected ?? SourceRepoFetcher.load)(kMovexaOfficialRepoUrl);
+      if (settings.getPref<bool>(_movexaOnboardedKey, false)) return false;
+      final List<SourceRepo> current = customRepos('movexa');
+      final bool already = current.any(
+        (SourceRepo repo) => (repo.url ?? '').trim() == kMovexaOfficialRepoUrl,
+      );
+      if (!already) {
+        addRemoteRepo(
+          'movexa',
+          url: kMovexaOfficialRepoUrl,
+          kind: SourceKind.streaming,
+          draft: draft,
+        );
+      }
+      settings.setPrefBool(_movexaOnboardedKey, true);
+      revision.value++;
+      return !already;
+    } catch (_) {
+      // Offline or a bad manifest: try again on the next launch.
+      return false;
+    } finally {
+      _movexaOnboardingInProgress = false;
+    }
   }
 
   /// Stores a repository whose real source list came from [RemoteRepoDraft].

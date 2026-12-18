@@ -42,6 +42,7 @@ class MediaTitle {
     this.newRelease = false,
     this.originalLanguage = '',
     this.alternativeTitles = const <String>[],
+    this.searchAliases = const <String>[],
   });
 
   final String id;
@@ -132,10 +133,16 @@ class MediaTitle {
   /// the provider has no original-language data (SAMPLE, AniList).
   final String originalLanguage;
 
-  /// English, romaji, native and synonym spellings a source may use for this
-  /// title. The language detector searches these too; they never replace the
+  /// English, romaji and native spellings of this same work. Source results
+  /// and language evidence may use any of these; they never replace the
   /// displayed [title].
   final List<String> alternativeTitles;
+
+  /// Low-confidence spellings (AniList synonyms) that are useful as extra
+  /// source search queries but are not proof of this exact work. A synonym can
+  /// name a parent franchise — `Petit Clover Advance` lists `Black Clover` —
+  /// so it must never turn another title's dub into this poster's badge.
+  final List<String> searchAliases;
 
   bool get hasNetworkArtwork =>
       (posterUrl != null && posterUrl!.isNotEmpty) ||

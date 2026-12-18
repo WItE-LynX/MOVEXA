@@ -2,8 +2,8 @@
 ///
 /// Nothing else in the app may construct a metadata, artwork or playback URL.
 /// The list is deliberately small: AniList metadata, TMDB metadata/images,
-/// their image hosts and the official YouTube embed hosts. HTTPS only, default
-/// port only.
+/// their image hosts, the official YouTube embed hosts and the OpenSubtitles
+/// subtitle API/download domains. HTTPS only, default port only.
 ///
 /// Source-repository manifests are a separate, user-supplied surface handled by
 /// `SourceLibrary`. [repositoryHosts] only records the hosts of the suggested
@@ -14,16 +14,23 @@ class NetworkAllowlist {
   static const String anilistGraphQl = 'graphql.anilist.co';
   static const String tmdbApiHost = 'api.themoviedb.org';
   static const String tmdbImageHost = 'image.tmdb.org';
+  static const String openSubtitlesApiHost = 'api.opensubtitles.com';
   static const List<String> youtubeEmbedHosts = <String>[
     'www.youtube-nocookie.com',
     'www.youtube.com',
   ];
   static const String youtubeImageHost = 'i.ytimg.com';
 
-  /// Public repository index hosts used by the suggested Mihon/LNReader
-  /// defaults. The user can edit or replace these URLs before adding a repo.
+  /// Public repository, release and update hosts used by the suggested
+  /// repository defaults, repository labels, the About source link and the
+  /// in-app updater. The user can edit or replace repository URLs; none of
+  /// these hosts are accepted by [isAllowed], which only covers metadata,
+  /// artwork and playback URLs.
   static const Set<String> repositoryHosts = <String>{
     'raw.githubusercontent.com',
+    'github.com',
+    'api.github.com',
+    'codeberg.org',
   };
 
   /// AniList serves images from several subdomains; accepting the parent
@@ -43,6 +50,7 @@ class NetworkAllowlist {
     anilistGraphQl,
     tmdbApiHost,
     tmdbImageHost,
+    openSubtitlesApiHost,
     'www.youtube-nocookie.com',
     'www.youtube.com',
     youtubeImageHost,
@@ -55,7 +63,8 @@ class NetworkAllowlist {
     final String host = uri.host.toLowerCase();
     if (exactHosts.contains(host)) return true;
     if (host == anilistImageDomain) return true;
-    return host.endsWith('.$anilistImageDomain');
+    if (host.endsWith('.$anilistImageDomain')) return true;
+    return isOpenSubtitlesDownload(uri);
   }
 
   /// The only host used for the GraphQL POST.
@@ -77,6 +86,44 @@ class NetworkAllowlist {
       uri.host.toLowerCase() == tmdbImageHost &&
       (!uri.hasPort || uri.port == 443) &&
       uri.userInfo.isEmpty;
+
+  /// OpenSubtitles REST API. Search, login and download metadata all live on
+  /// this one host.
+  static bool isOpenSubtitlesApi(Uri uri) =>
+      uri.scheme == 'https' &&
+      uri.host.toLowerCase() == openSubtitlesApiHost &&
+      (!uri.hasPort || uri.port == 443) &&
+      uri.userInfo.isEmpty;
+
+  /// Download links are temporary CDN addresses. Only the official
+  /// OpenSubtitles domains are accepted; lookalikes such as
+  /// `opensubtitles.org.evil.test` stay rejected.
+  static bool isOpenSubtitlesDownload(Uri uri) {
+    if (uri.scheme != 'https') return false;
+    if (uri.hasPort && uri.port != 443) return false;
+    if (uri.userInfo.isNotEmpty) return false;
+    final String host = uri.host.toLowerCase();
+    return host == 'opensubtitles.org' ||
+        host.endsWith('.opensubtitles.org') ||
+        host == 'opensubtitles.com' ||
+        host.endsWith('.opensubtitles.com');
+  }
+
+  /// Builds the only legal OpenSubtitles REST URL.
+  static Uri openSubtitlesApi(
+    String path, [
+    Map<String, String> query = const <String, String>{},
+  ]) {
+    final String clean = path.startsWith('/') ? path.substring(1) : path;
+    if (clean.isEmpty || clean.startsWith('http')) {
+      throw ArgumentError.value(path, 'path');
+    }
+    final String fullPath = '/api/v1/$clean';
+    if (query.isEmpty) {
+      return Uri.https(openSubtitlesApiHost, fullPath);
+    }
+    return Uri.https(openSubtitlesApiHost, fullPath, query);
+  }
 
   /// Builds the only legal TMDB API URL. Path may omit the leading slash.
   static Uri tmdbApi(

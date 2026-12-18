@@ -26,7 +26,7 @@ Future<void> _expectHeroRatio(
       settings,
     ),
   );
-  await tester.pumpAndSettle();
+  await pumpFrames(tester);
 
   final Finder hero = find.byType(HeroCarousel);
   expect(hero, findsOneWidget);

@@ -17,7 +17,7 @@ class SourcePickerResult {
   bool get isAuto => sourceId == null;
 }
 
-/// Per-title source picker, styled like Zangetsu's “Search sources” sheet.
+/// Per-title source picker sheet (“Search sources”).
 ///
 /// Auto Resolve stays at the top, then globally pinned sources, then every
 /// installed, runnable source for the title's kind. The ecosystem tabs mirror

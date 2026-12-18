@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:movexa/app.dart';
 import 'package:movexa/core/settings/app_settings.dart';
+import 'package:movexa/features/home/widgets/hero_carousel.dart';
 import 'package:movexa/features/home/widgets/home_top_bar.dart';
 import 'package:movexa/features/profiles/profile_picker_screen.dart';
 
@@ -21,7 +22,7 @@ Future<void> _bootToProfileGate(
   await tester.pump();
   expect(find.byKey(const ValueKey<String>('splash-screen')), findsOneWidget);
   await tester.pump(const Duration(milliseconds: 1600));
-  await tester.pumpAndSettle();
+  await pumpSettled(tester);
 }
 
 Future<void> _bootToShell(
@@ -30,7 +31,7 @@ Future<void> _bootToShell(
 ) async {
   await _bootToProfileGate(tester, settings);
   await tester.tap(find.byKey(const ValueKey<String>('profile-you')));
-  await tester.pumpAndSettle();
+  await pumpSettled(tester);
 }
 
 void main() {
@@ -44,7 +45,7 @@ void main() {
     expect(find.text('You'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey<String>('profile-you')));
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
     expect(settings.profileSelected, isTrue);
 
     for (final String id in <String>['home', 'myList', 'sources', 'profile']) {
@@ -63,7 +64,7 @@ void main() {
     );
 
     await tester.tap(find.byKey(const ValueKey<String>('dock-menu')));
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
     expect(
       find.byKey(const ValueKey<String>('section-switcher')),
       findsOneWidget,
@@ -90,25 +91,31 @@ void main() {
     );
 
     await tester.tap(find.byKey(const ValueKey<String>('section-movieTv')));
-    await tester.pumpAndSettle();
-    expect(find.text('The Last Cartographer'), findsWidgets);
+    // The section sheet closes, then the 500 ms mock Home feed resolves. The
+    // hero clock may rotate past page 0 while we wait, so assert the feed the
+    // carousel was built from instead of whichever page is currently visible.
+    await pumpFrames(tester, frames: 30);
+    final HeroCarousel hero = tester.widget<HeroCarousel>(
+      find.byType(HeroCarousel),
+    );
+    expect(hero.items.first.title, 'The Last Cartographer');
 
     await tester.tap(find.byKey(const ValueKey<String>('dock-myList')));
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
     expect(
       find.byKey(const ValueKey<String>('my-list-screen')),
       findsOneWidget,
     );
 
     await tester.tap(find.byKey(const ValueKey<String>('dock-sources')));
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
     expect(
       find.byKey(const ValueKey<String>('sources-screen')),
       findsOneWidget,
     );
 
     await tester.tap(find.byKey(const ValueKey<String>('dock-profile')));
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
     // CR-16: the Profile tab is the dashboard, not Who's watching.
     expect(
       find.byKey(const ValueKey<String>('profile-home-screen')),
@@ -119,10 +126,10 @@ void main() {
 
     // CR-16: the username pill opens Who's watching; back cancels.
     await tester.tap(find.byKey(const ValueKey<String>('profile-pill')));
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
     expect(find.byType(ProfilePickerScreen), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey<String>('profile-back')));
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
     expect(
       find.byKey(const ValueKey<String>('profile-home-screen')),
       findsOneWidget,
@@ -130,9 +137,9 @@ void main() {
 
     // CR-16: choosing from the pill returns to the Profile tab.
     await tester.tap(find.byKey(const ValueKey<String>('profile-pill')));
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
     await tester.tap(find.byKey(const ValueKey<String>('profile-you')));
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
     expect(
       find.byKey(const ValueKey<String>('profile-home-screen')),
       findsOneWidget,
@@ -141,11 +148,11 @@ void main() {
 
     // CR-17: App settings lives in the three-dot menu, not a gear.
     await tester.tap(find.byKey(const ValueKey<String>('profile-menu')));
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
     await tester.tap(
       find.byKey(const ValueKey<String>('profile-menu-settings')),
     );
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
     expect(
       find.byKey(const ValueKey<String>('settings-search')),
       findsOneWidget,
@@ -153,14 +160,14 @@ void main() {
     expect(find.text('Appearance'), findsOneWidget);
 
     await tester.pageBack();
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
     expect(
       find.byKey(const ValueKey<String>('profile-home-screen')),
       findsOneWidget,
     );
 
     await tester.tap(find.byKey(const ValueKey<String>('dock-home')));
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
     expect(
       find.byKey(const ValueKey<String>('home-top-bar')),
       findsOneWidget,
@@ -177,25 +184,25 @@ void main() {
     await _bootToShell(tester, settings);
 
     await tester.tap(find.byKey(const ValueKey<String>('dock-sources')));
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
     expect(
       find.byKey(const ValueKey<String>('sources-screen')),
       findsOneWidget,
     );
 
     await tester.tap(find.byKey(const ValueKey<String>('dock-menu')));
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
     expect(
       find.byKey(const ValueKey<String>('section-switcher')),
       findsOneWidget,
     );
 
     await tester.tap(find.byKey(const ValueKey<String>('section-anime')));
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
     // The local mock feed resolves after 500 ms; pumpAndSettle does not wait
     // for timers that schedule no frame, so advance the mock delay explicitly.
     await tester.pump(const Duration(milliseconds: 600));
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
     expect(
       find.byKey(const ValueKey<String>('home-top-bar')),
       findsOneWidget,
@@ -213,34 +220,34 @@ void main() {
     await _bootToShell(tester, settings);
 
     await tester.tap(find.byKey(const ValueKey<String>('top-download')));
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
     expect(
       find.byKey(const ValueKey<String>('downloads-screen')),
       findsOneWidget,
     );
     await tester.pageBack();
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
 
     await tester.tap(
       find.byKey(const ValueKey<String>('top-notifications')),
     );
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
     expect(
       find.byKey(const ValueKey<String>('notifications-screen')),
       findsOneWidget,
     );
     expect(find.text('Today'), findsOneWidget);
     await tester.pageBack();
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
 
     await tester.tap(find.byKey(const ValueKey<String>('top-search')));
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
     expect(
       find.byKey(const ValueKey<String>('search-screen')),
       findsOneWidget,
     );
     await tester.pageBack();
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
     expect(
       find.byKey(const ValueKey<String>('home-top-bar')),
       findsOneWidget,
@@ -261,16 +268,16 @@ void main() {
       find.byKey(const ValueKey<String>('home-scroll')),
       const Offset(0, -140),
     );
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
     expect(
       tester.widget<HomeTopBar>(find.byType(HomeTopBar)).visible,
       isFalse,
     );
 
     await tester.tap(find.byKey(const ValueKey<String>('dock-profile')));
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
     await tester.tap(find.byKey(const ValueKey<String>('dock-home')));
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
 
     expect(tester.widget<HomeTopBar>(find.byType(HomeTopBar)).visible, isTrue);
 

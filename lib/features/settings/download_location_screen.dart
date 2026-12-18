@@ -155,10 +155,9 @@ class DownloadLocationScreen extends StatelessWidget {
                             ),
                             if (settings.downloadLocation != _defaultLocation)
                               TextButton(
-                                onPressed: () =>
-                                    settings.setDownloadLocation(
-                                      _defaultLocation,
-                                    ),
+                                onPressed: () => settings.setDownloadLocation(
+                                  _defaultLocation,
+                                ),
                                 child: const Text('Use default'),
                               ),
                           ],

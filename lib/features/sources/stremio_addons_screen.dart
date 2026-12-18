@@ -104,12 +104,12 @@ class _StremioAddonsScreenState extends State<StremioAddonsScreen> {
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
     final List<SourceRepo> addons = _library.customRepos(widget.ecosystemId);
-    final int active = addons
-        .where((SourceRepo repo) => _library.repoInstalled(repo))
-        .length;
+    final int active =
+        addons.where((SourceRepo repo) => _library.repoInstalled(repo)).length;
     final int catalogues = addons
         .where((SourceRepo repo) => _library.repoInstalled(repo))
-        .fold<int>(0, (int total, SourceRepo repo) => total + repo.sources.length);
+        .fold<int>(
+            0, (int total, SourceRepo repo) => total + repo.sources.length);
     final List<SourceRepo> visible = _filtered(addons);
 
     return AppPageScaffold(
@@ -156,8 +156,7 @@ class _StremioAddonsScreenState extends State<StremioAddonsScreen> {
                   key: const ValueKey<String>('stremio-addon-url'),
                   controller: _url,
                   keyboardType: TextInputType.url,
-                  onChanged: (String value) =>
-                      setState(() => _value = value),
+                  onChanged: (String value) => setState(() => _value = value),
                   style: AppText.body.copyWith(color: palette.textPrimary),
                   decoration: InputDecoration(
                     hintText: 'Addon URL',
@@ -605,7 +604,8 @@ class _AddonCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(AppRadius.small),
                   onTap: onToggleExpanded,
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: AppSpacing.x1),
+                    padding:
+                        const EdgeInsets.symmetric(vertical: AppSpacing.x1),
                     child: Row(
                       children: <Widget>[
                         Expanded(

@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
 
-/// Zangetsu-style hero artwork rules, ported onto MOVEXA's image pipeline.
+/// Hero artwork rules for MOVEXA's image pipeline.
 ///
 /// The Home hero is full-bleed and tall, so a list-sized TMDB file (`w780`)
 /// looks soft and "zoomed in" once it is scaled to the phone's physical
@@ -38,7 +38,7 @@ class HeroArtwork {
     return physical > decodeMaxWidth ? physical : decodeMaxWidth;
   }
 
-  /// Height bound for the same decode, with Zangetsu's 15 % headroom so the
+  /// Height bound for the same decode, with 15 % headroom so the
   /// crop never runs out of pixels. Both bounds are applied with
   /// [ResizeImagePolicy.fit], so the aspect ratio is preserved.
   static int decodeHeight(BuildContext context, double logicalHeight) {

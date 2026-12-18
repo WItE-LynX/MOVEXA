@@ -142,7 +142,16 @@ class TmdbClient {
     required bool force,
   }) async {
     final Stopwatch cacheWatch = Stopwatch()..start();
-    final CacheEntry? cached = force ? null : await cache.read(key);
+    CacheEntry? cached;
+    if (!force) {
+      try {
+        cached = await cache.read(key);
+      } on Object {
+        // A cache that cannot even be opened (for example, no space left to
+        // recreate a trimmed folder) must behave like a cache miss.
+        cached = null;
+      }
+    }
     final bool cacheable =
         cached != null && !cached.isOlderThan(TmdbConfig.maxCacheAge);
     if (cacheable) {
@@ -210,10 +219,23 @@ class TmdbClient {
             'TMDB returned malformed metadata',
           );
         }
-        await cache.write(
-          key,
-          CacheEntry(savedAt: DateTime.now(), ttl: ttl, payload: json),
-        );
+        // TMDB always has a genre vocabulary; an empty list is a transient
+        // failure, not data. Caching it for the collection TTL made a single
+        // bad response look like "Genres" had been removed from the app.
+        final bool emptyGenreList =
+            path.startsWith('genre/') && _itemCount(json) == 0;
+        if (!emptyGenreList) {
+          try {
+            await cache.write(
+              key,
+              CacheEntry(savedAt: DateTime.now(), ttl: ttl, payload: json),
+            );
+          } on Object {
+            // A cache write is not part of the network result. A cleared or
+            // unwritable cache must never blank a genre list or a rail that the
+            // provider just answered successfully.
+          }
+        }
         TmdbDiagnostics.request(
           path: path,
           queryNames: query.keys,

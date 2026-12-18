@@ -25,6 +25,8 @@ const List<PlayerControl> kPlayerControls = <PlayerControl>[
   PlayerControl('speed', 'Speed', Icons.speed_rounded),
   PlayerControl('tracks', 'Audio & subtitles', Icons.subtitles_rounded),
   PlayerControl('quality', 'Quality', Icons.high_quality_rounded),
+  PlayerControl('aiUpscale', 'AI 4K Enhancer', Icons.auto_awesome_rounded),
+  PlayerControl('opensub', 'OpenSubtitles', Icons.cloud_download_outlined),
   PlayerControl('sources', 'Sources', Icons.layers_rounded),
   PlayerControl('more', 'More', Icons.more_vert_rounded, pinned: true),
   PlayerControl('rotate', 'Rotate', Icons.screen_rotation_rounded),
@@ -70,6 +72,11 @@ class PlayerControlsConfig {
   static const int maxTop = 5;
 
   static const List<String> defaultTop = <String>['info'];
+
+  /// The clean bottom bar. The AI 4K Enhancer and OpenSubtitles now live
+  /// inside More instead of adding two extra chips to the dock. The dedicated
+  /// Subtitles chip was removed; provider captions, saved files,
+  /// OpenSubtitles and style all live inside Audio & subtitles.
   static const List<String> defaultLeft = <String>[
     'speed',
     'tracks',
@@ -78,6 +85,27 @@ class PlayerControlsConfig {
     'more',
   ];
   static const List<String> defaultRight = <String>['rotate', 'fit'];
+
+  /// One-time layout move for owners upgrading from the old HQ-in-the-top-bar
+  /// arrangement. `load` stays pure so the editor's round-trip tests keep
+  /// working; the player and the editor use this migration-aware reader.
+  static const String migrationKey = 'player.controlsLayoutV2';
+
+  /// Second one-time move: the owner asked for the transparent, clean dock, so
+  /// the AI 4K Enhancer and OpenSubtitles leave the visible bars and stay
+  /// reachable through More. A manual placement made after this migration
+  /// still wins.
+  static const String migrationKeyV3 = 'player.controlsLayoutV3';
+
+  /// Third one-time move: Rotate and Aspect ratio sit hard against the right
+  /// edge while every other dock control stays on the left. As with V3, a
+  /// manual placement made after this migration still wins.
+  static const String migrationKeyV4 = 'player.controlsLayoutV4';
+
+  /// Fourth one-time move: removes the retired dedicated Subtitles chip from
+  /// saved layouts. Existing installs keep a stale id until this runs, so
+  /// deleting the control from this build alone was not enough.
+  static const String migrationKeyV7 = 'player.controlsLayoutV7';
 
   static const PlayerControlsConfig defaults = PlayerControlsConfig(
     top: defaultTop,
@@ -188,6 +216,127 @@ class PlayerControlsConfig {
       ..setPrefString('player.controlsTop', jsonEncode(clean.top))
       ..setPrefString('player.controlsLeft', jsonEncode(clean.left))
       ..setPrefString('player.controlsRight', jsonEncode(clean.right));
+  }
+
+  /// Reads the saved layout and applies the 2026 player refresh without
+  /// touching preferences. Build methods call this, so it stays pure.
+  /// [ensureMigrated] persists the result once a frame is idle.
+  static PlayerControlsConfig loadMigrated(AppSettingsController settings) {
+    PlayerControlsConfig loaded = load(settings);
+    if (!settings.getPref<bool>(migrationKey, false)) {
+      loaded = _migrated(loaded);
+    }
+    if (!settings.getPref<bool>(migrationKeyV3, false)) {
+      loaded = _migratedCleanDock(loaded);
+    }
+    if (!settings.getPref<bool>(migrationKeyV4, false)) {
+      loaded = _migratedRightRail(loaded);
+    }
+    if (!settings.getPref<bool>(migrationKeyV7, false)) {
+      loaded = _migratedRemoveSubtitlesChip(loaded);
+    }
+    return loaded;
+  }
+
+  /// Persists the one-time layout refreshes. Safe to call from a post-frame
+  /// callback; never call this while a widget is building, because writing a
+  /// pref notifies [AppSettingsScope] listeners.
+  static PlayerControlsConfig ensureMigrated(AppSettingsController settings) {
+    PlayerControlsConfig loaded = load(settings);
+    if (!settings.getPref<bool>(migrationKey, false)) {
+      loaded = _migrated(loaded);
+      loaded.save(settings);
+      settings.setPrefBool(migrationKey, true);
+    }
+    if (!settings.getPref<bool>(migrationKeyV3, false)) {
+      loaded = _migratedCleanDock(loaded);
+      loaded.save(settings);
+      settings.setPrefBool(migrationKeyV3, true);
+    }
+    if (!settings.getPref<bool>(migrationKeyV4, false)) {
+      loaded = _migratedRightRail(loaded);
+      loaded.save(settings);
+      settings.setPrefBool(migrationKeyV4, true);
+    }
+    if (!settings.getPref<bool>(migrationKeyV7, false)) {
+      loaded = _migratedRemoveSubtitlesChip(loaded);
+      loaded.save(settings);
+      settings.setPrefBool(migrationKeyV7, true);
+    }
+    return loaded;
+  }
+
+  static PlayerControlsConfig _migratedRemoveSubtitlesChip(
+    PlayerControlsConfig loaded,
+  ) {
+    List<String> withoutSubtitles(List<String> ids) => <String>[
+          for (final String id in ids)
+            if (id != 'subtitles') id,
+        ];
+    return PlayerControlsConfig(
+      top: withoutSubtitles(loaded.top),
+      left: withoutSubtitles(loaded.left),
+      right: withoutSubtitles(loaded.right),
+    ).sanitised();
+  }
+
+  static PlayerControlsConfig _migratedRightRail(PlayerControlsConfig loaded) {
+    final List<String> right = <String>[
+      for (final String id in loaded.right)
+        if (id != 'rotate' && id != 'fit') id,
+    ];
+    for (final String id in <String>['rotate', 'fit']) {
+      if (!right.contains(id)) right.add(id);
+    }
+    return PlayerControlsConfig(
+      top: <String>[
+        for (final String id in loaded.top)
+          if (id != 'rotate' && id != 'fit') id,
+      ],
+      left: <String>[
+        for (final String id in loaded.left)
+          if (id != 'rotate' && id != 'fit') id,
+      ],
+      right: right,
+    ).sanitised();
+  }
+
+  static PlayerControlsConfig _migratedCleanDock(PlayerControlsConfig loaded) {
+    List<String> withoutTools(List<String> ids) => <String>[
+          for (final String id in ids)
+            if (id != 'aiUpscale' && id != 'opensub') id,
+        ];
+    return PlayerControlsConfig(
+      top: withoutTools(loaded.top),
+      left: withoutTools(loaded.left),
+      right: withoutTools(loaded.right),
+    ).sanitised();
+  }
+
+  static PlayerControlsConfig _migrated(PlayerControlsConfig loaded) {
+    final bool qualityWasTop = loaded.top.contains('quality');
+    final PlayerControlsConfig moved = qualityWasTop
+        ? loaded.moved('quality', PlayerControlSlot.left)
+        : loaded;
+    final List<String> left = List<String>.of(moved.left);
+    if (qualityWasTop) {
+      left.remove('quality');
+      final int tracks = left.indexOf('tracks');
+      left.insert(tracks >= 0 ? tracks + 1 : left.length, 'quality');
+    }
+    int insertAt = left.indexOf('quality');
+    insertAt = insertAt >= 0 ? insertAt + 1 : left.length;
+    for (final String id in <String>['aiUpscale', 'opensub']) {
+      if (moved.slotOf(id) == PlayerControlSlot.hidden) {
+        left.insert(insertAt, id);
+        insertAt += 1;
+      }
+    }
+    return PlayerControlsConfig(
+      top: moved.top,
+      left: left,
+      right: moved.right,
+    ).sanitised();
   }
 
   static PlayerControlsConfig load(AppSettingsController settings) {

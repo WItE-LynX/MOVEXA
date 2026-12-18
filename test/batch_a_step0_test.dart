@@ -50,6 +50,7 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       final AppSettingsController settings = await testSettings();
+      settings.setMangaDirection(MangaDirection.vertical);
       final CatalogueEntry manga = MockCatalogue.entryFor('ink-and-iron')!;
       await tester.pumpWidget(
         testApp(MangaReaderScreen(entry: manga), settings),

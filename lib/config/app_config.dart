@@ -4,7 +4,7 @@
 /// secret. When a value is still a placeholder, the matching feature must be
 /// disabled gracefully instead of calling the service.
 ///
-/// The uppercase names mirror the environment-variable names in the rebuild
+/// The uppercase names mirror the environment-variable names in the project
 /// brief. The lowerCamelCase names are the Dart-facing aliases.
 // ignore_for_file: constant_identifier_names
 class AppConfig {
@@ -19,11 +19,36 @@ class AppConfig {
   static const String ANILIST_CLIENT_ID = 'REPLACE_ME';
   static const String ANILIST_REDIRECT_URL = 'REPLACE_ME';
 
+  /// OpenSubtitles REST credentials. The API key is required for search.
+  /// Downloads use the anonymous per-IP allowance; a free account
+  /// username/password adds the short-lived bearer token.
+  ///
+  /// Pass them with `--dart-define-from-file=env/dev.json` as
+  /// `OPENSUBTITLES_API_KEY`, `OPENSUBTITLES_USERNAME` and
+  /// `OPENSUBTITLES_PASSWORD`. These are only defaults: values saved in the
+  /// in-player key dialog are stored on the device and override them, so a
+  /// rebuild without the define file no longer loses the configuration.
+  static const String OPENSUBTITLES_API_KEY = String.fromEnvironment(
+    'OPENSUBTITLES_API_KEY',
+    defaultValue: placeholder,
+  );
+  static const String OPENSUBTITLES_USERNAME = String.fromEnvironment(
+    'OPENSUBTITLES_USERNAME',
+    defaultValue: '',
+  );
+  static const String OPENSUBTITLES_PASSWORD = String.fromEnvironment(
+    'OPENSUBTITLES_PASSWORD',
+    defaultValue: '',
+  );
+
   static const String supabaseUrl = SUPABASE_URL;
   static const String supabaseAnonKey = SUPABASE_ANON_KEY;
   static const String discordClientId = DISCORD_CLIENT_ID;
   static const String anilistClientId = ANILIST_CLIENT_ID;
   static const String anilistRedirectUrl = ANILIST_REDIRECT_URL;
+  static const String openSubtitlesApiKey = OPENSUBTITLES_API_KEY;
+  static const String openSubtitlesUsername = OPENSUBTITLES_USERNAME;
+  static const String openSubtitlesPassword = OPENSUBTITLES_PASSWORD;
 
   /// The only placeholder value accepted by this scaffold.
   static const String placeholder = 'REPLACE_ME';
@@ -40,8 +65,17 @@ class AppConfig {
   static bool get isDiscordConfigured => !isPlaceholder(discordClientId);
 
   static bool get isAniListConfigured =>
-      !isPlaceholder(anilistClientId) &&
-      !isPlaceholder(anilistRedirectUrl);
+      !isPlaceholder(anilistClientId) && !isPlaceholder(anilistRedirectUrl);
+
+  /// Search needs only the API key. Download must additionally log in, so the
+  /// player shows the exact missing keys instead of failing silently.
+  static bool get isOpenSubtitlesConfigured =>
+      !isPlaceholder(openSubtitlesApiKey);
+
+  static bool get hasOpenSubtitlesLogin =>
+      !isPlaceholder(openSubtitlesApiKey) &&
+      openSubtitlesUsername.trim().isNotEmpty &&
+      openSubtitlesPassword.isNotEmpty;
 
   /// Single entry point used by screens and features before touching a service.
   static bool isConfigured(ServiceKind service) {

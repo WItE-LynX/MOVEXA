@@ -5,6 +5,7 @@ plugins {
     id "com.android.application"
     id "kotlin-android"
     id "dev.flutter.flutter-gradle-plugin"
+    id "com.google.gms.google-services"
 }
 
 def localProperties = new Properties()
@@ -184,7 +185,13 @@ dependencies {
     // mapper), but with runtime scope only — compileOnly exposes it so our
     // DataStore shim can use the same mapper without packaging a duplicate.
     compileOnly("com.fasterxml.jackson.module:jackson-module-kotlin:2.13.1")
+    // CloudStream's app module ships Gson for plugins; the library POM does not
+    // declare it, so plugins that link against Gson need it supplied here too.
+    implementation("com.google.code.gson:gson:2.11.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
+    // Aniyomi ext-lib v14 still exposes RxJava 1 Observables on AnimeSource;
+    // extensions call asObservable()/subscribe() and the app must link them.
+    implementation("io.reactivex:rxjava:1.3.8")
     implementation("com.squareup.okhttp3:okhttp-dnsoverhttps:5.3.2")
     implementation("com.github.Blatzar:NiceHttp:0.4.18")
     // Mihon extension APKs are compiled against these libraries but bundle
@@ -205,4 +212,6 @@ dependencies {
     // Injekt; its FullTypeReference API is reflection-based, so use the real
     // 1.16.1 library rather than a hand-written shim.
     implementation("uy.kohesive.injekt:injekt-core:1.16.1")
+    // On-device TensorFlow Lite runtime for the bundled XLSR manga upscaler.
+    implementation("org.tensorflow:tensorflow-lite:2.16.1")
 }

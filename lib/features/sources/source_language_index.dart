@@ -91,6 +91,14 @@ class SourceIndexEntry {
   }
 }
 
+/// Diagnostic mode for the chosen-language badge. Build with
+/// `--dart-define=MOVEXA_LANGUAGE_AUDIT=true` to log every poster whose chosen
+/// language has no evidence (with a reason and near-match key), and to let
+/// Search rows run one silent per-title sweep. Normal builds keep the instant,
+/// index-only Search behaviour.
+const bool kLanguageAuditEnabled =
+    bool.fromEnvironment('MOVEXA_LANGUAGE_AUDIT');
+
 /// Persistent audio evidence harvested from a source's own language lists.
 ///
 /// The MovieBox Hindi index is one writer. Reads run through truth guards:
@@ -102,17 +110,88 @@ class SourceLanguageIndex {
   final AppSettingsController settings;
 
   static const String _prefix = 'sources.langindex.v1.';
-  static const String _entryPrefix = '${_prefix}entry.';
+  static const String entryPrefix = '${_prefix}entry.';
   static const String updatedAtKey = '${_prefix}updatedAt';
   static const String attemptAtKey = '${_prefix}attemptAt';
   static const String feedVersionKey = '${_prefix}feedVersion';
+
+  /// The feed version + MovieBox source set of the last attempt. It lets a
+  /// just-changed configuration bypass the attempt cooldown exactly once, so a
+  /// failed or empty run cannot spin on every poster build.
+  static const String attemptSetKey = '${_prefix}attemptSet';
+
+  /// Installed MovieBox source ids and versions at the last successful run.
+  /// A new or updated MovieBox build forces one fresh catalogue harvest; other
+  /// extensions installing or updating do not.
+  static const String sourceSetKey = '${_prefix}sourceSet';
   static const int maxRecordsPerTitle = 12;
+
+  /// Parsed entry lists keyed by the exact stored JSON. Poster badges ask for
+  /// the same title keys on every rebuild; decoding each one again was visible
+  /// on low-end devices while scrolling. A changed pref is a new raw string
+  /// and therefore a natural cache miss.
+  static final Map<String, List<SourceIndexEntry>> _entryCache =
+      <String, List<SourceIndexEntry>>{};
 
   /// Every language the index has for this exact metadata title.
   Set<String> languagesFor(MediaTitle title, ContentType type) {
     if (type.isReading) return <String>{};
     final bool isMovie = _isMovieTitle(title);
     final Set<String> result = <String>{};
+    for (final String key in _keysFor(title)) {
+      for (final SourceIndexEntry entry in _read(key)) {
+        if (!_matches(entry, title.year, isMovie)) continue;
+        result.addAll(entry.languages);
+      }
+    }
+    return result;
+  }
+
+  /// Why [wanted] is absent for [title]. Used only by the diagnostic audit
+  /// build; normal badge reads stay on [languagesFor].
+  String auditReason(
+    MediaTitle title,
+    ContentType type, {
+    String wanted = 'hindi',
+  }) {
+    if (type.isReading) return 'reading';
+    final String needle = wanted.trim().toLowerCase();
+    final bool isMovie = _isMovieTitle(title);
+    final Set<String> otherLanguages = <String>{};
+    bool sawEntry = false;
+    bool guardKind = false;
+    bool guardYear = false;
+    bool guardSeason = false;
+    for (final String key in _keysFor(title)) {
+      for (final SourceIndexEntry entry in _read(key)) {
+        sawEntry = true;
+        final String? reject = _rejectReason(entry, title.year, isMovie);
+        if (reject == null) {
+          if (needle.isEmpty || entry.languages.contains(needle)) {
+            return 'index_hit';
+          }
+          otherLanguages.addAll(entry.languages);
+        } else if (reject == 'kind') {
+          guardKind = true;
+        } else if (reject == 'year') {
+          guardYear = true;
+        } else if (reject == 'season') {
+          guardSeason = true;
+        }
+      }
+    }
+    if (otherLanguages.isNotEmpty) {
+      return 'other_language:${(otherLanguages.toList()..sort()).join(',')}';
+    }
+    final String? near = _nearKey(_keysFor(title));
+    if (near != null) return 'alias_near_miss:$near';
+    if (guardKind) return 'kind_reject';
+    if (guardSeason) return 'season_reject';
+    if (guardYear) return 'year_reject';
+    return sawEntry ? 'index_hit_guard_unknown' : 'index_miss';
+  }
+
+  Set<String> _keysFor(MediaTitle title) {
     final Set<String> keys = <String>{};
     for (final String candidate in <String>[
       title.title,
@@ -121,13 +200,7 @@ class SourceLanguageIndex {
       final String key = normalizedTitleKey(candidate);
       if (key.isNotEmpty) keys.add(key);
     }
-    for (final String key in keys) {
-      for (final SourceIndexEntry entry in _read(key)) {
-        if (!_matches(entry, title.year, isMovie)) continue;
-        result.addAll(entry.languages);
-      }
-    }
-    return result;
+    return keys;
   }
 
   /// Records a batch from one harvest. Keys are written once and duplicate
@@ -169,7 +242,8 @@ class SourceLanguageIndex {
     bool changed = false;
     for (final MapEntry<String, List<SourceIndexEntry>> group
         in byKey.entries) {
-      final List<SourceIndexEntry> merged = _read(group.key);
+      final List<SourceIndexEntry> merged =
+          List<SourceIndexEntry>.of(_read(group.key));
       for (final SourceIndexEntry entry in group.value) {
         final int index = merged.indexWhere(
           (SourceIndexEntry existing) =>
@@ -210,8 +284,10 @@ class SourceLanguageIndex {
       final List<SourceIndexEntry> capped = merged.length <= maxRecordsPerTitle
           ? merged
           : merged.sublist(0, maxRecordsPerTitle);
-      settings.setPrefString(
-        '$_entryPrefix${group.key}',
+      // Badges listen to SourceCapabilityStore.revision below; the index
+      // writes are bookkeeping and must not rebuild every settings dependent.
+      settings.setPrefStringQuiet(
+        '$entryPrefix${group.key}',
         jsonEncode(<Map<String, Object?>>[
           for (final SourceIndexEntry entry in capped) entry.toJson(),
         ]),
@@ -221,35 +297,70 @@ class SourceLanguageIndex {
   }
 
   List<SourceIndexEntry> _read(String key) {
-    final String raw = settings.getPref<String>('$_entryPrefix$key', '');
-    if (raw.isEmpty) return <SourceIndexEntry>[];
+    final String raw = settings.getPref<String>('$entryPrefix$key', '');
+    if (raw.isEmpty) return const <SourceIndexEntry>[];
+    final List<SourceIndexEntry>? cached = _entryCache[raw];
+    if (cached != null) return cached;
+    List<SourceIndexEntry> result;
     try {
       final Object? decoded = jsonDecode(raw);
-      if (decoded is! List) return <SourceIndexEntry>[];
-      final List<SourceIndexEntry> result = <SourceIndexEntry>[];
-      for (final Object? item in decoded) {
-        final SourceIndexEntry? entry = SourceIndexEntry.fromJson(item);
-        if (entry != null) result.add(entry);
+      final List<SourceIndexEntry> parsed = <SourceIndexEntry>[];
+      if (decoded is List) {
+        for (final Object? item in decoded) {
+          final SourceIndexEntry? entry = SourceIndexEntry.fromJson(item);
+          if (entry != null) parsed.add(entry);
+        }
       }
-      return result;
+      result = List<SourceIndexEntry>.unmodifiable(parsed);
     } catch (_) {
-      return <SourceIndexEntry>[];
+      result = const <SourceIndexEntry>[];
     }
+    if (_entryCache.length >= 512) _entryCache.clear();
+    _entryCache[raw] = result;
+    return result;
   }
 
   bool _matches(SourceIndexEntry entry, int titleYear, bool isMovie) {
+    return _rejectReason(entry, titleYear, isMovie) == null;
+  }
+
+  /// Null when the row may prove the poster, otherwise the guard that rejected
+  /// it. Movies and series never cross-prove each other.
+  static String? _rejectReason(
+    SourceIndexEntry entry,
+    int titleYear,
+    bool isMovie,
+  ) {
     if (isMovie) {
       // A movie poster must never inherit a series row's seasons.
-      if (entry.seasonStart != null || entry.seasonEnd != null) return false;
-      if (entry.kind == 'series') return false;
+      if (entry.seasonStart != null || entry.seasonEnd != null) return 'season';
+      if (entry.kind == 'series') return 'kind';
     } else if (entry.kind == 'movie') {
       // A show must not borrow a same-named movie's dub.
-      return false;
+      return 'kind';
     }
     if (entry.year != null && titleYear > 0 && entry.year != titleYear) {
+      // A multi-season listing's decorated year is its latest season, not the
+      // show's first air year. Estimate the first season from the range and
+      // allow the poster only inside that span (plus one year of slack). A
+      // same-name remake more than a few years apart still stays rejected.
+      if (isMovie || !_seasonRangeCoversYear(entry, titleYear)) {
+        return 'year';
+      }
+    }
+    return null;
+  }
+
+  static bool _seasonRangeCoversYear(SourceIndexEntry entry, int titleYear) {
+    final int? start = entry.seasonStart;
+    final int? end = entry.seasonEnd;
+    final int? year = entry.year;
+    if (start == null || end == null || year == null || end <= start) {
       return false;
     }
-    return true;
+    if (titleYear > year) return false;
+    final int impliedFirst = year - (end - start);
+    return titleYear >= impliedFirst - 2;
   }
 
   static bool _isMovieTitle(MediaTitle title) {
@@ -261,6 +372,49 @@ class SourceLanguageIndex {
     return '${normalizedTitleKey(entry.name)}|${entry.year ?? ''}|'
         '${entry.seasonStart ?? ''}-${entry.seasonEnd ?? ''}|${entry.kind}';
   }
+
+  /// One stored key that is a single edit away from a queried key, or
+  /// `ambiguous` when several are. Audit-only: it never feeds a badge.
+  String? _nearKey(Set<String> queryKeys) {
+    final String storedPrefix = 'settings_prefs.$entryPrefix';
+    final List<String> stored = settings.prefKeys(storedPrefix);
+    if (stored.isEmpty) return null;
+    String? found;
+    for (final String storedKey in stored) {
+      final String candidate = storedKey.substring(storedPrefix.length);
+      if (candidate.length < 5) continue;
+      for (final String key in queryKeys) {
+        if (key.length < 5) continue;
+        if (_editDistance(key, candidate, max: 1) < 0) continue;
+        if (found != null && found != candidate) return 'ambiguous';
+        found = candidate;
+        break;
+      }
+    }
+    return found;
+  }
+
+  /// Banded Levenshtein distance, or `-1` when it exceeds [max].
+  static int _editDistance(String a, String b, {required int max}) {
+    if ((a.length - b.length).abs() > max) return -1;
+    List<int> previous = List<int>.generate(b.length + 1, (int i) => i);
+    for (int i = 1; i <= a.length; i++) {
+      final List<int> current = List<int>.filled(b.length + 1, 0);
+      current[0] = i;
+      int rowMin = i;
+      for (int j = 1; j <= b.length; j++) {
+        final int cost = a.codeUnitAt(i - 1) == b.codeUnitAt(j - 1) ? 0 : 1;
+        int value = previous[j - 1] + cost;
+        if (previous[j] + 1 < value) value = previous[j] + 1;
+        if (current[j - 1] + 1 < value) value = current[j - 1] + 1;
+        current[j] = value;
+        if (value < rowMin) rowMin = value;
+      }
+      if (rowMin > max) return -1;
+      previous = current;
+    }
+    return previous[b.length] <= max ? previous[b.length] : -1;
+  }
 }
 
 typedef SourceHomePageLoader = Future<ExtensionHomePage?> Function({
@@ -270,12 +424,15 @@ typedef SourceHomePageLoader = Future<ExtensionHomePage?> Function({
   bool silent,
 });
 
-/// One MovieBox catalogue feed that explicitly advertises Hindi audio.
+/// One MovieBox catalogue feed that explicitly advertises Hindi audio, or a
+/// generic catalogue section scanned for rows whose own name carries an audio
+/// tag.
 class MovieBoxHindiFeed {
   const MovieBoxHindiFeed({
     required this.label,
     required this.data,
     this.pages = 10,
+    this.taggedOnly = false,
   });
 
   final String label;
@@ -284,11 +441,15 @@ class MovieBoxHindiFeed {
   /// list syntax (the same one its homepage sections use).
   final String data;
   final int pages;
+
+  /// A generic section (`country=Japan`, channel 1006) is not a Hindi list.
+  /// Only rows with a real `[Hindi]`/`(Tamil Dub)` tag are evidence.
+  final bool taggedOnly;
 }
 
 /// Bump when the feed set changes so an installed app harvests the new lists
 /// immediately even when the previous successful run is less than [maxAge] old.
-const int kMovieBoxHindiFeedVersion = 2;
+const int kMovieBoxHindiFeedVersion = 3;
 
 const List<MovieBoxHindiFeed> kMovieBoxHindiFeeds = <MovieBoxHindiFeed>[
   // The provider's own "Anime (Series)" filter is channel 2, country Japan.
@@ -298,42 +459,108 @@ const List<MovieBoxHindiFeed> kMovieBoxHindiFeeds = <MovieBoxHindiFeed>[
   MovieBoxHindiFeed(
     label: 'Anime series (Japan) — Hindi dub',
     data: '2|2;classify=Hindi dub;country=Japan',
-    pages: 16,
+    pages: 12,
   ),
   // Anime movies: channel 1, country Japan.
   MovieBoxHindiFeed(
     label: 'Anime movies (Japan) — Hindi dub',
     data: '1|1;classify=Hindi dub;country=Japan',
-    pages: 10,
+    pages: 8,
   ),
   // The mixed Anime channel, restricted to Japan.
   MovieBoxHindiFeed(
     label: 'Anime channel (Japan) — Hindi dub',
     data: '1|1006;classify=Hindi dub;country=Japan',
-    pages: 22,
+    pages: 16,
   ),
   // Animation series without the country restriction catches anime that
   // MovieBox files as Chinese/other origin.
   MovieBoxHindiFeed(
     label: 'Animation series — Hindi dub',
     data: '2|2;classify=Hindi dub;genre=Animation',
-    pages: 8,
+    pages: 6,
   ),
   // The mixed Anime channel without a country restriction.
   MovieBoxHindiFeed(
     label: 'Anime channel — Hindi dub',
     data: '1|1006;classify=Hindi dub',
-    pages: 10,
+    pages: 8,
   ),
   MovieBoxHindiFeed(
     label: 'Movies — Hindi dub',
     data: '1|1;classify=Hindi dub',
-    pages: 5,
+    pages: 4,
   ),
   MovieBoxHindiFeed(
     label: 'Series — Hindi dub',
     data: '1|2;classify=Hindi dub',
+    pages: 4,
+  ),
+  // The provider's own genre-specific Hindi lists. Deep pages of the broad
+  // lists repeat, while these narrower sections surface different dubs.
+  MovieBoxHindiFeed(
+    label: 'Movies — Hindi dub (Action)',
+    data: '1|1;classify=Hindi dub;genre=Action',
     pages: 5,
+  ),
+  MovieBoxHindiFeed(
+    label: 'Movies — Hindi dub (Crime)',
+    data: '1|1;classify=Hindi dub;genre=Crime',
+    pages: 5,
+  ),
+  MovieBoxHindiFeed(
+    label: 'Movies — Hindi dub (Comedy)',
+    data: '1|1;classify=Hindi dub;genre=Comedy',
+    pages: 5,
+  ),
+  MovieBoxHindiFeed(
+    label: 'Series — Hindi dub (Crime)',
+    data: '1|2;classify=Hindi dub;genre=Crime',
+    pages: 5,
+  ),
+  MovieBoxHindiFeed(
+    label: 'Series — Hindi dub (Comedy)',
+    data: '1|2;classify=Hindi dub;genre=Comedy',
+    pages: 5,
+  ),
+  // Generic catalogue sections: these are not Hindi-only lists. The harvest
+  // records a row only when its name carries a real audio tag, which is the
+  // owner-approved tag-only evidence rule.
+  MovieBoxHindiFeed(
+    label: 'Anime series (Japan) — tag scan',
+    data: '2|2;country=Japan;genre=Animation',
+    pages: 16,
+    taggedOnly: true,
+  ),
+  MovieBoxHindiFeed(
+    label: 'Japan movies — tag scan',
+    data: '1|1;country=Japan',
+    pages: 10,
+    taggedOnly: true,
+  ),
+  MovieBoxHindiFeed(
+    label: 'Japan series — tag scan',
+    data: '1|2;country=Japan',
+    pages: 10,
+    taggedOnly: true,
+  ),
+  MovieBoxHindiFeed(
+    label: 'Anime channel — tag scan',
+    data: '1|1006',
+    pages: 16,
+    taggedOnly: true,
+  ),
+  MovieBoxHindiFeed(
+    label: 'India movies — tag scan',
+    data: '1|1;country=India',
+    pages: 8,
+    taggedOnly: true,
+  ),
+  MovieBoxHindiFeed(
+    label: 'India series — tag scan',
+    data: '1|2;country=India',
+    pages: 8,
+    taggedOnly: true,
   ),
 ];
 
@@ -382,7 +609,7 @@ class MovieBoxHindiIndex {
     required int page,
     bool silent = true,
   }) {
-    return ExtensionHost.homePage(
+    return SourceHost.homePage(
       provider: provider,
       data: data,
       page: page,
@@ -401,10 +628,22 @@ class MovieBoxHindiIndex {
       0,
     );
     final bool feedsChanged = feedVersion != kMovieBoxHindiFeedVersion;
+    final String sourceSet = _sourceSet();
+    final String storedSourceSet = library.settings.getPref<String>(
+      SourceLanguageIndex.sourceSetKey,
+      '',
+    );
+    final bool sourcesChanged = sourceSet != storedSourceSet;
+    final String attemptSet = '$kMovieBoxHindiFeedVersion|$sourceSet';
+    final String lastAttemptSet = library.settings.getPref<String>(
+      SourceLanguageIndex.attemptSetKey,
+      '',
+    );
+    final bool attemptIsCurrent = lastAttemptSet == attemptSet;
     final int attemptAt =
         library.settings.getPref<int>(SourceLanguageIndex.attemptAtKey, 0);
     if (!force &&
-        !feedsChanged &&
+        attemptIsCurrent &&
         now - attemptAt < attemptCooldown.inMilliseconds &&
         attemptAt > 0) {
       return Future<int>.value(0);
@@ -413,6 +652,7 @@ class MovieBoxHindiIndex {
         library.settings.getPref<int>(SourceLanguageIndex.updatedAtKey, 0);
     if (!force &&
         !feedsChanged &&
+        !sourcesChanged &&
         now - updatedAt < maxAge.inMilliseconds &&
         updatedAt > 0) {
       return Future<int>.value(0);
@@ -438,14 +678,22 @@ class MovieBoxHindiIndex {
   Future<int> _refresh() async {
     final List<SourceEntry> sources = _movieBoxSources();
     if (sources.isEmpty) return 0;
+    final String sourceSet = _sourceSet();
 
-    library.settings.setPrefInt(
+    library.settings.setPrefIntQuiet(
       SourceLanguageIndex.attemptAtKey,
       DateTime.now().millisecondsSinceEpoch,
     );
+    library.settings.setPrefStringQuiet(
+      SourceLanguageIndex.attemptSetKey,
+      '$kMovieBoxHindiFeedVersion|$sourceSet',
+    );
     int recorded = 0;
+    int taggedRecorded = 0;
+    int rowsSeen = 0;
     bool anyPage = false;
     final Map<String, int> perFeed = <String, int>{};
+    final Map<String, int> perFeedSeen = <String, int>{};
 
     for (final SourceEntry source in sources) {
       final String provider = library.extensionProvider(source);
@@ -458,6 +706,8 @@ class MovieBoxHindiIndex {
       }
       for (final MovieBoxHindiFeed feed in kMovieBoxHindiFeeds) {
         final int pages = maxPagesPerFeed > 0 ? maxPagesPerFeed : feed.pages;
+        final Set<String> seenRows = <String>{};
+        int stalePages = 0;
         for (int page = 1; page <= pages; page++) {
           ExtensionHomePage? home;
           try {
@@ -476,15 +726,30 @@ class MovieBoxHindiIndex {
           ];
           if (rows.isEmpty) break;
           anyPage = true;
+          rowsSeen += rows.length;
+          perFeedSeen[feed.label] =
+              (perFeedSeen[feed.label] ?? 0) + rows.length;
+          int newRows = 0;
           final List<SourceIndexEntry> entries = <SourceIndexEntry>[];
           for (final ExtensionSearchResult row in rows) {
+            final String rowKey = row.url.isNotEmpty ? row.url : row.name;
+            if (rowKey.isNotEmpty && seenRows.add(rowKey)) newRows++;
             final SourceIndexEntry? entry = _entryFor(row, feed);
             if (entry != null) entries.add(entry);
           }
           if (entries.isNotEmpty) {
             index.recordAll(entries);
             recorded += entries.length;
+            if (feed.taggedOnly) taggedRecorded += entries.length;
             perFeed[feed.label] = (perFeed[feed.label] ?? 0) + entries.length;
+          }
+          // Deep pages of MovieBox lists repeat the same rows. Four unchanged
+          // pages mean this feed has plateaued; stop instead of fetching more.
+          if (newRows == 0) {
+            stalePages++;
+            if (stalePages >= 4) break;
+          } else {
+            stalePages = 0;
           }
           if (pageDelay > Duration.zero) {
             await Future<void>.delayed(pageDelay);
@@ -494,19 +759,25 @@ class MovieBoxHindiIndex {
     }
 
     if (anyPage) {
-      library.settings.setPrefInt(
+      library.settings.setPrefIntQuiet(
         SourceLanguageIndex.updatedAtKey,
         DateTime.now().millisecondsSinceEpoch,
       );
-      library.settings.setPrefInt(
+      library.settings.setPrefIntQuiet(
         SourceLanguageIndex.feedVersionKey,
         kMovieBoxHindiFeedVersion,
       );
+      library.settings.setPrefStringQuiet(
+        SourceLanguageIndex.sourceSetKey,
+        sourceSet,
+      );
     }
+
     if (recorded > 0) {
       debugPrint(
-        'MOVEXA_HINDI_INDEX recorded=$recorded sources=${sources.length} '
-        'feeds=$perFeed',
+        'MOVEXA_HINDI_INDEX recorded=$recorded tagged=$taggedRecorded '
+        'rows=$rowsSeen sources=${sources.length} feeds=$perFeed '
+        'seen=$perFeedSeen',
       );
     }
     return recorded;
@@ -530,6 +801,30 @@ class MovieBoxHindiIndex {
     return result;
   }
 
+  int? _sourceSetRevision;
+  String? _sourceSetValue;
+
+  /// A stable fingerprint of the installed MovieBox builds. A reinstall,
+  /// update or re-enable changes it and forces one real harvest even when the
+  /// 20-hour freshness window or the feed version would otherwise skip it.
+  ///
+  /// Poster badges call [refreshIfStale] while scrolling; cache this scan
+  /// against [SourceLibrary.revision] so a grid of badges does not walk every
+  /// source and pref on each mount.
+  String _sourceSet() {
+    final int revision = SourceLibrary.revision.value;
+    final String? cached = _sourceSetValue;
+    if (cached != null && _sourceSetRevision == revision) return cached;
+    final List<String> parts = <String>[
+      for (final SourceEntry source in _movieBoxSources())
+        '${source.id}@${library.sourceVersion(source)}',
+    ]..sort();
+    final String value = parts.join(',');
+    _sourceSetRevision = revision;
+    _sourceSetValue = value;
+    return value;
+  }
+
   SourceIndexEntry? _entryFor(
     ExtensionSearchResult row,
     MovieBoxHindiFeed feed,
@@ -543,6 +838,21 @@ class MovieBoxHindiIndex {
         : type.isEmpty
             ? 'unknown'
             : 'series';
+    if (feed.taggedOnly) {
+      final Set<String> tagged = taggedAudioLanguages(name);
+      if (tagged.isEmpty) return null;
+      return SourceIndexEntry(
+        name: name,
+        languages: tagged,
+        source: 'MovieBox • ${feed.label}',
+        evidence: 'moviebox.tag',
+        observedAt: DateTime.now(),
+        year: _releaseYear(name),
+        seasonStart: seasons?.start,
+        seasonEnd: seasons?.end,
+        kind: kind,
+      );
+    }
     return SourceIndexEntry(
       name: name,
       languages: <String>{

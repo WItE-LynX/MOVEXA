@@ -7,11 +7,15 @@ import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../downloads/download_link_picker.dart';
 import '../downloads/download_service.dart';
+import '../player/playback_source.dart';
 import '../sources/extension_host.dart';
+import '../sources/source_host.dart';
 import '../sources/source_auto_resolve.dart';
 import '../sources/source_capabilities.dart';
 import '../sources/source_models.dart';
+import '../sources/source_playback.dart';
 import '../sources/source_picker_sheet.dart';
+import '../sources/stream_quality_probe.dart';
 
 /// Download options picked in the detail-page sheet.
 class DownloadChoice {
@@ -22,6 +26,7 @@ class DownloadChoice {
     required this.language,
     required this.subtitles,
     required this.episodes,
+    this.links = const <String, DownloadLinkChoice>{},
   });
 
   final String mode;
@@ -30,6 +35,11 @@ class DownloadChoice {
   final String? language;
   final bool subtitles;
   final List<ExtensionEpisode> episodes;
+
+  /// Links already chosen while the sheet probed sizes, keyed by episode data.
+  /// Downloads reuse them so the real size shown and the file fetched agree
+  /// even when a source returns mirrors in a different order per call.
+  final Map<String, DownloadLinkChoice> links;
 }
 
 /// Opens the batch/single download sheet for the matched source.
@@ -38,10 +48,14 @@ Future<void> showTitleDownloadSheet(
   required String title,
   required SourceAutoResolveController controller,
   int? initialEpisode,
+  int? initialSeason,
   ContentType contentType = ContentType.movieTv,
   String? posterUrl,
   String? titleId,
   List<String> languages = const <String>[],
+  Future<List<ExtensionLink>> Function(String provider, String data)?
+      linkLoader,
+  Future<int?> Function(DownloadLinkChoice choice)? sizeLoader,
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -56,10 +70,13 @@ Future<void> showTitleDownloadSheet(
       title: title,
       controller: controller,
       initialEpisode: initialEpisode,
+      initialSeason: initialSeason,
       contentType: contentType,
       posterUrl: posterUrl,
       titleId: titleId,
       languages: languages,
+      linkLoader: linkLoader,
+      sizeLoader: sizeLoader,
     ),
   );
 }
@@ -70,18 +87,28 @@ class _DownloadSheet extends StatefulWidget {
     required this.controller,
     required this.contentType,
     this.initialEpisode,
+    this.initialSeason,
     this.posterUrl,
     this.titleId,
     this.languages = const <String>[],
+    this.linkLoader,
+    this.sizeLoader,
   });
 
   final String title;
   final SourceAutoResolveController controller;
   final ContentType contentType;
   final int? initialEpisode;
+  final int? initialSeason;
   final String? posterUrl;
   final String? titleId;
   final List<String> languages;
+
+  /// Test seams: the default resolves links through the installed source and
+  /// probes the real stream size over HTTP.
+  final Future<List<ExtensionLink>> Function(String provider, String data)?
+      linkLoader;
+  final Future<int?> Function(DownloadLinkChoice choice)? sizeLoader;
 
   @override
   State<_DownloadSheet> createState() => _DownloadSheetState();
@@ -124,6 +151,207 @@ class _DownloadSheetState extends State<_DownloadSheet> {
         for (int index = 0; index < _episodes.length; index++)
           if (_matchesFilters(_episodes[index])) index,
       };
+
+  /// Real byte size per episode, filled in by [_probeSizes]. `containsKey`
+  /// means "already probed"; a null value means the source exposed no size.
+  final Map<String, int?> _sizes = <String, int?>{};
+  final Set<String> _sizePending = <String>{};
+
+  /// The exact link that produced each size. Starting the download from this
+  /// link keeps the sheet total and the saved file in agreement.
+  final Map<String, DownloadLinkChoice> _choices =
+      <String, DownloadLinkChoice>{};
+
+  /// Caption tracks returned alongside each episode's links during the size
+  /// probe. They are attached to the download task so the offline copy keeps
+  /// the provider's subtitles without another resolve.
+  final Map<String, List<PlaybackSubtitle>> _captions =
+      <String, List<PlaybackSubtitle>>{};
+  int _probeGeneration = 0;
+
+  String get _provider {
+    final SourceAutoMatch? match = _match;
+    if (match == null) return '';
+    final ExtensionMedia? media = match.media;
+    return (media?.apiName.isNotEmpty ?? false)
+        ? media!.apiName
+        : match.provider;
+  }
+
+  String _sizeKey(ExtensionEpisode episode) =>
+      '$_provider|${episode.data}|$_quality|${_language ?? _audio}';
+
+  String _formatBytes(int bytes) {
+    return DownloadTask.bytes(bytes)
+        .replaceFirst(RegExp(r'\.0 MB$'), ' MB')
+        .replaceFirst(RegExp(r'\.00 GB$'), ' GB');
+  }
+
+  /// Sum of the selected episodes' real sizes. While any of them is still
+  /// being probed the total stays "Calculating…" instead of showing a partial
+  /// number that looks final.
+  String get _selectionSizeLabel {
+    if (_selected.isEmpty) return '—';
+    int sum = 0;
+    int pending = 0;
+    int unknown = 0;
+    for (final int index in _selected) {
+      if (index < 0 || index >= _episodes.length) continue;
+      final String key = _sizeKey(_episodes[index]);
+      if (_sizePending.contains(key)) {
+        pending++;
+        continue;
+      }
+      if (!_sizes.containsKey(key)) {
+        unknown++;
+        continue;
+      }
+      final int? bytes = _sizes[key];
+      if (bytes == null || bytes <= 0) {
+        unknown++;
+      } else {
+        sum += bytes;
+      }
+    }
+    if (pending > 0) return 'Calculating…';
+    if (sum <= 0) return '—';
+    final String known = _formatBytes(sum);
+    return unknown > 0 ? '$known + $unknown unknown' : known;
+  }
+
+  String _episodeSizeLabel(ExtensionEpisode episode) {
+    final String key = _sizeKey(episode);
+    if (_sizePending.contains(key)) return 'Calculating…';
+    final int? bytes = _sizes[key];
+    return bytes != null && bytes > 0 ? _formatBytes(bytes) : '—';
+  }
+
+  /// Resolves every visible episode's real size in the background, four at a
+  /// time. Changing quality/audio restarts the pass and stale workers stop via
+  /// the generation guard.
+  void _probeSizes() {
+    if (!mounted) return;
+    final SourceAutoMatch? match = _match;
+    if (match == null) return;
+    final int generation = ++_probeGeneration;
+    _sizePending.clear();
+    // Selected rows resolve first so the total becomes exact quickly; the
+    // rest of the visible list follows in the same pass.
+    final List<ExtensionEpisode> queue = <ExtensionEpisode>[];
+    final Set<String> queued = <String>{};
+    for (final int index in _selected.toList()..sort()) {
+      if (index < 0 || index >= _episodes.length) continue;
+      final ExtensionEpisode episode = _episodes[index];
+      if (!_matchesFilters(episode)) continue;
+      final String key = _sizeKey(episode);
+      if (_sizes.containsKey(key) || !queued.add(key)) continue;
+      queue.add(episode);
+    }
+    for (final ExtensionEpisode episode in _visibleEpisodes) {
+      final String key = _sizeKey(episode);
+      if (_sizes.containsKey(key) || !queued.add(key)) continue;
+      queue.add(episode);
+    }
+    if (queue.isEmpty) return;
+    for (final ExtensionEpisode episode in queue) {
+      _sizePending.add(_sizeKey(episode));
+    }
+    setState(() {});
+    final String provider = _provider;
+    final String quality = _quality;
+    final String? language = _language;
+    final String audio = _language ?? _audio;
+    int next = 0;
+    Future<void> worker() async {
+      while (true) {
+        if (!mounted || generation != _probeGeneration) return;
+        final int index = next++;
+        if (index >= queue.length) return;
+        final ExtensionEpisode episode = queue[index];
+        final String key = _sizeKey(episode);
+        int? bytes;
+        DownloadLinkChoice? picked;
+        List<PlaybackSubtitle> captions = const <PlaybackSubtitle>[];
+        try {
+          final List<ExtensionLink> links;
+          if (widget.linkLoader != null) {
+            links = await widget.linkLoader!(provider, episode.data);
+          } else {
+            ExtensionLinks resolved = await SourceHost.links(
+              provider: provider,
+              data: episode.data,
+              fast: true,
+            );
+            // A first fast answer can arrive before the provider has listed
+            // its higher-quality mirrors. Wait briefly for the session to
+            // settle so the size and the chosen link match the best one the
+            // source has, not whichever mirror happened to answer first.
+            for (int poll = 0; poll < 5 && !resolved.done; poll++) {
+              await Future<void>.delayed(
+                const Duration(milliseconds: 400),
+              );
+              if (!mounted || generation != _probeGeneration) return;
+              resolved = await SourceHost.pollLinks(
+                provider: provider,
+                data: episode.data,
+              );
+            }
+            // The provider's labels can lie (MovieBox reuses one "highest"
+            // quality for every mirror). Probe the manifest so the size, the
+            // chosen link and the quality chip all describe the same stream.
+            links = await StreamQualityProbe.relabel(resolved.links);
+            captions = playbackSubtitlesFromLinks(resolved.subtitles);
+          }
+          final List<ExtensionLink> playable = <ExtensionLink>[
+            for (final ExtensionLink link in links)
+              if (link.isPlayable) link,
+          ];
+          picked = pickDownloadLink(
+            playable,
+            quality: quality,
+            audio: audio,
+          );
+          if (picked != null) {
+            final ExtensionLink link = picked.link;
+            final Map<String, String> headers = <String, String>{
+              ...link.headers,
+              if (link.referer != null && link.referer!.isNotEmpty)
+                'Referer': link.referer!,
+            };
+            bytes = widget.sizeLoader != null
+                ? await widget.sizeLoader!(picked)
+                : await DownloadService.instance.probeDownloadSize(
+                    url: link.url,
+                    provider: provider,
+                    quality:
+                        link.quality ?? (quality == 'auto' ? null : quality),
+                    language: language,
+                    headers: headers,
+                    isHls: picked.isHls,
+                    isDash: picked.isDash,
+                  );
+          }
+        } catch (_) {
+          bytes = null;
+        }
+        if (!mounted || generation != _probeGeneration) return;
+        setState(() {
+          _sizes[key] = bytes;
+          if (captions.isNotEmpty) _captions[key] = captions;
+          if (picked != null) {
+            _choices[key] = picked;
+          } else {
+            _choices.remove(key);
+          }
+          _sizePending.remove(key);
+        });
+      }
+    }
+
+    for (int index = 0; index < 4; index++) {
+      unawaited(worker());
+    }
+  }
 
   bool _matchesFilters(ExtensionEpisode episode) {
     if (_audio != 'all') {
@@ -247,6 +475,7 @@ class _DownloadSheetState extends State<_DownloadSheet> {
 
   @override
   void dispose() {
+    _probeGeneration++;
     widget.controller.removeListener(_onResolved);
     super.dispose();
   }
@@ -263,19 +492,50 @@ class _DownloadSheetState extends State<_DownloadSheet> {
     if (_seedSelection || _episodes.isEmpty) return;
     _seedSelection = true;
     final int? target = widget.initialEpisode;
-    final int index = target == null
-        ? -1
-        : _episodes.indexWhere(
-            (ExtensionEpisode episode) => episode.episode == target,
+    final int? season = widget.initialSeason;
+    int index = -1;
+    if (target != null) {
+      // Sources that expose specials first need the season too; otherwise
+      // "Episode 1" would preselect a Season 0 special. Sources without
+      // seasons fall back to the episode number alone.
+      if (season != null) {
+        index = _episodes.indexWhere(
+          (ExtensionEpisode episode) =>
+              episode.season == season && episode.episode == target,
+        );
+        if (index < 0) {
+          // Some sources only tag specials with a season (0) and leave the
+          // regular episodes season-less. Prefer one of those over the
+          // special that happens to share the episode number.
+          index = _episodes.indexWhere(
+            (ExtensionEpisode episode) =>
+                episode.season == null && episode.episode == target,
           );
+        }
+      }
+      if (index < 0) {
+        final int regular = _episodes.indexWhere(
+          (ExtensionEpisode episode) =>
+              episode.episode == target && episode.season != 0,
+        );
+        index = regular >= 0
+            ? regular
+            : _episodes.indexWhere(
+                (ExtensionEpisode episode) => episode.episode == target,
+              );
+      }
+    }
     if (index >= 0) {
       _selected.add(index);
-    } else {
+    } else if (target == null) {
       _selected.addAll(<int>{
         for (int index = 0; index < _episodes.length; index++)
           if (_matchesFilters(_episodes[index])) index,
       });
     }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _probeSizes();
+    });
   }
 
   Future<void> _changeSource() async {
@@ -348,6 +608,7 @@ class _DownloadSheetState extends State<_DownloadSheet> {
             final bool searching = state.isSearching;
             final List<ExtensionEpisode> visible = _visibleEpisodes;
             final int selectedCount = _selected.length;
+            final String sizeEstimate = _selectionSizeLabel;
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
@@ -500,9 +761,12 @@ class _DownloadSheetState extends State<_DownloadSheet> {
                                 display: _quality == 'auto'
                                     ? 'Auto · best'
                                     : _quality,
-                                onChanged: (String? value) => setState(
-                                  () => _quality = value ?? 'auto',
-                                ),
+                                onChanged: (String? value) {
+                                  setState(
+                                    () => _quality = value ?? 'auto',
+                                  );
+                                  _probeSizes();
+                                },
                               ),
                             ),
                             const SizedBox(width: AppSpacing.x2),
@@ -516,13 +780,16 @@ class _DownloadSheetState extends State<_DownloadSheet> {
                                   _ => 'All audio',
                                 },
                                 items: const <String>['all', 'sub', 'dub'],
-                                onChanged: (String? value) => setState(() {
-                                  _audio = value ?? 'all';
-                                  _selected.removeWhere(
-                                    (int index) =>
-                                        !_visibleIndices.contains(index),
-                                  );
-                                }),
+                                onChanged: (String? value) {
+                                  setState(() {
+                                    _audio = value ?? 'all';
+                                    _selected.removeWhere(
+                                      (int index) =>
+                                          !_visibleIndices.contains(index),
+                                    );
+                                  });
+                                  _probeSizes();
+                                },
                               ),
                             ),
                           ],
@@ -544,15 +811,18 @@ class _DownloadSheetState extends State<_DownloadSheet> {
                                 itemLabel: (String value) => value == 'any'
                                     ? 'Any language'
                                     : _displayLanguage(value),
-                                onChanged: (String? value) => setState(() {
-                                  _language = value == null || value == 'any'
-                                      ? null
-                                      : value;
-                                  _selected.removeWhere(
-                                    (int index) =>
-                                        !_visibleIndices.contains(index),
-                                  );
-                                }),
+                                onChanged: (String? value) {
+                                  setState(() {
+                                    _language = value == null || value == 'any'
+                                        ? null
+                                        : value;
+                                    _selected.removeWhere(
+                                      (int index) =>
+                                          !_visibleIndices.contains(index),
+                                    );
+                                  });
+                                  _probeSizes();
+                                },
                               ),
                             ),
                             const SizedBox(width: AppSpacing.x2),
@@ -575,8 +845,9 @@ class _DownloadSheetState extends State<_DownloadSheet> {
                             Expanded(
                               child: Text(
                                 _mode == 'batch'
-                                    ? '$selectedCount of ${_episodes.length} episodes'
-                                    : 'Pick one episode',
+                                    ? '$selectedCount of ${_episodes.length} '
+                                        'episodes · $sizeEstimate'
+                                    : 'Pick one episode · $sizeEstimate',
                                 style: AppText.overline,
                               ),
                             ),
@@ -611,6 +882,7 @@ class _DownloadSheetState extends State<_DownloadSheet> {
                                 ),
                                 episode: _episodes[index],
                                 selected: _selected.contains(index),
+                                sizeLabel: _episodeSizeLabel(_episodes[index]),
                                 onTap: () => _toggle(index),
                               ),
                         const SizedBox(height: AppSpacing.x4),
@@ -639,11 +911,15 @@ class _DownloadSheetState extends State<_DownloadSheet> {
                         onPressed:
                             selectedCount == 0 ? null : () => _start(context),
                         icon: const Icon(Icons.download_rounded),
-                        label: Text(
-                          selectedCount == 0
-                              ? 'Select episodes'
-                              : 'Download $selectedCount '
-                                  'episode${selectedCount == 1 ? '' : 's'}',
+                        label: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            selectedCount == 0
+                                ? 'Select episodes'
+                                : 'Download $selectedCount '
+                                    'episode${selectedCount == 1 ? '' : 's'} '
+                                    '· $sizeEstimate',
+                          ),
                         ),
                         style: FilledButton.styleFrom(
                           shape: RoundedRectangleBorder(
@@ -670,6 +946,14 @@ class _DownloadSheetState extends State<_DownloadSheet> {
       for (final int index in _selected.toList()..sort())
         if (index >= 0 && index < _episodes.length) _episodes[index],
     ];
+    final Map<String, DownloadLinkChoice> links =
+        <String, DownloadLinkChoice>{};
+    for (final int index in _selected.toList()..sort()) {
+      if (index < 0 || index >= _episodes.length) continue;
+      final ExtensionEpisode episode = _episodes[index];
+      final DownloadLinkChoice? picked = _choices[_sizeKey(episode)];
+      if (picked != null) links[episode.data] = picked;
+    }
     final DownloadChoice choice = DownloadChoice(
       mode: _mode,
       quality: _quality,
@@ -677,6 +961,7 @@ class _DownloadSheetState extends State<_DownloadSheet> {
       language: _language,
       subtitles: _subtitles,
       episodes: chosen,
+      links: links,
     );
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
     Navigator.of(context).pop();
@@ -699,23 +984,35 @@ class _DownloadSheetState extends State<_DownloadSheet> {
     DownloadService.instance.beginBackgroundHold();
     try {
       for (final ExtensionEpisode episode in choice.episodes) {
-        final ExtensionLinks links = await ExtensionHost.links(
-          provider: provider,
-          data: episode.data,
-          fast: true,
-        );
-        final List<ExtensionLink> playable = <ExtensionLink>[
-          for (final ExtensionLink link in links.links)
-            if (link.isPlayable) link,
-        ];
-        if (playable.isEmpty) continue;
-        final DownloadLinkChoice? picked = pickDownloadLink(
-          playable,
-          quality: choice.quality,
-          audio: choice.language ?? choice.audio,
-        );
+        final String sizeKey = _sizeKey(episode);
+        DownloadLinkChoice? picked = choice.links[episode.data];
+        List<PlaybackSubtitle> captions =
+            _captions[sizeKey] ?? const <PlaybackSubtitle>[];
+        if (picked == null) {
+          final ExtensionLinks links = await SourceHost.links(
+            provider: provider,
+            data: episode.data,
+            fast: true,
+          );
+          captions = playbackSubtitlesFromLinks(links.subtitles);
+          final List<ExtensionLink> honest =
+              await StreamQualityProbe.relabel(links.links);
+          final List<ExtensionLink> playable = <ExtensionLink>[
+            for (final ExtensionLink link in honest)
+              if (link.isPlayable) link,
+          ];
+          if (playable.isEmpty) continue;
+          picked = pickDownloadLink(
+            playable,
+            quality: choice.quality,
+            audio: choice.language ?? choice.audio,
+          );
+        }
         if (picked == null) continue;
         final ExtensionLink link = picked.link;
+        final int episodeIndex = _episodes.indexOf(episode);
+        final int? episodeNumber = episode.episode ??
+            (episodeIndex >= 0 ? episodeIndex + 1 : null);
         await DownloadService.instance.start(
           url: link.url,
           name: '${widget.title} · ${episode.name}',
@@ -731,6 +1028,8 @@ class _DownloadSheetState extends State<_DownloadSheet> {
           episodePosterUrl: episode.posterUrl,
           language: choice.language ??
               ((episode.dub ?? '').trim().isEmpty ? null : episode.dub!.trim()),
+          subtitles: choice.subtitles ? captions : const <PlaybackSubtitle>[],
+          episodeNumber: episodeNumber,
           headers: <String, String>{
             ...link.headers,
             if (link.referer != null && link.referer!.isNotEmpty)
@@ -971,11 +1270,13 @@ class _EpisodeChoice extends StatelessWidget {
     required this.episode,
     required this.selected,
     required this.onTap,
+    this.sizeLabel,
   });
 
   final ExtensionEpisode episode;
   final bool selected;
   final VoidCallback onTap;
+  final String? sizeLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -984,6 +1285,7 @@ class _EpisodeChoice extends StatelessWidget {
       if ((episode.dub ?? '').trim().isNotEmpty) episode.dub!.trim(),
       if (episode.season != null) 'Season ${episode.season}',
       if (episode.episode != null) 'Episode ${episode.episode}',
+      if (sizeLabel != null) sizeLabel!,
       if ((episode.description ?? '').trim().isNotEmpty)
         episode.description!.trim(),
     ].join(' · ');

@@ -55,8 +55,7 @@ class ProvidersHubScreen extends StatelessWidget {
                   EcosystemGroup.mangaNovel => 'Manga & Novel',
                 },
               ),
-              for (final SourceEcosystem ecosystem
-                  in _groupEcosystems(group))
+              for (final SourceEcosystem ecosystem in _groupEcosystems(group))
                 _EcosystemCard(
                   ecosystem: ecosystem,
                   library: library,
@@ -212,9 +211,8 @@ class _EcosystemCard extends StatelessWidget {
     final int sources = ecosystem.addonStyle
         ? library.customRepoCount(ecosystem.id)
         : library.installedSourceCount(ecosystem);
-    final int repos = ecosystem.addonStyle
-        ? sources
-        : library.installedRepoCount(ecosystem);
+    final int repos =
+        ecosystem.addonStyle ? sources : library.installedRepoCount(ecosystem);
     final int updates = library.updateCount(ecosystem);
     final bool active = ecosystem.active && sources > 0;
 

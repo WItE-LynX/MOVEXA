@@ -89,6 +89,15 @@ The expected release certificate SHA-256 is:
 03:A6:9D:3B:C5:CF:C7:8E:CC:5B:97:3D:51:ED:EA:A7:5A:85:B7:28:17:D0:3E:FD:E2:5A:09:86:83:62:12:E5
 ```
 
+## Verified on 14 Dec 2026
+
+The release APK built successfully, `tools\verify_signing.ps1` printed `PASS`
+against the fingerprint above, the old debug-signed app was uninstalled with
+owner approval, and the release APK installed and launched on `RZ8N824RNGF`
+as `versionCode 2001`, `versionName 0.1.0`. The signing fix is commit
+`0170241` on `master` and has not been pushed. Any later release must repeat
+the verification step; a successful build alone does not prove the signer.
+
 ## Verify an APK manually
 
 ```powershell

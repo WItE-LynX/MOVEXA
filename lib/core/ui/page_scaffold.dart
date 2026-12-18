@@ -123,21 +123,21 @@ class AppPageScaffold extends StatelessWidget {
         toolbarHeight: subtitle == null ? AppSizes.appBarHeight : 72,
         title: titleWidget ??
             Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
-            if (subtitle != null)
-              Text(
-                subtitle!,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppText.caption.copyWith(
-                  color: palette.textTertiary,
-                ),
-              ),
-          ],
-        ),
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                if (subtitle != null)
+                  Text(
+                    subtitle!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.caption.copyWith(
+                      color: palette.textTertiary,
+                    ),
+                  ),
+              ],
+            ),
         actions: actions,
         bottom: bottomBar,
       ),
@@ -170,7 +170,8 @@ class _PageEntrance extends StatelessWidget {
     if (reduceMotion || scale == 0) return child;
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(begin: 0, end: 1),
-      duration: Duration(milliseconds: (AppDurations.normal.inMilliseconds * scale).round()),
+      duration: Duration(
+          milliseconds: (AppDurations.normal.inMilliseconds * scale).round()),
       curve: AppCurves.standard,
       child: child,
       builder: (BuildContext context, double value, Widget? child) {

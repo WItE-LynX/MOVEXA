@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -38,6 +39,7 @@ import '../reader/manga_reader_screen.dart';
 import '../reader/novel_reader_screen.dart';
 import '../player/local_video_player_screen.dart';
 import '../player/playback_source.dart';
+import '../player/player_episode.dart';
 import '../player/player_settings.dart';
 import '../sources/extension_host.dart';
 import '../sources/providers_hub_screen.dart';
@@ -50,9 +52,11 @@ import '../sources/source_models.dart';
 import '../sources/source_picker_sheet.dart';
 import '../sources/source_playback.dart';
 import '../sources/source_widgets.dart';
+import '../sources/stream_quality_probe.dart';
 import '../sources/wrong_title_sheet.dart';
 import 'download_sheet.dart';
 import 'person_screen.dart';
+import 'season_mapping.dart';
 import 'title_hero_trailer.dart';
 import 'trailer_screen.dart';
 
@@ -71,6 +75,7 @@ class TitleDetailScreen extends StatefulWidget {
     this.likeService,
     this.initialTab = 0,
     this.seasonLoader,
+    this.franchiseLoader,
     this.autoResolver,
   });
 
@@ -99,6 +104,11 @@ class TitleDetailScreen extends StatefulWidget {
   final Future<TmdbSeasonDetails?> Function(String id, int seasonNumber)?
       seasonLoader;
 
+  /// Test seam for the season-name pills above the Language & Season row.
+  /// Production resolves related AniList entries through [MetadataService] so
+  /// sequels of sequels (Naruto → Shippuden → Boruto) can be listed together.
+  final Future<TitleMetadataBundle?> Function(String id)? franchiseLoader;
+
   /// Test seam for Auto Resolve. Production builds the resolver from saved
   /// Source Priority and the installed CloudStream extensions.
   final SourceAutoResolver? autoResolver;
@@ -123,11 +133,12 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
   bool _sourceOpening = false;
   bool _playWhenResolved = false;
   int _pendingUnit = 1;
+  int? _pendingSeason;
   CatalogueEntry? _pendingEntry;
   bool _synopsisExpanded = false;
   bool _notifyOn = false;
 
-  /// Zangetsu-style title art. TMDB's logo is the colourful name that belongs
+  /// Title art. TMDB's logo is the colourful name that belongs
   /// to the artwork; the gradient text title is the offline fallback.
   String? _titleLogo;
 
@@ -294,7 +305,7 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
     await controller.selectSource(picked.sourceId);
   }
 
-  /// Zangetsu-style correction: search one source for the real title, then
+  /// Title correction: search one source for the real title, then
   /// keep the result the viewer picks as this title's pinned match.
   Future<void> _openWrongTitle() async {
     final SourceAutoResolveController? controller = _autoResolve;
@@ -323,7 +334,7 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
     _snack('Pinned “${corrected.result.name}” from ${corrected.source.name}.');
   }
 
-  /// Zangetsu's resolver overflow menu: Cloudflare, sign-in and settings for
+  /// Resolver overflow menu: Cloudflare, sign-in and settings for
   /// the source that is currently matched or pinned to this title.
   Future<void> _openSourceMenu(SourceMenuAction action) async {
     final SourceAutoResolveController? controller = _autoResolve;
@@ -417,10 +428,14 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
   /// Resolves the requested episode, then opens it once a source matches.
   /// There is deliberately no local-file fallback here: Play on a catalogue
   /// title must never open the device picker.
-  void _requestPlay(int unit, CatalogueEntry target) {
+  ///
+  /// [season] is the TMDB season or the AniList franchise season the page is
+  /// showing. Provider packs can hold several seasons, so the unit alone is
+  /// ambiguous once a match spans more than one season.
+  void _requestPlay(int unit, CatalogueEntry target, {int? season}) {
     final SourceAutoResolveController? ready = _autoResolve;
     if (ready != null && ready.state.hasMatch) {
-      unawaited(_playMatchedSource(unit, target));
+      unawaited(_playMatchedSource(unit, target, season: season));
       return;
     }
     final SourceAutoResolveController? controller = _resolverForPlay();
@@ -429,6 +444,7 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
       return;
     }
     _pendingUnit = unit;
+    _pendingSeason = season;
     _pendingEntry = target;
     _playWhenResolved = true;
     _autoResolveDelay?.cancel();
@@ -443,8 +459,12 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
 
   /// The episode list only has the resolve callback; returning true keeps its
   /// rows from falling back to a local file.
-  Future<bool> _requestPlayFromList(int unit, CatalogueEntry target) async {
-    _requestPlay(unit, target);
+  Future<bool> _requestPlayFromList(
+    int unit,
+    CatalogueEntry target, {
+    int? season,
+  }) async {
+    _requestPlay(unit, target, season: season);
     return true;
   }
 
@@ -504,9 +524,12 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
     if (state.hasMatch) {
       _playWhenResolved = false;
       final int unit = _pendingUnit;
+      final int? season = _pendingSeason;
       final CatalogueEntry target = _pendingEntry ?? entry;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) unawaited(_playMatchedSource(unit, target));
+        if (mounted) {
+          unawaited(_playMatchedSource(unit, target, season: season));
+        }
       });
     } else if (state.status == SourceAutoResolveStatus.failed) {
       _playWhenResolved = false;
@@ -546,9 +569,11 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
           if (media.title.romaji != null) media.title.romaji!,
           if (media.title.english != null) media.title.english!,
           if (media.title.native != null) media.title.native!,
-          ...media.synonyms,
           entry.title.title,
         ],
+        // AniList synonyms are search hints only; a synonym may name a
+        // different work and must not prove this title's audio.
+        searchAliases: media.synonyms,
         year: media.seasonYear ?? media.startDate?.year ?? fallbackYear,
       );
     }
@@ -561,87 +586,53 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
 
   /// Opens the matching source for [unit]. Returns false only when no match is
   /// available yet; callers must not substitute a local file.
-  Future<bool> _playMatchedSource(int unit, CatalogueEntry target) async {
-    final SourceAutoMatch? match = _autoResolve?.state.match;
-    final ExtensionMedia? media = match?.media;
-    if (match == null || media == null) return false;
+  Future<bool> _playMatchedSource(
+    int unit,
+    CatalogueEntry target, {
+    int? season,
+  }) async {
     if (_sourceOpening) return true;
-    final ExtensionEpisode? episode = _episodeFor(media, unit);
-    if (episode == null) {
-      _snack('${match.result.name} has no episode $unit.');
-      return true;
-    }
     setState(() => _sourceOpening = true);
     try {
-      final String provider =
-          await (_autoResolve?.resolver.ensureReady(match.source) ??
-              Future<String>.value(match.provider));
+      final PlayerEpisodePlayback? playback =
+          await _loadEpisodePlayback(unit, target, season: season);
       if (!mounted) return true;
-      if (provider.isEmpty) {
-        _snack(
-          '${match.source.name} is installed but its extension is not ready. '
-          'Open Sources and tap the source once to finish installing it.',
-        );
+      if (playback == null) {
+        _snack('Could not resolve a playable link for this episode.');
         return true;
       }
-      final ExtensionLinks links = await ExtensionHost.links(
-        provider: provider,
-        data: episode.data,
-      );
-      if (!mounted) return true;
-      SourceLibrary(AppSettingsScope.of(context)).capabilities.recordLinks(
-            match.source,
-            links.links,
-            links.subtitles,
-            titleId: widget.entry.title.id,
-          );
-      final List<ExtensionLink> playable = <ExtensionLink>[
-        for (final ExtensionLink link in links.links)
-          if (link.isPlayable) link,
-      ];
-      if (playable.isEmpty) {
-        _snack('No playable link for ${episode.name}.');
-        return true;
-      }
-      final List<PlaybackSource> sources = playbackSourcesFromLinks(playable);
-      final AppSettingsController settings = AppSettingsScope.of(context);
-      final String quality = PlayerSettings.defaultQuality(settings);
-      // The audio pill stores the viewer's explicit choice for this title.
-      // `Original` is a real choice, so it must not fall back to the app-wide
-      // default dub preference on the next episode.
-      final String pinnedLanguage =
-          settings.getPref<String>('detail.audio.${entry.title.id}', '').trim();
-      final String audio = pinnedLanguage.isNotEmpty
-          ? pinnedLanguage
-          : PlayerSettings.defaultAudio(settings);
-      final String? audioFilter =
-          audio.isEmpty || audio == 'Auto' || audio == 'Original'
-              ? null
-              : audio;
-      final int initial = PlaybackSource.bestMatchIndex(
-        sources,
-        quality: quality == 'Auto' ? null : quality,
-        audio: audioFilter,
-      );
-      final String title = media.episodes.length == 1
-          ? media.name
-          : '${episode.name} · ${media.name}';
+      final ExtensionMedia? media = _autoResolve?.state.match?.media;
+      final List<PlayerEpisode> episodes = media == null
+          ? const <PlayerEpisode>[]
+          : _playerEpisodes(media, target, season: season);
+      final int current = media == null
+          ? unit
+          : (_playerEpisodeNumber(media, unit, season: season) ?? unit);
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
+          settings: const RouteSettings(name: 's31Player'),
           builder: (_) => LocalVideoPlayerScreen(
             entry: target,
-            title: title,
-            sources: sources,
-            initialSourceIndex: initial < 0 ? 0 : initial,
-            subtitles: playbackSubtitlesFromLinks(links.subtitles),
+            title: playback.title,
+            sources: playback.sources,
+            initialSourceIndex: playback.initialSourceIndex,
+            subtitles: playback.subtitles,
+            episodes: episodes,
+            currentEpisode: current,
+            onLoadEpisode: (int nextUnit) => _loadEpisodePlayback(
+              nextUnit,
+              target,
+              season: season,
+            ),
           ),
         ),
       );
       return true;
     } catch (error) {
       if (mounted) {
+        final SourceAutoMatch? match = _autoResolve?.state.match;
         _snack(
-          'Could not open ${match.source.name}: '
+          'Could not open ${match?.source.name ?? 'the source'}: '
           '${error.toString().replaceFirst('Exception: ', '')}',
         );
       }
@@ -651,14 +642,147 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
     }
   }
 
-  ExtensionEpisode? _episodeFor(ExtensionMedia media, int unit) {
-    for (final ExtensionEpisode episode in media.episodes) {
+  /// Resolves one episode into the player's source model. The player calls this
+  /// again from its episode panel, so the whole link ladder and subtitle list
+  /// arrive in one result and playback swaps in place.
+  Future<PlayerEpisodePlayback?> _loadEpisodePlayback(
+    int unit,
+    CatalogueEntry target, {
+    int? season,
+  }) async {
+    final SourceAutoMatch? match = _autoResolve?.state.match;
+    final ExtensionMedia? media = match?.media;
+    if (match == null || media == null) return null;
+    if (kDebugMode || kProfileMode) {
+      debugPrint(
+        'MOVEXA_SEASON unit=$unit season=${season ?? '-'} '
+        'match=${media.name} '
+        'episodes=${media.episodes.map(
+          (ExtensionEpisode episode) =>
+              '${episode.season ?? '-'}:${episode.episode ?? '-'}',
+        ).join(',')}',
+      );
+    }
+    if (season != null &&
+        media.episodes.isNotEmpty &&
+        (seasonEpisodes(media, season)?.isEmpty ?? false)) {
+      throw StateError('this source pack has no Season $season episodes.');
+    }
+    final ExtensionEpisode? episode = _episodeFor(media, unit, season: season);
+    if (episode == null) return null;
+    final String provider =
+        await (_autoResolve?.resolver.ensureReady(match.source) ??
+            Future<String>.value(match.provider));
+    if (provider.isEmpty) return null;
+    final ExtensionLinks links = await SourceHost.links(
+      provider: provider,
+      data: episode.data,
+    );
+    if (!mounted) return null;
+    final List<ExtensionLink> honest =
+        await StreamQualityProbe.relabel(links.links);
+    if (!mounted) return null;
+    if (kDebugMode || kProfileMode) {
+      // Signed stream URLs must never reach a release log.
+      for (final ExtensionLink link in honest) {
+        debugPrint(
+          'MOVEXA_LINK q=${link.quality ?? '?'} dash=${link.isDash} '
+          'hls=${link.isM3u8} url=${link.url}',
+        );
+      }
+    }
+    SourceLibrary(AppSettingsScope.of(context)).capabilities.recordLinks(
+          match.source,
+          honest,
+          links.subtitles,
+          titleId: target.title.id,
+        );
+    final List<ExtensionLink> playable = <ExtensionLink>[
+      for (final ExtensionLink link in honest)
+        if (link.isPlayable) link,
+    ];
+    if (playable.isEmpty) return null;
+    final List<PlaybackSource> sources = playbackSourcesFromLinks(playable);
+    final AppSettingsController settings = AppSettingsScope.of(context);
+    final String quality = PlayerSettings.defaultQuality(settings);
+    // The audio pill stores the viewer's explicit choice for this title.
+    // `Original` is a real choice, so it must not fall back to the app-wide
+    // default dub preference on the next episode.
+    final String pinnedLanguage =
+        settings.getPref<String>('detail.audio.${target.title.id}', '').trim();
+    final String audio = pinnedLanguage.isNotEmpty
+        ? pinnedLanguage
+        : PlayerSettings.defaultAudio(settings);
+    final String? audioFilter =
+        audio.isEmpty || audio == 'Auto' || audio == 'Original' ? null : audio;
+    final int initial = PlaybackSource.bestMatchIndex(
+      sources,
+      quality: quality == 'Auto' ? null : quality,
+      audio: audioFilter,
+    );
+    final String seasonPrefix = season == null ? '' : 'S$season · ';
+    final String title = season == null && media.episodes.length == 1
+        ? media.name
+        : '$seasonPrefix${episode.name} · ${media.name}';
+    return PlayerEpisodePlayback(
+      title: title,
+      sources: sources,
+      subtitles: playbackSubtitlesFromLinks(links.subtitles),
+      initialSourceIndex: initial < 0 ? 0 : initial,
+    );
+  }
+
+  List<PlayerEpisode> _playerEpisodes(
+    ExtensionMedia media,
+    CatalogueEntry target, {
+    int? season,
+  }) {
+    final List<ExtensionEpisode> episodes =
+        seasonEpisodes(media, season) ?? media.episodes;
+    return <PlayerEpisode>[
+      for (int index = 0; index < episodes.length; index++)
+        PlayerEpisode(
+          number: episodes[index].episode ?? index + 1,
+          name: episodes[index].name,
+          description: episodes[index].description,
+          posterUrl: episodes[index].posterUrl ??
+              media.posterUrl ??
+              target.title.posterUrl,
+        ),
+    ];
+  }
+
+  int? _playerEpisodeNumber(ExtensionMedia media, int unit, {int? season}) {
+    final ExtensionEpisode? episode =
+        _episodeFor(media, unit, season: season);
+    if (episode == null) return null;
+    final List<ExtensionEpisode> episodes =
+        seasonEpisodes(media, season) ?? media.episodes;
+    final int index = episodes.indexOf(episode);
+    return episode.episode ?? (index >= 0 ? index + 1 : unit);
+  }
+
+  ExtensionEpisode? _episodeFor(
+    ExtensionMedia media,
+    int unit, {
+    int? season,
+  }) {
+    final List<ExtensionEpisode> episodes =
+        seasonEpisodes(media, season) ?? media.episodes;
+    if (season == null) {
+      // A Season 0 special can share Episode 1 with the regular premiere.
+      // Prefer the regular episode when the pack does not name a season.
+      for (final ExtensionEpisode episode in episodes) {
+        if (episode.episode == unit && episode.season != 0) return episode;
+      }
+    }
+    for (final ExtensionEpisode episode in episodes) {
       if (episode.episode == unit) return episode;
     }
-    if (unit >= 1 && unit <= media.episodes.length) {
-      return media.episodes[unit - 1];
+    if (unit >= 1 && unit <= episodes.length) {
+      return episodes[unit - 1];
     }
-    return media.episodes.length == 1 ? media.episodes.first : null;
+    return episodes.length == 1 ? episodes.first : null;
   }
 
   int _resumeUnit(ProgressEntry? progress) {
@@ -704,10 +828,10 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
 
   List<String> get _tabs => <String>[
         isReading ? 'Chapters' : (isMovie ? 'Movie' : 'Episodes'),
+        'Comments',
         'Cast',
         'Relations',
         'Details',
-        'Comments',
       ];
 
   bool get isMovie {
@@ -739,6 +863,7 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
     if (type == ContentType.novel) {
       Navigator.of(context).push(
         MaterialPageRoute<void>(
+          settings: const RouteSettings(name: 's35NovelReader'),
           builder: (_) => NovelReaderScreen(
             entry: entry,
             chapter: resume?.chapter ?? 1,
@@ -747,7 +872,19 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
       );
       return;
     }
-    _requestPlay(_resumeUnit(resume), entry);
+    _requestPlay(_resumeUnit(resume), entry, season: _anilistSeason);
+  }
+
+  /// The franchise season this AniList page shows, when its title or relations
+  /// spell one. TMDB series pass the season chip's number from the episode tab
+  /// instead, so this only matters for the hero Play button.
+  int? get _anilistSeason {
+    final AniListMedia? media = _bundle?.media;
+    if (media == null || _bundle?.tmdb != null) return null;
+    return anilistSeasonNumber(
+      title: media.title,
+      relations: _bundle?.relations ?? const <AniListRelation>[],
+    );
   }
 
   /// Read is a reading action, so it may wait for the on-open sweep instead of
@@ -779,6 +916,7 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
   void _openMangaReader(SourceAutoMatch? match, ProgressEntry? resume) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
+        settings: const RouteSettings(name: 's34MangaReader'),
         builder: (_) => MangaReaderScreen(
           entry: entry,
           chapter: resume?.chapter ?? 1,
@@ -791,7 +929,7 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
 
   void _openDownload() => _downloadUnit();
 
-  void _downloadUnit([int? unit]) {
+  void _downloadUnit([int? unit, int? season]) {
     if (isReading) {
       Navigator.of(context).push(
         MaterialPageRoute<void>(
@@ -810,6 +948,7 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
         title: entry.title.title,
         controller: _autoResolve!,
         initialEpisode: unit,
+        initialSeason: season,
         contentType: entry.contentType,
         posterUrl: entry.title.posterUrl,
         titleId: entry.title.id,
@@ -1183,6 +1322,7 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
                       );
                     },
                     seasonLoader: widget.seasonLoader,
+                    franchiseLoader: widget.franchiseLoader,
                     onPlayMatched: _requestPlayFromList,
                     onDownloadUnit: _downloadUnit,
                     readerMatch: _autoResolve?.state.match,
@@ -1531,6 +1671,14 @@ class _TabBar extends StatelessWidget {
   }
 }
 
+/// Opens one episode of the detail page's title. [season] disambiguates
+/// provider packs that hold several seasons under one entry.
+typedef DetailPlayUnit = Future<bool> Function(
+  int unit,
+  CatalogueEntry entry, {
+  int? season,
+});
+
 class _TabBody extends StatelessWidget {
   const _TabBody({
     required this.tab,
@@ -1540,6 +1688,7 @@ class _TabBody extends StatelessWidget {
     required this.onPerson,
     required this.onRelated,
     this.seasonLoader,
+    this.franchiseLoader,
     this.onPlayMatched,
     this.onDownloadUnit,
     this.readerMatch,
@@ -1553,10 +1702,11 @@ class _TabBody extends StatelessWidget {
   final ValueChanged<CatalogueEntry> onRelated;
   final Future<TmdbSeasonDetails?> Function(String id, int seasonNumber)?
       seasonLoader;
+  final Future<TitleMetadataBundle?> Function(String id)? franchiseLoader;
 
   /// Returns true when Auto Resolve opened the title from an installed source.
-  final Future<bool> Function(int unit, CatalogueEntry entry)? onPlayMatched;
-  final ValueChanged<int>? onDownloadUnit;
+  final DetailPlayUnit? onPlayMatched;
+  final void Function(int unit, int? season)? onDownloadUnit;
   final SourceAutoMatch? readerMatch;
 
   @override
@@ -1569,22 +1719,23 @@ class _TabBody extends StatelessWidget {
           progress: progress,
           onRelated: onRelated,
           seasonLoader: seasonLoader,
+          franchiseLoader: franchiseLoader,
           onPlayMatched: onPlayMatched,
           onDownloadUnit: onDownloadUnit,
           readerMatch: readerMatch,
         );
       case 1:
-        return _Cast(bundle: bundle, onPerson: onPerson);
+        return CommentsSection(titleId: entry.id);
       case 2:
+        return _Cast(bundle: bundle, onPerson: onPerson);
+      case 3:
         return _Relations(
           entry: entry,
           bundle: bundle,
           onRelated: onRelated,
         );
-      case 3:
-        return _Details(entry: entry, bundle: bundle);
       default:
-        return CommentsSection(titleId: entry.id);
+        return _Details(entry: entry, bundle: bundle);
     }
   }
 }
@@ -1713,7 +1864,7 @@ String _displayLanguageName(String value) {
   return (items: items, value: value);
 }
 
-/// Zangetsu-style compact dropdown used for the Audio and Seasons pickers
+/// Compact dropdown used for the Audio and Seasons pickers
 /// above the episode list. The label sits above a rounded surface pill so
 /// both controls line up on one row.
 class _MenuPill<T> extends StatelessWidget {
@@ -1784,6 +1935,7 @@ class _Episodes extends StatefulWidget {
     required this.progress,
     required this.onRelated,
     this.seasonLoader,
+    this.franchiseLoader,
     this.onPlayMatched,
     this.onDownloadUnit,
     this.readerMatch,
@@ -1795,8 +1947,9 @@ class _Episodes extends StatefulWidget {
   final ValueChanged<CatalogueEntry> onRelated;
   final Future<TmdbSeasonDetails?> Function(String id, int seasonNumber)?
       seasonLoader;
-  final Future<bool> Function(int unit, CatalogueEntry entry)? onPlayMatched;
-  final ValueChanged<int>? onDownloadUnit;
+  final Future<TitleMetadataBundle?> Function(String id)? franchiseLoader;
+  final DetailPlayUnit? onPlayMatched;
+  final void Function(int unit, int? season)? onDownloadUnit;
   final SourceAutoMatch? readerMatch;
 
   @override
@@ -1816,11 +1969,18 @@ class _EpisodesState extends State<_Episodes> {
   bool _tmdbSeasonLoading = false;
   bool _tmdbSeasonFailed = false;
 
+  int _franchiseGeneration = 0;
+  int _franchiseLoads = 0;
+  String _franchiseKey = '';
+  final Map<int, List<AniListRelation>> _franchiseKnown =
+      <int, List<AniListRelation>>{};
+
   @override
   void initState() {
     super.initState();
     DownloadService.instance.addListener(_onDownloadsChanged);
     unawaited(DownloadService.instance.load());
+    _syncFranchiseDiscovery();
     final TmdbTitleDetails? tmdb = widget.bundle?.tmdb;
     if (tmdb == null || tmdb.isMovie || tmdb.seasons.isEmpty) return;
     final List<TmdbSeasonSummary> seasons = tmdb.seasons
@@ -1841,6 +2001,10 @@ class _EpisodesState extends State<_Episodes> {
     if (widget.entry.id != oldWidget.entry.id) {
       _language = null;
       _sessionId = 'current';
+    }
+    if (widget.entry.id != oldWidget.entry.id ||
+        !identical(widget.bundle, oldWidget.bundle)) {
+      _syncFranchiseDiscovery();
     }
     // CR-75: when the page was opened from a sparse list entry, the details
     // bundle arrives after this tab was built. Start the first season then,
@@ -1905,10 +2069,90 @@ class _EpisodesState extends State<_Episodes> {
     return null;
   }
 
+  /// Season the currently listed episodes belong to. TMDB follows the season
+  /// chip; AniList derives the franchise season from the title and relations.
+  /// Providers pack several seasons into one source entry, so playback must
+  /// carry this number to pick the matching episode instead of the first
+  /// episode that happens to share the number in season 1.
+  int? get _playSeason {
+    final TmdbTitleDetails? tmdb = widget.bundle?.tmdb;
+    if (tmdb != null) return tmdb.isMovie ? null : _tmdbSeasonNumber;
+    final AniListMedia? media = widget.bundle?.media;
+    if (media == null) return null;
+    return anilistSeasonNumber(
+      title: media.title,
+      relations: widget.bundle?.relations ?? const <AniListRelation>[],
+    );
+  }
+
   @override
   void dispose() {
+    _franchiseGeneration++;
     DownloadService.instance.removeListener(_onDownloadsChanged);
     super.dispose();
+  }
+
+  /// Builds the season-name pill chain for AniList titles. Direct series
+  /// prequels/sequels come from the current bundle; when online, the related
+  /// entries' own relations are loaded (at most four, cached by the metadata
+  /// service) so a sequel's sequel such as Boruto joins Naruto and Shippuden.
+  void _syncFranchiseDiscovery() {
+    final AniListMedia? current = widget.bundle?.media;
+    if (current == null || widget.bundle?.tmdb != null) {
+      if (_franchiseKey.isNotEmpty || _franchiseKnown.isNotEmpty) {
+        _franchiseGeneration++;
+        _franchiseKey = '';
+        _franchiseKnown.clear();
+        _franchiseLoads = 0;
+      }
+      return;
+    }
+    final String key = '${widget.entry.id}|${current.id}|'
+        '${widget.bundle?.relations.length ?? 0}';
+    if (key == _franchiseKey) return;
+    _franchiseGeneration++;
+    _franchiseKey = key;
+    _franchiseKnown.clear();
+    _franchiseLoads = 0;
+    final bool canLoad = widget.franchiseLoader != null ||
+        MetadataService.instance.online;
+    if (!canLoad) return;
+    final int generation = _franchiseGeneration;
+    unawaited(_discoverFranchise(generation));
+  }
+
+  Future<void> _discoverFranchise(int generation) async {
+    final Future<TitleMetadataBundle?> Function(String id) loader =
+        widget.franchiseLoader ??
+            (String id) => MetadataService.instance.details(id);
+    while (mounted && generation == _franchiseGeneration) {
+      final AniListMedia? current = widget.bundle?.media;
+      if (current == null || widget.bundle?.tmdb != null) return;
+      final List<AniListMedia> chain = franchiseSeasonChain(
+        current: current,
+        relations: widget.bundle?.relations ?? const <AniListRelation>[],
+        known: _franchiseKnown,
+      );
+      AniListMedia? next;
+      for (final AniListMedia item in chain) {
+        if (item.id == current.id) continue;
+        if (_franchiseKnown.containsKey(item.id)) continue;
+        next = item;
+        break;
+      }
+      if (next == null || _franchiseLoads >= 4 || chain.length >= 8) return;
+      _franchiseLoads++;
+      TitleMetadataBundle? related;
+      try {
+        related = await loader('anilist-${next.id}');
+      } on Object {
+        related = null;
+      }
+      if (!mounted || generation != _franchiseGeneration) return;
+      _franchiseKnown[next.id] =
+          related?.relations ?? const <AniListRelation>[];
+      setState(() {});
+    }
   }
 
   Future<void> _loadTmdbSeason(int number) async {
@@ -1982,6 +2226,34 @@ class _EpisodesState extends State<_Episodes> {
             )
             .take(4)
             .toList(growable: false);
+    final AniListMedia? media = widget.bundle?.media;
+    final List<AniListMedia> franchise = media == null
+        ? const <AniListMedia>[]
+        : franchiseSeasonChain(
+            current: media,
+            relations: widget.bundle?.relations ?? const <AniListRelation>[],
+            known: _franchiseKnown,
+          );
+    String? firstUrl(Iterable<String?> values) {
+      for (final String? value in values) {
+        final String trimmed = value?.trim() ?? '';
+        if (trimmed.isNotEmpty) return trimmed;
+      }
+      return null;
+    }
+
+    final String? seriesImage = firstUrl(<String?>[
+      widget.bundle?.media.bannerImage,
+      widget.bundle?.media.coverImage?.best,
+      widget.entry.title.posterUrl,
+    ]);
+    final String? sourceSeriesImage = firstUrl(<String?>[
+      widget.readerMatch?.media?.posterUrl,
+      widget.readerMatch?.result.posterUrl,
+      widget.bundle?.media.coverImage?.best,
+      widget.bundle?.media.bannerImage,
+      widget.entry.title.posterUrl,
+    ]);
 
     if (count == 0) {
       return AppEmptyView(
@@ -2005,6 +2277,32 @@ class _EpisodesState extends State<_Episodes> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
+        if (franchise.length > 1) ...<Widget>[
+          SizedBox(
+            height: 36,
+            child: ListView.separated(
+              key: const ValueKey<String>('detail-franchise-pills'),
+              scrollDirection: Axis.horizontal,
+              itemCount: franchise.length,
+              separatorBuilder: (BuildContext context, int index) =>
+                  const SizedBox(width: AppSpacing.x2),
+              itemBuilder: (BuildContext context, int index) {
+                final AniListMedia item = franchise[index];
+                final bool active = media != null && item.id == media.id;
+                return ChoiceChip(
+                  key: ValueKey<String>('detail-franchise-pill-${item.id}'),
+                  label: Text(_entryForAniList(item).title.title),
+                  selected: active,
+                  onSelected: (_) {
+                    if (active) return;
+                    widget.onRelated(_entryForAniList(item));
+                  },
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: AppSpacing.x2),
+        ],
         Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: <Widget>[
@@ -2013,7 +2311,7 @@ class _EpisodesState extends State<_Episodes> {
                 key: const ValueKey<String>('detail-session'),
                 child: _MenuPill<String>(
                   key: const ValueKey<String>('detail-seasons'),
-                  label: 'Session',
+                  label: 'Season',
                   value: _sessionId,
                   items: <String>[
                     'current',
@@ -2021,12 +2319,31 @@ class _EpisodesState extends State<_Episodes> {
                       relation.media.id.toString(),
                   ],
                   display: (String value) {
-                    if (value == 'current') return 'Session 1';
+                    if (value == 'current') {
+                      final int? number = seasonNumberFromTitles(
+                        <String?>[
+                          widget.bundle?.media.title.english,
+                          widget.bundle?.media.title.romaji,
+                          widget.bundle?.media.title.native,
+                          widget.entry.title.title,
+                        ],
+                      );
+                      return 'Season ${number ?? 1}';
+                    }
                     final int index = seasons.indexWhere(
                       (AniListRelation relation) =>
                           relation.media.id.toString() == value,
                     );
-                    return index < 0 ? 'Session 2' : 'Session ${index + 2}';
+                    if (index < 0) return 'Season 2';
+                    final AniListRelation relation = seasons[index];
+                    final int? number = seasonNumberFromTitles(
+                      <String?>[
+                        relation.media.title.english,
+                        relation.media.title.romaji,
+                        relation.media.title.native,
+                      ],
+                    );
+                    return 'Season ${number ?? index + 2}';
                   },
                   onChanged: (String? value) {
                     if (value == null) return;
@@ -2099,7 +2416,11 @@ class _EpisodesState extends State<_Episodes> {
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
               key: const ValueKey<String>('detail-episodes-next'),
-              onPressed: () => _openUnit(widget.entry, nextUnwatched),
+              onPressed: () => _openUnit(
+                widget.entry,
+                nextUnwatched,
+                season: _playSeason,
+              ),
               icon: const Icon(Icons.play_circle_outline_rounded, size: 18),
               label: Text('Next unwatched · $label $nextUnwatched'),
             ),
@@ -2134,8 +2455,11 @@ class _EpisodesState extends State<_Episodes> {
                     selectedLanguage: selectedLanguage,
                   ),
             imageUrl: fromSource
-                ? null
-                : (derived ? null : streaming[index].thumbnail),
+                ? sourceChapters[index].posterUrl
+                : (derived ? seriesImage : streaming[index].thumbnail),
+            fallbackImageUrl: fromSource
+                ? sourceSeriesImage
+                : (derived ? null : seriesImage),
             progress: _progressFor(label, index + 1),
             expanded: _expanded == index + 1,
             details: fromSource
@@ -2154,10 +2478,14 @@ class _EpisodesState extends State<_Episodes> {
             onExpand: () => setState(
               () => _expanded = _expanded == index + 1 ? null : index + 1,
             ),
-            onTap: () => _openUnit(widget.entry, index + 1),
+            onTap: () => _openUnit(
+              widget.entry,
+              index + 1,
+              season: _playSeason,
+            ),
             onDownload: widget.onDownloadUnit == null
                 ? null
-                : () => widget.onDownloadUnit!(index + 1),
+                : () => widget.onDownloadUnit!(index + 1, _playSeason),
             downloaded: _downloadedUnits.contains(index + 1),
           ),
         if (count > _visible)
@@ -2294,6 +2622,10 @@ class _EpisodesState extends State<_Episodes> {
     ];
     if (!_ascending) order.setAll(0, order.reversed.toList());
     final int shown = _visible.clamp(0, episodes.length);
+    final String? fallbackStill = NetworkAllowlist.tmdbImage(
+      tmdb.backdropPath ?? selected.posterPath ?? tmdb.posterPath,
+      size: 'w342',
+    )?.toString();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2320,7 +2652,7 @@ class _EpisodesState extends State<_Episodes> {
             Expanded(
               child: _MenuPill<String>(
                 key: const ValueKey<String>('detail-session'),
-                label: 'Session',
+                label: 'Season',
                 value: selected.seasonNumber.toString(),
                 items: <String>[
                   for (final TmdbSeasonSummary season in seasons)
@@ -2333,7 +2665,7 @@ class _EpisodesState extends State<_Episodes> {
                     orElse: () => seasons.first,
                   );
                   if (number == null) return season.name;
-                  return number == 0 ? season.name : 'Session $number';
+                  return number == 0 ? season.name : 'Season $number';
                 },
                 onChanged: (String? value) {
                   final int? number = int.tryParse(value ?? '');
@@ -2471,6 +2803,7 @@ class _EpisodesState extends State<_Episodes> {
                 episodes[index].stillPath,
                 size: 'w342',
               )?.toString(),
+              fallbackImageUrl: fallbackStill,
               progress: _progressFor(
                 'Episode',
                 episodes[index].episodeNumber,
@@ -2489,11 +2822,17 @@ class _EpisodesState extends State<_Episodes> {
                     ? null
                     : episodes[index].episodeNumber,
               ),
-              onTap: () =>
-                  _openUnit(widget.entry, episodes[index].episodeNumber),
+              onTap: () => _openUnit(
+                widget.entry,
+                episodes[index].episodeNumber,
+                season: _tmdbSeasonNumber,
+              ),
               onDownload: widget.onDownloadUnit == null
                   ? null
-                  : () => widget.onDownloadUnit!(episodes[index].episodeNumber),
+                  : () => widget.onDownloadUnit!(
+                        episodes[index].episodeNumber,
+                        _tmdbSeasonNumber,
+                      ),
               downloaded:
                   _downloadedUnits.contains(episodes[index].episodeNumber),
             ),
@@ -2611,11 +2950,17 @@ class _EpisodesState extends State<_Episodes> {
 
   Future<void> _openUnit(
     CatalogueEntry entry,
-    int unit,
-  ) async {
+    int unit, {
+    int? season,
+  }) async {
     if (entry.contentType.isReading) {
       Navigator.of(context).push(
         MaterialPageRoute<void>(
+          settings: RouteSettings(
+            name: entry.contentType == ContentType.manga
+                ? 's34MangaReader'
+                : 's35NovelReader',
+          ),
           builder: (_) => entry.contentType == ContentType.manga
               ? MangaReaderScreen(
                   entry: entry,
@@ -2642,7 +2987,7 @@ class _EpisodesState extends State<_Episodes> {
       return;
     }
     if (widget.onPlayMatched != null) {
-      await widget.onPlayMatched!(unit, entry);
+      await widget.onPlayMatched!(unit, entry, season: season);
       return;
     }
     if (!mounted) return;
@@ -2654,7 +2999,7 @@ class _EpisodesState extends State<_Episodes> {
   }
 }
 
-/// Zangetsu-style detail title. TMDB's logo is the colourful art that belongs
+/// Detail title. TMDB's logo is the colourful art that belongs
 /// to the backdrop; when it is unavailable (offline, images off, no logo) the
 /// title falls back to a colourful gradient of the same text.
 class _DetailTitleArt extends StatelessWidget {
@@ -2731,6 +3076,7 @@ class _UnitCard extends StatelessWidget {
     required this.details,
     required this.onExpand,
     required this.onTap,
+    this.fallbackImageUrl,
     this.onDownload,
     this.downloaded = false,
     this.description,
@@ -2741,6 +3087,10 @@ class _UnitCard extends StatelessWidget {
   final String title;
   final String subtitle;
   final String? imageUrl;
+
+  /// Series/season artwork shown when the episode has no picture of its own
+  /// or its thumbnail fails to load.
+  final String? fallbackImageUrl;
   final ProgressEntry? progress;
   final bool expanded;
   final List<String> details;
@@ -2780,13 +3130,11 @@ class _UnitCard extends StatelessWidget {
                       child: SizedBox(
                         width: 92,
                         height: 54,
-                        child: Artwork(
-                          artIndex: index,
+                        child: _UnitThumb(
+                          index: index,
                           seed: title,
                           imageUrl: imageUrl,
-                          imageCacheWidth: 240,
-                          glyphSize: 24,
-                          glyphOpacity: 0.2,
+                          fallbackImageUrl: fallbackImageUrl,
                         ),
                       ),
                     ),
@@ -2917,6 +3265,96 @@ class _UnitCard extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Episode/chapter picture for the View Details list.
+///
+/// Tries the episode image first and falls back to the series/season artwork,
+/// then to the local gradient artwork. Allowlisted metadata hosts keep the
+/// user's image gate and [ArtworkCache] decode policy; episode thumbnails and
+/// source posters on third-party CDNs load directly (like [SourceAvatar]) and
+/// quietly fall back on any failure.
+class _UnitThumb extends StatelessWidget {
+  const _UnitThumb({
+    required this.index,
+    required this.seed,
+    this.imageUrl,
+    this.fallbackImageUrl,
+  });
+
+  final int index;
+  final String seed;
+  final String? imageUrl;
+  final String? fallbackImageUrl;
+
+  static String? _validUrl(String? value) {
+    final String url = value?.trim() ?? '';
+    if (url.isEmpty) return null;
+    final Uri? uri = Uri.tryParse(url);
+    if (uri == null || uri.host.isEmpty) return null;
+    if (uri.scheme != 'https' && uri.scheme != 'http') return null;
+    return url;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget placeholder = Artwork(
+      artIndex: index,
+      seed: seed,
+      glyphSize: 24,
+      glyphOpacity: 0.2,
+    );
+    final Widget fallback = _image(fallbackImageUrl, placeholder);
+    return _image(imageUrl, fallback);
+  }
+
+  Widget _image(String? raw, Widget fallback) {
+    final String? url = _validUrl(raw);
+    if (url == null) return fallback;
+    final ImageProvider<Object>? provider = ArtworkCache.providerFor(
+      url,
+      width: 240,
+    );
+    if (provider != null) {
+      return Image(
+        image: provider,
+        fit: BoxFit.cover,
+        filterQuality: FilterQuality.low,
+        gaplessPlayback: true,
+        errorBuilder: (BuildContext context, Object error, StackTrace? _) =>
+            fallback,
+        loadingBuilder: (
+          BuildContext context,
+          Widget child,
+          ImageChunkEvent? progress,
+        ) =>
+            progress == null ? child : fallback,
+      );
+    }
+    final Uri? uri = Uri.tryParse(url);
+    // An allowlisted host is refused by the gate, not by the allowlist: keep
+    // it blocked so disabling images in Settings still hides metadata artwork.
+    if (uri == null ||
+        uri.scheme != 'https' ||
+        NetworkAllowlist.isAllowed(uri)) {
+      return fallback;
+    }
+    return Image.network(
+      url,
+      fit: BoxFit.cover,
+      cacheWidth: 240,
+      filterQuality: FilterQuality.low,
+      gaplessPlayback: true,
+      errorBuilder: (BuildContext context, Object error, StackTrace? _) =>
+          fallback,
+      loadingBuilder: (
+        BuildContext context,
+        Widget child,
+        ImageChunkEvent? progress,
+      ) =>
+          progress == null ? child : fallback,
     );
   }
 }

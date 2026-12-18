@@ -193,7 +193,8 @@ void main() {
         _FakeMetadataProvider('tmdb', supportsMoviesAndSeries: true);
     final _FakeMetadataProvider anime =
         _FakeMetadataProvider('anilist', supportsMoviesAndSeries: false);
-    final MetadataProvider? previousProvider = MetadataService.instance.provider;
+    final MetadataProvider? previousProvider =
+        MetadataService.instance.provider;
     final MetadataProvider? previousAnime =
         MetadataService.instance.animeProvider;
     final MetadataCacheStore? previousCache = MetadataService.instance.cache;
@@ -221,11 +222,13 @@ void main() {
     await MetadataService.instance.home(ContentType.manga);
     await MetadataService.instance.home(ContentType.novel);
     expect(movies.calls, contains('home:movieTv'));
-    expect(anime.calls, containsAll(<String>[
-      'home:anime',
-      'home:manga',
-      'home:novel',
-    ]));
+    expect(
+        anime.calls,
+        containsAll(<String>[
+          'home:anime',
+          'home:manga',
+          'home:novel',
+        ]));
 
     await MetadataService.instance.search('x', type: ContentType.movieTv);
     await MetadataService.instance.search('x', type: ContentType.manga);
@@ -251,11 +254,11 @@ void main() {
     expect(await MetadataService.instance.genres(), <String>['Genre-tmdb']);
   });
 
-  test('AniList-only configuration leaves Movies & Series on SAMPLE',
-      () async {
+  test('AniList-only configuration leaves Movies & Series on SAMPLE', () async {
     final _FakeMetadataProvider anime =
         _FakeMetadataProvider('anilist', supportsMoviesAndSeries: false);
-    final MetadataProvider? previousProvider = MetadataService.instance.provider;
+    final MetadataProvider? previousProvider =
+        MetadataService.instance.provider;
     final MetadataProvider? previousAnime =
         MetadataService.instance.animeProvider;
     final AppSettingsController? previousSettings =
@@ -526,8 +529,7 @@ void main() {
 
     final Map<String, dynamic> body =
         jsonDecode(transport.bodies.single) as Map<String, dynamic>;
-    final Map<String, dynamic> vars =
-        body['variables'] as Map<String, dynamic>;
+    final Map<String, dynamic> vars = body['variables'] as Map<String, dynamic>;
     expect(vars['genres'], containsAll(<String>['Action', 'Fantasy']));
     expect(vars['sort'], <String>['FAVOURITES_DESC']);
   });

@@ -252,7 +252,7 @@ void main() {
     usePhoneSize(tester);
     final AppSettingsController settings = await testSettings();
     await tester.pumpWidget(testApp(const HomeScreen(), settings));
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
 
     final double heroHeight = tester.getSize(find.byType(HeroCarousel)).height;
     final double screenHeight =

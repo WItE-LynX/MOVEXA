@@ -25,6 +25,8 @@ import '../detail/title_detail_screen.dart';
 import '../library/save_to_list_sheet.dart';
 import '../metadata/data/metadata_service.dart';
 import '../metadata/data/tmdb_queries.dart';
+import '../sources/source_host.dart';
+import '../sources/source_language_harvester.dart';
 import '../discovery/see_all_screen.dart';
 import '../senpai/senpai_screen.dart';
 import '../settings/content_language_sheet.dart';
@@ -170,6 +172,14 @@ class HomeScreenState extends State<HomeScreen> {
       _dockCollapsed = false;
       widget.onDockCollapsedChanged?.call(false);
     }
+    // Returning to Home must restart the hero clock even if the tab was
+    // scrolled down when it was left. Without this a paused timer stayed off.
+    if (_homeScrollController.hasClients) {
+      final double heroLimit =
+          MediaQuery.sizeOf(context).height * AppSizes.heroHeightFraction;
+      _heroInView = _homeScrollController.offset < heroLimit;
+    }
+    _syncTimer();
   }
 
   /// Returns Home to the top and restores the top bar and dock.
@@ -251,12 +261,29 @@ class HomeScreenState extends State<HomeScreen> {
         _heroInView = true;
         _dockCollapsed = false;
       });
+      // Hand the visible catalogue to the background language harvester. It
+      // sweeps titles while the viewer browses, so a later language choice
+      // has real source evidence to show instead of waiting for a scan.
+      if (SourceHost.supported && !feed.mode.isReading) {
+        final AppSettingsController settings = AppSettingsScope.of(context);
+        SourceLanguageHarvester.forSettings(settings).offerCatalogue(
+          feed.mode,
+          <MediaTitle>[
+            ...feed.heroes,
+            for (final HomeRow row in feed.rows)
+              for (final HomeRowItem item in row.items) item.title,
+          ],
+        );
+      }
       widget.onDockCollapsedChanged?.call(false);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
+        // Warm only the next hero. The current page is already loading its own
+        // art, and downloading three `original` backdrops at once starved the
+        // visible rail posters on a slow connection.
         ArtworkCache.precacheAll(
           context,
-          feed.heroes.take(3).map(
+          feed.heroes.skip(1).take(1).map(
                 (MediaTitle title) => HeroArtwork.resolved(
                   banner: title.bannerUrl,
                   poster: title.posterUrl,
@@ -269,24 +296,10 @@ class HomeScreenState extends State<HomeScreen> {
           ),
           policy: ResizeImagePolicy.fit,
         );
-        // CR-74: the upcoming rail is usually just below the fold; warm its
-        // posters at the exact card width before the user scrolls to it.
-        for (final HomeRow row in feed.rows) {
-          if (row.id != 'upcoming') continue;
-          ArtworkCache.precacheAll(
-            context,
-            row.items.map((HomeRowItem item) => item.title.posterUrl),
-            width: ArtworkCache.decodeWidth(
-              context,
-              AppSizes.posterWidth,
-            ),
-            height: ArtworkCache.decodeWidth(
-              context,
-              AppSizes.posterHeight,
-              max: 720,
-            ),
-          );
-        }
+        // The upcoming rail used to be prefetched eagerly from here. That queued
+        // twenty off-screen w500 posters ahead of the visible Now Playing row,
+        // which is why posters looked late on the A21s. Its own PrefetchingList
+        // now starts the warm-up as soon as the rail scrolls into view.
         if (_heroController.hasClients) {
           _heroController.jumpToPage(0);
         }
@@ -308,26 +321,83 @@ class HomeScreenState extends State<HomeScreen> {
   Future<void> _refresh() => _load(showLoading: false);
 
   void _syncTimer() {
-    _heroTimer?.cancel();
-    _heroTimer = null;
     final HomeFeed? feed = _feed;
-    if (!_heroInView ||
-        _reduceMotion ||
-        feed == null ||
-        feed.heroes.length < 2) {
+    final bool shouldRun =
+        _heroInView && feed != null && feed.heroes.length > 1;
+    if (kDebugMode || kProfileMode) {
+      debugPrint(
+        'MOVEXA_HERO sync run=$shouldRun view=$_heroInView '
+        'reduce=$_reduceMotion heroes=${feed?.heroes.length ?? 0} '
+        'active=${_heroTimer?.isActive ?? false}',
+      );
+    }
+    if (!shouldRun) {
+      _heroTimer?.cancel();
+      _heroTimer = null;
       return;
     }
+    // didChangeDependencies fires for theme, insets and settings changes. Do
+    // not restart an already-running clock, otherwise a frequent notifier can
+    // keep pushing the next tick past five seconds forever.
+    if (_heroTimer?.isActive ?? false) return;
     _heroTimer = Timer.periodic(AppDurations.heroRotation, (Timer timer) {
-      if (!mounted || !_heroController.hasClients) return;
-      final HomeFeed? current = _feed;
-      if (current == null || current.heroes.isEmpty) return;
-      final int next = (_heroIndex + 1) % current.heroes.length;
-      _heroController.animateToPage(
-        next,
-        duration: AppDurations.slow,
-        curve: AppCurves.standard,
-      );
+      _advanceHero();
     });
+  }
+
+  /// Rotates the hero once. Reduce motion / performance mode only changes the
+  /// transition (jump instead of slide); it must never stop the titles from
+  /// changing, which is what the old `_reduceMotion` guard did.
+  void _advanceHero() {
+    if (!mounted) return;
+    final HomeFeed? current = _feed;
+    if (current == null || current.heroes.length < 2) return;
+    if (!_heroController.hasClients) {
+      if (kDebugMode || kProfileMode) {
+        debugPrint('MOVEXA_HERO skip reason=no-clients');
+      }
+      return;
+    }
+    if (!_heroController.position.hasContentDimensions) {
+      if (kDebugMode || kProfileMode) {
+        debugPrint('MOVEXA_HERO skip reason=no-dimensions');
+      }
+      return;
+    }
+    final int page = _heroController.page?.round() ?? _heroIndex;
+    final int next = (page + 1) % current.heroes.length;
+    // Advance the cursor now; onPageChanged still corrects it after a manual
+    // swipe. Without this an interrupted animation would retry the same page
+    // on every tick.
+    _heroIndex = next;
+    if (kDebugMode || kProfileMode) {
+      debugPrint(
+        'MOVEXA_HERO tick page=$page next=$next '
+        'animate=${!_reduceMotion}',
+      );
+    }
+    if (_reduceMotion) {
+      _heroController.jumpToPage(next);
+      return;
+    }
+    unawaited(
+      _heroController
+          .animateToPage(
+            next,
+            duration: AppDurations.slow,
+            curve: AppCurves.standard,
+          )
+          .then((_) {
+        if (kDebugMode || kProfileMode) {
+          debugPrint('MOVEXA_HERO moved page=$next');
+        }
+      }).catchError((Object error) {
+        // A swipe or rebuild can cancel the animation; the next tick retries.
+        if (kDebugMode || kProfileMode) {
+          debugPrint('MOVEXA_HERO cancelled page=$next error=$error');
+        }
+      }),
+    );
   }
 
   void _onScroll(ScrollNotification notification) {
@@ -639,6 +709,10 @@ class HomeScreenState extends State<HomeScreen> {
                   controller: _heroController,
                   index: _heroIndex,
                   reduceMotion: _reduceMotion,
+                  // Auto Performance mode may lower the transition cost, but
+                  // the owner's slow poster drift should still run. Only an
+                  // explicit Reduce motion / Animation off choice freezes it.
+                  artworkMotion: !settings.motionDisabled,
                   bottomInset: AppSizes.heroQuickActionsBand,
                   onPageChanged: (int page) {
                     // The dots listen to the controller; rebuilding nine rails

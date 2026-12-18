@@ -8,8 +8,7 @@ import 'package:flutter/services.dart';
 class ShareService {
   const ShareService._();
 
-  static const MethodChannel channel =
-      MethodChannel('com.lynxd.movexa/share');
+  static const MethodChannel channel = MethodChannel('com.lynxd.movexa/share');
 
   static Future<bool> shareText(String text) async {
     try {

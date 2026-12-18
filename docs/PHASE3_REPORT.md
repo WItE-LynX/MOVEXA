@@ -105,7 +105,7 @@ active by default. Icons: `home_rounded`, `bookmark_border_rounded`, `extension_
 | Scan | Result |
 |---|---|
 | Secrets (`api_key`, `client_secret`, password, bearer, `sk-…`) | **None** in `lib`. |
-| Old identity (`Zangetsu`, `zangetsu`) | **No code or UI use.** Only historical report/decision filenames mention it. |
+| Old identity | **No code or UI use.** No legacy brand strings remain in app code or UI. |
 | Firebase / Supabase / HTTP / network images | **No imports or calls.** `INTERNET` remains in the existing manifest but nothing uses it. |
 | Keystores / `key.properties` / `google-services.json` | **None.** Only `key.properties.example` exists. |
 | Raw hex colours outside `app_theme.dart` | **None.** All colour values now live in `AppColors`. |
@@ -122,7 +122,6 @@ Remaining deliberate exceptions:
 - `INTERNET` permission is inherited from the Flutter template; no network API is imported or called.
 - Provider logos (AniList, MAL, Simkl, TMDB) are existing Phase 1 kit assets used only in service gates,
   not as content artwork.
-- The historical `Zangetsu` string appears only in docs describing what was removed.
 
 ---
 

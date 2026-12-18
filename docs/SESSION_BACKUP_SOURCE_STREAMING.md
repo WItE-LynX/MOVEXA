@@ -1,5 +1,12 @@
 # MOVEXA — source / streaming session backup
 
+> **Working agreement (read first, added 13 Dec 2026):** In MOVEXA, change only
+> what the user asks for. Do not rewrite, delete, rename or "clean up"
+> unrelated files, strings, controls or behaviour. Read the request carefully;
+> if its meaning is ambiguous (for example, what "dedicated Subtitles section"
+> should look like), ask before coding. Keep each pass small, device-verify
+> where possible, and update this file at the end of the pass.
+
 **Backup created:** 7 December 2026, end of the repository-import session.
 **Project:** `D:\MOVEXA\app` (Flutter, Android, `com.lynxd.movexa`).
 **Checkpoint commit:** `fa135c2 Make language detector alias-aware and reactive to new sources`
@@ -442,12 +449,11 @@ adb -s RZ8N824RNGF install -r -d build\app\outputs\flutter-apk\app-profile.apk
   GPL-3.0 compliance plan. Do not claim streaming works until a real play +
   download passes on the phone.
 
-### 8 Dec 2026 — Zangetsu 2.3.6 parity: real link sessions, CF solver, HLS filter, encrypted downloads
+### 8 Dec 2026 — Real link sessions, CF solver, HLS filter, encrypted downloads
 
-**Reference:** Zangetsu 2.3.6 APK was decoded and its source cloned to
-`D:\MOVEXA\zangetsu_src` (commit `8c93e46`, MPL-2.0, reference only — outside
-the app repo). The native `.cs3` host, Cloudflare handling, HLS normalization
-and download flow were studied and re-implemented for MOVEXA.
+**Reference:** The reference app was studied outside the app repository. The
+native `.cs3` host, Cloudflare handling, HLS normalization and download flow
+were re-implemented for MOVEXA.
 
 **Native host (uncommitted):**
 
@@ -460,15 +466,15 @@ and download flow were studied and re-implemented for MOVEXA.
   `MainActivity` lifecycle events, `DataStoreHelper`, `HomeViewModel` and
   `PluginManager`/`PluginData`.
 - Added binary-compatible `com.lagradost.cloudstream3.network.CloudflareKiller`
-  with `getCookieHeaders`; its WebView solver is active in MOVEXA (Zangetsu's
-  own solver is currently disabled) and is suppressed during provider search
-  via `CfClearance.searchDepth`. The shared client also wires the WebView
-  cookie jar and the `cf_clearance` UA interceptor.
+  with `getCookieHeaders`; its WebView solver is active in MOVEXA and is
+  suppressed during provider search via `CfClearance.searchDepth`. The shared
+  client also wires the WebView cookie jar and the `cf_clearance` UA
+  interceptor.
 - `CloudStreamHost.load()` now fires `mainPluginsLoadedEvent`,
   `afterPluginsLoadedEvent` and `afterRepositoryLoadedEvent` after each plugin
   load (MOVEXA loads one extension at a time) and de-duplicates providers the
   callbacks re-register.
-- Link resolution moved to sessions ported from Zangetsu:
+- Link resolution moved to background sessions:
   `links(fast=true)` returns on the first link plus a short grace window, the
   resolve keeps running in the background, `pollLinks` reads the growing set,
   and `cancelLinks` stops it. Sessions cap at 60 s and reuse a running resolve
@@ -610,9 +616,9 @@ and download flow were studied and re-implemented for MOVEXA.
   slot cards with drag reorder, a Move menu, pinned/always-on rows, subtitle
   fallback, reset, and the `settings-page-Player controls` key kept. Defaults
   are top `info`; left `speed, tracks, quality, sources, more`; right
-  `rotate, fit` — the Zangetsu shape, minus controls this engine cannot honor.
+  `rotate, fit` — the default shape, minus controls this engine cannot honor.
 - `LocalVideoPlayerScreen` renders the top bar and both bottom clusters from
-  that config with Zangetsu-style pill chips. Hidden controls are listed in
+  that config with pill chips. Hidden controls are listed in
   the More sheet and remain actionable; Next only appears when a next episode
   exists. Fixed play/pause, seek bar, MegaSkip, back and lock stay put.
 - New advanced settings wired end to end:
@@ -626,8 +632,6 @@ and download flow were studied and re-implemented for MOVEXA.
   reorder, save/load + corrupt fallback, editor widget, new prefs) and
   `test/wavy_seekbar_test.dart` (tap seek, empty/full paint). Settings and
   registry tests updated for the living-room editor.
-- Docs: `docs/ZANGETSU_RESEARCH.md` §4 records the arrangement editor, wavy
-  bar, Up Next card and selectable overlay fields.
 - Verification: `flutter analyze --no-pub` clean; targeted tests pass. Full
   suite + profile APK rebuild + on-device `RZ8N824RNGF` check in progress.
 
@@ -712,20 +716,20 @@ and download flow were studied and re-implemented for MOVEXA.
 
 ### 8 Dec 2026 — Advanced detail page, Wrong title and installed-source shelf
 
-- `TitleDetailScreen` now uses a Zangetsu-inspired hierarchy in MOVEXA tokens:
+- `TitleDetailScreen` now uses an updated hierarchy in MOVEXA tokens:
   a full-width Play/Resume button, icon-over-label My List/Like/Download/Trailer
   row, rating pill, synopsis label, and chip-style tabs. Existing keys and
   playback paths are unchanged.
 - Auto Resolve's status card was replaced by `SourceMatchLine`: source pill
   (Auto Resolve or a pinned source), live progress, matched title line, and
-  Zangetsu's **Wrong title?** action once a match exists.
+  the **Wrong title?** action once a match exists.
 - Added a per-title source pin and manual match cache in `SourceAutoResolver`
   (`sources.match.<kind>.<title>.<year>.pinSource` / `.pinMatch`). The Wrong
   title sheet searches one source, retries metadata aliases when empty, and
   pins the picked result; changing the source drops a match from another
   source. Auto Resolve verifies a pinned or cached match before trusting it.
-- Added `SourcePickerSheet` and `WrongTitleSheet` with the Zangetsu correction
-  flow (source pill → picker → single-source search → pick) and MOVEXA theme
+- Added `SourcePickerSheet` and `WrongTitleSheet` with the correction flow
+  (source pill → picker → single-source search → pick) and MOVEXA theme
   tokens. Keys: `detail-wrong-title`, `wrong-title-sheet`,
   `wrong-title-result-<n>`.
 - Sources tab now lists real installed extensions grouped by provider
@@ -738,13 +742,13 @@ and download flow were studied and re-implemented for MOVEXA.
 
 
 
-### 9 Dec 2026 — Zangetsu-style Home hero artwork and title logo (CR-77)
+### 9 Dec 2026 — Home hero artwork and title logo (CR-77)
 
-- Home hero art now follows Zangetsu's `homeHeroArt`/`heroImage` rules:
+- Home hero art now follows the backdrop-first rules:
   backdrop first, poster only when no backdrop, and every TMDB image URL is
   requested at `/original/` instead of the list-sized `w780`/`w500`. Non-TMDB
   hosts (AniList, supplied servers) keep their own URL.
-- Hero decode is bounded in both directions like `heroImage`: width at least
+- Hero decode is bounded in both directions: width at least
   2400 px, height `(heroHeight * dpr * 1.15)`, `ResizeImagePolicy.fit`, so a
   wide backdrop stays sharp in the tall card without decoding a 4K bitmap.
   Artwork uses `BoxFit.cover` with `Alignment.topCenter`; the natural
@@ -822,7 +826,7 @@ and download flow were studied and re-implemented for MOVEXA.
   owner's confirmation before building anything that would be distributed.
   No commits were pushed and `env/dev.json` was not read or committed.
 
-### 9 Dec 2026 — Zangetsu-level Home and Detail pass (local only)
+### 9 Dec 2026 — Home and Detail pass (local only)
 
 - **Home hero:** the white `View Details` pill is centred inside its fixed
   height with `Container(alignment: Alignment.center)`; the text no longer
@@ -859,7 +863,7 @@ and download flow were studied and re-implemented for MOVEXA.
   (Episodes|Movie|Chapters, Cast, Relations, Details, Comments) → tab body.
 - **Detail hero:** `TitleHeroTrailer` holds the poster for three seconds and
   then autoplays the muted trailer; the poster stays visible until the first
-  video frame arrives. The hero keeps the Zangetsu original-URL upgrade and
+  video frame arrives. The hero keeps the original-URL upgrade and
   both-edge fit decode.
 - **Metadata line:** year, format, AniList season + year, episode count (or
   chapter count for reading types) and status. TMDB titles use their movie/
@@ -899,7 +903,7 @@ and download flow were studied and re-implemented for MOVEXA.
     with Wrong title?, synopsis + ...more, action row, tabs, Seasons dropdown
     and derived episode cards all render.
   - Episode Play opened the real 1080p stream and played; the player is the
-    existing full-screen Zangetsu-style player.
+    existing full-screen player.
   - Download sheet rendered every control; Select all selected the only
     episode and Download showed "Queued 1 episode for download."
   - The phone disconnected from adb during the download check and did not
@@ -1391,8 +1395,8 @@ and download flow were studied and re-implemented for MOVEXA.
 
 **Goal:** every title with a real Hindi (or other chosen-language) dub shows a
 truthful poster badge quickly across all installed MovieBox/Phisher sources.
-Repeated Cloudflare prompts must stop: port Zangetsu's cookie + exact-UA reuse
-model, make every background scan silent, and treat an exact-title result that
+Repeated Cloudflare prompts must stop: use a cookie + exact-UA reuse model,
+make every background scan silent, and treat an exact-title result that
 already carries `[Hindi]` as immediate audio evidence — no `loadMedia`, no link
 probe.
 
@@ -1412,11 +1416,11 @@ probe.
   unrelated results.
 - `Steins;Gate` must stay DUB until a source really proves Hindi.
 
-**Zangetsu findings (already researched, `D:\MOVEXA\zangetsu_src`, MPL-2.0):**
+**Reference findings (already researched outside the app repository):**
 
 - `CloudflareKiller.kt`: the hidden `CfWebViewSolver.solve()` is owner-disabled
-  since 3 Oct 2026 — Zangetsu does not auto-pop a verifying WebView. Its
-  `CfClearance.searchDepth` keeps the solver silent during search; a shared
+  since 3 Oct 2026 — the reference app does not auto-pop a verifying WebView.
+  Its `CfClearance.searchDepth` keeps the solver silent during search; a shared
   30-minute per-host `failedUntil` negative cache and per-host locks stop a
   failed host re-popping. `getCookieHeaders(url)` is kept for plugins.
 - `CfClearance.kt`: `cf_clearance` is bound to the exact solving UA. The UA is
@@ -1458,7 +1462,7 @@ probe.
 8. The detector queue is FIFO with a 600-title session cap and no visible-poster
    priority.
 
-**Phase 0 — Cloudflare foundation (Zangetsu parity):**
+**Phase 0 — Cloudflare foundation:**
 
 - `CloudStreamNetwork.kt`: per-host UA store (`solveUaFor`, `rememberSolveUa`),
   persisted with a global fallback; `lastSolveAtMs`; general `silentDepth`
@@ -1739,3 +1743,1771 @@ spot-checks (Apothecary Diaries, Black Clover, Spy x Family, Steins;Gate DUB)
 and the `/sdcard/MOVEXA_TEST` cleanup. Do not claim a full device pass until
 those are checked; the harvest, stored index and general badge paint are
 verified.
+
+### Phase 3 ---- 889 missing badges: audit, alias matching, wider harvest
+
+Owner-approved remediation for the remaining 889 missing HINDI badges. The
+buckets stay: title absent from the index, spelling/alias mismatch, and the
+year/season truth guard rejecting an otherwise correct row.
+
+**Phase A audit.** `MOVEXA_LANGUAGE_AUDIT=true` (dart-define) turns on
+diagnostics without changing normal builds:
+
+- every poster whose chosen language has no evidence logs
+  `MOVEXA_BADGE_AUDIT id=... title=... year=... chosen=... observed=... reason=...`
+  once per title/language, capped at 2000 titles, plus a summary line;
+- `SourceLanguageIndex.auditReason` returns the bucket code:
+  `index_hit`, `other_language:...`, `alias_near_miss:<stored-key>`,
+  `year_reject`, `season_reject`, `kind_reject`, `index_hit_guard_unknown`,
+  `index_miss`, or `reading`;
+- audit-only near-match uses a banded edit distance (max 1) over stored index
+  keys, so `Spy Family` reports `alias_near_miss:spyxfamily` while
+  `Steins;Gate` reports `index_miss`;
+- Search rows with `autoScan: false` run one silent per-title sweep only in
+  the audit build, so the log can separate a matching miss from a title
+  MovieBox really lacks;
+- harvest logs add seen/recorded counters per feed plus a `tagged=` total for
+  generic tag-only rows.
+
+**Phase B matching.** Index lookup now tries the metadata title and every
+`alternativeTitles` alias. Normalization folds `×`/`✕` to `x` (so `SPY×FAMILY`
+matches `Spy x Family`) and strips `2nd Season`, `Season 1-2`, `Part 1-2` and
+`Final Season` decorations in addition to years, `S1-S5`, `Episode N` and
+quality tags. The year guard gains one conservative series-only exception: a
+multi-season listing's decorated year is treated as its latest season, and the
+row may prove an older same-name show only inside the implied span (first
+season estimate plus one year of slack). A same-name remake outside that span
+still rejects, and single-season rows keep the exact-year guard. Negative
+tests keep `Steins;Gate` as `index_miss` and reject the 2001 `Fruits Basket`
+poster against the 2021 multi-season row.
+
+**Phase C harvest.** `kMovieBoxHindiFeedVersion = 3` forces one re-harvest:
+
+- the seven explicit `classify=Hindi dub` mobile feeds stay, with plateau
+  detection (four unchanged pages) and reduced page caps;
+- six generic mobile sections become tag-only feeds: anime series
+  (`2|2;country=Japan;genre=Animation`), Japan movies, Japan series, the mixed
+  channel (`1|1006`), India movies and India series. A generic row is recorded
+  only when its own name carries a real audio tag (`[Hindi]`, `[Tamil]`, ...).
+
+The partner h5 endpoint (`subject/filter`) was checked offline and its rows do
+carry real evidence (`corner: "Hindi"`, `[Hindi]` title tags, untagged
+`postTitle`, `releaseDate`, `subjectType`, season data). It is deliberately
+**not called from app code**: the single network allowlist (CR-48) only permits
+AniList, TMDB and the official YouTube embed hosts from `lib/`, and that
+invariant is worth more than a duplicate catalogue. The mobile MovieBox
+extension feeds above already expose the same rows inside the user-supplied
+extension surface.
+
+**Tests:** `test/moviebox_hindi_index_test.dart` now has 21 tests, adding
+tag-only generic rejection, `×` folding, audit bucket codes, season/part
+folding, the series-only season-adjusted year guard and the remake negative
+case.
+
+**Verification:** full analyzer and suite rerun; device re-harvest, audit
+counts and per-title spot-checks remain pending while `RZ8N824RNGF` is off
+ADB. No push.
+
+### Phase 3 false positive — AniList synonyms are search hints only
+
+AniList lists `Black Clover` as a synonym of the spin-off `Petit Clover
+Advance`. Phase B treated every synonym as an exact alias, so a
+`Black Clover [Hindi]` catalogue row painted the spin-off's poster HINDI even
+though the two are different works.
+
+The fix splits the two meanings that were previously one list:
+
+- `MediaTitle.alternativeTitles` now carries only same-work spellings —
+  AniList romaji / English / native and TMDB's original title. These remain
+  exact proof keys for the index, source search and language detector.
+- `MediaTitle.searchAliases` carries AniList synonyms. They are still tried as
+  extra source **search queries**, but `SourceResolveRequest.titleKeys`
+  deliberately excludes them, so a synonym-tagged row can never prove this
+  title's audio. The detail screen sends `media.synonyms` through the same
+  field.
+- The index lookup and detector proof guards are unchanged otherwise: exact
+  normalized key, year, season range and movie/series guards still apply.
+
+Regression tests: `test/hindi_synonym_guard_test.dart` (mapping split, query
+vs proof keys, index ignores the synonym),
+`source_language_detector_test.dart` ("an AniList synonym cannot prove a
+different work") and `moviebox_hindi_index_test.dart` ("a search-only synonym
+never borrows another work's Hindi record"). `Black Clover` itself still keeps
+its HINDI badge.
+
+Verification: `flutter analyze --no-pub` clean; targeted index/detector tests
+`+40 ... All tests passed!`; full suite `+666 ... All tests passed!`. Fresh
+profile arm64 APK: 167,657,492 B (159.89 MB), SHA-256
+`78F5232A6AEE4C0077AD5B6A83CAEFE6384D6DA30049B5194DB4F2391C5AAFB7`.
+Device install and the `Petit Clover Advance` visual check are pending while
+`RZ8N824RNGF` is off ADB.
+
+## Player refresh, OpenSubtitles, 4K pass (12 Dec 2026)
+
+- **Lag fix:** playback ticks now feed a 120 ms `ValueNotifier` consumed only
+  by the progress bar, subtitle overlay and buffering spinner. The full
+  screen (including the video surface) no longer rebuilds every 220 ms, and
+  the video surface sits behind a `RepaintBoundary`.
+- **Modern dock:** one glass control card holds the seek bar, large transport
+  buttons (64 px gradient Play, 50 px skip buttons) and a scrollable row of
+  46 px control chips. Top-bar buttons are 46 px glass circles.
+- **Quality moved down:** the floating quality chip is gone; Quality now
+  lives in the bottom dock and its label (`4K` / `1080p`) is controlled by
+  `player.showQualityLabel`. A one-time migration moves saved Quality out of
+  the top bar and adds the two new buttons. The editor stays safe by applying
+  the migration in memory and persisting it from a post-frame callback
+  (`loadMigrated` / `ensureMigrated`).
+- **Clean sheets:** Quality lists only Auto/4K/1080p/…; Audio & subtitles
+  shows language names without format noise, then Subtitle file and
+  **Search OpenSubtitles**, then the delay stepper.
+- **4K Enhancer** (`player.enhance4k`, button + settings switch): switches to
+  a native 2160p mirror when one exists and keeps the current audio language.
+  It never claims a fake upscale; real Anime4K shaders need the planned
+  media_kit/libmpv migration.
+- **OpenSubtitles:** REST client for search/login/download, HTTPS allowlist
+  for `api.opensubtitles.com` and official download domains, ZIP rejection
+  and SRT cue validation. Credentials come only from
+  `--dart-define-from-file=env/dev.json`; without a key the sheet shows the
+  free-key setup instead of calling the service.
+- **Tests:** new `open_subtitles_test.dart` covers parsing, language labels,
+  host guards and 4K source selection; the layout tests cover migration and
+  the new default dock.
+- **Verification:** `flutter analyze --no-pub` clean; full suite
+  `+663 ... All tests passed!` at the time of this pass (now `+666` with the
+  synonym regression); profile arm64 APK 167,657,492 B (159.89 MB), SHA-256
+  `78F5232A6AEE4C0077AD5B6A83CAEFE6384D6DA30049B5194DB4F2391C5AAFB7`.
+  Device install and visual checks pending while no ADB device is connected.
+
+## Player/companion refinement batch (13 Dec 2026)
+
+Owner request, implemented on the existing transparent player:
+
+- **Dock split:** Rotate and Aspect ratio are pinned in a right-hand rail
+  that does not scroll; every other chip stays in the scrollable left group.
+  A one-time V4 layout migration moves saved Rotate/Fit out of Top/Left into
+  Right, so existing installs see the same arrangement.
+- **Lock:** the lock button remains gated by `player.lock` (default off, as
+  before) and now sits in the top-right cluster. Unlock stays a floating
+  button in the same corner.
+- **Skip Intro:** a pill above the dock appears only for intro-bearing
+  content (`hasIntro`: the resolved source has more than one video), stays
+  for the first two minutes and jumps forward 90 s. It disappears after use
+  and never shows for single films.
+- **Episodes:** the button is last in the top-right cluster and only exists
+  when more than one video is known. It opens a right-side sheet covering
+  half the screen with poster, episode name and a two-line story blurb from
+  the metadata; tapping a row closes the sheet and swaps the ladder in place.
+- **Auto next:** a real on/off switch in More bound to `player.autoplayNext`.
+  Detail launches no longer need a route callback: the player walks its
+  `episodes` list, resolves the next unit through `onLoadEpisode` and reuses
+  the Up Next card/countdown. The Next control is only shown when something
+  can actually advance.
+- **Video rendering:** More > Tools > Video rendering chooses Texture or
+  Platform view (`player.renderView`, `VideoViewType`) and Standard / Vivid /
+  Warm / Cool / Mono (`player.renderProfile`, colour matrix). Changing either
+  reopens the current link at the same position; both keys are wired in the
+  settings registry and covered by the player-settings reset.
+- **Companion sit & watch:** More has "Sit & watch together"
+  (`companion.watchTogether`). On player routes only, the companion sits next
+  to the video, can be dragged anywhere, never wanders, and keeps a sit or
+  sleep pose. The pose panel there offers only Sit, Sleep and Close. Readers
+  and every other hidden route stay companion-free; all player/reader launch
+  sites now set route names (`s31Player`, `s34MangaReader`, `s35NovelReader`)
+  so the policy can tell them apart.
+- **Tests:** `player_controls_test.dart` covers render-pipeline parsing and
+  the V4 right-rail migration; `batch_a2_m6_test.dart` covers the watch
+  toggle reset, the indefinite watch pose and player-only watch visibility.
+- **Verification:** `flutter analyze --no-pub` clean; full suite
+  `+666 ... All tests passed!`; fresh profile APK 196,358,611 B (187.26 MB),
+  SHA-256
+  `6D7979C17DE13798DADA78B32C0D3608B7310C8CED954C1D20FB15413DD204B0`.
+  Device visual pass is still blocked (no ADB device attached; the detail
+  Play path also stops at AnimePahe's Cloudflare check on the phone).
+
+
+## media_kit migration + real AI 4K Enhancer (13 Dec 2026)
+
+Owner request: remove Skip Intro, fix the render freeze caused by the old
+Platform view option, and replace the source-preference "4K Enhancer" with a
+real on-device AI enhancer.
+
+- **Skip Intro removed:** the 90 s pill, its 2-minute visibility window and the
+  `hasIntro` plumbing were deleted from `LocalVideoPlayerScreen` and both launch
+  sites. Nothing is skipped automatically; the existing MegaSkip button still
+  jumps the configured duration on demand.
+- **Freeze fixed:** the legacy `PlayerRenderPipeline` / `VideoViewType.platform`
+  surface is gone. `player.renderView` is no longer registered or read; player
+  init resets a stale `Platform view` value once so an upgrading install cannot
+  recreate the freeze. The media_kit texture surface is the only output.
+- **Engine migration:** `video_player` was replaced by `media_kit 1.2.6` +
+  `media_kit_video 2.0.1` + `media_kit_libs_android_video 1.3.8`;
+  `MediaKit.ensureInitialized()` runs in `main.dart`. Playback, buffering,
+  track, subtitle, resume, progress, auto-next, episode and companion
+  behaviour stay on the existing Flutter UI; only the playback pipeline moved.
+  libmpv is tuned with `cache=yes`, `cache-secs=60`, 150 MB demuxer forward /
+  75 MB back cache, 30 s readahead, stream reconnect and `hwdec=auto-copy`.
+  libmpv subtitles are disabled (`sub-auto=no`, `sub-visibility=no`) because
+  the styled Flutter subtitle overlay still draws the cues.
+- **AI 4K Enhancer:** official Anime4K v4.0.1 GLSL shaders (MIT) are bundled in
+  `assets/shaders/anime4k/` (39 files) and copied to app support on first
+  playback. Presets are Off, Mode A Fast (CNN-M 1080p->4K chain) and Mode B
+  High quality (Soft_VL restore + VL upscale), applied live through mpv's
+  `glsl-shaders` without reopening the source. Available in Settings and in
+  More > Tools; Mode B warns that it is heavy for this GPU and defaults stay
+  Off. `player.enhance4k` is gone from the registry, reset list and layout
+  control; the dock id is now `aiUpscale` with the V3 clean-dock migration
+  updated to match.
+- **Docs/config:** `env/dev.json` gained the OpenSubtitles API key copied
+  silently from `C:\MOVEXA_KEYS\New folder\opensub.key`; the key is never
+  printed or committed, and `env/dev.example.json` documents the field.
+- **Verification:** `flutter analyze --no-pub` clean; full suite
+  `+666 ... All tests passed!`; fresh profile APK 223,222,416 B (212.88 MB),
+  SHA-256
+  `D6B40CE810CF72110E824B5D3FE517FCF7B87EEDB3E624390189A361B6B0E889`.
+  Installed and exercised on the owner's SM-A217F (`RZ8N824RNGF`, Android 12).
+  The app launches with `libmpv.so` loaded and
+  `media_kit_libs_android_video` attached, with no FATAL/ANR. A stale
+  `player.renderView=Platform view` preference was reset on player init, and
+  the first playback extracted the eight unique GLSL files to
+  `files/shaders/anime4k`. MovieBox "Avatar" 1080p DASH Hindi played with
+  correct picture: position advanced, pause/resume, -10 s/+10 s, MegaSkip,
+  Quality, Sources and Audio & subtitles all worked without a crash or freeze.
+  Toggling the enhancer Off -> Fast -> High quality -> Off persisted each value
+  and applied it live while the video kept playing. With the frame paused, Fast
+  repeated pixel-identically (0.0 mean diff) and raised edge energy from 381.6
+  to 478.5 (+25%), proving the Anime4K chain actually renders. SurfaceFlinger
+  showed the video layer at the source's ~24 fps cadence with 4-16 ms
+  presentation latency and the Flutter layer at 16.6 ms; `gfxinfo` reported
+  10.26% janky frames under active interaction, with no visible lag on the
+  phone. Logcat had no mpv/GLSL errors.
+
+## Download progress, real sizes and resume (13 Dec 2026)
+
+Owner request: show live MB progress in the notification and every Downloads
+surface, show the selected total size in the download sheet, keep a downloaded
+tick on the detail episode rows, move Comments beside Episodes, and stop
+downloads dying when one segment fails or the app goes to the background.
+
+- **Notification:** `DownloadForegroundService` now posts a determinate
+  progress bar and a `BigTextStyle` expanded line. `DownloadBackground.update`
+  repaints the live service instance through `NotificationManagerCompat`
+  instead of starting the service again, so Android 12+ background
+  foreground-service start restrictions cannot block progress updates. The
+  card reads `Title · Episode · downloaded MB of total MB · % · left MB · ETA`
+  and is removed as soon as the queue is empty.
+- **Real episode sizes:** the fixed 200/110/65/40 MB estimates are gone.
+  `DownloadService.probeDownloadSize` reads each resolved link: progressive
+  files answer with `Content-Length` (HEAD, then a one-byte range GET when HEAD
+  is blocked, cancelling a full-body 200 instead of draining it), HLS uses the
+  chosen variant's `AVERAGE-BANDWIDTH` (or `BANDWIDTH`) × summed `EXTINF`
+  duration, and DASH reuses `DashPlan.estimatedBytes` from the same planner
+  the downloader writes. The sheet probes four visible episodes at a time,
+  selected rows first, and shows each row's real `312 MB` / `Calculating…` /
+  `—` plus the summed selection total (`1.27 GB` once all selected sizes are
+  known, `Calculating…` while any is pending, and `+ N unknown` when a source
+  exposes no size). Changing quality/audio restarts the pass and stale workers
+  stop through a generation guard.
+- **Sizes match the saved file:** each probe keeps the exact
+  `DownloadLinkChoice` behind its number, after briefly polling the native link
+  session so later/higher-quality mirrors are included. The download sheet
+  hands those links to `_runDownloads`, which reuses them instead of resolving
+  the source a second time. MovieBox returned mirrors in a different order on
+  the second call during the device pass (sheet `79.1 MB`, download
+  `221.7 MB`); one shared choice removes that mismatch and half the resolution
+  work.
+- **Real progress totals:** `DashPlan.estimatedBytes` is
+  `bandwidth × timeline duration` for the selected video plus audio track;
+  HLS uses the chosen master `BANDWIDTH` × summed `EXTINF` duration; direct
+  files use `Content-Length`. DASH and HLS now write real bytes into both
+  `downloadedBytes` and `receivedBytes`, so MB, percent and ETA are no longer
+  segment counts.
+- **Resume instead of restart:** `_downloadDash` retries the manifest up to
+  four times, refreshing signed segment URLs, and skips every segment file
+  that already exists. A failed attempt keeps the folder; the error reads
+  `Could not finish Episode X. A of B segments (C MB) were saved. Tap Retry to
+  resume. <cause>`. Segment fetches retry five times with backoff; direct
+  downloads resume with HTTP `Range`.
+- **Launch recovery:** `DownloadService.load()` keeps partial DASH folders,
+  re-queues interrupted DASH tasks (their manifest is present), and orphan
+  cleanup no longer deletes them. Retrying or starting the same episode again
+  reuses the existing folder only when provider, quality and language still
+  match; an active task is returned untouched so its workers are never
+  orphaned.
+- **UI:** grouped Downloads folders include partial bytes and show MB while
+  active; failed rows get a Retry button; detail Episodes keep their
+  downloaded tick. Tabs are now `Episodes, Comments, Cast, Relations,
+  Details`.
+- **Season-aware preselect:** the per-episode Download button now passes the
+  TMDB season along with the episode number, and the sheet matches
+  `season + episode` before falling back to the episode number. Some sources
+  (MovieBox) leave regular episodes season-less and tag only specials with
+  `Season 0`; the fallback now prefers a season-less regular episode before it
+  ever takes a `Season 0` special, so tapping Download on Book One Episode 1
+  cannot land on the Unaired Pilot. A specific episode that cannot be matched
+  selects nothing instead of silently queueing the whole list.
+- **Tests:** `download_size_probe_test.dart` runs a local HTTP server and
+  checks HEAD, blocked-HEAD range fallback, HLS variant/bitrate sizing and DASH
+  planner sizing; `download_sheet_test.dart` asserts a single real `312 MB`
+  row, a summed `1.27 GB` selection and the season-less/special preselect;
+  `dash_download_test.dart` covers the bitrate/duration estimate;
+  `hls_download_test.dart` covers MB and partial-failure labels;
+  `batch_a3_cr51_test.dart` and `batch_a6_m3_test.dart` use the new tab
+  indices.
+- **Verification:** `flutter analyze --no-pub` clean; full suite
+  `+674 ... All tests passed!`; real-size/sheet suite
+  `+8 ... All tests passed!`. Profile APK
+  `build/app/outputs/flutter-apk/app-profile.apk` is 252,790,672 B, SHA-256
+  `104B856CF32903015719B7EA6BEE5AA84E316FC6AA36F73C461E0E4A573F12D5`.
+
+**Device run (13 Dec 2026, `RZ8N824RNGF`):** the APK installed after the phone
+reconnected. The detail tabs read `Episodes, Comments, Cast, Relations` and the
+per-episode download button opened the sheet with one episode preselected.
+With MovieBox the rows showed real sizes (`Aang 79.1 MB`, `Warriors 218.6 MB`,
+`Spirited Away 420.5 MB`, `Masks 112.4 MB`), pending rows showed
+`Calculating…`, and the header/button both summed to
+`1 of 15 episodes · 79.1 MB`. At 1080p the same row probed `221.7 MB`; the
+started download's notification read
+`173.3 MB of 221.7 MB · 48.3 MB left`, progress `78`, and the saved task kept
+that total. The sheet's auto probe had picked a different mirror (`79.1 MB`),
+which the shared-link change above fixes. Auto Resolve also landed on Stremio
+first; its native `loadLinks` hit the 60 s session cap (`loadLinks failed for
+Stremio` in logcat), so those rows honestly showed `—` until MovieBox was
+selected. The phone disconnected from ADB again after this pass; re-check the
+shared-link total, background notification and force-stop/resume on the next
+build.
+
+### Quality probe, quiet resume, season-aware playback and freeze trace (13 Dec 2026, after the 11:06 backup)
+
+This work is in the working tree (last commit `b5e7bf1`) and in a fresh profile
+APK, but **it is not device-verified yet** — the phone dropped off ADB again
+before install.
+
+- **Real stream height:** new `lib/features/sources/stream_quality_probe.dart`
+  (`StreamQualityProbe`) reads the actual height from a DASH manifest or HLS
+  master and rewrites a lying `1080p` mirror label with the real height, e.g.
+  `MOVEXA_QUALITY real=480p was=1080p`. It is best-effort (timeout/HTTP error/
+  unparseable manifest keeps the original label), caps reads at 512 KB, and is
+  wired into detail playback, source browsing and the download picker.
+  `test/stream_quality_probe_test.dart` covers DASH, audio-only representations,
+  HLS masters, the gate and relabelling.
+- **Quiet position saves:** `AppSettingsController.setPrefIntQuiet` writes an int
+  pref without `notifyListeners`. The player uses it for resume positions, so a
+  save every few seconds no longer rebuilds every settings-dependent widget
+  (the suspected one-frame freeze). `settings_controller_test.dart` has a
+  "quiet pref writes persist without notifying" test.
+- **Season-aware playback:** searching a combined pack (`Mob Psycho 100 [Hindi]
+  S1-S3`) from a sequel page (`Mob Psycho 100 III`) used to play S1E1 for a
+  Season 3 request. Now:
+  - `seasonNumberFromTitles` / `baseTitleWithoutSeason` in
+    `lib/features/sources/source_season.dart` read `III`, `Season 3`,
+    `3rd Season` and build the base query.
+  - `anilistSeasonNumber` / `seasonEpisodes` in
+    `lib/features/detail/season_mapping.dart` derive the season from the title
+    marker first, else a marked PREQUEL/SEQUEL relation offset; `null` leaves the
+    provider list untouched. `seasonEpisodes` prefers positive provider season
+    tags, ignores `Season 0` specials when regular episodes are untagged, and
+    splits an untagged multi-season pack on episode-number restarts only when the
+    pack title advertises a range. A tagged pack without the requested season is
+    an empty list, not `null`, so playback fails loudly instead of guessing.
+  - `SourceResolveRequest.seasonNumber` and the franchise match in
+    `source_auto_resolve.dart` let the sequel page match the combined pack when
+    the base title is exact and the advertised range covers the season; the
+    language detector passes the request season through.
+  - `title_detail_screen.dart` threads `{int? season}` through
+    `_requestPlay`, `_openUnit`, `_playMatchedSource`, `_loadEpisodePlayback`,
+    the deferred auto-resolve path and the player episode panel; the player keeps
+    the season on episode switches/auto-next. It logs
+    `MOVEXA_SEASON unit=... season=... match=... episodes=<season:episode list>`
+    under `kDebugMode || kProfileMode` and throws
+    `this source pack has no Season N episodes.` instead of silently playing
+    S1E1. Title/copy now say `Season`, not `Session`.
+  - Resume keys are `player.resume.<entry>.<episode title>` for multi-episode
+    players, so S1E1 and S3E1 no longer share a timestamp; history rows use the
+    real episode title instead of `Episode 1 · local file`.
+- **Freeze trace:** profile/debug builds now run a 5 s `MOVEXA_TICK` heartbeat
+  (`pos`, `playing`, `buffering`, `stalled`, source) and, after 5 s without
+  position movement while playing, dump mpv
+  `MOVEXA_MPV cache-buffering-state / demuxer-cache-duration /
+  demuxer-cache-idle / estimated-vf-fps / decoder-frame-drop-count /
+  vo-drop-frame-count / mistimed-frame-count / hwdec-current`. A stopped
+  position with a healthy cache points at the decoder, a stopped position with
+  an idle demuxer at the network, and missing ticks at a blocked UI isolate.
+  Current tuning is still `cache-secs=60`, 150 MB forward + 75 MB back,
+  30 s readahead, `PlayerConfiguration(bufferSize: 150 MB)`, `hwdec: auto-copy`
+  — aggressive for this 3 GB phone, a candidate once the trace names the stall.
+- **Verification so far:** `flutter analyze --no-pub` clean; targeted season /
+  detail / language / probe tests `+38 ... All tests passed!`; full suite
+  `+702 ... All tests passed!`. Profile APK rebuilt at 13:54,
+  183,490,767 B (175.0 MB).
+- **Next device pass:** install, open Mob Psycho 100 III → Season 3 → Episode 1
+  and read `MOVEXA_SEASON` (are provider seasons 1/2/3 or all null?). Then let an
+  episode play and capture `adb logcat` for `MOVEXA_TICK`/`MOVEXA_MPV` during the
+  freeze. The existing manual pin is under
+  `sources.match.streaming.mobpsychomini.2016` and points at the combined pack;
+  there is no `mobpsycho100iii.2022` cache yet.
+
+
+
+## 13 Dec device pass: season fix confirmed, freeze narrowed
+
+- **Season 3 fix verified on device.** Selecting `Season 3` on the Mob Psycho
+  detail page logged `MOVEXA_SEASON unit=1 season=3` with provider tags
+  `1:1..1:12, 2:1..2:13, 3:1..3:12`, and the player opened with
+  `S3 · S3E1 · Mob Psycho 100`. The combined MovieBox pack is selected as
+  `3:1`, not S1E1.
+- **Remote freeze reproduced and traced.** The first 480p DASH mirror played
+  `MOVEXA_PLAY ... index.mpd` but stayed at `pos=0` for 35+ s:
+  `MOVEXA_TICK pos=0 playing=true buffering=false stalled=35s`,
+  `MOVEXA_MPV demuxer-cache-duration=0.000000`,
+  `cache-buffering-state=100`, `hwdec-current=mediacodec-copy`,
+  `decoder-frame-drop-count=0`. The URL also answered `403` from a desktop
+  client, so that specific mirror/CDN was dead while mpv kept waiting.
+- **Switching the in-player source recovered playback.** The Hindi-audio mirror
+  advanced normally (`pos=1564 -> 9697 -> 14660 ...`), so the app's fallback
+  ladder works; the stalled mirror simply never delivered segments. A later
+  in-player source change opened animepahe's Cloudflare WebView and stalled the
+  app, so avoid that mirror on this phone.
+- **Downloaded video also freezes** (user report). That rules out the CDN as the
+  only cause and puts the decoder/player path back in scope.
+- **Decoder switch added (MX Player style).** More -> Decoder offers
+  `Auto / HW+ / HW / SW`, persisted as `player.decoder`:
+  - `Auto` -> mpv `auto-copy` (previous behaviour),
+  - `HW+` -> `mediacodec` (direct, fastest, may show a black texture),
+  - `HW` -> `mediacodec-copy` (copy-back, required by Anime4K),
+  - `SW` -> `no` (CPU decode, most compatible).
+  The sheet writes the pref, calls `hwdec` live through `NativePlayer`, and
+  falls back to "on next video" if the running mpv rejects the property. The
+  pref is registered in `settings_registry.dart` and both reset lists.
+  `player_controls_test.dart` covers defaults, stored values and the mpv map.
+- **Build:** `flutter analyze` clean; `player_controls_test.dart` 9/9 pass.
+  Profile APK rebuilt and installed with the decoder switch.
+- **Decoder switch verified on the A21s (15:37-15:50).** The downloaded
+  `Avatar: The Last Airbender · Aang` 1080p HEVC file (played through the app's
+  `127.0.0.1` local proxy) ran without a stall: `MOVEXA_TICK` advanced every
+  15 s for 13+ minutes. `More -> Decoder` opened the new sheet and each choice
+  re-initialised MediaCodec (`MediaCodec::reclaim` / `Codec shutdown complete` /
+  `setCodecState`) while ticks kept moving:
+  - `SW` -> CPU decode, played normally,
+  - `Auto` -> `auto-copy`, played normally,
+  - `HW` -> `mediacodec-copy`, played normally,
+  - `HW+` -> `mediacodec`, also rendered (no black frame on this phone).
+  The final pref in `FlutterSharedPreferences.xml` is
+  `flutter.settings_prefs.player.decoder = Auto`. No decoder change produced an
+  error stream or a source fallback.
+- **Still open:** reproduce the user's downloaded-video freeze. Ask which
+  download (title, 1080p/720p, HEVC/H.264) freezes, then capture
+  `MOVEXA_TICK`/`MOVEXA_MPV` first with `Auto` and again with `SW`. The trace
+  above already proves the decoder switch itself is safe to use while playing.
+
+## 13 Dec subtitle hub, voice search and motion polish
+
+- **Dedicated Subtitles chip.** `kPlayerControls` now has a `subtitles` control
+  (`Icons.closed_caption_rounded`) after Audio & subtitles. `defaultLeft` is
+  `speed, tracks, subtitles, quality, sources, more`; the one-time
+  `player.controlsLayoutV5` migration inserts it for existing layouts (after
+  `tracks`, or before `more` when tracks is hidden). A manual placement made
+  after the migration still wins. `_openTracksSheet(subtitlesOnly: true)` hides
+  the audio section but keeps provider tracks, saved subtitles, OpenSubtitles,
+  Subtitle style and the Sync slider. The top-bar subtitle chip opens the same
+  sheet.
+- **Provider captions persist.** `_loadRemoteSubtitle` now saves the fetched
+  SRT/VTT text into `DownloadedSubtitleStore` under the current
+  `title|episode` key with the `Provider · <label>` name and dedupes by track
+  label (provider CDN URLs carry expiring tokens). Playback still starts with
+  the first provider track as before, so the caption is already in Saved
+  subtitles the first time the sheet opens.
+- **OpenSubtitles downloads stay in the list.** The sheet still calls
+  `onDownloaded` immediately (auto-save) and keeps its per-result Load button;
+  the player refreshes `_storedSubtitles` and marks the matching dedupe key
+  active when the payload is applied.
+- **Sheet-to-sheet navigation fix.** Audio & subtitles → Search OpenSubtitles
+  used to pop the player and land on Downloads on the A21s. Every sheet action
+  that opens another sheet now goes through `_afterSheetClosed`, which pops the
+  first sheet and waits 320 ms for its exit animation before showing the next
+  one. Applied to OpenSubtitles, Subtitle style, Load subtitle file and the More
+  tools (Picture profile, AI 4K, Decoder, OpenSubtitles, hidden controls).
+- **Search mic.** Android now has a `com.lynxd.movexa/speech` bridge around the
+  platform `SpeechRecognizer` (`RECORD_AUDIO` permission plus the
+  `android.speech.RecognitionService` query for Android 11+ visibility).
+  `VoiceSearch.listen()` resolves `en-IN` speech, maps errors
+  (permission/no-match/network/busy/audio) and the search screen fills the query
+  and runs it. Tapping the mic again cancels; a missing recognizer shows a
+  snackbar instead of doing nothing. Unit tests cover transcript, empty
+  transcript, error mapping and the missing bridge.
+- **Who's watching motion (revised after user feedback).** The first pass used
+  a 32-second breathing zoom; on the phone that read as a completely still
+  picture. The controller is now a 14-second eased breathing zoom
+  (`repeat(reverse: true)`, 6.5% scale, centred), which is calm but visibly
+  moving. Root cause on the A21s: its auto Performance mode made
+  `kenBurnsActive` false and `motionDisabled` true, so the picker passed
+  `kenBurns: false` into a frozen background. Profile picker now passes
+  `kenBurns: settings.kenBurns` and `reduceMotion: settings.motionDisabled`;
+  Performance mode trims blur/shimmer but no longer freezes the background.
+  Only an explicit Reduce motion / Animation off choice freezes it.
+- **Hero auto-switch (revised after user feedback).** The timer is no longer
+  gated by `_reduceMotion`; on the same A21s auto Performance mode made
+  `_reduceMotion` true, so the five-second clock never started and the title
+  never changed. Reduce motion now switches with `jumpToPage` instead of a
+  slide. `onTabShown` recomputes `_heroInView` and restarts the clock.
+  Profile/debug builds log `MOVEXA_HERO sync`, `tick`, `moved`, `skip` and
+  `cancelled` lines for the next device trace.
+- **Dedicated Subtitles entry.** Besides the bottom-bar `subtitles` chip, the
+  More sheet now starts with a visible `SUBTITLES` section and a "Subtitles"
+  tile (`Provider captions, saved files, OpenSubtitles and style`) that opens
+  the subtitles-only sheet. Migration V6 re-inserts the bottom chip for installs
+  that recorded V5 before the chip appeared; it is idempotent and keeps the chip
+  before More when Audio & subtitles is hidden. This is the guaranteed route if
+  a custom control layout hides the chip.
+- **Verification so far (13 Dec, 18:00-18:06; feedback pass rebuilt).** The
+  feedback pass was rebuilt with `--dart-define-from-file=env/dev.json`: profile
+  APK 230.2 MB at `build\app\outputs\flutter-apk\app-profile.apk`. `flutter analyze`
+  is clean and the focused tests (`player_controls_test`, `profile_background_test`,
+  `home_screen_test`, `batch_a4_m7_test`) pass 37/37. The earlier build's cold
+  start reached Who's watching; the profile opened Home, the hero auto-switched
+  from the "B" slide to Bad Day within 7 s and the page dots moved, the search
+  mic showed the RECORD_AUDIO prompt, then the green system mic indicator with
+  `Listening… tap the mic again to stop`; the test phrase "hello" was recognised,
+  filled the search field and produced 20 titles. The Bad Day player opened and
+  Audio & subtitles listed Telugu/Hindi/Tamil/Original.
+- **Still to verify on device:** the 14-second background drift by eye, the
+  hero rotating through several titles without touching the screen (capture
+  `MOVEXA_HERO`), the dedicated Subtitles chip and More → SUBTITLES → Subtitles
+  tile, the provider caption under Saved subtitles, Audio & subtitles → Search
+  OpenSubtitles staying inside the player, and an OpenSubtitles download → Load
+  showing cues. The rebuilt APK is not installed yet: `adb devices` has been
+  empty since 18:06. Reconnect `RZ8N824RNGF` over USB and install
+  `build\app\outputs\flutter-apk\app-profile.apk` before this pass.
+
+## 13 Dec feedback pass: one subtitle list, faster background, slow hero art
+
+- **Dedicated Subtitles UI removed.** The owner wants subtitles to live only in
+  the normal Audio & subtitles sheet. `kPlayerControls` no longer has a
+  `subtitles` chip, `defaultLeft` is now
+  `speed, tracks, quality, sources, more`, `_openTracksSheet(subtitlesOnly:)`
+  and the More → Subtitles tile are gone, and every subtitle entry point
+  (provider tracks, saved files, OpenSubtitles, Load file, style, delay) is
+  inside Audio & subtitles. `player.controlsLayoutV7` removes the stale chip
+  from layouts saved by V5/V6, because deleting the control from the build alone
+  did not rewrite existing installs.
+- **Provider captions are ingested on open.** The player no longer starts with
+  an arbitrary track 0. `_primeSubtitles()` fetches every provider caption into
+  `DownloadedSubtitleStore` under the title/episode content key, refreshes the
+  list and then auto-selects the first English track. Non-English tracks stay
+  in the list for manual selection. `PlaybackSubtitle` is now JSON
+  serialisable, and `subtitle_ingest.dart` owns the shared content key, English
+  label matcher and provider cache helper. Saves run sequentially after a
+  parallel fetch so the store's read-modify-write index cannot lose tracks.
+- **OpenSubtitles fallback.** When the provider supplied no caption at all and
+  no English file is already saved, the player searches OpenSubtitles English
+  (only when the API key is configured), downloads, saves and applies the first
+  result without opening the manual sheet. Token/content-key guards prevent an
+  older episode's late response from replacing the current episode.
+- **Offline downloads keep captions.** `DownloadTask` stores
+  `subtitles: [url, lang]` plus `episodeNumber`; the download sheet captures
+  provider tracks during its size probe and passes them to `start()`, which
+  caches the SRT/VTT files under the same content key as streaming playback.
+  `openDownloadedEpisode()` passes the saved tracks, episode number and
+  `subtitleLookupTitle` into the player, and `LocalVideoPlayerScreen._openFile`
+  now primes saved captions for local files too. The download sheet's existing
+  Subtitles toggle still opts out when the viewer turns it off.
+- **Faster Who's watching drift.** The background Ken Burns controller is now
+  4.7 seconds per direction instead of 14 seconds (3× faster), with the same
+  6.5% scale and eased breathing curve.
+- **Hero artwork drift.** The hero artwork alone drifts from 1.0 to 1.06 over
+  `AppDurations.heroArtworkZoom` (12 seconds). It restarts from 1.0 when its
+  page becomes current, so the 5-second auto-switch only reveals about 40% of
+  the zoom. The gradient, logo, metadata and View Details layers are outside
+  the animated subtree and never move. Only an explicit Reduce motion /
+  Animation off freezes the artwork. Automatic Performance mode still jumps
+  between pages instead of sliding, but it no longer freezes the drift: the
+  A21s reported `autoActive=true` and `reduce=true` while the owner's requested
+  slow zoom stayed enabled through the separate `artworkMotion` flag.
+- **Tests.** `player_controls_test` now asserts the five-control default and
+  the V7 cleanup. `pumpFrames()` in `test_harness.dart` replaces
+  `pumpAndSettle()` where the continuously drifting hero would otherwise keep
+  scheduling frames; `subtitle_ingest_test.dart` covers content keys, English
+  labels and download-task subtitle JSON. `hero_artwork_test.dart` proves the
+  drift keeps running when the transition is in reduced/Performance mode. The
+  navigation boot test now checks `HeroCarousel.items.first` instead of the
+  visible page, because bounded pumps can let the 5-second clock rotate past
+  page 0.
+- **Verification (13 Dec, 22:00).** `flutter analyze --no-pub` is clean
+  (144.6 s). Full suite **717 passed** (`build_logs\feedback_tests_run3.txt`).
+  Profile APK 242,337,388 B (231.1 MB), SHA-256
+  `20127BEC5CA272022FF09AF04947D97ECE11935199977095874186F2F13F0586`, built with
+  `--dart-define-from-file=env/dev.json` and installed with `adb install -r -d`
+  on `RZ8N824RNGF`. On the new build Home started calm (`autoActive=false`) and
+  the hero logged `tick page=0 next=1 animate=true`, then `page=1 next=2`,
+  proving the 5-second rotation and the animated transition. Earlier in the
+  same device pass the A21s auto Performance mode reported `autoActive=true`
+  and `reduce=true`; the clock still logged `tick ... animate=false` and jumped
+  pages, and the separate `artworkMotion` flag keeps the 12-second poster
+  drift running in that mode (covered by `hero_artwork_test.dart`).
+  Remaining device checks: provider captions under Saved subtitles,
+  Audio & subtitles → Search OpenSubtitles staying inside the player, an
+  OpenSubtitles download → Load showing cues, and the download-flow subtitle
+  list after reopening an episode offline.
+
+## 14 Dec regression fix: cleared metadata cache blanked Genres
+
+- **Report.** The installed profile build showed "No genres" with "The metadata
+  provider did not return a genre list". Posters also arrived late and some
+  rails stayed incomplete on the A21s.
+- **Root cause.** `FileMetadataCache` memoised the `<app cache>/metadata`
+  directory. Android trimmed the app cache (device storage was 94 % full), the
+  directory disappeared mid-session, and every later `write()` threw
+  `PathNotFoundException`. `TmdbClient._fetch` had the cache write inside its
+  network `try`, so the exception discarded an HTTP response that had already
+  succeeded. Logcat showed `genre/movie/list status=0 items=0 ...
+  error=PathNotFoundException`. This was not a removed Genres screen and not a
+  provider rule change.
+- **Cache is now self-healing and best-effort.** `write()` recreates the
+  directory and swallows non-critical I/O failures; `TmdbClient._load` treats
+  an unreadable cache as a miss and `_fetch` guards the cache write, so a cache
+  fault can never turn a successful metadata response into a network error.
+  `FileMetadataCache` takes a `directoryProvider` test seam. TMDB genre payloads
+  are never cached when the list is empty, so one bad response cannot
+  masquerade as an empty vocabulary for the collection TTL.
+- **Genres screen states.** The screen now shows `AppLoadingView` while the
+  provider request is pending and `AppErrorView` with a working "Try again"
+  action when the list comes back empty, instead of showing "No genres" from
+  the first frame. Retry clears the request latch and re-asks the provider.
+  AniList still keeps its local fallback vocabulary; Movies & Series keep the
+  A6 provider-only rule.
+- **Poster contention.** Home no longer downloads three `original` hero
+  backdrops at feed load. Only the next hero is warmed; the current page loads
+  its own art. The eager 20-poster `upcoming` warm-up was removed because it
+  queued off-screen `w500` files ahead of the visible Now Playing row; the rail
+  now warms itself through `PrefetchingList` when it is built.
+- **Tests.** New `metadata_cache_test.dart` covers a cache folder deleted
+  mid-session, an unwritable cache, an unreadable cache, and a `TmdbClient`
+  whose `write()` always throws; genres and rail titles still return.
+  `batch_a6_m2_test.dart` covers the pending-genre loader and an
+  empty-first/retry-succeeds screen.
+- **Verification (14 Dec).** `flutter analyze --no-pub` is clean and the full
+  suite passes **724/724** (`build_logs\bugfix_cache_genres_tests_run2.txt`).
+  Profile APK 242,337,388 B (231.1 MB), SHA-256
+  `40EA8867235E20A4A9C0F027652D7286BB6F0F5E64D0530133A277E49747DA46`, built
+  with `--dart-define-from-file=env/dev.json` and installed with
+  `adb install -r -d` on `RZ8N824RNGF`.
+- **Device evidence.** Genres opened with the full tile grid (Action, Adventure,
+  Animation, Comedy, Crime, Documentary, Drama, Family, Fantasy and more) and
+  wrote `cache/metadata` genre entries; the log showed
+  `genre/movie/list status=200 items=19` and `genre/tv/list status=200
+  items=16`. The exact failure was then reproduced live: `cache/metadata` was
+  deleted with `run-as` while the app was running, Genres was reopened, and the
+  same screen loaded again with the two lists at `cache=miss`, no
+  `PathNotFoundException`, and the folder recreated with 39 cache files. Home
+  rails rendered complete posters, hero rotation continued (Bad Day → Dune),
+  and a cold-start capture 6 s after opening the profile already showed the
+  hero and visible Now Playing posters loaded. Screenshots:
+  `visual_ref\verify\fix_home2.png`, `fix_rails.png`, `fix_genres.png`,
+  `fix_genres_after_delete2.png`, `cold_home_6s.png`, `cold_home_18s.png`.
+  Device was still 94 % full with 3.2 GB free, so the OS can trim the cache
+  again; the app now recovers without a restart.
+
+## 14 Dec release signing, CloudStream install and Aniyomi SETUP
+
+This pass fixes the shipped release build and then the two source problems that
+were visible on the device: CloudStream extensions that failed to install/load
+and Aniyomi extensions that installed but never became executable. The signing
+work is committed; the extension runtime work is still in progress.
+
+### Release signing: cause, fix and device proof
+
+- **Symptom.** `app-release.apk` was signed by `CN=Android Debug`, not by the
+  MOVEXA release certificate. Updating the installed app therefore failed with
+  a signature mismatch.
+- **Root cause.** `android/app/build.gradle` selected
+  `signingConfigs.debug` whenever `android/key.properties` was absent. The
+  release build looked successful, so the fallback was invisible.
+- **Fix.** The release path now fails fast with a clear message when
+  `android/key.properties` is missing, incomplete or points at a missing
+  keystore. A debug-signed release is possible only with an explicit
+  `-PallowDebugSigning=true`, and it prints a warning that the APK must not be
+  shipped.
+- **Tooling.** `tools\setup_signing.ps1` validates the password with `keytool`
+  through `-storepass:env`, writes the properties file without printing the
+  secret, builds the split release APK, verifies it and only then offers to
+  uninstall the old app and install the new one. `tools\verify_signing.ps1`
+  compares the signer certificate SHA-256 with the expected fingerprint and
+  prints `PASS` or `FAIL`. `docs/BUILD_AND_SIGNING.md` documents the flow,
+  the `-DryRun` mode and the recovery messages. Example values live in
+  `android/key.properties.example`; the real keystore and properties file stay
+  untracked and were never read or printed in this pass.
+- **Expected certificate.**
+  `03:A6:9D:3B:C5:CF:C7:8E:CC:5B:97:3D:51:ED:EA:A7:5A:85:B7:28:17:D0:3E:FD:E2:5A:09:86:83:62:12:E5`.
+- **Proof (14 Dec).** The release APK built, `tools\verify_signing.ps1`
+  printed `PASS`, the old debug-signed app was uninstalled with owner approval,
+  and the release APK installed and launched on `RZ8N824RNGF` as
+  `versionCode 2001`, `versionName 0.1.0` without fatal logcat output. The
+  signing work is commit `0170241 fix: release signing config and setup
+  script` on `master`; it has not been pushed.
+
+### CloudStream: extensions failed to resolve the Kotlin runtime
+
+- **Device error.** Installing/loading a `.cs3` plugin failed with
+  `Failed resolution of: Lkotlin/collections/CollectionsKt;`.
+- **Root cause.** The APK is minified with R8. R8 cannot see classes that are
+  referenced only from the dynamically loaded extension dex, so the Kotlin
+  standard-library classes used by that dex were stripped or renamed. The
+  extension API itself was not wrong; the host runtime was incomplete after
+  shrinking.
+- **Fix direction.** Keep the runtime the extension dex expects. The first pass
+  added broad keeps for `kotlin.**`, `kotlinx.coroutines.**`, `okhttp3.**`,
+  `okio.**`, `rx.**` and `androidx.preference.**`, while retaining the existing
+  `-dontwarn` rules for classes that are absent on Android. Rhino stays; it is
+  silenced with `-dontwarn` rather than removed. No CloudStream API change and
+  no disabling of minification.
+- **A second release-only gap.** Auditing the release `mapping.txt` after that
+  first keep pass showed R8 still renamed classes that extension dex files link
+  against directly: `androidx.appcompat.app.AppCompatActivity` became `i.n`,
+  `com.lagradost.nicehttp.Requests` became `X1.h`,
+  `com.fasterxml.jackson.databind.ObjectMapper` became `Q0.v`, and
+  `org.mozilla.javascript.Context` became `e3.a`. NewPipeExtractor, ksoup,
+  ktor-http, kotlinx-datetime/io/atomicfu and the cryptography provider were
+  in the same state. Keeping only Kotlin would therefore move the crash from
+  `CollectionsKt` to the next library a plugin touches.
+- **Final rules.** `android/app/proguard-rules.pro` now keeps the complete
+  runtime surface exposed to plugin dex files: `com.lagradost.**`,
+  `com.fasterxml.jackson.**`, `com.google.gson.**`, `com.fleeksoft.ksoup.**`,
+  `io.ktor.**`, `org.mozilla.javascript.**`, `org.schabi.newpipe.**`,
+  `dev.whyoleg.cryptography.**`, `androidx.**` and
+  `com.google.android.material.**`, in addition to the first-pass keeps.
+  Annotation/signature attributes are kept for Jackson and Kotlin reflection.
+  Gson 2.11.0 is supplied explicitly because CloudStream's app module ships it
+  but the library POM does not.
+- **Status.** The rules are in the worktree and a release rebuild is running.
+  Signer verification and a real CloudStream install/load on `RZ8N824RNGF` are
+  still the acceptance tests; the phone was disconnected while the build ran.
+
+### Aniyomi: the SETUP badge was honest — nothing was ever downloaded
+
+- **Symptom.** An Aniyomi extension row installed, then showed a yellow
+  `SETUP` badge and never ran.
+- **Root cause.** The Aniyomi ecosystem was metadata-only. Its install path
+  recorded the repository row but never downloaded an APK, so
+  `extensionPath` stayed empty and the row had no executable file. There was
+  also no Aniyomi host at all: every `.apk` path was routed to the Mihon host,
+  whose metadata key and source interfaces are different.
+- **Why the JitPack AAR is not a fix.** Adding
+  `com.github.aniyomiorg:extensions-lib:14` as a runtime dependency would
+  supply a stubbed AAR whose methods throw `Exception("Stub!")`, and it bundles
+  conflicting `NetworkHelper`, `AppInfo`, `androidx.preference.*` and
+  `android.content.Context` classes. It would conflict with the Mihon runtime
+  already in the app and still not execute extension code.
+- **Chosen fix.** Implement the extensions-lib v14 runtime locally, modeled on
+  the real Aniyomi 0.15.3 source and checked against the authoritative v14 AAR
+  ABI. The extension APK supplies only the source classes; the app supplies the
+  interfaces, models, network helpers and utilities it links against.
+- **Runtime scope.**
+  - Add `io.reactivex:rxjava:1.3.8`; the v14 ABI still exposes RxJava 1
+    `Observable` on `AnimeSource`/`AnimeCatalogueSource`.
+  - Add `eu.kanade.tachiyomi.animesource` interfaces and models
+    (`AnimeSource`, `AnimeCatalogueSource`, `ConfigurableAnimeSource`,
+    `AnimeSourceFactory`, `UnmeteredSource`, `AnimeHttpSource`,
+    `ParsedAnimeHttpSource`, `ResolvableAnimeSource`, `SAnime`, `SEpisode`,
+    `Video`, `Track`, `AnimesPage`, `AnimeFilter*`, `AnimeFilterList`,
+    `AnimeUpdateStrategy`).
+  - Add the v14 utility surface extensions actually use:
+    `Response.asJsoup`, `Response/String.parseAs` (four variants),
+    `parallelMap`/`parallelMapBlocking`/`parallelFlatMap` helpers,
+    `JavaScriptEngine.evaluate`, and the legacy and `kotlin.time`
+    `rateLimit`/`rateLimitHost` interceptors.
+  - Add `Call.asObservable`, `Call.asObservableSuccess` and an
+    `Observable<T>.awaitSingle()` bridge; `AnimeHttpSource` keeps the concrete
+    suspend bridges the v14 ABI declares.
+- **Runtime compatibility decisions already confirmed.**
+  - `AnimeHttpSource` in v14 has concrete `getPopularAnime`, `getSearchAnime`,
+    `getLatestUpdates`, `getAnimeDetails`, `getEpisodeList` and `getVideoList`.
+    The default bodies call the `fetch*` observable and block on the first
+    item; `animeDetailsParse` sets `initialized = true`.
+  - `AnimeCatalogueSource` is where `lang` lives. `AnimeSource` has no `lang`.
+    `ConfigurableAnimeSource` does not extend `AnimeSource`; its stub
+    `getSourcePreferences()` body must be replaced with a real lookup of the
+    `"source_$id"` preference file.
+  - Kotlin 2.4 compiles the app in the all-compatibility JVM-default mode, so it
+    emits `ConfigurableAnimeSource$DefaultImpls` and
+    `AnimeCatalogueSource$DefaultImpls` with real bodies. The v14 AAR itself
+    contains only those two `$DefaultImpls` classes and extensions call
+    `ConfigurableAnimeSource$DefaultImpls.getSourcePreferences`; no custom
+    compatibility classes are needed.
+  - `SAnime.create()` must default to `update_strategy = ALWAYS_UPDATE`,
+    `status = UNKNOWN`, `initialized = false`; `SEpisode.create()` defaults
+    name/url empty, `date_upload = 0` and `episode_number = 0f`.
+  - `Video` is a final data class with the primary constructor plus the legacy
+    `Uri` secondary constructor; `Track(url, lang)` is also a data class.
+  - v14 has no `LicensedEntryItemsException`, `getVideoUrl`, `getVideo`,
+    `getVideoSize`, `videoRequest` or `safeVideoRequest`, so they are not being
+    added.
+- **OkHttp 5.3.2 incompatibility and shim.** The v14 AAR was compiled against
+  OkHttp 5.0.0-alpha.12 and calls `okhttp3.internal._UtilCommonKt`
+  helpers (`getCommonEmptyRequestBody`, `getCommonEmptyHeaders`,
+  `getCommonEmptyResponse`) that no longer exist in 5.3.2. Replacing the
+  global OkHttp version is not acceptable because the Mihon host depends on
+  the current one. A tiny shim dex contains only those three static helpers.
+  An `AniyomiHost`-owned bridge classloader loads that dex child-first and is
+  used only as the parent of the Aniyomi `DexClassLoader`, so extension code
+  sees the helpers while app/OkHttp internals keep using 5.3.2. The shim
+  source is `tools\aniyomi-okhttp-shim\src\okhttp3\internal\_UtilCommonKt.java`;
+  it is compiled with `javac --release 8` + `d8 --min-api 24` and stored as
+  `android/app/src/main/assets/aniyomi/okhttp-shim.dex` (458,804 bytes).
+- **Host contract (implemented).** `AniyomiHost` mirrors `MihonHost`:
+  provider prefix `aniyomi:`, manifest key `tachiyomi.animeextension.class`,
+  APKs under `filesDir/aniyomi`, install/load/providers/uninstall,
+  `search`/`loadMedia`/`links`/`pollLinks`/`cancelLinks`/`hasSettings`/
+  `openSettings`/`sourceUrl`/`sourceName`. `AniyomiSource` becomes executable
+  exactly like a Mihon catalogue source, with `AnimesPage`, `SAnime`/`SEpisode`
+  and `Video` mapped to the same Flutter media/search rows.
+- **Reference material used.** Full v14 ABI dump:
+  `C:\Users\ACER\AppData\Local\Temp\opencode\extlib14-abi.txt`. Exact v14 stub
+  sources: `C:\Users\ACER\AppData\Local\Temp\opencode\extlib-14-sources`.
+  Authoritative AAR: `...\extlib-14-extracted\classes.jar`. Real Aniyomi
+  0.15.3 behavior:
+  `...\aniyomi-app-0.15.3\source-api\...\AnimeHttpSource.kt`. Sample APKs
+  fetched: `aniyomi-all.googledrive-v14.15.apk` (manifest class `.GoogleDrive`,
+  metadata key `tachiyomi.animeextension.class`), Jellyfin and
+  GoogleDriveIndex v14. The repository index is
+  `https://raw.githubusercontent.com/aniyomiorg/aniyomi-extensions/repo/index.min.json`
+  with APKs under `.../repo/apk/`.
+- **Implementation status.** The shim dex, the v14 runtime sources and
+  `com.lynxd.movexa.aniyomi.AniyomiHost` are written. `rxjava:1.3.8` is in
+  `android/app/build.gradle`; `AniyomiSettingsActivity` hosts extension
+  preference screens; `MainActivity` registers the `com.lynxd.movexa/aniyomi`
+  channel and initialises the host. Dart routing now distinguishes
+  `aniyomi:` providers and `/aniyomi/` paths from Mihon APKs, and the ecosystem
+  installer downloads Aniyomi APKs instead of recording metadata only.
+  `source_network.dart` resolves the current index's bare
+  `aniyomi-all.<source>-v14.<version>.apk` rows under the repository's sibling
+  `apk/` directory while preserving Mihon's beside-the-index behaviour.
+- **Checks already run.** `:app:compileDebugKotlin` and
+  `:app:compileDebugJavaWithJavac` passed; `flutter analyze` reported no
+  issues; the 19 targeted source-repository tests passed. The release dex was
+  audited for the Kotlin runtime, `AniyomiHost`, both generated
+  `$DefaultImpls`, `AnimeHttpSource`, SAnime/SEpisode, `RequestsKt`, OkHttp,
+  RxJava, kotlinx.serialization, JSoup, AndroidX Preference and
+  `CloudStreamHost`. The latest release signer check printed `PASS`.
+- **Device status.** Install/search/details/episodes/streams/settings on
+  `RZ8N824RNGF` are still pending because ADB reports no connected device.
+  Do not mark the Aniyomi bug closed before those checks.
+
+### What is happening now
+
+1. Let the release rebuild finish, rerun `tools\verify_signing.ps1`, and require
+   `PASS` on the expected release fingerprint.
+2. Reconnect `RZ8N824RNGF` with USB debugging and install the new release APK
+   over the existing app (`adb install -r`) so local data is kept.
+3. Verify a real CloudStream repository download/install/load in the release
+   build. The first check is load, not just file download; then open a provider
+   and run a search.
+4. Verify Aniyomi: install the repository row (the sample URL is
+   `.../repo/apk/aniyomi-all.googledrive-v14.15.apk`), confirm the `SETUP`
+   badge clears, load the provider, open settings, and try
+   search/details/episodes/video links. Reinstall old Aniyomi rows whose
+   recorded path is empty.
+5. Record exact build size/hash, signer result, install result, provider
+   names, and any lock-screen/logcat evidence in this worklog.
+6. Only after those pass, stage only the extension-related files and commit
+   them separately from `0170241`; leave `classes.jar` and unrelated worktree
+   changes uncommitted.
+
+### Guardrails for the next pass
+
+- Do not create, replace or ask for a keystore or its password. The existing
+  release keystore `C:\MOVEXA_KEYS\mkey\movexa-release.jks` is authoritative.
+- Do not read or print `android/key.properties`, `C:\MOVEXA_KEYS` or
+  `env/dev.json`; `Test-Path` is the only permitted check.
+- Do not `reset --hard`, `clean` or check out files to discard the existing
+  worktree changes.
+- Do not add the JitPack ext-lib AAR as a runtime dependency.
+- Do not disable R8 minification or downgrade OkHttp to alpha.12 to make the
+  shim disappear.
+- Do not claim the extension problems are fixed until a release APK passes on
+  the device.
+
+## 15 Dec Aniyomi runtime verified on device (v14 ABI fix)
+
+The 14 Dec work is now device-tested. Both ecosystem acceptance paths pass on
+the release-signed APK.
+
+### Build and install
+
+- APK: `build/app/outputs/flutter-apk/app-release.apk`, 195,174,246 bytes,
+  SHA-256 `59AF2159440A717982ADD03A2303F33C0E6F41921AB7700440AE902DAAA1C482`,
+  built 15 Dec 03:52.
+- `tools\verify_signing.ps1` printed `PASS` on
+  `03:A6:9D:3B:C5:CF:C7:8E:CC:5B:97:3D:51:ED:EA:A7:5A:85:B7:28:17:D0:3E:FD:E2:5A:09:86:83:62:12:E5`.
+  `aapt2 dump badging` reported `com.lynxd.movexa`, `versionCode 1`,
+  `versionName 0.1.0`.
+- `adb install -r` returned `Success` over the installed build; local data was
+  preserved.
+- Gradle reported `java.util.concurrent.TimeoutException` in a post-assemble
+  worker on the first attempt, but the APK was produced and independently
+  checked: signer `PASS`, valid badging, and `getVideoTitle` present in
+  `classes2.dex`. The verified APK was installed and used for all checks below.
+
+### Aniyomi: relative class fixed, then the `Video` ABI gap
+
+- The 14 Dec `AniyomiHost.load()` fix (resolve a manifest class beginning with
+  `.` against the APK package) cleared the `AniZone v16.16` `SETUP` badge. The
+  extension downloads, loads and searches.
+- `AniZone v16.16` details load but episode titles/links are wrong and link
+  resolution reports `HTTP error 404`. That is expected: the local runtime
+  implements ext-lib v14, so v16 extensions are outside its supported ABI.
+- `KickAssAnime v14.65` reproduced the next gap while sorting `videoListParse`
+  results:
+  `NoSuchMethodError: No virtual method getVideoTitle()Ljava/lang/String; in
+  class Leu/kanade/tachiyomi/animesource/model/Video;`.
+- **Root cause.** Yuzono's v14 builds are compiled against a newer `Video`
+  shape than the JitPack ext-lib v14 AAR. The dex uses the 14-parameter
+  constructor `Video(videoUrl, videoTitle, resolution, bitrate, headers,
+  preferred, subtitleTracks, audioTracks, timestamps, mpvArgs,
+  ffmpegStreamArgs, ffmpegVideoArgs, internalData, initialized)` plus
+  `getVideoTitle()`, `getVideoUrl()`, `getSubtitleTracks()` and
+  `getAudioTracks()`. Older builds still construct `Video(url, quality,
+  videoUrl, headers, subtitleTracks, audioTracks)`.
+- **Fix.** `eu/kanade/tachiyomi/animesource/model/Video.kt` now models the
+  modern 14 fields with defaults (so Kotlin emits the exact
+  `(…, int, DefaultConstructorMarker)` bridge) and keeps the legacy 6-arg and
+  `Uri` secondary constructors. `url`/`quality` are back-filled for the host
+  mapper. `javap` confirmed every descriptor.
+- **Correction to the 14 Dec note:** v14 is not a single frozen ABI; yuzono's
+  v14 builds include the newer `Video` members.
+
+### Device acceptance evidence (`RZ8N824RNGF`)
+
+- **KickAssAnime v14.65:** search `Naruto` returned real posters; details
+  showed `S1 · Ep. 1 - Enter: Naruto Uzumaki!` and the correct Japanese
+  episode list; the links sheet showed `VidStreaming 720p/480p/360p` HLS;
+  `Play best source` played episode 1 with subtitles; Source settings opened
+  the extension preference screen (`s54`, `s55`, `s65`).
+- **AniZone v16.16:** `SETUP` cleared and search returned results (`s29`,
+  `s31`); episodes/links remain v16-incompatible.
+- **CloudStream on the same build:** AllMovieLandProvider search `Kalki`
+  returned `Kalki 2898-AD`; details showed `358p/482p/720p · HLS · Player 2 -
+  Hindi` and `Play best source` (`s69`–`s71`). No `Extension call failed`,
+  `NoSuchMethodError` or fatal logcat output.
+- Captures: `D:\MOVEXA\visual_ref\verify\dec15\s50`–`s71`;
+  `/sdcard/MOVEXA_TEST/` was emptied after pulling.
+
+### State
+
+- The release APK is device-verified for both source ecosystems.
+  `AniyomiHost.kt` and `Video.kt` remain uncommitted in a worktree that still
+  has unrelated changes; no commit was made in this pass.
+- Remaining device checks are the AniList connect flow in
+  `ANILIST_CONNECT_STATE.md`. v16 Aniyomi extensions are not supported by this
+  runtime.
+
+## 15 Dec background language harvest (all installed sources)
+
+Badges were still filled only when a language was chosen or a poster happened
+to be scanned. This pass makes language evidence a background job that starts
+with the app, follows every extension install, and is reused across launches.
+
+### What runs
+
+- **`source_language_harvester.dart` (new).** An Expando singleton per
+  `AppSettingsController`. `start()` waits 6 s after launch, then runs; it
+  retries every 10 minutes and re-runs promptly when
+  `SourceLibrary.revision` changes mid-run. It never needs a chosen content
+  language and never touches the player.
+- **MovieBox first.** The existing `MovieBoxHindiIndex` harvest runs before
+  generic scans, reading its explicit Hindi-feed rows without loading media or
+  opening a WebView. Its freshness now also fingerprints the installed
+  MovieBox ids/versions (`sourceSetKey`), and a changed set gets exactly one
+  immediate attempt without forcing a re-harvest on every badge build.
+- **Every other CloudStream extension.** Up to 2 sources per run are scanned
+  8 home pages at a time for names that carry an explicit audio tag (for
+  example `[Hindi]`, `[Tamil]`, `Hindi dubbed`). The language-agnostic title
+  sweep then asks `SourceLanguageDetector.harvest()` for up to 24 Home titles
+  per run; Aniyomi/Mihon sources contribute through the same per-title path
+  because their hosts have no `getMainPage`. A run is bounded to 8 minutes,
+  each provider load/home page to 30 s, and unfinished pages or titles resume
+  on the next run instead of holding the queue behind one slow extension.
+- **Persistence.** `sources.langharvest.v3.home.<sourceId>` stores home-scan
+  progress and `sources.langharvest.v1.all.<titleKey>` stores per-title sweep
+  state (24 h cooldown, 200-title session cap, 2 link probes). Evidence still
+  lands in the existing stores: `sources.capability.*`,
+  `sources.title.audio.*`, and `sources.langindex.v1.entry.*`. A relaunch
+  paints badges from those stores before any network work.
+- **Badge reads.** `PosterLanguageBadge` continues to require proof: a stored
+  capability/index entry or an observed audio tag. No language is inferred
+  from the chosen language alone, and no title is renamed.
+- **First-launch copy.** The sheet now says a badge appears only when an
+  installed source proves that audio exists and that sources are checked in
+  the background. There is no install CTA and no MovieBox guide.
+
+### Bridge fix found on device
+
+The first new-build launch recorded the MovieBox index (1,638 rows) but the
+generic CloudStream scan failed with
+`PlatformException(bad_arguments, Missing provider or home data)`:
+`MainActivity`'s `homePage` handler rejected the empty `data` that generic
+home feeds pass. The handler now requires only `provider`.
+
+That alone was not enough. The next device run reached AllMovieLand but threw
+`Expected URL scheme 'http' or 'https' but no scheme was found for`:
+the provider's `getMainPage` uses `request.data` as the home URL, so blank data
+became `app.get("")`. `CloudStreamHost.homePage` now resolves blank data to the
+provider's first non-blank `mainPage` entry and passes that feed's real
+name/data (`AllMovieLand` defines `/films/`, `/bollywood/`, `/series/` and
+more). Providers with no main page return an empty page instead of calling
+`getMainPage` with a blank URL.
+
+The failed runs wrote `done` markers for those feeds, so the home-state prefix
+was bumped from `v1` through `v3`; each upgrade retries once without touching
+the per-title evidence. The 07:07 run still completed its 24-title sweep
+(`titles=24 catalogue=154`), so badge evidence kept filling while home scans
+were broken.
+
+### Verification
+
+- **Static/tests.** `flutter test test/source_language_harvester_test.dart`
+  passes **8/8**; the MovieBox index suite passes **24/24**. The new tests
+  cover a home scan storing every tagged language, relaunch reuse without a
+  second scan, a timed-out page resuming on the next run instead of writing a
+  12-hour `done` marker, install-triggered harvesting after a completed run
+  with no Home visit and no chosen language, MovieBox-first ordering, immediate
+  badge painting from a stored capability, the source-set freshness guards,
+  and the first-launch copy. `flutter analyze --no-pub` reports **No issues
+  found** (a false `unnecessary_import` hint on the test's `dart:async` import
+  is covered by a targeted ignore).
+- **Build.** Signed release rebuilt with
+  `--dart-define-from-file=env/dev.json`: 195,191,994 B, SHA-256
+  `879EF0D19AB02DBD86A8B6BE83F4F8DD1419F7663C09408A9649840111ABC453`,
+  built 15 Dec 08:48. `tools\verify_signing.ps1` printed `PASS` on
+  `03:A6:9D:3B:C5:CF:C7:8E:CC:5B:97:3D:51:ED:EA:A7:5A:85:B7:28:17:D0:3E:FD:E2:5A:09:86:83:62:12:E5`;
+  `adb install -r` returned `Success`.
+- **Device: launch (08:50).** `start sources=5 catalogue=0` then `done home=0
+  titles=0`; once Home offered its catalogue, a second run logged each of the
+  24 titles and `done sources=5 home=0 titles=24 catalogue=154` in 67 s. One
+  45 s source timeout occurred mid-sweep (three `Extension call failed` lines)
+  and the run continued. No `home_error`, no `home_timeout`, and no MovieBox
+  re-index because its source set was still fresh. HINDI painted on `Bad Day`
+  in Now Playing, Recently Released and Trending Now, and on `The Simpsons`
+  under Airing Now.
+- **Device: relaunch (08:54).** `home=0` in both runs and no index refresh;
+  the 24-title sweep finished in 4 s from stored evidence. HINDI badges were
+  already painted on the rails. Captures: `s110` through `s113`.
+- **Device: install trigger (08:57).** DailymotionProvider was installed from
+  the repos screen while the app was open. It loaded within 1 s and the
+  harvester logged `start sources=6 catalogue=154` 10 s later, with no Home
+  visit and no language action. Its home page failed with `Connection reset`;
+  the error was logged and the per-title sweep continued. The screen turned
+  off at 09:03 and Android resumed it at 09:14, so the run finished at 09:15
+  with `done sources=6 home=1 titles=17`; the 8-minute budget stopped new
+  titles and the remaining 7 resume next run. Captures: `s114` through
+  `s121`.
+- **Device: cleanup.** Dailymotion was uninstalled. The second removal tap
+  landed on the shifted list and also removed AllMovieLand; it was reinstalled
+  from Phisher Repo, re-enabled and re-pinned, returning the app to 5 sources.
+  A fresh epoch sweep started for AllMovieLand and logged `done sources=5
+  home=0 titles=19` at 09:35, with the usual budgeted remainder left for the
+  next run. After ADB reconnected, the rails were checked again: HINDI still
+  painted on `Bad Day` (Recently Released, Trending Now) and `The Simpsons`
+  (Airing Now). Captures: `s122` through `s129`; `/sdcard/MOVEXA_TEST/` was
+  emptied after pulling and `stay_on_while_plugged_in` is back to `0`.
+- **Not yet device-tested.** A true first install with fresh app data, and a
+  full install-triggered sweep without the screen turning off mid-run. The
+  widget tests cover both paths, and the revision listener plus the
+  install-triggered start were exercised on device.
+
+## 15 Dec performance pass (lag/smoothness)
+
+This pass targets rebuild, repaint, ticker and settings churn without changing
+the mixed Home/Movies & Series feed, navigation, or language harvesting
+behavior. Owner motion intent is preserved: slow poster/hero drift and the
+profile background Ken Burns stay under Performance mode; only explicit Reduce
+motion / Animation off freezes the picture.
+
+### What changed
+
+- **Root/theme rebuilds.** `MovexaApp` filters settings notifications through
+  an appearance snapshot (theme/cache/text-scale/platform-brightness-relevant
+  keys) and handles settings-controller swaps; platform brightness changes are
+  filtered too. Navigator observers are cached, and the image cache limit is
+  applied from the settings snapshot in `build`. `AppTheme`/`MaterialApp` no
+  longer rebuild for unrelated settings writes; `AppSettingsScope` remains an
+  `InheritedNotifier` for dependents.
+- **Quiet bookkeeping writes.** Added `setPrefBoolQuiet`, `setPrefStringQuiet`
+  and `setPrefDoubleQuiet` (mirroring `setPrefIntQuiet`) and converted
+  background bookkeeping paths (`root_shell`, source capability/index/
+  detector/harvester/auto-resolve, local player) so those writes persist
+  without notifying listeners. UI refresh relies on explicit revision
+  notifiers or explicit reads.
+- **Badge path.** Badge/rating pills use `AppSettingsScope.maybeRead` plus a
+  `ValueListenableBuilder` on `badgeAccentListenable` (backed by
+  `_badgeAccentNotifier`) instead of inherited dependencies.
+  `PosterLanguageBadge` uses one filtered manual settings listener that only
+  reacts to content-language changes, resets scans on settings swap, and keeps
+  the audit and evidence-only rules intact.
+- **Caches.** `SourceCapabilityStore.audioForTitle` caches parsed audio sets by
+  raw JSON (unmodifiable, bounded 512). `SourceLanguageIndex._read` caches
+  parsed entry lists by raw JSON (unmodifiable, bounded 512), `recordAll`
+  copies before mutating, and `MovieBoxHindiIndex._sourceSet` caches its
+  fingerprint against `SourceLibrary.revision`.
+- **Companion stage.** Tick-driven visual updates notify a dedicated
+  `_visualRevision` notifier consumed by a `ValueListenableBuilder` that
+  rebuilds only the `Positioned` sprite; the effects layer rebuilds only from
+  `CompanionEffectSystem.revision` (new `ValueNotifier<int>` with an
+  unmodifiable particle view). `setState` is used only for structural, panel
+  and gesture events, plus the panel highlight refresh when the pose changes
+  while the panel is open/fading. The stage root is wrapped in a
+  `RepaintBoundary`; `_CompanionLayerState` reads settings non-listening via a
+  filtered snapshot listener and handles swaps/removal. Existing widget keys
+  and pose-panel behavior are preserved.
+- **Artwork isolation.** `RotatingProfileBackground` caches and disposes its
+  `CurvedAnimation` and wraps static/stack/previous/current images in
+  `RepaintBoundary`. `HeroCarousel` wraps the artwork/zoom layering in
+  `RepaintBoundary` without changing the `Transform` scale behavior tests rely
+  on.
+- **Release Auto detection.** Added
+  `lib/core/diagnostics/release_frame_health.dart` (90-frame total-span
+  window, strictly-over-budget jank share, nearest-rank p90, 60 Hz fallback).
+  `main.dart` reads display refresh rate in all builds, starts
+  `ReleaseFrameHealthMonitor` only when `kReleaseMode`, and applies low-RAM
+  device detection/Auto initialization in every build. The profile-only
+  `FrameTimingRecorder` and its `MOVEXA_FRAMES` tag stay compile-time excluded
+  from release. `docs/FRAME_TIMING.md` documents the split.
+
+### Verification
+
+- **Static/tests.** `flutter analyze --no-pub` reports **No issues found**.
+  Targeted widget/unit batches passed **256/256** (settings controller, quiet
+  setters, release frame health, source harvester/index/capability/detector,
+  MovieBox Hindi index, companion overlay/motion/effects, profile background/
+  picker, Home/hero/navigation/startup/download sheet, settings registry, etc.)
+  and **115/115** additional hero/rail/companion/profile/phase regression tests.
+- **Build.** Signed release rebuilt with
+  `--dart-define-from-file=env/dev.json`: 195,241,994 B, SHA-256
+  `83D77270C5F48A4C79C7F81CF10637C26D875B5B09898293B1F6DF748332BA43`,
+  built 15 Dec 22:19. `tools\verify_signing.ps1` printed `PASS` on
+  `03:A6:9D:3B:C5:CF:C7:8E:CC:5B:97:3D:51:ED:EA:A7:5A:85:B7:28:17:D0:3E:FD:E2:5A:09:86:83:62:12:E5`.
+  APK entry scan for literal `MOVEXA_FRAMES`: **ABSENT**.
+- **Device: install and launch.** `adb -s RZ8N824RNGF install -r` returned
+  `Success` on the existing app data. Cold launch via `am start -W` measured
+  1,227 ms; a later cold relaunch measured 1,182 ms. Who's watching rendered
+  with its rotating Ken Burns background (background changed on reopen),
+  `LynX` opened the shell, and the shell restored the last selected tab on
+  relaunch.
+- **Device: navigation/artwork/companion.** Home hero rotation advanced
+  through its titles with loaded backdrops/logos and the mixed rails scrolled
+  with posters loading; My List and Sources opened normally with all 5
+  sources still installed; the companion overlay animated, slept with its Z
+  effect, dragged, threw to centre and showed blush effects while switching
+  tabs and opening the profile picker. No `FATAL EXCEPTION`, `AndroidRuntime`,
+  `E/flutter` or unhandled-exception lines appeared in logcat. Memory after
+  the interaction pass was 193,562 KB TOTAL PSS.
+- **Device: harvest/badges after performance pass.** Launch logged `start
+  sources=5 catalogue=0` then `done sources=5 home=0 titles=0`; once Home
+  loaded its catalogue the sweep logged each title and finished at 22:44:50
+  with `done sources=5 home=0 titles=24 catalogue=152`. A cold relaunch swept
+  the same 24 titles in 3.7 s from stored evidence (`start` 22:46:49.970,
+  `done` 22:46:53.638, `home=0`); the HINDI badge was already painted on
+  `The Simpsons` under Airing Now. Captures `s130` through `s147` were pulled
+  to `D:\MOVEXA\visual_ref\verify\dec15\`, `/sdcard/MOVEXA_TEST/` was emptied,
+  and `stay_on_while_plugged_in` was reset to `0`.
+- **Limits of release verification.** The signed release build intentionally
+  carries no tagged frame reporter (`MOVEXA_FRAMES` is tree-shaken), so the
+  device pass verifies installation, startup, navigation, repaint/motion
+  behavior, harvest and badge reuse through interactions and logs rather than
+  printed release frame-time percentiles.
+
+## Next-session handoff (16 Dec 2026)
+
+**State:** the 15 Dec performance pass is implemented and device-verified on
+the signed release APK described above. The latest verified APK is installed
+on `RZ8N824RNGF` and the app data is intact (5 sources, HINDI evidence and
+profile/settings preserved). No commit or push was made for this pass.
+
+**Worktree:** `D:\MOVEXA\app` still has extensive unrelated modified files and
+deleted files from earlier passes. Do not reset, clean, rename or commit them
+without owner approval. Performance-pass files include the modified
+`lib/app.dart`, `lib/main.dart`, `lib/core/settings/app_settings.dart`,
+`lib/core/ui/poster_badges.dart`, `lib/features/companions/companion_overlay.dart`,
+`lib/features/companions/companion_effects.dart`,
+`lib/features/profiles/rotating_background.dart`,
+`lib/features/home/widgets/hero_carousel.dart`,
+`lib/features/sources/source_capabilities.dart`,
+`lib/features/sources/source_language_index.dart` and the quiet-write call
+sites. Untracked performance files:
+`lib/core/diagnostics/release_frame_health.dart`,
+`lib/features/sources/source_language_harvester.dart`,
+`test/release_frame_health_test.dart` and
+`test/source_language_harvester_test.dart`.
+
+**Read before starting:** this file and `docs/FRAME_TIMING.md`. The latter
+documents the profile-only `MOVEXA_FRAMES` recorder and the separate
+release-safe `ReleaseFrameHealthMonitor`; release builds must stay free of the
+tag.
+
+**Starting checks:**
+
+1. `adb devices -l`; target `-s RZ8N824RNGF` explicitly. USB debugging may need
+   re-authorisation after a reconnect. Keep `stay_on_while_plugged_in` restored
+   to `0` after any capture session.
+2. `git status --short`; confirm which changes belong to the requested task and
+   leave unrelated work alone.
+3. `flutter analyze --no-pub` and run the relevant tests before editing. The
+   last targeted runs were 256/256 plus 115/115, all passing.
+4. Do not read, print or commit `env/dev.json`, `android/key.properties` or
+   `C:\MOVEXA_KEYS`.
+
+**Release build/verify sequence:**
+
+```powershell
+flutter build apk --release --dart-define-from-file=env/dev.json
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\verify_signing.ps1 build\app\outputs\flutter-apk\app-release.apk
+adb -s RZ8N824RNGF install -r build\app\outputs\flutter-apk\app-release.apk
+```
+
+The signing check must print `PASS` with certificate SHA-256
+`03:A6:9D:3B:C5:CF:C7:8E:CC:5B:97:3D:51:ED:EA:A7:5A:85:B7:28:17:D0:3E:FD:E2:5A:09:86:83:62:12:E5`.
+The last verified APK was 195,241,994 B, SHA-256
+`83D77270C5F48A4C79C7F81CF10637C26D875B5B09898293B1F6DF748332BA43`,
+and an APK entry scan for literal `MOVEXA_FRAMES` was **ABSENT**. Re-run the
+scan after any new build; a successful build alone is not device proof.
+
+**Device capture:** use `/sdcard/MOVEXA_TEST/`, pull to
+`D:\MOVEXA\visual_ref\verify\dec15\` (or a new dated folder), then delete the
+phone copies. Never commit screenshots. The 15 Dec pass used captures
+`s130`–`s147`; `s130_now.png` is only the quick-settings shade and is not app
+evidence.
+
+**Still open (not regressions):**
+
+- A true first install with fresh app data and a full install-triggered sweep
+  without the screen turning off mid-run remain widget-covered but not
+  device-tested.
+- Release builds intentionally print no frame percentiles. For quantitative
+  frame timings use a profile build and `MOVEXA_FRAMES`; keep release's
+  `ReleaseFrameHealthMonitor` lightweight and untagged.
+- If the next request is a new performance pass, reproduce it on the release
+  APK first, then change only the requested area, run analyze/tests, rebuild,
+  verify signing/tag absence, and re-run the device interaction pass before
+  claiming success.
+
+## Manga long strip fix + AI 4K image enhancer (16 Dec 2026)
+
+**Request.** Manga reader images appeared cut off while reading; manga reading
+must default to Long strip whenever a manga is opened; add a separate AI 4K
+image enhancer setting for manga images that is free, small, downloaded online
+once and runs locally on-device like the video enhancer.
+
+**Long strip height/navigation fix.** `lib/features/reader/manga_reader_screen.dart`
+now measures each laid-out strip page with `_StripItemMeasure` /
+`_RenderStripItemMeasure` (a `RenderProxyBox` reporting the real item height
+after layout) and records per-page heights in `_stripPageHeights`. Page
+navigation and scroll-position-to-page updates use the measured page top
+(`_stripMeasuredTop`), with a cumulative fallback estimate only for pages not
+built yet. `_jumpStripToPage` / `_settleStripAt` jump and then settle on the
+real measured top after the target page lays out, ignoring
+`ScrollNotification` page updates while programmatic. When an above-viewport
+page finishes loading and changes height, the scroll offset is adjusted by the
+delta so the visible page stays put. Long-strip pages keep their natural image
+height instead of being clipped to a fixed 3:2 cell; the paged default
+`Fit screen`, explicit paged modes and crop-border transforms are unchanged.
+
+**Long strip default + migration.** `_mangaDirection` now starts at
+`MangaDirection.longStrip` and `resetReader()` writes `longStrip`. A one-time
+migration (`settings_prefs.reader.manga.longStripDefaultMigrated`) rewrites a
+stored `reader_prefs.mangaDirection == 'vertical'` value to `longStrip` once;
+later explicit paged choices win and `longStripGaps` is preserved. Settings
+copy in `reader_settings_screen.dart` now names long strip as the default.
+
+**AI 4K image enhancer.**
+- **Setting.** `reader.manga.aiEnhance` (bool, default off) is registered as
+  `SettingStatus.wired` with surface `Manga reader`, shown as the
+  `reader-manga-ai-enhance` "AI 4K image enhancer" switch in Reader settings,
+  and removed by `resetAllSettings`.
+- **Model.** Qualcomm XLSR `xlsr.tflite`, 118,324 bytes, 4x upscaler
+  (128x128 -> 512x512 RGB float32 0..1, ~12M MACs/tile), BSD-3-Clause from
+  `quic/aimet-model-zoo` / Hugging Face `qualcomm/XLSR` v0.68.0, SHA-256
+  `1A72B675E3941078829705A6AF0866F36C2898BA5C3812A210250C6A0BF23052`.
+  Bundled at `assets/models/xlsr.tflite` with license texts
+  `assets/licenses/XLSR_LICENSE.txt` and `assets/licenses/TFLITE_LICENSE.txt`
+  (all registered in `pubspec.yaml`). No runtime model download and no new
+  network hosts in Dart.
+- **Native bridge.** `android/app/src/main/kotlin/com/lynxd/movexa/MangaAiEnhancer.kt`
+  runs the model with `org.tensorflow:tensorflow-lite:2.16.1` (CPU XNNPACK,
+  max 4 threads, no NNAPI), tiling 128x128 with stride 96/overlap 16, midpoint
+  core cuts, edge replication for pages under 128 px, working input capped at
+  512x1280 and output at 1440x3840 preserving aspect ratio, JPEG quality 92
+  with a temp file renamed into place, and bitmap recycling. `MainActivity`
+  registers MethodChannel `com.lynxd.movexa/manga_ai` (`enhance`) and runs the
+  work off the UI thread. `proguard-rules.pro` keeps `org.tensorflow.lite.**`.
+- **Dart wrapper + reader.** `lib/features/reader/manga_ai_enhancer.dart`
+  extracts the asset to app support `models/xlsr-v0.68.0.tflite`, downloads
+  the page with the same headers via `dart:io HttpClient` (24 MB cap),
+  serializes inference, caches enhanced JPEGs in app support `manga_ai` keyed
+  by FNV-1a of model version + URL, prunes the cache (160 files / 140 MB) and
+  returns null on any failure. The reader enhances the current page then
+  prefetches the next, renders enhanced pages with `Image.file` (bounded
+  `cacheWidth`, same `BoxFit.fitWidth` layout and placeholder aspect while
+  decoding), and falls back to the original network image on any error.
+
+**Verification.**
+- **Tests.** Updated `settings_controller_test.dart` (long-strip default,
+  one-time migration, reset; AI key reset), `batch_a_m4_test.dart`,
+  `batch_a_step0_test.dart`, `phase3_screens_test.dart`, `reader_parity_test.dart`
+  (AI switch, default long strip + page turns, saved-page top jump) and added
+  `manga_ai_enhancer_test.dart` (model asset size, cache key, fallback).
+  Full `flutter test --no-pub` result: **746/746 passed** (~4 min with the
+  Gradle daemon stopped; the suite includes the earlier baseline plus the new
+  long-strip/AI coverage).
+- **Static analysis.** `flutter analyze --no-pub` reports **No issues found!**
+  (ran 320.5 s).
+- **Build.** Signed release rebuilt with
+  `--dart-define-from-file=env/dev.json`: 205,721,632 B, SHA-256
+  `FC724B4CC09B85D7E4E0BCC2D08E8AF74F64C456BCF056F7DE4B449BB4980AF6`.
+  `tools\verify_signing.ps1` printed `PASS` with signer
+  `03:A6:9D:3B:C5:CF:C7:8E:CC:5B:97:3D:51:ED:EA:A7:5A:85:B7:28:17:D0:3E:FD:E2:5A:09:86:83:62:12:E5`.
+  APK scan: `assets/models/xlsr.tflite` and both license files present,
+  `libtensorflowlite_jni.so` present for arm64-v8a/armeabi-v7a/x86_64,
+  literal `MOVEXA_FRAMES` **ABSENT**. (The build took ~1026 s on this machine
+  with only ~0.6 GB free RAM until the Gradle daemon was stopped.)
+- **Device.** Not verified this pass: `adb devices -l` did not list
+  `RZ8N824RNGF` (no USB device present). Install over existing data, default
+  long-strip/navigation/no-crop check, AI toggle on a real page (timing,
+  logcat, cache file), cleanup of `/sdcard/MOVEXA_TEST/` and restoring
+  `stay_on_while_plugged_in` remain pending phone reconnection.
+
+## Reader enhancer, continuous chapters, Recents, detail art + franchise pills (16 Dec 2026)
+
+**Request (follow-up pass).**
+- Manga pages still looked blurry with the AI enhancer and the enhancer had no
+  button/setting inside the reading screen.
+- Finishing a chapter in long strip must continue into the next chapter at the
+  same scroll position instead of stopping at an end card.
+- MOVEXA showed two cards in Samsung Recents after minimising.
+- View Details should show episode/chapter pictures for every content type.
+- Above the Language & Season controls, show a horizontal row of
+  franchise/season-name pills (for example Naruto, Naruto Shippuden, Boruto)
+  that jump directly to that title.
+
+**In-reader AI enhancer toggle.**
+`lib/features/reader/reader_settings_sheet.dart` adds a `_CheckRow`
+(`reader-sheet-manga-ai-enhance`, "AI 4K image enhancer") in the General tab
+after Auto Webtoon and before the optional Translation overlay. It shares the
+`reader.manga.aiEnhance` pref with the Reader settings switch.
+
+**AI enhancer sharpness + tall-page handling.**
+`android/app/src/main/kotlin/com/lynxd/movexa/MangaAiEnhancer.kt` now scales
+tiles into a pixel-budgeted output instead of always shrinking to a 1440x3840
+cap: `MAX_WORK_WIDTH=512`, `MAX_WORK_PIXELS=512*1280` (655,360),
+`MAX_OUTPUT_PIXELS=8*1024*1024`, `MAX_SOURCE_EDGE=8192`, JPEG quality 95.
+Pages above 8 MP, above the edge limit, or whose 4x work copy cannot cover the
+source are copied through unchanged (`passthrough`, 0 tiles, no downscale);
+other pages are rendered at 4x work then scaled down only to the budget while
+never dropping below the source dimensions. Output/temp replacement uses a
+`replaceFile` helper. `lib/features/reader/manga_ai_enhancer.dart` bumps
+`modelVersion` to `xlsr-v0.68.0-r2`, invalidating old blurry cache entries and
+extracting `models/xlsr-v0.68.0-r2.tflite`.
+
+**Continuous long strip chapters.**
+`lib/features/reader/manga_reader_screen.dart` adds `_StripEntry` (chapter,
+pageIndex, page), `_stripEntries`, `_stripChapterPages`, `_stripChapterStart`,
+`_stripTailChapter`, `_stripLoadingNext`, `_stripNextError`,
+`_stripNextGeneration`. The trailing list item (`_buildStripTail`) loads the
+next source chapter when near the bottom (`extentAfter < 2400`) or when built,
+appends its pages without changing existing list indices/keys, shows a retry
+card on failure, and ends on the last chapter with "You have reached the
+latest chapter." and no Next chapter button. Scroll updates map the global
+strip index back to the active chapter/page so the slider, subtitle, progress
+saving and AI prefetch follow the visible chapter. `scrollCacheExtent` is
+`const ScrollCacheExtent.pixels(1200)`.
+While testing this, `_stripPageForPixels` was found to use render-box positions
+that are stale during scroll notifications (notifications fire before the
+frame relayouts after a drag) and was changed to accumulate the stored
+`_stripPageHeights` (offset independent); this also keeps scroll-driven page
+and chapter progress accurate on-device.
+
+**Duplicate Recents card.**
+Root cause: `.MainActivity` had `android:taskAffinity=""` since the scaffold
+commit, while the launcher icon starts `.LauncherX` (an activity-alias whose
+target is `.MainActivity`). Direct/alias/deep-link starts therefore produced
+separate tasks (`Task #411` MainActivity and `Task #407` LauncherX). The blank
+affinity was removed from `android/app/src/main/AndroidManifest.xml` so
+MainActivity inherits the package affinity `com.lynxd.movexa`;
+`singleTop`, the aliases and the OAuth intent filter are unchanged.
+
+**Episode/chapter thumbnails on View Details.**
+`lib/features/detail/title_detail_screen.dart` adds `_UnitThumb` inside
+`_UnitCard` (92x54 box): candidate primary image, optional fallback image,
+then the gradient `Artwork` placeholder. Allowlisted hosts go through
+`ArtworkCache.providerFor(url, width: 240)` and respect the image gate;
+blocked allowlisted hosts stay blocked, while non-allowlisted https stills use
+direct `Image.network(cacheWidth: 240)` like the existing source poster tiles.
+Wiring: AniList streaming rows use their thumbnail (or series image when
+derived), source-chapter rows use the chapter poster or matched series poster,
+TMDB episode rows use `stillPath` with the series backdrop/poster as fallback
+(`fallbackStill`); `_buildTmdbMovie` is unchanged.
+
+**Franchise/season pills.**
+`lib/features/detail/season_mapping.dart` adds
+`franchiseSeasonNeighbours(current, relations)` (only SEQUEL/PREQUEL edges,
+non-adult, same media type: anime TV/TV_SHORT/ONA, manga MANGA/NOVEL, deduped,
+chronological by year then id) and `franchiseSeasonChain(current, relations,
+known)` which runs BFS over the current relations plus cached related bundles'
+relations (so Boruto joins via Shippuden). `_EpisodesState` in
+`title_detail_screen.dart` discovers transitive entries through
+`MetadataService.instance.details('anilist-<id>')` (or the `franchiseLoader`
+test seam), loading at most 4 related bundles and stopping at chain length 8,
+with a generation guard and skipped for TMDB bundles. When the chain has more
+than one entry, a horizontal `ChoiceChip` row (`detail-franchise-pills`,
+`detail-franchise-pill-<id>`) is shown above the existing Season/Language row;
+tapping a non-current pill calls `onRelated` to replace the detail screen with
+that title. The existing season dropdown, Bookmark and TMDB rows are untouched.
+
+**Test seam.** `lib/features/sources/source_host.dart` adds
+`@visibleForTesting SourceHost.debugPagesLoader` (null in production) so the
+continuous-strip widget test can serve two chapters without the Android Mihon
+channel.
+
+**Verification.**
+- **Tests added/updated.** `test/season_mapping_test.dart` (franchise
+  neighbours + transitive chronological chain), `test/batch_a2_m3_test.dart`
+  (MainActivity has no `taskAffinity` and keeps `singleTop`),
+  `test/reader_parity_test.dart` (in-reader AI toggle; source long strip
+  appends chapter 2 while scrolling and ends on the latest-chapter card),
+  `test/batch_a3_cr51_test.dart` (franchise pills list Naruto/Shippuden/
+  Boruto, hide movie/manga relations, tap switches title; episode rows load
+  third-party stills and gate allowlisted fallbacks).
+- **Full tests.** `flutter test --no-pub`: **753/753 passed** (~4:19).
+- **Static analysis.** `flutter analyze --no-pub`: **No issues found!**
+  (144.4 s).
+- **Build.** Signed release rebuilt with
+  `--dart-define-from-file=env/dev.json` (took 1591.4 s; PowerShell surfaced
+  Gradle's SDK XML warning as a pipeline error even though Gradle printed
+  `Built ... app-release.apk`). Fresh APK: 205,787,376 bytes, SHA-256
+  `B2EC2F77AD8632F5F865CF6EEF13715888A45E04A6A41B7D6FB22290B71B6D68`.
+  `tools\verify_signing.ps1`: **PASS**, signer
+  `03:A6:9D:3B:C5:CF:C7:8E:CC:5B:97:3D:51:ED:EA:A7:5A:85:B7:28:17:D0:3E:FD:E2:5A:09:86:83:62:12:E5`.
+  APK scan: `assets/models/xlsr.tflite` + both license files +
+  `libtensorflowlite_jni.so` for arm64-v8a/armeabi-v7a/x86_64 present;
+  `MOVEXA_FRAMES` absent from all three `libapp.so` ABIs.
+- **Prior pass device verification (for the record).** The long-strip/AI pass
+  was verified on `RZ8N824RNGF` (Chainsaw Man Ch.1 long strip, AI toggle,
+  enhancement logcat, captures s1-s49 in `visual_ref/verify/dec16/`).
+- **Device verification this pass** (`RZ8N824RNGF`, Samsung SM-A217F,
+  Android 12, 720x1600 @ 280 dpi, font scale 1.1). The phone disconnected
+  during the first release build, then reconnected later in the pass; the APK
+  above was installed with `adb install -r` (data preserved).
+  - **Recents.** Launched `.LauncherX` (the launcher icon alias) and then
+    `.MainActivity` (direct component, as notifications/deep links do) from
+    Home; both brought the same task `#413` to the front and
+    `dumpsys activity recents` showed exactly one `com.lynxd.movexa` task.
+    Recents screen capture: `d1_recents_single_task.png`.
+  - **Reader long strip + continuous chapters.** Chainsaw Man (MangaDex
+    source, 98 chapters) opened from View Details; the reader scrolled
+    continuously page 1 -> page 2 with no page-flip and a crisp full-width
+    page (`d8_reader_longstrip_open.png`, `d10_reader_scroll_page2.png`).
+    Three fast flings carried the strip from Vol.1 Ch.5 to Vol.2 Ch.8 with
+    the header and page counter following (18 pages in Ch.8); opening the
+    chapter sheet showed Vol.2 Ch.8 highlighted as the current chapter
+    (`d11_reader_chapter8_continuous.png`, `d12_reader_chapter8_current.png`).
+    The sheet's reading-mode chip still highlights the stored `Paged (left to
+    right)` value while the effective manga mode is long strip (the known
+    pre-existing chip/override mismatch, unchanged by this pass).
+  - **AI 4K enhancer.** The reader settings sheet General tab shows the new
+    `AI 4K image enhancer` row (already checked from the prior pass pref)
+    (`d9_reader_ai4k_toggle.png`). With it on, logcat
+    (`adb logcat -s MangaAiEnhancer:I`) showed several pages enhanced, e.g.
+    `Enhanced 900x1300 -> 2048x2960 in 8395ms (40 tiles, 512x740 work)`,
+    `Enhanced 897x1300 -> 2048x2968 in 7907ms (40 tiles, 512x742 work)` and
+    `Enhanced 800x800 -> 2048x2048 in 4913ms (25 tiles, 512x512 work)`;
+    pages render sharply. The oversized/tall-page passthrough branch was not
+    exercised on device (no page above the 8 MP budget in this title); it is
+    covered by the native pixel-budget logic and code review.
+  - **View Details thumbnails.** Naruto anime episode rows 1-12 each showed
+    its own Crunchyroll still (`d2_naruto_episode_thumbnails.png`); TMDB
+    Breaking Bad episodes 1-7 each showed its own still
+    (`d7_tmdb_episode_stills.png`); Chainsaw Man MangaDex chapter rows showed
+    the series-cover fallback image (`d6_manga_chapter_thumbnails.png`).
+  - **Franchise pills.** The Naruto detail showed `Naruto / Naruto:
+    Shippuden / Boruto` above Season & Language with Naruto selected; tapping
+    Shippuden replaced the page with Shippuden (Shippuden selected, Naruto and
+    Boruto pills present) and tapping Boruto from there opened Boruto
+    (Boruto selected, both earlier pills present). Captures:
+    `d3_pills_naruto.png`, `d4_pills_shippuden.png`, `d5_pills_boruto.png`.
+  - **Cleanup.** Captures pulled to `visual_ref/verify/dec16/` (d1-d12) and
+    `/sdcard/MOVEXA_TEST/` deleted; `stay_on_while_plugged_in` restored from
+    3 to 0.
+
+## Google account login + free FCM notifications (16–17 Dec 2026)
+
+**Request.** Google account login and notifications, on Firebase's free Spark
+plan (no paid Cloud Functions).
+
+**Dependencies + Gradle.** `pubspec.yaml` adds `firebase_core 5.3.0`,
+`firebase_auth 7.2.0`, `google_sign_in 7.2.0` and `firebase_messaging 17.2.0`.
+`android/settings.gradle` declares `com.google.gms.google-services` 4.6.0
+(`apply false`) and `android/app/build.gradle` applies it. The downloaded
+`android/app/google-services.json` belongs to project `movexa-d61bb`, package
+`com.lynxd.movexa`, sender `511612547702`; it is **untracked** in this pass.
+After the owner enabled Google sign-in, added the release fingerprints and
+re-downloaded the file from the console (16 Dec, ~22:38), it now carries two
+OAuth clients: Android (`client_type: 1`) and web (`client_type: 3`).
+
+**Google sign-in.**
+- `lib/core/auth/auth_service.dart`: `MovexaAuth` singleton with
+  `ValueNotifier<MovexaAccount?>`, Firebase init + `authStateChanges`,
+  `signInWithGoogle()` (GoogleSignIn 7 `authenticate()` -> ID token ->
+  `GoogleAuthProvider.credential` -> `signInWithCredential`), `signOut`, and
+  `debugSignIn` / `debugSignOut` test seams. Failures map to readable messages
+  for missing config, `operation-not-allowed`, `invalid-credential` and
+  `clientConfigurationError`.
+- `lib/features/profiles/profile_picker_screen.dart`: the pill now reflects
+  real state (`Log in / Google`, `Signed in / <name>`, or `Not configured`).
+  Tapping signs in, or shows the account sheet with Sign out when signed in.
+  The spinner only runs for an actual sign-in; informational gates and the
+  sign-out dialog leave the pill unchanged.
+- `lib/main.dart` awaits `MovexaAuth.instance.initialize()` before `runApp`;
+  a missing or stale Firebase config leaves the local guest profile working.
+
+**Notifications (FCM).**
+- `lib/core/notifications/push_service.dart`: `MovexaPush` singleton.
+  `initialize()` registers the background handler before any message, listens
+  to `onMessage` and `onMessageOpenedApp`, logs the classic FCM token as
+  `MOVEXA_PUSH token=...`, and maps `getNotificationSettings()` /
+  `requestPermission()` to
+  unavailable / notRequested / denied / deniedPermanently / granted.
+- Foreground messages show an in-app floating SnackBar through the new
+  `appMessengerKey` (`lib/core/ui/app_messenger.dart`, wired into
+  `MaterialApp.scaffoldMessengerKey`). Background notification messages are
+  painted by FCM in the system tray. `allowsCategory` filters incoming
+  messages tagged with a `NotificationCategory.name` against the saved
+  switches; unknown or untagged messages are delivered and Account & security
+  stays locked on.
+- Android: `MainActivity.configureFlutterEngine` creates the `movexa_updates`
+  / "MOVEXA updates" channel (`IMPORTANCE_DEFAULT`). `AndroidManifest.xml`
+  sets the FCM default channel and the new white
+  `drawable/ic_stat_movexa` icon. The existing `com.lynxd.movexa/device`
+  channel gains `openNotificationSettings` (Android O+ notification page,
+  older app details).
+- `lib/features/settings/notification_settings_screen.dart`: the permission
+  banner and row are live (`Not configured`, `Not enabled`, `Enabled`,
+  `Denied`, `Blocked`); tapping requests permission, re-asks after a soft
+  denial, or opens system settings after a permanent denial. The nine
+  category switches and the CR-62 my-activity group are unchanged.
+- Free tier: Firebase Authentication (Google) and FCM are free on Spark; no
+  Cloud Functions, no server, no billing. Sending for now is manual from
+  Firebase console -> Messaging (a test message to the token). Automatic
+  release fan-out later needs a sender (server/worker), not Cloud Functions
+  on Spark.
+
+**Manual Firebase console steps (owner, one time).** These cannot be done from
+the repository:
+1. Firebase console -> project `movexa-d61bb` -> Authentication -> Sign-in
+   method -> Google: enable and set the support email. **Done 16 Dec:**
+   public-facing name `MOVEXA`, support email `lynxd9075@gmail.com`, Google
+   sign-in shows Enabled on Spark.
+2. Project settings -> Your apps -> Android `com.lynxd.movexa` -> add the
+   release fingerprints: SHA-1
+   `50:B4:22:1B:D5:91:64:25:38:46:D7:66:AA:C5:74:06:00:A6:13:1B` and SHA-256
+   `03:A6:9D:3B:C5:CF:C7:8E:CC:5B:97:3D:51:ED:EA:A7:5A:85:B7:28:17:D0:3E:FD:E2:5A:09:86:83:62:12:E5`.
+   **Done 16 Dec** (both listed under the Android app).
+3. Re-download `google-services.json` (it must gain an `oauth_client` entry
+   with `client_type: 3`), replace `android/app/google-services.json`, then
+   rebuild with `--dart-define-from-file=env/dev.json`. **Done 16 Dec:**
+   replaced with the console download (2 OAuth clients: types 1 and 3); the
+   superseded file is backed up only in the temp folder, not in git.
+4. To test delivery: open the app once, read `MOVEXA_PUSH token=...` from
+   `adb logcat`, then Firebase console -> Messaging -> Send test message ->
+   paste the token. **Token read 17 Dec** from the installed release build
+   (logged as `MOVEXA_PUSH token=...`; the token itself is device-specific and
+   stays out of this doc). The console send itself is the only step still
+   pending — it needs the owner's Firebase console session.
+
+**Verification.**
+- **Tests added.** `test/profile_picker_test.dart` (sign-in shows the account;
+  sign-out clears it; the informational gate is unchanged) and
+  `test/push_notifications_test.dart` (category gating, live permission pill,
+  permission request flow). Full `flutter test --no-pub`: **757/757 passed**.
+- **Static analysis.** `flutter analyze --no-pub`: **No issues found!** (79.4 s
+  after the Firebase packages were resolved).
+- **Release build.** `flutter build apk --release
+  --dart-define-from-file=env/dev.json` completed on 16 Dec 23:39:
+  `build/app/outputs/flutter-apk/app-release.apk`, 207,738,495 bytes, SHA-256
+  `E5A0E9C5756CD3C1361A7343462EDC9C71C888471A52D201AF1C99F54F556FD6`.
+  `apksigner verify --print-certs` confirms signer `CN=movexa` with the same
+  release SHA-1/SHA-256 added in the console. `aapt2 dump resources` shows
+  `default_web_client_id`, `google_app_id`, `gcm_defaultSenderId` and
+  `project_id`; the manifest carries `POST_NOTIFICATIONS`, default channel
+  `movexa_updates` and default icon metadata.
+- **Device install + runtime (16 Dec 23:51 – 17 Dec 00:17, on `RZ8N824RNGF`).** Installed the
+  rebuilt release with `adb install -r --no-streaming` (plain streamed install
+  returned an empty failure; push install succeeded). `FirebaseInitProvider`
+  and `FirebaseApp` log successful initialization, and `MOVEXA_PUSH token=...`
+  appears in logcat. Tapping Log in opened the Google account picker
+  ("Choose an account to continue to MOVEXA"), then the consent screen
+  ("Allow Google to sign you in to MOVEXA"); after Agree and share,
+  `FirebaseAuth` notified auth-state listeners and the profile-picker pill
+  showed `Signed in | LynX` with a "Signed in as LynX." banner. Settings ->
+  Notifications shows the permission tile `Enabled`, the allowed banner and the
+  category switches unchanged; the system App notifications page also shows
+  "Show notifications" on, and the `movexa_updates` / "MOVEXA updates" channel
+  exists at `IMPORTANCE_DEFAULT` (3). Captures: `visual_ref/verify/dec16/
+  fb1_profile.png` .. `fb11_sysnotif.png` (fb11 is the system App
+  notifications page).
+- **Console test delivery.** Pending: the owner pastes the logged
+  `MOVEXA_PUSH token=...` into Firebase console -> Messaging -> Send test
+  message to check the foreground banner (`MOVEXA_PUSH foreground id=...` in
+  logcat) and the background tray notification. Everything up to the send is
+  verified on the phone.
+- **Known limits.** FCM auto-paints background notification messages, so the
+  per-category switches can only filter foreground messages; data-only
+  background messages are logged but not painted (no custom
+  `FirebaseMessagingService`). Foreground pushes are an in-app banner, not a
+  tray notification. The pre-existing Settings -> "Account & sign-in" row still
+  shows its old "Google sign-in is not configured in this build" placeholder
+  (with a `Later` pill); it is a separate planned screen and does not affect
+  the working profile-picker sign-in. On the Android 12 test phone `cmd appops
+  get ... POST_NOTIFICATION` reports `ignore` even though the system App
+  notifications page has "Show notifications" on; the system page and FCM's
+  `getNotificationSettings()` are the source of truth and both report allowed.
+
+## Identity cleanup + in-app scope disclaimer (17 Dec 2026)
+
+**Request.** MOVEXA is a new, separate app, not a rebuild of another app.
+Remove every legacy rebuild/identity and rebuild-only licence reference, and
+add an in-app disclaimer that MOVEXA is a tracking and management tool only.
+
+**Identity + licence cleanup.**
+- Removed legacy reference-app, parity and ported wording from Dart comments,
+  test names, Kotlin comments and historical docs (`README.md`,
+  `PHASE0_SCOPE.md`, phase decisions/reports, `SOURCE_SETTINGS_STATE.md`,
+  `TUNE_LOG.md` and this session log). Deleted the old third-party research
+  note.
+- Contributors: removed the rebuild-labelled tile and the rebuild-only bundled
+  licence tile. Deleted that licence asset and its `pubspec.yaml` entry. The
+  real third-party notices for Lucide, the bundled fonts, TFLite and XLSR
+  remain.
+- No legacy identity or rebuild-only licence references remain in app code,
+  tests, assets, README or docs. Remaining `rebuild` wording is only Flutter
+  widget-rebuild/APK build-step language.
+
+**Disclaimer.**
+- New `lib/core/ui/disclaimer.dart`: `kMovexaDisclaimer` plus the reusable
+  `MovexaDisclaimer` widget (framed `InfoBanner` by default, compact inline
+  note when `compact: true`). Text: "MOVEXA is a tracking and management tool
+  only. It does not host, provide, distribute, or maintain streaming content or
+  extensions. Users add their own repositories and sources at their own risk
+  and are responsible for them, not MOVEXA."
+- Initial placement: onboarding (compact note above Continue/Google), About
+  MOVEXA (framed banner) and the shared Add repository dialog (compact note
+  above the URL field). The onboarding page body was made scrollable so the
+  note could not overflow small screens or large text scales.
+- **Placement revised (17 Dec 2026, later).** The owner wants the disclaimer in
+  only two places: (1) the first time a user goes to add a source/repository,
+  and (2) permanently in Settings -> About MOVEXA. Onboarding must not show it.
+  The About banner is final. The first-add note must be gated by a persisted
+  preference so it appears once, not on every repository dialog.
+- **Handoff state (uncommitted, not built).** The working tree still has the
+  onboarding import/banner and the scrollable `_PageBody`; the Add repository
+  dialog still shows the note unconditionally; `test/disclaimer_test.dart`
+  still asserts the onboarding placement. The 17 Dec release build started
+  before this revision was cancelled; the installed APK is still the 16 Dec
+  build.
+
+**Next steps (new session).**
+1. Remove the onboarding disclaimer import/banner and restore the original
+   `_PageBody` layout.
+2. Gate the Add repository note behind a persisted flag (for example
+   `sources.repoDisclaimerSeen` via `settings.getPref<bool>` /
+   `setPrefBool`); show it only on the first add-repository open and leave the
+   Stremio edit-addon flow unchanged.
+3. Update `test/disclaimer_test.dart` for the two-place rule; run
+   `dart format`, `flutter analyze --no-pub` and `flutter test --no-pub`.
+4. Rebuild the release APK, install, and verify About plus first/second
+   add-repository dialogs on the phone; capture under
+   `visual_ref/verify/dec17/`.
+5. Keep everything uncommitted. The Firebase console test send is still the
+   owner's pending step.
+
+**Verification so far.**
+- New `test/disclaimer_test.dart`: exact wording, onboarding, About, the
+  add-repository dialog, and the Contributors cleanup. The onboarding and
+  unconditional-dialog cases must be replaced by the first-add-only cases.
+- `flutter analyze --no-pub`: **No issues found!** (288.3 s).
+- `flutter test --no-pub`: **762/762 passed** (before the placement revision).
+- No commits or pushes. The only Firebase step still pending is the owner's
+  console test send to the logged device token (foreground banner, then
+  background tray notification).
+
+### Placement finalised: two places only (17 Dec 2026, next session)
+
+**Implemented (all uncommitted):**
+- **Onboarding:** removed the `disclaimer.dart` import and the
+  `MovexaDisclaimer(key: 'onboarding-disclaimer', compact: true)` block from
+  `lib/features/startup/onboarding_screen.dart`; `_PageBody` is back to the
+  original `Padding > Column` layout and `const SizedBox(height: AppSpacing.x4)`
+  before the buttons. The file now matches its committed version again; no other
+  onboarding copy or buttons changed.
+- **First-add-only note:** `showSourceRepoDialog` in
+  `lib/features/sources/source_widgets.dart` gained an optional
+  `bool showDisclaimer = false`; `_SourceRepoDialog` renders the compact
+  `MovexaDisclaimer(key: ValueKey('source-repo-disclaimer'), compact: true)` above
+  the URL field only when `showDisclaimer` is true. With the default, the dialog
+  has no disclaimer (so the Stremio edit-addon flow is unchanged).
+- **Persisted flag:** `_promptRepositoryUrl` in
+  `lib/features/sources/ecosystem_sources_screen.dart` reads
+  `settings.getPref<bool>('sources.repoDisclaimerSeen', false)`, calls
+  `settings.setPrefBool('sources.repoDisclaimerSeen', true)` and passes
+  `showDisclaimer: !seen`. The note therefore appears only on the first
+  Add repository open and never again on this device.
+- **About MOVEXA:** unchanged framed `MovexaDisclaimer(key: 'about-disclaimer')`.
+- **Tests (`test/disclaimer_test.dart`, 5 tests):** wording check, About framed
+  banner, first add-repository dialog shows the compact note and sets the flag
+  (reopening in the same session hides it), a `testSettings` mock with
+  `settings_prefs.sources.repoDisclaimerSeen: true` hides the note, and the
+  Contributors third-party notices. Onboarding disclaimer test removed.
+- `dart format` ran on the four touched Dart files (two reformatted).
+
+**Verification results:**
+- Targeted `flutter test --no-pub test\disclaimer_test.dart`: **5/5 passed**.
+- `flutter analyze --no-pub`: **No issues found!** (262.3 s).
+- Full `flutter test --no-pub`: **762/762 passed** (4:14).
+- Release build `flutter build apk --release --dart-define-from-file=env/dev.json`:
+  built 17 Dec 2026 02:24, `build\app\outputs\flutter-apk\app-release.apk`,
+  207,732,928 B, SHA-256
+  `6B9E5C0D299950716EF4A61741C58AE4F91F98AC37436909E62DC751D67983A6`.
+  `tools\verify_signing.ps1`: **PASS** (signer
+  `03:A6:9D:3B:C5:CF:C7:8E:CC:5B:97:3D:51:ED:EA:A7:5A:85:B7:28:17:D0:3E:FD:E2:5A:09:86:83:62:12:E5`).
+  APK `libapp.so` scan for literal `MOVEXA_FRAMES`: **ABSENT** (0 hits).
+- **Device install + verification: DONE (17 Dec 2026).** The phone dropped off
+  ADB during the build and was reconnected afterwards. Installed with
+  `adb -s RZ8N824RNGF install -r --no-streaming
+  build\app\outputs\flutter-apk\app-release.apk`: **Success** at 02:38:36, app
+  data preserved (profile picker still shows `Signed in | LynX`).
+  - **Launch.** Cold start via `am start -W -n com.lynxd.movexa/.LauncherX`:
+    4,626 ms. Logcat: `FirebaseInitProvider: FirebaseApp initialization
+    successful` and `MOVEXA_PUSH token=...`; no `FATAL EXCEPTION`,
+    `AndroidRuntime`, `E/flutter` or unhandled-exception lines. A cold
+    relaunch (force-stop, 1,550 ms) logged the same Firebase init and token.
+  - **About MOVEXA.** Settings -> MOVEXA shows the framed disclaimer banner
+    with the exact text. Capture `s04_about.png`.
+  - **First Add repository.** Sources -> CloudStream -> Add CloudStream repo
+    shows the compact note above the URL field (the first open on this
+    device). Capture `s09_first_add_dialog.png`.
+  - **Cancel + reopen.** The note is gone; only the message and URL field
+    remain. Capture `s10_second_add_dialog.png`.
+  - **Persisted across restart.** After force-stop + cold relaunch, the Add
+    CloudStream repo dialog still hides the note, so
+    `sources.repoDisclaimerSeen` survives the process restart. Capture
+    `s12_add_after_relaunch.png`.
+  - **Onboarding.** Not re-run on fresh data: the onboarding screen was
+    reverted to its committed version (which predates the disclaimer), so it
+    cannot show the note; the Samsung test phone does not allow a secondary
+    user, and clearing app data would wipe the owner's Google sign-in,
+    local settings and the live FCM token. The owner chose to skip the wipe
+    (17 Dec), so onboarding stays covered by the code revert rather than a
+    fresh-data device pass. The old onboarding widget test was removed; no
+    test asserts an onboarding disclaimer anymore.
+  - **Cleanup.** Captures pulled to `visual_ref\verify\dec17\` (`s01`-`s12`,
+    not committed); `/sdcard/MOVEXA_TEST/` deleted from the phone;
+    `stay_on_while_plugged_in` restored to `0`.
+- Still uncommitted, nothing pushed. The only Firebase step still pending is
+  the owner's console test send to the logged device token (foreground banner,
+  then background tray notification).

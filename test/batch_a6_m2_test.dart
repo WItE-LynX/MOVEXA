@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -8,6 +9,7 @@ import 'package:movexa/core/content/content_type.dart';
 import 'package:movexa/core/content/rail_catalogue.dart';
 import 'package:movexa/core/settings/app_settings.dart';
 import 'package:movexa/core/ui/content_widgets.dart';
+import 'package:movexa/core/ui/state_views.dart';
 import 'package:movexa/features/catalogue/data/mock_catalogue.dart';
 import 'package:movexa/features/discovery/genres_screen.dart';
 import 'package:movexa/features/discovery/search_screen.dart';
@@ -87,6 +89,47 @@ class _FakeTransport implements MetadataTransport {
   }
 }
 
+/// Holds the genre response until the test releases it.
+class _DelayedGenreTransport extends _FakeTransport {
+  final Completer<void> gate = Completer<void>();
+
+  @override
+  Future<MetadataResponse> get(
+    Uri uri, {
+    Map<String, String> headers = const <String, String>{},
+  }) async {
+    calls.add(uri);
+    if (uri.path.contains('/genre/')) {
+      await gate.future;
+      return MetadataResponse(statusCode: 200, body: _genreBody());
+    }
+    return MetadataResponse(statusCode: 200, body: _listBody());
+  }
+}
+
+/// The first genre request is empty, the second returns the vocabulary.
+class _EmptyThenGenresTransport extends _FakeTransport {
+  int genreCalls = 0;
+
+  @override
+  Future<MetadataResponse> get(
+    Uri uri, {
+    Map<String, String> headers = const <String, String>{},
+  }) async {
+    calls.add(uri);
+    if (uri.path.contains('/genre/')) {
+      genreCalls += 1;
+      // `genres()` asks for movies and TV separately. Both calls in the first
+      // round fail; the retry round returns the vocabulary.
+      return MetadataResponse(
+        statusCode: 200,
+        body: genreCalls <= 2 ? '{"genres":[]}' : _genreBody(),
+      );
+    }
+    return MetadataResponse(statusCode: 200, body: _listBody());
+  }
+}
+
 /// Returns a full page of titles per `page`, so See All paging can be tested
 /// without a socket.
 class _PagedTransport extends _FakeTransport {
@@ -141,8 +184,8 @@ void main() {
     test('every local Movies & Series chip has a real TMDB query, in order',
         () {
       for (final RailDefinition rail in homeRailsFor(ContentType.movieTv)) {
-        final List<String> local = rail.chips.map((RailChip chip) => chip.id)
-            .toList(growable: false);
+        final List<String> local =
+            rail.chips.map((RailChip chip) => chip.id).toList(growable: false);
         final List<String> remote =
             tmdbChipsFor(rail.id).map((TmdbChipSpec chip) => chip.id).toList(
                   growable: false,
@@ -292,8 +335,7 @@ void main() {
       expect(query['include_adult'], 'false');
       expect(query['certification.gte'], 'G');
       expect(query['certification.lte'], 'PG');
-      final Set<String> omitted =
-          query['without_genres']!.split(',').toSet();
+      final Set<String> omitted = query['without_genres']!.split(',').toSet();
       expect(omitted, containsAll(<String>['27', '35']));
     });
 
@@ -301,8 +343,9 @@ void main() {
       final _FakeTransport transport = _FakeTransport();
       await _provider(transport).rail('trendingMovies', chipId: 'hollywood');
       expect(
-        _discoverCalls(transport).single.queryParameters[
-            'with_original_language'],
+        _discoverCalls(transport)
+            .single
+            .queryParameters['with_original_language'],
         'en',
       );
 
@@ -312,14 +355,14 @@ void main() {
           _discoverCalls(transport, type: 'tv').single.queryParameters;
       final Set<String> countries =
           query['with_origin_country']!.split('|').toSet();
-      expect(countries, containsAll(<String>['US', 'GB', 'CA', 'AU', 'FR', 'DE']));
+      expect(
+          countries, containsAll(<String>['US', 'GB', 'CA', 'AU', 'FR', 'DE']));
     });
 
     test('upcoming TV starts tomorrow and keeps the hours out', () async {
       final _FakeTransport transport = _FakeTransport();
       await _provider(transport).rail('upcoming');
-      final DateTime tomorrow =
-          DateTime.now().add(const Duration(days: 1));
+      final DateTime tomorrow = DateTime.now().add(const Duration(days: 1));
       final String expected = '${tomorrow.year.toString().padLeft(4, '0')}-'
           '${tomorrow.month.toString().padLeft(2, '0')}-'
           '${tomorrow.day.toString().padLeft(2, '0')}';
@@ -337,9 +380,11 @@ void main() {
         <String>['Unknown', 'Horror'],
       ]);
       expect(genres, <String>['Drama', 'Horror', 'Comedy']);
-      expect(rankTmdbLibraryGenres(<List<String>>[
-        <String>['Unknown'],
-      ]), isEmpty);
+      expect(
+          rankTmdbLibraryGenres(<List<String>>[
+            <String>['Unknown'],
+          ]),
+          isEmpty);
 
       await _provider(transport).rail(
         'recommended',
@@ -471,8 +516,7 @@ void main() {
       });
     });
 
-    test('Movies & Series are online only when the provider supports them',
-        () {
+    test('Movies & Series are online only when the provider supports them', () {
       final MetadataService service = MetadataService.instance;
       final TmdbProvider? previous = service.provider is TmdbProvider
           ? service.provider as TmdbProvider
@@ -577,11 +621,14 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(transport.calls.where(
-        (Uri uri) =>
-            uri.path == '/3/trending/movie/day' &&
-            uri.queryParameters['page'] == '1',
-      ), hasLength(1), reason: 'first page');
+      expect(
+          transport.calls.where(
+            (Uri uri) =>
+                uri.path == '/3/trending/movie/day' &&
+                uri.queryParameters['page'] == '1',
+          ),
+          hasLength(1),
+          reason: 'first page');
 
       await tester.fling(
         find.byType(GridView),
@@ -653,7 +700,8 @@ void main() {
       await tester.pumpWidget(testApp(const GenresScreen(), settings));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey<String>('genre-Drama')), findsOneWidget);
-      expect(find.byKey(const ValueKey<String>('genre-Adventure')), findsNothing);
+      expect(
+          find.byKey(const ValueKey<String>('genre-Adventure')), findsNothing);
 
       await tester.tap(find.byKey(const ValueKey<String>('genre-Drama')));
       await tester.pumpAndSettle();
@@ -665,6 +713,59 @@ void main() {
         _discoverCalls(transport)
             .where((Uri uri) => uri.queryParameters['with_genres'] == '18'),
         isNotEmpty,
+      );
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('genres show a loader while the provider list is pending',
+        (WidgetTester tester) async {
+      usePhoneSize(tester);
+      await tester.pumpWidget(const SizedBox.shrink());
+      final AppSettingsController settings = await testSettings();
+      final _DelayedGenreTransport transport = _DelayedGenreTransport();
+      MetadataService.instance.provider = _provider(transport);
+
+      await tester.pumpWidget(testApp(const GenresScreen(), settings));
+      // GenresScreen keeps its 220 ms local skeleton while the live request is
+      // pending; advance past it without settling the blocked network call.
+      await tester.pump(const Duration(milliseconds: 300));
+      // The old screen showed "No genres" from the first frame, which made a
+      // slow request look like the section had been removed.
+      expect(find.byType(AppLoadingView), findsOneWidget);
+      expect(find.text('No genres'), findsNothing);
+      expect(find.text('Genres did not load'), findsNothing);
+
+      transport.gate.complete();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey<String>('genre-Drama')), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('a failed genre load offers a retry that recovers',
+        (WidgetTester tester) async {
+      usePhoneSize(tester);
+      await tester.pumpWidget(const SizedBox.shrink());
+      final AppSettingsController settings = await testSettings();
+      final _EmptyThenGenresTransport transport = _EmptyThenGenresTransport();
+      MetadataService.instance.provider = _provider(transport);
+
+      await tester.pumpWidget(testApp(const GenresScreen(), settings));
+      await tester.pumpAndSettle();
+      expect(find.text('Genres did not load'), findsOneWidget);
+      expect(find.text('Try again'), findsOneWidget);
+
+      await tester.tap(find.text('Try again'));
+      await tester.pumpAndSettle();
+      expect(find.text('Genres did not load'), findsNothing);
+      expect(find.byKey(const ValueKey<String>('genre-Drama')), findsOneWidget);
+      expect(
+        transport.calls.where((Uri uri) => uri.path.contains('/genre/')),
+        hasLength(4),
+        reason: 'movie + TV once per attempt',
       );
 
       await tester.pumpWidget(const SizedBox.shrink());

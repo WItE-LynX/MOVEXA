@@ -31,3 +31,7 @@ Thumbs.db
 # TMDB token for --dart-define-from-file; never commit the real file.
 env/dev.json
 env/dev . json.txt
+android/app/google-services.json
+
+# Root-level build/tooling artifacts that are not source.
+/classes.jar

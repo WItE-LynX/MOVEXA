@@ -89,7 +89,7 @@ void main() {
     usePhoneSize(tester);
     final AppSettingsController settings = await testSettings();
     await tester.pumpWidget(testApp(const HomeScreen(), settings));
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
 
     final HomeScreenState state =
         tester.state<HomeScreenState>(find.byType(HomeScreen));
@@ -110,7 +110,7 @@ void main() {
     usePhoneSize(tester);
     final AppSettingsController settings = await testSettings();
     await tester.pumpWidget(testApp(const HomeScreen(), settings));
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
 
     final CustomScrollView home = tester.widget<CustomScrollView>(
       find.byKey(const ValueKey<String>('home-scroll')),

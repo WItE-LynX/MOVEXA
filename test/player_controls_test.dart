@@ -14,25 +14,37 @@ void main() {
   test('advanced player prefs parse with safe defaults', () async {
     final AppSettingsController settings = await testSettings();
     expect(PlayerSettings.seekButtons(settings), isTrue);
-    expect(PlayerSettings.wavySeekbar(settings), isFalse);
     expect(PlayerSettings.nextEpisodePopup(settings), isTrue);
     expect(PlayerSettings.nextEpisodeCountdown(settings), 6);
     expect(PlayerSettings.infoField(settings, 'source'), isTrue);
+    expect(PlayerSettings.aiUpscale(settings), PlayerAiUpscale.off);
+    expect(
+        PlayerSettings.renderProfile(settings), PlayerRenderProfile.standard);
+    expect(PlayerSettings.decoder(settings), PlayerDecoder.auto);
+    expect(PlayerSettings.decoderMpv(PlayerDecoder.auto), 'auto-copy');
+    expect(PlayerSettings.decoderLabel(PlayerDecoder.hwPlus), 'HW+');
 
     settings.setPrefBool('player.seekButtons', false);
-    settings.setPrefString('player.seekbarStyle', 'Wavy');
     settings.setPrefBool('player.nextEpisodePopup', false);
     settings.setPrefDouble('player.nextEpisodeCountdown', 99);
     settings.setPrefBool('player.info.source', false);
+    settings.setPrefString('player.aiUpscale', 'Fast');
+    settings.setPrefString('player.renderProfile', 'Vivid');
+    settings.setPrefString('player.decoder', 'HW+');
 
     expect(PlayerSettings.seekButtons(settings), isFalse);
-    expect(PlayerSettings.wavySeekbar(settings), isTrue);
     expect(PlayerSettings.nextEpisodePopup(settings), isFalse);
     expect(PlayerSettings.nextEpisodeCountdown(settings), 30);
     expect(PlayerSettings.infoField(settings, 'source'), isFalse);
     expect(PlayerSettings.infoField(settings, 'speed'), isTrue);
+    expect(PlayerSettings.aiUpscale(settings), PlayerAiUpscale.fast);
+    expect(PlayerSettings.renderProfile(settings), PlayerRenderProfile.vivid);
+    expect(PlayerSettings.decoder(settings), PlayerDecoder.hwPlus);
+    expect(PlayerSettings.decoderMpv(PlayerDecoder.hwPlus), 'mediacodec');
+    expect(PlayerSettings.decoderMpv(PlayerDecoder.hw), 'mediacodec-copy');
+    expect(PlayerSettings.decoderMpv(PlayerDecoder.sw), 'no');
   });
-  test('defaults match the Zangetsu-shaped player layout', () {
+  test('defaults match the compact player layout', () {
     const PlayerControlsConfig config = PlayerControlsConfig.defaults;
     expect(config.top, <String>['info']);
     expect(config.left, <String>[
@@ -43,7 +55,10 @@ void main() {
       'more',
     ]);
     expect(config.right, <String>['rotate', 'fit']);
-    expect(config.hidden, containsAll(<String>['sleep', 'next']));
+    expect(
+      config.hidden,
+      containsAll(<String>['sleep', 'next', 'aiUpscale', 'opensub']),
+    );
     expect(config.hidden, isNot(contains('more')));
   });
 
@@ -162,6 +177,86 @@ void main() {
       jsonEncode(<Object>['rotate', 3, '', 'ghost']),
     );
     expect(PlayerControlsConfig.load(settings).top, <String>['rotate']);
+  });
+
+  test('layout migration moves Quality down and hides the two tool buttons',
+      () async {
+    final AppSettingsController settings = await testSettings();
+    const PlayerControlsConfig old = PlayerControlsConfig(
+      top: <String>['info', 'quality'],
+      left: <String>['speed', 'tracks', 'sources', 'more'],
+      right: <String>['rotate', 'fit'],
+    );
+    old.save(settings);
+
+    final PlayerControlsConfig migrated =
+        PlayerControlsConfig.loadMigrated(settings);
+    expect(migrated.top, isNot(contains('quality')));
+    expect(migrated.top, contains('info'));
+    expect(migrated.slotOf('quality'), PlayerControlSlot.left);
+    expect(
+      migrated.left.indexOf('quality'),
+      greaterThan(migrated.left.indexOf('tracks')),
+    );
+    // The clean dock keeps AI 4K and OpenSubtitles inside More.
+    expect(migrated.left, isNot(contains('aiUpscale')));
+    expect(migrated.left, isNot(contains('opensub')));
+    expect(migrated.slotOf('aiUpscale'), PlayerControlSlot.hidden);
+    expect(migrated.slotOf('opensub'), PlayerControlSlot.hidden);
+    expect(migrated.right, <String>['rotate', 'fit']);
+
+    // The screen persists the migration after the first frame. From then on
+    // later manual edits are never overridden.
+    PlayerControlsConfig.ensureMigrated(settings);
+    const PlayerControlsConfig manual = PlayerControlsConfig(
+      top: <String>['info'],
+      left: <String>['speed', 'quality', 'more'],
+      right: <String>['fit'],
+    );
+    manual.save(settings);
+    final PlayerControlsConfig second =
+        PlayerControlsConfig.loadMigrated(settings);
+    expect(second.left, <String>['speed', 'quality', 'more']);
+    expect(second.top, <String>['info']);
+  });
+
+  test('the V4 migration pins Rotate and Aspect ratio to the right rail',
+      () async {
+    final AppSettingsController settings = await testSettings();
+    settings.setPrefBool(PlayerControlsConfig.migrationKey, true);
+    settings.setPrefBool(PlayerControlsConfig.migrationKeyV3, true);
+    const PlayerControlsConfig manual = PlayerControlsConfig(
+      top: <String>['info', 'fit'],
+      left: <String>['speed', 'rotate', 'more'],
+      right: <String>['quality'],
+    );
+    manual.save(settings);
+
+    final PlayerControlsConfig migrated =
+        PlayerControlsConfig.loadMigrated(settings);
+    expect(migrated.top, <String>['info']);
+    expect(migrated.left, <String>['speed', 'more']);
+    expect(migrated.right, <String>['quality', 'rotate', 'fit']);
+  });
+
+  test('V7 removes the retired Subtitles chip from saved layouts', () async {
+    final AppSettingsController settings = await testSettings();
+    settings
+      ..setPrefBool(PlayerControlsConfig.migrationKey, true)
+      ..setPrefBool(PlayerControlsConfig.migrationKeyV3, true)
+      ..setPrefBool(PlayerControlsConfig.migrationKeyV4, true);
+    const PlayerControlsConfig stale = PlayerControlsConfig(
+      top: <String>['info'],
+      left: <String>['speed', 'subtitles', 'quality', 'more'],
+      right: <String>['rotate', 'fit'],
+    );
+    stale.save(settings);
+
+    final PlayerControlsConfig migrated =
+        PlayerControlsConfig.loadMigrated(settings);
+    expect(migrated.left, <String>['speed', 'quality', 'more']);
+    expect(migrated.top, isNot(contains('subtitles')));
+    expect(migrated.right, isNot(contains('subtitles')));
   });
 
   testWidgets('editor moves a control between slots and into Hidden',

@@ -113,7 +113,10 @@ void main() {
 
     await tester.tap(find.text('Read'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey<String>('manga-pages')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('manga-long-strip')),
+      findsOneWidget,
+    );
     expect(settings.history.single.titleId, 'ink-and-iron');
     expect(settings.history.single.unit, 'Chapter 1 · page 1');
     expect(settings.progressEntries.single.titleId, 'ink-and-iron');

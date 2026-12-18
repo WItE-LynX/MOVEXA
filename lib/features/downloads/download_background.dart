@@ -28,6 +28,22 @@ class DownloadBackground {
     }
   }
 
+  /// Updates the ongoing card without restarting the service. [percent] is
+  /// null while the total size is unknown, which shows an indeterminate bar.
+  static Future<void> update({
+    required String text,
+    int? percent,
+  }) async {
+    try {
+      await _channel.invokeMethod<void>('update', <String, Object?>{
+        'text': text,
+        'percent': percent,
+      });
+    } catch (_) {
+      // A missing host channel (tests, desktop) must not stop a download.
+    }
+  }
+
   static Future<void> stop() async {
     try {
       await _channel.invokeMethod<void>('stop');

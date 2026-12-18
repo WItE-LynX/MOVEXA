@@ -184,7 +184,9 @@ class _SourceHealthScreenState extends State<SourceHealthScreen> {
                   clipBehavior: Clip.antiAlias,
                   child: Column(
                     children: <Widget>[
-                      for (int index = 0; index < _sources.length; index++) ...<Widget>[
+                      for (int index = 0;
+                          index < _sources.length;
+                          index++) ...<Widget>[
                         if (index > 0)
                           Divider(
                             height: 1,
@@ -194,9 +196,11 @@ class _SourceHealthScreenState extends State<SourceHealthScreen> {
                         _HealthRow(
                           source: _sources[index],
                           status: _results[_sources[index].id],
-                          canUninstall: _library.ecosystemById(
-                            _repositoryEcosystemId(_sources[index]),
-                          ).canUninstall,
+                          canUninstall: _library
+                              .ecosystemById(
+                                _repositoryEcosystemId(_sources[index]),
+                              )
+                              .canUninstall,
                           onUninstall: () => _uninstall(_sources[index]),
                         ),
                       ],

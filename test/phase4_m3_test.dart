@@ -25,13 +25,13 @@ Future<void> _bootToShell(
   );
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 1600));
-  await tester.pumpAndSettle();
+  await pumpFrames(tester, frames: 30);
   // CR-15: every cold start shows Who's watching, even for a returning
   // profile. Select the local profile to reach the shell.
   await tester.tap(find.byKey(const ValueKey<String>('profile-you')));
-  await tester.pumpAndSettle();
+  await pumpFrames(tester, frames: 30);
   await tester.pump(const Duration(milliseconds: 600));
-  await tester.pumpAndSettle();
+  await pumpFrames(tester);
 }
 
 void main() {
@@ -46,14 +46,14 @@ void main() {
     expect(tester.widget<ShellDock>(find.byType(ShellDock)).collapsed, isFalse);
 
     await tester.drag(scroll, const Offset(0, -720));
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
 
     expect(tester.widget<ShellDock>(find.byType(ShellDock)).collapsed, isTrue);
     expect(find.byKey(const ValueKey<String>('dock-pill')), findsOneWidget);
     expect(find.byKey(const ValueKey<String>('dock-menu')), findsOneWidget);
 
     await tester.drag(scroll, const Offset(0, 320));
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
 
     expect(tester.widget<ShellDock>(find.byType(ShellDock)).collapsed, isFalse);
 
@@ -85,7 +85,7 @@ void main() {
     await _bootToShell(tester, settings);
 
     await tester.tap(find.byKey(const ValueKey<String>('dock-menu')));
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
     expect(
       find.byKey(const ValueKey<String>('section-senpai')),
       findsOneWidget,
@@ -96,14 +96,14 @@ void main() {
     );
 
     await tester.tap(find.byKey(const ValueKey<String>('section-senpai')));
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
 
     expect(
       find.byKey(const ValueKey<String>('senpai-screen')),
       findsOneWidget,
     );
     expect(find.text('Companions coming soon.'), findsNothing);
-    expect(find.text('143 companions'), findsOneWidget);
+    expect(find.text('146 companions'), findsOneWidget);
     expect(find.text('Hitori Gotou'), findsWidgets);
     expect(
       find.byKey(const ValueKey<String>('companion-card-hitori')),
@@ -118,7 +118,7 @@ void main() {
     );
 
     await tester.pageBack();
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
     expect(find.byKey(const ValueKey<String>('dock-menu')), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -130,7 +130,7 @@ void main() {
     usePhoneSize(tester);
     final AppSettingsController settings = await testSettings();
     await tester.pumpWidget(testApp(const AppearanceScreen(), settings));
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
 
     expect(settings.hapticsEnabled, isTrue);
     final Finder tile = find.byKey(
@@ -142,7 +142,7 @@ void main() {
       const ValueKey<String>('settings-page-Appearance'),
     );
     await tester.tap(tile);
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
     expect(settings.hapticsEnabled, isFalse);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -188,7 +188,7 @@ void main() {
         settings,
       ),
     );
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
 
     final TestGesture gesture = await tester.startGesture(
       tester.getCenter(find.text('Press')),
@@ -205,7 +205,7 @@ void main() {
     expect(scale.scale.value, lessThan(1));
 
     await gesture.up();
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
     expect(scale.scale.value, 1);
 
     await tester.pumpWidget(const SizedBox.shrink());

@@ -53,7 +53,7 @@ void main() {
       settings.isNotificationEnabled(NotificationCategory.accountSecurity),
       isTrue,
     );
-    expect(settings.mangaDirection, MangaDirection.vertical);
+    expect(settings.mangaDirection, MangaDirection.longStrip);
     expect(settings.mangaFit, ReaderFit.width);
     expect(settings.mangaTheme, ReaderTheme.dark);
     expect(settings.novelFontSize, 16);
@@ -164,6 +164,38 @@ void main() {
       restored.getPref<String>('reader.manga.imageScale', 'Fit screen'),
       'Fit width',
     );
+  });
+
+  test('manga reading defaults to Long strip and migrates once', () async {
+    final AppSettingsController fresh = await testSettings();
+    expect(fresh.mangaDirection, MangaDirection.longStrip);
+
+    final AppSettingsController migrated = await testSettings(
+      <String, Object>{'reader_prefs.mangaDirection': 'vertical'},
+    );
+    expect(migrated.mangaDirection, MangaDirection.longStrip);
+    expect(
+      migrated.getPref<bool>('reader.manga.longStripDefaultMigrated', false),
+      isTrue,
+    );
+
+    final AppSettingsController explicit = await testSettings(
+      <String, Object>{
+        'reader_prefs.mangaDirection': 'vertical',
+        'settings_prefs.reader.manga.longStripDefaultMigrated': true,
+      },
+    );
+    expect(explicit.mangaDirection, MangaDirection.vertical);
+
+    final AppSettingsController gapped = await testSettings(
+      <String, Object>{'reader_prefs.mangaDirection': 'longStripGaps'},
+    );
+    expect(gapped.mangaDirection, MangaDirection.longStripGaps);
+
+    final AppSettingsController reset = await testSettings();
+    reset.setMangaDirection(MangaDirection.leftToRight);
+    reset.resetReader();
+    expect(reset.mangaDirection, MangaDirection.longStrip);
   });
 
   test('player subtitle button hides and resets', () async {
@@ -366,7 +398,7 @@ void main() {
       settings.isNotificationEnabled(NotificationCategory.accountSecurity),
       isTrue,
     );
-    expect(settings.mangaDirection, MangaDirection.vertical);
+    expect(settings.mangaDirection, MangaDirection.longStrip);
     expect(settings.novelFontSize, 24);
     expect(settings.novelLineHeight, 1.2);
     expect(settings.downloadLocation, 'Download/MOVEXA');
@@ -510,5 +542,53 @@ void main() {
     expect(restored.launchAnimation, isTrue);
     expect(restored.glassIntensity, 1);
     expect(restored.animationStyle, AppAnimationStyle.normal);
+  });
+
+  test('quiet pref writes persist without notifying', () async {
+    final AppSettingsController settings = await testSettings();
+    int notifications = 0;
+    void listener() => notifications++;
+    settings.addListener(listener);
+    addTearDown(() => settings.removeListener(listener));
+
+    settings.setPrefInt('player.resume.spec', 12000);
+    expect(settings.getPref<int>('player.resume.spec', 0), 12000);
+    expect(notifications, 1);
+
+    settings.setPrefIntQuiet('player.resume.spec', 24000);
+    expect(settings.getPref<int>('player.resume.spec', 0), 24000);
+    expect(notifications, 1);
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    expect(prefs.getInt('settings_prefs.player.resume.spec'), 24000);
+
+    settings.setPrefBool('player.flag', true);
+    expect(settings.getPref<bool>('player.flag', false), isTrue);
+    expect(notifications, 2);
+    settings.setPrefBoolQuiet('player.flag', false);
+    expect(settings.getPref<bool>('player.flag', true), isFalse);
+    expect(notifications, 2);
+    expect(prefs.getBool('settings_prefs.player.flag'), isFalse);
+
+    settings.setPrefDouble('player.speed', 1.5);
+    expect(settings.getPref<double>('player.speed', 0), 1.5);
+    expect(notifications, 3);
+    settings.setPrefDoubleQuiet('player.speed', 2.25);
+    expect(settings.getPref<double>('player.speed', 0), 2.25);
+    expect(notifications, 3);
+    expect(prefs.getDouble('settings_prefs.player.speed'), 2.25);
+
+    settings.setPrefString('player.track', 'a');
+    expect(settings.getPref<String>('player.track', ''), 'a');
+    expect(notifications, 4);
+    settings.setPrefStringQuiet('player.track', 'b');
+    expect(settings.getPref<String>('player.track', ''), 'b');
+    expect(notifications, 4);
+    expect(prefs.getString('settings_prefs.player.track'), 'b');
+
+    // Same-value writes take the early return path for every setter.
+    settings.setPrefBoolQuiet('player.flag', false);
+    settings.setPrefDoubleQuiet('player.speed', 2.25);
+    settings.setPrefStringQuiet('player.track', 'b');
+    expect(notifications, 4);
   });
 }

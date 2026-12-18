@@ -335,8 +335,7 @@ class _SeeAllScreenState extends State<SeeAllScreen> {
         IconButton(
           key: const ValueKey<String>('see-all-filter'),
           tooltip: 'Filters',
-          onPressed:
-              canOpenFilters ? () => _openFilters(visible) : null,
+          onPressed: canOpenFilters ? () => _openFilters(visible) : null,
           icon: Badge(
             isLabelVisible: _filters.activeCount > 0,
             label: Text('${_filters.activeCount}'),
@@ -461,8 +460,7 @@ class _SeeAllScreenState extends State<SeeAllScreen> {
                           : 'Reset the filters to see all '
                               '${visible.length} local '
                               '${visible.length == 1 ? 'title' : 'titles'}.',
-                      actionLabel:
-                          _filters.isActive ? 'Reset filters' : null,
+                      actionLabel: _filters.isActive ? 'Reset filters' : null,
                       onAction: _filters.isActive ? _resetFilters : null,
                     )
                   : Column(
@@ -576,8 +574,9 @@ SeeAllScreen seeAllForGenre(
   ContentFilters filters = const ContentFilters(),
   bool remote = false,
 }) {
-  final List<CatalogueEntry> entries =
-      remote ? const <CatalogueEntry>[] : MockCatalogue.forGenre(genre, type: type);
+  final List<CatalogueEntry> entries = remote
+      ? const <CatalogueEntry>[]
+      : MockCatalogue.forGenre(genre, type: type);
   return SeeAllScreen(
     title: '$genre · ${type.label}',
     entries: entries,

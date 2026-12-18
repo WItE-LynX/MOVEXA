@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:movexa/core/auth/auth_service.dart';
 import 'package:movexa/core/navigation/root_shell.dart';
 import 'package:movexa/core/settings/app_settings.dart';
 import 'package:movexa/features/profiles/profile_picker_screen.dart';
@@ -7,6 +8,18 @@ import 'package:movexa/features/profiles/profile_picker_screen.dart';
 import 'test_harness.dart';
 
 void main() {
+  setUp(() {
+    MovexaAuth.instance.account.value = null;
+    MovexaAuth.instance.debugSignIn = null;
+    MovexaAuth.instance.debugSignOut = null;
+  });
+
+  tearDown(() {
+    MovexaAuth.instance.account.value = null;
+    MovexaAuth.instance.debugSignIn = null;
+    MovexaAuth.instance.debugSignOut = null;
+  });
+
   testWidgets('S37 shows the reference layout without Kids Mode',
       (WidgetTester tester) async {
     usePhoneSize(tester);
@@ -74,25 +87,66 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 800));
 
+    expect(MovexaAuth.instance.isAvailable, isFalse);
+    expect(find.text('Not configured'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey<String>('profile-login')));
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
     expect(find.text('Not configured'), findsNWidgets(2));
     await tester.tap(find.text('Close'));
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
 
     await tester.tap(find.byKey(const ValueKey<String>('profile-add')));
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
     expect(find.text('Profile limit reached'), findsOneWidget);
     await tester.tap(find.text('Close'));
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
 
     await tester.tap(find.text('Manage profiles'));
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
     expect(find.text('Profile management is a later phase'), findsOneWidget);
     await tester.tap(find.text('Close'));
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
 
     expect(settings.profileSelected, isFalse);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  testWidgets('S37 signs in and out with a Google account',
+      (WidgetTester tester) async {
+    usePhoneSize(tester);
+    final AppSettingsController settings = await testSettings();
+    MovexaAuth.instance.debugSignIn = () async => const MovexaAccount(
+          uid: 'uid-1',
+          displayName: 'Asha Rao',
+          email: 'asha@example.com',
+        );
+    MovexaAuth.instance.debugSignOut = () async {};
+
+    await tester.pumpWidget(testApp(const ProfilePickerScreen(), settings));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 800));
+
+    expect(find.text('Google'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey<String>('profile-login')));
+    await pumpSettled(tester);
+
+    expect(find.text('Signed in'), findsOneWidget);
+    expect(find.text('Asha Rao'), findsOneWidget);
+    expect(find.text('Signed in as Asha Rao.'), findsOneWidget);
+    expect(MovexaAuth.instance.account.value?.email, 'asha@example.com');
+
+    await tester.tap(find.byKey(const ValueKey<String>('profile-login')));
+    await pumpSettled(tester);
+    expect(find.textContaining('asha@example.com'), findsOneWidget);
+    await tester.tap(find.text('Sign out'));
+    await pumpSettled(tester);
+
+    expect(MovexaAuth.instance.account.value, isNull);
+    expect(find.text('Signed out. Local profile is still active.'),
+        findsOneWidget);
+    expect(find.text('Google'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
@@ -108,14 +162,14 @@ void main() {
     await tester.tap(
       find.byKey(const ValueKey<String>('profile-settings')),
     );
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
     expect(
       find.byKey(const ValueKey<String>('settings-search')),
       findsOneWidget,
     );
 
     await tester.pageBack();
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
     expect(find.text('Who’s watching?'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -148,7 +202,7 @@ void main() {
       ),
     );
     await tester.tap(find.byKey(const ValueKey<String>('open-picker')));
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
     expect(find.text('Who’s watching?'), findsOneWidget);
     expect(
       find.byKey(const ValueKey<String>('profile-back')),
@@ -156,7 +210,7 @@ void main() {
     );
 
     await tester.tap(find.byKey(const ValueKey<String>('profile-you')));
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
     expect(find.byKey(const ValueKey<String>('open-picker')), findsOneWidget);
     expect(find.byType(RootShell), findsNothing);
     expect(settings.profileSelected, isTrue);

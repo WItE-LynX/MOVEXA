@@ -1,10 +1,12 @@
-# Frame timing (profile builds only)
+# Frame timing
 
 F4 replaces the unusable `dumpsys gfxinfo` numbers with the Flutter engine's
 own `FrameTiming` samples. On the SM-A217F, `gfxinfo` reports
 `Total frames rendered: 0` for this SurfaceView-based app, so jank cannot be
-measured with HWUI. The recorder aggregates build and raster durations and
-prints one tagged summary line to logcat.
+measured with HWUI. The profile-only recorder aggregates build and raster
+durations and prints one tagged summary line to logcat. A separate,
+lightweight release-safe monitor (see “Release Auto governor” below) feeds the
+Auto performance mode without printing or carrying the recorder's tag.
 
 ## Build and install
 
@@ -100,10 +102,28 @@ for path in sys.argv[1:]:
     print(path, "FOUND" if hits else "ABSENT", hits)
 ```
 
+## Release Auto governor
+
+Auto performance mode still needs short frame windows in release builds, so
+`lib/core/diagnostics/release_frame_health.dart` provides a separate
+`ReleaseFrameHealthMonitor`:
+
+- Only runs when `kReleaseMode` is true; `start()` is a no-op in debug,
+  profile and tests. Debug/profile Auto samples keep coming from
+  `FrameTimingRecorder.onSample`.
+- Keeps a 90-frame window (about 1.5 s at 60 Hz) of total spans and computes
+  the same strictly-over-budget jank share and nearest-rank p90, using the
+  display refresh rate read at startup (60 Hz fallback).
+- Calls `AppSettingsController.noteFrameSummary(...)` so two janky windows
+  enable the reduced Auto mode and six calm windows restore full effects.
+- Does not use `FrameTimingRecorder`, its navigator observer or the
+  `MOVEXA_FRAMES` tag, so the release tree-shaking proof below is unchanged.
+
 ## Limits
 
-- Only profile builds record. That is deliberate: release must not pay for
-  diagnostics, and debug timings are not representative.
+- Only profile builds record tagged `MOVEXA_FRAMES` diagnostics; release
+  carries only the bounded Auto governor monitor. Debug timings are not
+  representative.
 - The window resets after each summary, so two consecutive lines are two
   separate five-second windows, not a running total.
 - `FrameTiming` is engine data. It includes vsync wait in `totalSpan`, which

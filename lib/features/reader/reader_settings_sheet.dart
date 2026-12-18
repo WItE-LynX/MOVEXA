@@ -519,6 +519,14 @@ class _MangaTabContent extends StatelessWidget {
             () => settings.setPrefBool('reader.manga.autoWebtoon', value),
           ),
         ),
+        _CheckRow(
+          key: const ValueKey<String>('reader-sheet-manga-ai-enhance'),
+          label: 'AI 4K image enhancer',
+          value: settings.getPref<bool>('reader.manga.aiEnhance', false),
+          onChanged: (bool value) => apply(
+            () => settings.setPrefBool('reader.manga.aiEnhance', value),
+          ),
+        ),
         if (onTranslation != null)
           _CheckRow(
             key: const ValueKey<String>('reader-sheet-manga-translation'),

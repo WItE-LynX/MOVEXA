@@ -11,7 +11,7 @@ void main() {
     usePhoneSize(tester);
     final AppSettingsController settings = await testSettings();
     await tester.pumpWidget(testApp(const RootShell(), settings));
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
 
     await tester.binding.handlePopRoute();
     await tester.pump();
@@ -42,7 +42,7 @@ void main() {
     usePhoneSize(tester);
     final AppSettingsController settings = await testSettings();
     await tester.pumpWidget(testApp(const RootShell(), settings));
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
 
     await tester.binding.handlePopRoute();
     await tester.pump();
@@ -52,7 +52,7 @@ void main() {
     );
 
     await tester.pump(const Duration(seconds: 2));
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
     expect(
       find.byKey(const ValueKey<String>('exit-confirm-popup')),
       findsNothing,

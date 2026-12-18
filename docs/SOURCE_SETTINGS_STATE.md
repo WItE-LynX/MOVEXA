@@ -66,12 +66,12 @@ from the Stremio row in S15.
   extension hosts also load source pages, images and playback streams.
   LNReader network behaviour is still not executed.
 
-## Reference parity decisions
+## Source screen decisions
 
-- The reference brand “Zangetsu” is renamed to MOVEXA; the built-in screen title
-  is “MOVEXA providers” and the FAB/action says “Add MOVEXA repo”.
+- MOVEXA uses its own brand; the built-in screen title is “MOVEXA providers”
+  and the FAB/action says “Add MOVEXA repo”.
 - Accent, surfaces, cards, icon tiles, pills, sheets, dialogs and FAB placement
-  use the MOVEXA tokens; Zangetsu's red accent is not copied.
+  use the MOVEXA tokens and accent.
 - Screenshot sample repositories are not shipped as installed. The empty state
   is the first-run truth; user-added repositories appear immediately.
 - Repositories tab keeps the screenshot's group card, source count, info menu

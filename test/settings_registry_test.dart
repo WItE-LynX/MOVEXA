@@ -74,7 +74,8 @@ void main() {
       ))
         if (entity is File &&
             entity.path.endsWith('.dart') &&
-            !entity.path.contains('features${Platform.pathSeparator}settings') &&
+            !entity.path
+                .contains('features${Platform.pathSeparator}settings') &&
             !entity.path.endsWith('settings_registry.dart'))
           entity.path,
     ];

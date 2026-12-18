@@ -77,6 +77,8 @@ class SourceRepoFetcher {
 /// * CloudStream `repo.json` with `pluginLists` (or an inline `plugins` list).
 /// * A bare plugin/source array such as Aniyomi/Mihon `index.min.json`.
 /// * A Stremio addon manifest.
+/// * A MOVEXA providers `index.json` with a `sources` (or `providers`) list of
+///   JavaScript provider entries.
 Future<RemoteRepoDraft> fetchRemoteRepo(String url) async {
   final Uri uri = _validatedUri(url);
   final Object? decoded = _decode(await _get(uri), uri);
@@ -93,6 +95,9 @@ Future<RemoteRepoDraft> _repoFromPayload(Uri uri, Object? decoded) async {
     }
     if (decoded['extensionList'] != null) {
       return buildRemoteRepoFromMihon(uri, decoded);
+    }
+    if (_looksLikeMovexaManifest(decoded)) {
+      return buildRemoteRepoFromMovexa(uri, decoded);
     }
     final Object? lists = decoded['pluginLists'];
     if (lists is List && lists.isNotEmpty) {
@@ -154,6 +159,121 @@ RemoteRepoDraft buildRemoteRepoFromMihon(
   );
 }
 
+/// Recognises the MOVEXA providers manifest (`index.json`).
+///
+/// The manifest carries a `sources` (or `providers`) array whose rows point at
+/// JavaScript provider files. Rows from other shapes (CloudStream `plugins`,
+/// Stremio addons, Mihon `extensionList`) are filtered out earlier.
+bool _looksLikeMovexaManifest(Map<String, dynamic> manifest) {
+  final Object? raw = manifest['sources'] ?? manifest['providers'];
+  if (raw is! List) return false;
+  for (final Object? row in raw) {
+    if (row is! Map) continue;
+    if (row['resources'] != null || row['extensionList'] != null) continue;
+    final String? file = _text(row['url']) ??
+        _text(row['file']) ??
+        _text(row['path']) ??
+        _text(row['pluginUrl']);
+    if (file != null && file.toLowerCase().split('?').first.endsWith('.js')) {
+      return true;
+    }
+  }
+  // An empty MOVEXA manifest is still valid, as long as it is not a
+  // CloudStream/Stremio shape (those keys were already handled above).
+  return raw.isEmpty &&
+      (_text(manifest['schema']) == 'movexa-providers' ||
+          _text(manifest['providerRuntime']) == 'movexa-js');
+}
+
+/// Parses a MOVEXA providers `index.json` manifest.
+///
+/// Each row describes one JavaScript provider: `id` is the stable provider
+/// token stored in `__providers[id]`, `url`/`file` is the `.js` file resolved
+/// against the manifest location, and optional `sha256`/`hash` pins the file
+/// contents. Only metadata is imported here; a provider is downloaded when the
+/// user installs it.
+RemoteRepoDraft buildRemoteRepoFromMovexa(
+  Uri uri,
+  Map<String, dynamic> manifest,
+) {
+  final Object? raw = manifest['sources'] ?? manifest['providers'];
+  if (raw is! List || raw.isEmpty) {
+    throw const RemoteRepoException(
+      'The MOVEXA repository did not list any providers.',
+    );
+  }
+  final List<RemoteSourceDraft> sources = <RemoteSourceDraft>[];
+  final Set<String> seenIds = <String>{};
+  for (final Object? entry in raw) {
+    if (entry is! Map) continue;
+    final String? file = _text(entry['url']) ??
+        _text(entry['file']) ??
+        _text(entry['path']) ??
+        _text(entry['pluginUrl']);
+    String? id = _text(entry['id']) ?? _text(entry['internalName']);
+    id ??= _fileNameStem(file);
+    if (id == null) continue;
+    id = id.toLowerCase();
+    if (!seenIds.add(id)) continue;
+    final String? absoluteFile = _absoluteUrl(uri, file);
+    final List<String> kinds = _stringList(entry['tvTypes']);
+    final String? description = _text(entry['description']) ??
+        _text(entry['type']) ??
+        (kinds.isEmpty ? null : kinds.join(' / '));
+    final String name = _text(entry['name']) ?? id;
+    final String? rawHash = _text(entry['sha256']) ?? _text(entry['hash']);
+    final String? fileHash = rawHash == null
+        ? null
+        : (rawHash.startsWith('sha256-') ? rawHash : 'sha256-$rawHash');
+    final String? domain = _text(entry['domain']) ??
+        _text(entry['baseUrl']) ??
+        _text(entry['site']);
+    sources.add(
+      RemoteSourceDraft(
+        name: name,
+        language: _text(entry['lang']) ??
+            _text(entry['language']) ??
+            _preferredLanguage(_stringList(entry['languages'])),
+        version: _versionLabel(entry['version'] ?? entry['versionName']),
+        description: description,
+        domain: domain == null ? null : (_hostOf(domain) ?? domain),
+        iconUrl: _absoluteUrl(
+          uri,
+          _text(entry['icon']) ?? _text(entry['iconUrl']) ?? _text(entry['logo']),
+        ),
+        pluginUrl: absoluteFile,
+        fileHash: fileHash,
+        internalName: id,
+        nsfw: entry['nsfw'] == true,
+      ),
+    );
+  }
+  if (sources.isEmpty) {
+    throw const RemoteRepoException(
+      'The MOVEXA repository did not list any usable providers.',
+    );
+  }
+  final String? repoName = _text(manifest['name']);
+  final String fallbackName = _repoLabel(uri);
+  return RemoteRepoDraft(
+    name: repoName ?? fallbackName,
+    author: _text(manifest['author']) ??
+        _repoAuthor(manifest) ??
+        repoName ??
+        fallbackName,
+    sources: sources,
+  );
+}
+
+String? _fileNameStem(String? url) {
+  if (url == null || url.isEmpty) return null;
+  final String path = Uri.tryParse(url)?.path ?? url;
+  final String file = path.split('/').last;
+  if (!file.toLowerCase().endsWith('.js')) return null;
+  final String stem = file.substring(0, file.length - 3).trim();
+  return stem.isEmpty ? null : stem;
+}
+
 /// Pure parser used by tests and by [fetchRemoteRepo].
 ///
 /// Handles CloudStream `repo.json` plugins, Aniyomi/Mihon extension rows and
@@ -183,16 +303,14 @@ RemoteRepoDraft buildRemoteRepoFromPlugins(
     final String? site = _text(raw['site']);
     // The current index uses `packageName`; the retired `index.min.json`
     // generation used `pkg`. Accept both so older custom repos keep working.
-    final String? packageName =
-        _text(raw['packageName']) ?? _text(raw['pkg']);
+    final String? packageName = _text(raw['packageName']) ?? _text(raw['pkg']);
     final String? contentWarning = _text(raw['contentWarning']);
-    final String? sourceUrl = _absoluteUrl(
+    final String? sourceUrl = _pluginUrl(
       uri,
-      _text(raw['url']) ??
-          _text(raw['apk']) ??
-          apkUrl ??
-          jarUrl ??
-          _text(raw['sourceCodeUrl']),
+      raw,
+      packageName: packageName,
+      resourceApkUrl: apkUrl,
+      resourceJarUrl: jarUrl,
     );
     final String? iconUrl = _absoluteUrl(
       uri,
@@ -377,6 +495,44 @@ String? _text(Object? value) {
   return null;
 }
 
+/// Resolves the extension binary advertised by one repository row.
+///
+/// Aniyomi indexes list only the APK file name in `apk`; the actual files live
+/// in the sibling `apk/` directory of the index (`repo/index.min.json` ->
+/// `repo/apk/<name>.apk`). Legacy Mihon `index.min.json` rows also use `apk`
+/// but keep the file next to the index, so the package name decides which
+/// layout applies. Absolute URLs are always left untouched.
+String? _pluginUrl(
+  Uri base,
+  Map<Object?, Object?> raw, {
+  required String? packageName,
+  required String? resourceApkUrl,
+  required String? resourceJarUrl,
+}) {
+  final String? explicitUrl = _text(raw['url']);
+  if (explicitUrl != null) return _absoluteUrl(base, explicitUrl);
+
+  final String? apk = _text(raw['apk']);
+  if (apk != null) {
+    final Uri? parsed = Uri.tryParse(apk);
+    final bool bareName = parsed != null &&
+        !parsed.hasScheme &&
+        !apk.contains('/') &&
+        !apk.contains('\\');
+    final bool animePackage =
+        packageName?.contains('.animeextension.') == true;
+    if (bareName && animePackage) {
+      return _absoluteUrl(base.resolve('apk/'), apk);
+    }
+    return _absoluteUrl(base, apk);
+  }
+
+  return _absoluteUrl(
+    base,
+    resourceApkUrl ?? resourceJarUrl ?? _text(raw['sourceCodeUrl']),
+  );
+}
+
 /// Repository indexes may list `apk`/icon paths relative to the index file.
 /// Resolve those against [base] while leaving absolute URLs untouched.
 String? _absoluteUrl(Uri base, String? value) {
@@ -460,6 +616,17 @@ String _repoLabel(Uri uri) {
         uri.pathSegments.isEmpty ? '' : uri.pathSegments.first.toLowerCase();
     if (owner == 'lnreader') return 'LNReader plugins';
     if (owner == 'keiyoushi') return 'Keiyoushi extensions';
+    final String repo = uri.pathSegments.length > 1
+        ? uri.pathSegments[1].toLowerCase()
+        : '';
+    if (owner == 'wite-lynx' && repo == 'movexa-providers') {
+      return 'MOVEXA providers';
+    }
+  }
+  if (uri.host == 'github.com' || uri.host == 'codeberg.org') {
+    final String repo =
+        uri.pathSegments.length > 1 ? uri.pathSegments[1].toLowerCase() : '';
+    if (repo == 'movexa-providers') return 'MOVEXA providers';
   }
   return _hostLabel(uri);
 }

@@ -59,7 +59,8 @@ class DiscordSettingsScreen extends StatelessWidget {
                     SettingsSwitchTile(
                       icon: Icons.forum_outlined,
                       title: 'Show what I am watching',
-                      subtitle: 'Share the current title and progress on Discord',
+                      subtitle:
+                          'Share the current title and progress on Discord',
                       value: settings.discordPresence,
                       onChanged: settings.setDiscordPresence,
                     ),

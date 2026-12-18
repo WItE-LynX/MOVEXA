@@ -64,7 +64,7 @@ values stay listed so every change can be reverted.
 | Dock blur | 24 | **24** (unchanged kit base) | 24 (`blur.glass`) | `AppSizes.glassDockBlur` |
 | Shell bottom inset | 112 dp | **124 dp** `[DERIVED]` | — | `AppSizes.shellBottomInset` |
 
-**Reason:** direct user instruction (R8) plus the Zangetsu reference. The dock
+**Reason:** direct user instruction (R8). The dock
 and hamburger grow inside the 12–15% band; the tint drops from 80% to 70% so
 the artwork reads through. `shellBottomInset` is derived from the taller dock
 plus the existing bottom margin so the last card is never covered.

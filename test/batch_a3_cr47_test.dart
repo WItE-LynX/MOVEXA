@@ -33,7 +33,7 @@ void main() {
   group('CR-47 supplied metadata', () {
     test('every used frame has a used rectangle and centring stays available',
         () {
-      expect(kCompanions.length, 143);
+      expect(kCompanions.length, 146);
       int shiftedFrames = 0;
       for (final CompanionSeed seed in kCompanions) {
         for (final int frame in seed.usedFrames) {
@@ -372,7 +372,7 @@ void main() {
       find.byKey(const ValueKey<String>('companion-pose-gallery')),
     );
     await tester.pumpAndSettle();
-    expect(find.text('143 companions'), findsOneWidget);
+    expect(find.text('146 companions'), findsOneWidget);
     expect(navigatorKey.currentState!.canPop(), isTrue);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();

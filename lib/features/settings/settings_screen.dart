@@ -1,7 +1,11 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../config/app_config.dart';
 import '../../core/build_info.dart';
+import '../../core/update/update_service.dart';
 import '../../core/content/content_type.dart';
 import '../../core/navigation/app_navigator.dart';
 import '../../core/navigation/app_route.dart';
@@ -9,6 +13,7 @@ import '../../core/services/service_gate.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/app_dialog.dart';
+import '../../core/ui/disclaimer.dart';
 import '../../core/ui/page_scaffold.dart';
 import '../../core/ui/settings_widgets.dart';
 import '../metadata/data/metadata_service.dart';
@@ -604,6 +609,9 @@ class _AboutScreen extends StatelessWidget {
           AppSpacing.x8,
         ),
         children: <Widget>[
+          const MovexaDisclaimer(
+            key: ValueKey<String>('about-disclaimer'),
+          ),
           const InfoBanner(
             message: 'MOVEXA keeps your library, lists and playback on this '
                 'device. With Online metadata on, Movies & Series titles, '
@@ -645,18 +653,41 @@ class _AboutScreen extends StatelessWidget {
                 key: const ValueKey<String>('about-licences'),
                 icon: Icons.description_outlined,
                 title: 'Open-source licences',
-                subtitle: 'Flutter packages and bundled fonts',
+                subtitle: 'GPL-3.0, third-party notices and bundled fonts',
                 onTap: () => showLicensePage(
                   context: context,
                   applicationName: 'MOVEXA',
                   applicationVersion: '0.1.0 (1)',
                 ),
               ),
+              SettingsTile(
+                key: const ValueKey<String>('about-source-code'),
+                icon: Icons.code_rounded,
+                title: 'Source code',
+                subtitle: 'GPL-3.0 · github.com/WItE-LynX/MOVEXA',
+                onTap: () {
+                  launchUrl(
+                    Uri.parse('https://github.com/WItE-LynX/MOVEXA'),
+                    mode: LaunchMode.externalApplication,
+                  );
+                },
+              ),
             ],
           ),
           const SettingsSectionLabel('Build'),
           SettingsCard(
             children: <Widget>[
+              SettingsTile(
+                key: const ValueKey<String>('about-check-updates'),
+                icon: Icons.system_update_alt_rounded,
+                title: 'Check for updates',
+                subtitle: 'GitHub Releases · current ${UpdateService.currentVersion}',
+                onTap: () => showDialog<void>(
+                  context: context,
+                  barrierDismissible: false,
+                  builder: (_) => const _CheckUpdatesDialog(),
+                ),
+              ),
               SettingsTile(
                 icon: Icons.tag_rounded,
                 title: 'Version',
@@ -699,5 +730,304 @@ class _AboutScreen extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+enum _UpdatePhase {
+  checking,
+  upToDate,
+  available,
+  downloading,
+  installing,
+  installed,
+  error,
+}
+
+/// Checks GitHub Releases (Codeberg fallback) for a newer APK, downloads it
+/// with progress, and hands it to the Android package installer.
+class _CheckUpdatesDialog extends StatefulWidget {
+  const _CheckUpdatesDialog();
+
+  @override
+  State<_CheckUpdatesDialog> createState() => _CheckUpdatesDialogState();
+}
+
+class _CheckUpdatesDialogState extends State<_CheckUpdatesDialog> {
+  final UpdateService _service = UpdateService();
+  _UpdatePhase _phase = _UpdatePhase.checking;
+  UpdateInfo? _info;
+  File? _downloaded;
+  double _progress = 0;
+  String? _error;
+
+  bool get _busy =>
+      _phase == _UpdatePhase.checking ||
+      _phase == _UpdatePhase.downloading ||
+      _phase == _UpdatePhase.installing;
+
+  @override
+  void initState() {
+    super.initState();
+    _check();
+  }
+
+  Future<void> _check() async {
+    setState(() {
+      _phase = _UpdatePhase.checking;
+      _error = null;
+    });
+    final UpdateInfo? info = await _service.checkForUpdate();
+    if (!mounted) return;
+    setState(() {
+      _info = info;
+      _phase = info == null ? _UpdatePhase.upToDate : _UpdatePhase.available;
+    });
+  }
+
+  Future<void> _downloadAndInstall() async {
+    final UpdateInfo? info = _info;
+    if (info == null) return;
+    File? file = _downloaded;
+    if (file == null || !await file.exists()) {
+      if (!mounted) return;
+      setState(() {
+        _phase = _UpdatePhase.downloading;
+        _progress = 0;
+        _error = null;
+      });
+      try {
+        file = await _service.downloadApk(
+          info.apkUrl,
+          expectedSize: info.apkSize,
+          expectedSha256: info.apkSha256,
+          onProgress: (double value) {
+            if (!mounted) return;
+            setState(() => _progress = value);
+          },
+        );
+        _downloaded = file;
+      } catch (error) {
+        if (!mounted) return;
+        setState(() {
+          _phase = _UpdatePhase.error;
+          _error = _messageFor(error);
+        });
+        return;
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _phase = _UpdatePhase.installing;
+      _error = null;
+    });
+    final bool opened = await _service.installApk(file);
+    if (!mounted) return;
+    setState(() {
+      if (opened) {
+        _phase = _UpdatePhase.installed;
+      } else {
+        _phase = _UpdatePhase.available;
+        _error = 'Allow MOVEXA to install unknown apps in Settings, then '
+            'tap Install again.';
+      }
+    });
+  }
+
+  String _messageFor(Object error) {
+    String text = '$error';
+    if (text.startsWith('Exception: ')) {
+      text = text.substring('Exception: '.length);
+    }
+    return text.trim().isEmpty ? 'Something went wrong.' : text;
+  }
+
+  String _formatBytes(int bytes) {
+    if (bytes <= 0) return '';
+    if (bytes >= 1024 * 1024) {
+      return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+    }
+    if (bytes >= 1024) return '${(bytes / 1024).toStringAsFixed(0)} KB';
+    return '$bytes B';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    return PopScope(
+      canPop: !_busy,
+      child: AlertDialog(
+        title: const Text('Check for updates'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: SingleChildScrollView(child: _body(palette)),
+        ),
+        actions: _actions(),
+      ),
+    );
+  }
+
+  Widget _body(AppPalette palette) {
+    final UpdateInfo? info = _info;
+    switch (_phase) {
+      case _UpdatePhase.checking:
+        return Row(
+          children: <Widget>[
+            const SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(strokeWidth: 2.4),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Text(
+                'Checking GitHub Releases…',
+                style: AppText.body,
+              ),
+            ),
+          ],
+        );
+      case _UpdatePhase.upToDate:
+        return Text(
+          'You are running MOVEXA ${UpdateService.currentVersion}. No newer '
+          'release was found right now. If you are offline, try again later.',
+          style: AppText.body.copyWith(height: 1.45),
+        );
+      case _UpdatePhase.available:
+      case _UpdatePhase.installing:
+      case _UpdatePhase.installed:
+      case _UpdatePhase.downloading:
+      case _UpdatePhase.error:
+        if (_phase == _UpdatePhase.error && info == null) {
+          return Text(
+            _error ?? 'Could not check for updates.',
+            style: AppText.body.copyWith(height: 1.45),
+          );
+        }
+        if (info == null) {
+          return Text(
+            'Could not check for updates right now.',
+            style: AppText.body.copyWith(height: 1.45),
+          );
+        }
+        final String sizeLabel = _formatBytes(info.apkSize);
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              'MOVEXA ${info.version} is available',
+              style: AppText.title.copyWith(fontSize: 17),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'You have ${UpdateService.currentVersion} · '
+              '${info.assetName}${sizeLabel.isEmpty ? '' : ' · $sizeLabel'}',
+              style: AppText.caption.copyWith(color: palette.textTertiary),
+            ),
+            if (info.notes.isNotEmpty) ...<Widget>[
+              const SizedBox(height: 12),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 180),
+                child: SingleChildScrollView(
+                  child: Text(
+                    info.notes,
+                    style: AppText.body.copyWith(height: 1.45),
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(height: 14),
+            if (_phase == _UpdatePhase.downloading) ...<Widget>[
+              LinearProgressIndicator(value: _progress > 0 ? _progress : null),
+              const SizedBox(height: 8),
+              Text(
+                'Downloading… ${(_progress * 100).clamp(0, 100).round()}%',
+                style: AppText.caption,
+              ),
+            ] else if (_phase == _UpdatePhase.installing) ...<Widget>[
+              Row(
+                children: <Widget>[
+                  const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2.2),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text('Opening installer…', style: AppText.body),
+                  ),
+                ],
+              ),
+            ] else if (_phase == _UpdatePhase.installed) ...<Widget>[
+              Text(
+                'Installer opened. Follow the system prompt to finish '
+                'updating; MOVEXA restarts after installation.',
+                style: AppText.body.copyWith(height: 1.45),
+              ),
+            ] else if (_phase == _UpdatePhase.error) ...<Widget>[
+              Text(
+                _error ?? 'Update failed.',
+                style: AppText.body.copyWith(color: palette.danger),
+              ),
+            ] else if (_error != null) ...<Widget>[
+              Text(
+                _error!,
+                style: AppText.body.copyWith(color: palette.danger),
+              ),
+            ],
+          ],
+        );
+    }
+  }
+
+  List<Widget> _actions() {
+    switch (_phase) {
+      case _UpdatePhase.checking:
+      case _UpdatePhase.downloading:
+      case _UpdatePhase.installing:
+        return const <Widget>[];
+      case _UpdatePhase.upToDate:
+        return <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Close'),
+          ),
+          TextButton(
+            onPressed: _check,
+            child: const Text('Check again'),
+          ),
+        ];
+      case _UpdatePhase.available:
+        return <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Later'),
+          ),
+          FilledButton(
+            key: const ValueKey<String>('update-install'),
+            onPressed: _downloadAndInstall,
+            child: Text(_downloaded == null ? 'Download & install' : 'Install'),
+          ),
+        ];
+      case _UpdatePhase.installed:
+        return <Widget>[
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Close'),
+          ),
+        ];
+      case _UpdatePhase.error:
+        return <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Close'),
+          ),
+          FilledButton(
+            key: const ValueKey<String>('update-retry'),
+            onPressed: _info == null ? _check : _downloadAndInstall,
+            child: const Text('Retry'),
+          ),
+        ];
+    }
   }
 }

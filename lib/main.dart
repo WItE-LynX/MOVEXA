@@ -1,13 +1,18 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:media_kit/media_kit.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
+import 'core/auth/auth_service.dart';
 import 'core/diagnostics/device_profile.dart';
 import 'core/diagnostics/frame_timing_recorder.dart';
+import 'core/diagnostics/release_frame_health.dart';
+import 'core/notifications/push_service.dart';
 import 'core/settings/app_settings.dart';
 import 'core/ui/fullscreen_landscape.dart';
 import 'features/metadata/data/anilist_client.dart';
@@ -21,11 +26,11 @@ import 'features/metadata/data/tmdb_provider.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  double refreshRate = 60;
+  MediaKit.ensureInitialized();
+  final views = WidgetsBinding.instance.platformDispatcher.views;
+  double refreshRate = views.isEmpty ? 60 : views.first.display.refreshRate;
+  if (!refreshRate.isFinite || refreshRate <= 0) refreshRate = 60;
   if (kProfileMode) {
-    final views = WidgetsBinding.instance.platformDispatcher.views;
-    refreshRate = views.isEmpty ? 60 : views.first.display.refreshRate;
-    if (!refreshRate.isFinite || refreshRate <= 0) refreshRate = 60;
     FrameTimingRecorder.instance.start(refreshRate: refreshRate);
   }
   await SystemChrome.setPreferredOrientations(
@@ -36,6 +41,10 @@ Future<void> main() async {
     prefs,
     deviceRegion: TmdbConfig.regionFromLocale(Platform.localeName),
   );
+  // Firebase is optional: a missing or stale google-services.json leaves the
+  // local guest profile and every offline feature working.
+  await MovexaAuth.instance.initialize();
+  unawaited(MovexaPush.instance.initialize(settings: settings));
   // TMDB is wired only when the compile-time read token is present. AniList
   // needs no token and is always wired for anime, manga and novels. The two
   // providers are kept separate so TMDB results never leak into the other
@@ -84,8 +93,15 @@ Future<void> main() async {
         'autoActive=${settings.autoPerformanceActive}',
       );
     };
-    final bool lowRam = await DeviceProfile.isLowRamDevice();
-    settings.applyLowRamDevice(lowRam);
+  } else if (kReleaseMode) {
+    // Release Auto uses the lightweight monitor instead of the profile-only
+    // recorder, so no MOVEXA_FRAMES diagnostics enter release builds.
+    ReleaseFrameHealthMonitor(settings: settings).start(
+      refreshRate: refreshRate,
+    );
   }
+  // Auto starts in the reduced mode on low-RAM devices in every build.
+  final bool lowRam = await DeviceProfile.isLowRamDevice();
+  settings.applyLowRamDevice(lowRam);
   runApp(MovexaApp(settings: settings));
 }

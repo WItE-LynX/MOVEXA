@@ -7,7 +7,7 @@ import '../sources/source_auto_resolve.dart';
 import '../sources/source_models.dart';
 import '../sources/source_picker_sheet.dart';
 
-/// Zangetsu-style “Wrong title?” correction.
+/// “Wrong title?” correction.
 ///
 /// Searches one installed source with the title (and, when that finds nothing,
 /// its metadata aliases), then keeps the result the user picks as this title's

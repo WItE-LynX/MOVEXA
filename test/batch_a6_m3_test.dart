@@ -493,7 +493,7 @@ void main() {
           TitleDetailScreen(
             entry: _entryFromDetails(details),
             metadataBundle: tmdbBundle(details),
-            initialTab: 3,
+            initialTab: 4,
           ),
           settings,
         ),
@@ -629,7 +629,7 @@ void main() {
           TitleDetailScreen(
             entry: _entryFromDetails(details),
             metadataBundle: tmdbBundle(details),
-            initialTab: 1,
+            initialTab: 2,
           ),
           settings,
         ),
@@ -657,7 +657,7 @@ void main() {
           TitleDetailScreen(
             entry: _entryFromDetails(details),
             metadataBundle: tmdbBundle(details),
-            initialTab: 2,
+            initialTab: 3,
           ),
           settings,
         ),

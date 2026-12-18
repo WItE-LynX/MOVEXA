@@ -582,6 +582,78 @@ void main() {
     );
   });
 
+  test('an AniList synonym cannot prove a different work', () async {
+    final SourceLibrary library = await _library();
+    final SourceCapabilityStore store = library.capabilities;
+    final MediaTitle title = MediaTitle(
+      id: 'anilist-155017',
+      title: 'Petit Clover Advance',
+      searchAliases: const <String>['Black Clover'],
+      tagline: '2023 · TV',
+      synopsis: '',
+      type: 'TV',
+      year: 2023,
+      rating: 8,
+      genres: const <String>['Comedy'],
+      artIndex: 1,
+      originalLanguage: 'Japanese',
+      releaseDate: '2023-10-02',
+    );
+    final List<String> queries = <String>[];
+
+    final SourceLanguageDetector detector = SourceLanguageDetector(
+      library: library,
+      search: ({
+        required String provider,
+        required String query,
+      }) async {
+        queries.add(query);
+        // AniList lists "Black Clover" as a synonym of Petit Clover Advance,
+        // but that row belongs to a different work.
+        if (query.toLowerCase().contains('black clover')) {
+          return <ExtensionSearchResult>[
+            ExtensionSearchResult(
+              name: 'Black Clover [Hindi]',
+              url: 'https://example.com/black-clover-hindi',
+              apiName: provider,
+            ),
+          ];
+        }
+        return const <ExtensionSearchResult>[];
+      },
+      mediaLoader: ({
+        required String provider,
+        required String url,
+        String? name,
+      }) async {
+        return _media(dub: null);
+      },
+      linksLoader: ({
+        required String provider,
+        required String data,
+      }) async {
+        return const ExtensionLinks(
+          links: <ExtensionLink>[],
+          subtitles: <ExtensionSubtitle>[],
+        );
+      },
+    );
+
+    await detector.scan(title, ContentType.anime);
+
+    expect(queries, contains('Black Clover'));
+    expect(store.audioForTitle(title.id), isNot(contains('hindi')));
+    expect(
+      posterLanguageBadge(
+        title,
+        ContentType.anime,
+        'Hindi',
+        observedAudio: store.audioForTitle(title.id),
+      ),
+      isNot('HINDI'),
+    );
+  });
+
   test('enabling a source after a miss rechecks the poster immediately',
       () async {
     final SourceLibrary library = await _library();

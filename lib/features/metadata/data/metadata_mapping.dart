@@ -37,6 +37,7 @@ MediaTitle mapAniListMedia(
     id: 'anilist-${media.id}',
     title: media.preferredTitle,
     alternativeTitles: _anilistAliases(media),
+    searchAliases: _anilistSearchAliases(media),
     tagline: _tagline(media, kind),
     synopsis: media.description ?? '',
     type: format,
@@ -64,16 +65,15 @@ MediaTitle mapAniListMedia(
   );
 }
 
-/// Every other spelling AniList knows for [media], primary title excluded.
-/// Sources such as MovieBox index some anime by romaji while AniList shows the
-/// English title, so the language detector searches all of these.
+/// The same-work title spellings AniList knows for [media], primary title
+/// excluded. Sources such as MovieBox index some anime by romaji while AniList
+/// shows the English title, so exact matching may use all of these.
 List<String> _anilistAliases(AniListMedia media) {
   final String primary = media.preferredTitle.trim().toLowerCase();
   final List<String> values = <String>[
     if (media.title.romaji != null) media.title.romaji!,
     if (media.title.english != null) media.title.english!,
     if (media.title.native != null) media.title.native!,
-    ...media.synonyms,
   ];
   final List<String> aliases = <String>[];
   final Set<String> seen = <String>{};
@@ -81,6 +81,28 @@ List<String> _anilistAliases(AniListMedia media) {
     final String trimmed = value.trim();
     final String key = trimmed.toLowerCase();
     if (trimmed.isEmpty || key == primary || !seen.add(key)) continue;
+    aliases.add(trimmed);
+    if (aliases.length == 8) break;
+  }
+  return aliases;
+}
+
+/// AniList synonyms are user-maintained and sometimes name a *different* work
+/// (`Petit Clover Advance` lists `Black Clover`). Keep them as extra search
+/// queries only; they are never accepted as exact-title proof.
+List<String> _anilistSearchAliases(AniListMedia media) {
+  final String primary = media.preferredTitle.trim().toLowerCase();
+  final Set<String> known = <String>{
+    primary,
+    for (final String value in _anilistAliases(media))
+      value.trim().toLowerCase(),
+  };
+  final List<String> aliases = <String>[];
+  final Set<String> seen = <String>{};
+  for (final String value in media.synonyms) {
+    final String trimmed = value.trim();
+    final String key = trimmed.toLowerCase();
+    if (trimmed.isEmpty || known.contains(key) || !seen.add(key)) continue;
     aliases.add(trimmed);
     if (aliases.length == 8) break;
   }

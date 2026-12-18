@@ -37,7 +37,7 @@ Future<AppSettingsController> _pumpHome(
   await tester.pumpWidget(
     testApp(HomeScreen(repository: repository), controller),
   );
-  await tester.pumpAndSettle();
+  await pumpFrames(tester);
   return controller;
 }
 
@@ -122,7 +122,7 @@ void main() {
         tester.state<HomeScreenState>(find.byType(HomeScreen));
 
     state.openSwitcher();
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
     expect(
       find.byKey(const ValueKey<String>('section-switcher')),
       findsOneWidget,
@@ -149,19 +149,19 @@ void main() {
     );
 
     await tester.tap(find.byKey(const ValueKey<String>('section-movieTv')));
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
     expect(find.text('The Last Cartographer'), findsWidgets);
 
     state.openSwitcher();
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
     await tester.tap(find.byKey(const ValueKey<String>('section-manga')));
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
     expect(find.text('Ink & Iron'), findsWidgets);
 
     state.openSwitcher();
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
     await tester.tap(find.byKey(const ValueKey<String>('section-novel')));
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
     expect(find.text('Ashes of Aether'), findsWidgets);
 
     await _dispose(tester);
@@ -175,7 +175,7 @@ void main() {
     await scrollUntilFound(tester, find.text('Continue Watching'), homeScroll);
 
     await tester.tap(find.byKey(const ValueKey<String>('see-all-continue')));
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
     expect(
       find.byKey(const ValueKey<String>('history-screen')),
       findsOneWidget,
@@ -191,7 +191,7 @@ void main() {
     await tester.tap(
       find.byKey(const ValueKey<String>('see-all-recentlyReleased')),
     );
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
     expect(
       find.byKey(const ValueKey<String>('see-all-screen')),
       findsOneWidget,
@@ -206,13 +206,13 @@ void main() {
     await _pumpHome(tester);
 
     await tester.longPress(find.byKey(const ValueKey<String>('hero-page-0')));
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
     expect(find.text('Media info'), findsOneWidget);
     expect(find.textContaining('Fictional local metadata'), findsOneWidget);
     expect(find.text('Status'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Close'));
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
     expect(find.text('Media info'), findsNothing);
 
     await _dispose(tester);
@@ -223,9 +223,9 @@ void main() {
     await _pumpHome(tester);
 
     await tester.longPress(find.byKey(const ValueKey<String>('hero-page-0')));
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
     await tester.tap(find.text('Not in My List'));
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
     expect(find.text('Save to list'), findsOneWidget);
     expect(find.text('Watching'), findsOneWidget);
 
@@ -233,7 +233,7 @@ void main() {
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey<String>('save-list-confirm')));
     await tester.pump(const Duration(milliseconds: 700));
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
     expect(find.textContaining('My List updated'), findsOneWidget);
 
     await _dispose(tester);
@@ -254,7 +254,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.byType(SkeletonBox), findsWidgets);
     await tester.pump(const Duration(seconds: 1));
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
     await scrollUntilFound(tester, find.text('Trending Now'), homeScroll);
     expect(find.text('Trending Now'), findsOneWidget);
 
@@ -284,7 +284,7 @@ void main() {
     expect(repository.calls, 1);
 
     await tester.tap(find.text('Try again'));
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
     expect(find.text('Home didn’t load'), findsNothing);
     await scrollUntilFound(tester, find.text('Trending Now'), homeScroll);
     expect(find.text('Trending Now'), findsOneWidget);

@@ -45,14 +45,16 @@ class PlayerSettingsScreen extends StatelessWidget {
     'player.swipeSeek',
     'player.hold2x',
     'player.showQualityLabel',
+    'player.aiUpscale',
+    'player.decoder',
     'player.infoOverlay',
+    'player.renderProfile',
     'player.brightnessSensitivity',
     'player.volumeSensitivity',
     'player.controlsTop',
     'player.controlsLeft',
     'player.controlsRight',
     'player.seekButtons',
-    'player.seekbarStyle',
     'player.nextEpisodePopup',
     'player.nextEpisodeCountdown',
     'player.info.source',
@@ -325,15 +327,6 @@ class PlayerSettingsScreen extends StatelessWidget {
                 onTap: () =>
                     AppNavigator.push(context, AppRoute.s46PlayerControls),
               ),
-              _SegmentedPref(
-                keyName: 'player-seekbar-style',
-                title: 'Seek bar style',
-                subtitle: 'Normal slider or the three-ribbon wavy bar',
-                options: const <String>['Normal', 'Wavy'],
-                value: pref('player.seekbarStyle', 'Normal'),
-                onChanged: (String value) =>
-                    settings.setPrefString('player.seekbarStyle', value),
-              ),
               SettingsSwitchTile(
                 key: const ValueKey<String>('player-seek-buttons'),
                 icon: Icons.replay_10_rounded,
@@ -398,10 +391,21 @@ class PlayerSettingsScreen extends StatelessWidget {
                 key: const ValueKey<String>('player-show-quality-label'),
                 icon: Icons.hd_outlined,
                 title: 'Show quality label',
-                subtitle: '1080p · HLS chip on the picture',
+                subtitle: 'Resolution on the player Quality button',
                 value: flag('player.showQualityLabel', true),
                 onChanged: (bool value) =>
                     settings.setPrefBool('player.showQualityLabel', value),
+              ),
+              _SegmentedPref(
+                keyName: 'player-ai-upscale',
+                title: 'AI 4K Enhancer',
+                subtitle: 'Anime4K shaders applied by the media engine',
+                options: const <String>['Off', 'Fast', 'High quality'],
+                value: PlayerSettings.aiUpscaleLabel(
+                  PlayerSettings.aiUpscale(settings),
+                ),
+                onChanged: (String value) =>
+                    settings.setPrefString('player.aiUpscale', value),
               ),
               SettingsSwitchTile(
                 key: const ValueKey<String>('player-info-overlay'),
@@ -522,10 +526,13 @@ class PlayerSettingsScreen extends StatelessWidget {
             message: 'Video player settings return to their defaults.',
           ),
           Text(
-            'Picture-in-picture, background audio, decoder overrides and '
-            'styled ASS subtitles are not part of this build. Extension links '
-            'add the Sources, Quality, Audio and Subtitle sheets inside the '
-            'player.',
+            'Playback runs on the media_kit/libmpv engine with a texture '
+            'surface. The AI 4K Enhancer applies bundled Anime4K shaders in '
+            'real time: Fast is aimed at 1080p anime, High quality restores '
+            'more detail but needs a stronger GPU. Picture-in-picture, '
+            'background audio and styled ASS subtitles are not part of this '
+            'build. OpenSubtitles search needs a free API key in '
+            'env/dev.json.',
             style: AppText.caption.copyWith(color: palette.textTertiary),
           ),
         ],

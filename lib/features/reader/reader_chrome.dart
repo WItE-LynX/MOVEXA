@@ -1,4 +1,4 @@
-// Shared chrome for both readers, ported from the Zangetsu reference.
+// Shared chrome for both readers.
 //
 // The manga reader and the novel reader deliberately show the SAME floating
 // pill bars and the SAME settings-sheet vocabulary, so switching between the
@@ -569,8 +569,8 @@ class ReaderSheetGroup extends StatelessWidget {
   }
 }
 
-/// Chapter picker shared by both readers. The title pill opens it, matching
-/// the Zangetsu reference where tapping the centre pill jumps to any chapter.
+/// Chapter picker shared by both readers. The title pill opens it, so tapping
+/// the centre pill jumps to any chapter.
 Future<void> showReaderChapterList({
   required BuildContext context,
   required String title,

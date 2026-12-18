@@ -28,8 +28,8 @@ void main() {
       (WidgetTester tester) async {
     usePhoneSize(tester);
     final AppSettingsController settings = await testSettings();
-    final double screenHeight = tester.view.physicalSize.height /
-        tester.view.devicePixelRatio;
+    final double screenHeight =
+        tester.view.physicalSize.height / tester.view.devicePixelRatio;
     await tester.pumpWidget(testApp(const ProfileHomeScreen(), settings));
     await tester.pumpAndSettle();
 
@@ -178,8 +178,7 @@ void main() {
       }
       expect(total, lessThanOrEqualTo(8 * 1024 * 1024));
 
-      final ByteData first =
-          await rootBundle.load(profileDanceFrameAsset(0));
+      final ByteData first = await rootBundle.load(profileDanceFrameAsset(0));
       final ui.Codec codec = await ui.instantiateImageCodec(
         first.buffer.asUint8List(),
       );

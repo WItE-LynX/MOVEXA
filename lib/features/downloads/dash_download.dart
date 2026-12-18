@@ -30,6 +30,7 @@ class DashPlan {
     required this.resources,
     required this.segmentCount,
     this.duration,
+    this.estimatedBytes = 0,
   });
 
   /// Rewritten MPD whose segment paths point at [resources].
@@ -43,6 +44,12 @@ class DashPlan {
 
   /// Approximate presentation length taken from the chosen video timeline.
   final Duration? duration;
+
+  /// Expected size of the finished video + audio tracks, derived from the
+  /// manifest bandwidth and duration. It is only an estimate, but it is close
+  /// enough to show a real "downloaded / total MB" progress line while the
+  /// thousands of DASH segments are still arriving.
+  final int estimatedBytes;
 }
 
 /// Builds an offline plan for a static, non-DRM DASH manifest.
@@ -199,7 +206,18 @@ DashPlan buildDashPlan({
     resources: resources,
     segmentCount: video.segments.length + audioTrack.segments.length,
     duration: duration,
+    estimatedBytes:
+        _estimatedTrackBytes(video) + _estimatedTrackBytes(audioTrack),
   );
+}
+
+/// Bitrate (bits per second) times the track length in milliseconds, divided
+/// by 8000, gives the expected byte count of that track.
+int _estimatedTrackBytes(_DashTrack track) {
+  if (track.bandwidth <= 0) return 0;
+  final int durationMs = _trackDurationMs(track);
+  if (durationMs <= 0) return 0;
+  return (track.bandwidth * durationMs / 8000).round();
 }
 
 _DashTrack _pickVideo(List<_DashTrack> tracks, String? quality) {

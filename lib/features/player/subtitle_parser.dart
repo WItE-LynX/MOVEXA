@@ -58,7 +58,8 @@ class SubtitleParser {
     if (parts.length < 2 || parts.length > 3) return null;
     final double seconds = double.tryParse(parts.removeLast()) ?? -1;
     final int minutes = int.tryParse(parts.removeLast()) ?? -1;
-    final int hours = parts.isEmpty ? 0 : int.tryParse(parts.removeLast()) ?? -1;
+    final int hours =
+        parts.isEmpty ? 0 : int.tryParse(parts.removeLast()) ?? -1;
     if (seconds < 0 || minutes < 0 || hours < 0) return null;
     return Duration(
       hours: hours,

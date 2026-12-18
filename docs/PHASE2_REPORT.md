@@ -167,7 +167,7 @@ The scans covered Dart, Kotlin, Java, XML, Gradle, YAML, properties and Markdown
 
 | Scan | Pattern / target | Result |
 |---|---|---|
-| Old identity | `zangetsu`, `spyou`, `watch_app`, `katana` | no hits |
+| Old identity | legacy brand and package strings | no hits |
 | Old identity assets | matching asset filenames | none |
 | Secrets | Google API keys, `sk-`, GitHub/Slack tokens, private keys, `client_secret` values | no hits |
 | Keystore | `*.jks`, `*.keystore`, `*.p12`, `key.properties` | none; `android/key.properties` absent |

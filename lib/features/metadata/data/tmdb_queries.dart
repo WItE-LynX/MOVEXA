@@ -161,8 +161,7 @@ TmdbChipCriteria? tmdbChipCriteria(String railId, String chipId) {
             languages: <String>{'Punjabi'},
             newRelease: true,
           ),
-        'new-release' =>
-          const TmdbChipCriteria(movie: true, newRelease: true),
+        'new-release' => const TmdbChipCriteria(movie: true, newRelease: true),
         _ => null,
       };
     case 'trendingSeries':
@@ -223,8 +222,7 @@ TmdbChipCriteria? tmdbChipCriteria(String railId, String chipId) {
             movie: false,
             countries: <String>{'Turkey'},
           ),
-        'new-release' =>
-          const TmdbChipCriteria(movie: false, newRelease: true),
+        'new-release' => const TmdbChipCriteria(movie: false, newRelease: true),
         _ => null,
       };
     case 'topRated':

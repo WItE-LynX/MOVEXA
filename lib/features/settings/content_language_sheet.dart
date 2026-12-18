@@ -144,11 +144,11 @@ Future<void> showContentLanguageSheet(
                 children: <Widget>[
                   Expanded(
                     child: Text(
-                      'Pick the language you want poster badges to prefer. '
-                      'A poster shows its badge at the top right only when an '
-                      'installed source confirms that audio; titles keep their '
-                      'original names. You can change this any time in '
-                      'Settings > Content language.',
+                      'MOVEXA shows a language badge only when an installed '
+                      'source proves that audio exists. Your sources are '
+                      'checked in the background; titles keep their original '
+                      'names. You can change this any time in Settings > '
+                      'Content language.',
                       style: AppText.caption.copyWith(
                         color: AppPalette.of(sheetContext).textTertiary,
                       ),

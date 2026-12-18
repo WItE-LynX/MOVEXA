@@ -1,15 +1,17 @@
 import 'package:flutter/material.dart';
 
+import '../../core/notifications/push_service.dart';
 import '../../core/services/service_gate.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/app_dialog.dart';
 import '../../core/ui/settings_widgets.dart';
 
-/// S87 — local notification preferences.
+/// S87 — local notification preferences plus the free FCM permission.
 ///
-/// P2-D25: nine local categories, Account & Security locked on, permission
-/// banner is a "Not configured" gate and quiet hours are absent.
+/// P2-D25 kept nine local categories, Account & Security locked on and no
+/// system permission. Google login now brings Firebase with it, so the
+/// permission row reflects the real Android state and can request it.
 class NotificationSettingsScreen extends StatelessWidget {
   const NotificationSettingsScreen({super.key});
 
@@ -29,6 +31,131 @@ class NotificationSettingsScreen extends StatelessWidget {
     messenger.showSnackBar(
       const SnackBar(content: Text('Notification preference saved')),
     );
+  }
+
+  String _permissionBanner(PushPermissionStatus status) {
+    switch (status) {
+      case PushPermissionStatus.unavailable:
+        return 'Push delivery is not configured in this build. Local '
+            'preferences still save, but no notification is delivered.';
+      case PushPermissionStatus.notRequested:
+        return 'Allow Android notifications to receive release, download and '
+            'account alerts. Nothing is requested until you tap below.';
+      case PushPermissionStatus.granted:
+        return 'Android notifications are allowed. Background messages appear '
+            'in the system tray; messages received in-app appear as a banner.';
+      case PushPermissionStatus.denied:
+        return 'Android notifications are denied. Tap the permission row to '
+            'ask again, or enable MOVEXA in system settings.';
+      case PushPermissionStatus.deniedPermanently:
+        return 'Android notifications are blocked. Enable MOVEXA notifications '
+            'from system settings to receive alerts.';
+    }
+  }
+
+  ({String label, String subtitle, IconData icon, bool configured})
+      _permissionCopy(PushPermissionStatus status) {
+    switch (status) {
+      case PushPermissionStatus.unavailable:
+        return (
+          label: 'Not configured',
+          subtitle: 'Firebase push is unavailable in this build',
+          icon: Icons.notifications_off_outlined,
+          configured: false,
+        );
+      case PushPermissionStatus.notRequested:
+        return (
+          label: 'Not enabled',
+          subtitle: 'Tap to allow Android notifications',
+          icon: Icons.notifications_none_outlined,
+          configured: false,
+        );
+      case PushPermissionStatus.granted:
+        return (
+          label: 'Enabled',
+          subtitle: 'Release, download and account alerts can arrive',
+          icon: Icons.notifications_active_outlined,
+          configured: true,
+        );
+      case PushPermissionStatus.denied:
+        return (
+          label: 'Denied',
+          subtitle: 'Tap to ask Android again',
+          icon: Icons.notifications_off_outlined,
+          configured: false,
+        );
+      case PushPermissionStatus.deniedPermanently:
+        return (
+          label: 'Blocked',
+          subtitle: 'Enable MOVEXA notifications in Android settings',
+          icon: Icons.notifications_off_outlined,
+          configured: false,
+        );
+    }
+  }
+
+  Future<void> _managePermission(
+    BuildContext context,
+    PushPermissionStatus status,
+  ) async {
+    switch (status) {
+      case PushPermissionStatus.unavailable:
+        await showAppDialog(
+          context,
+          title: 'Push is not configured',
+          message: 'This build could not start Firebase Messaging. Add '
+              'android/app/google-services.json and rebuild.',
+          confirmLabel: 'OK',
+          cancelLabel: 'Close',
+        );
+        return;
+      case PushPermissionStatus.granted:
+        await showAppDialog(
+          context,
+          title: 'Notifications are enabled',
+          message: 'MOVEXA can show release, download and account alerts. You '
+              'can turn them off in Android settings at any time.',
+          confirmLabel: 'OK',
+          cancelLabel: 'Close',
+        );
+        return;
+      case PushPermissionStatus.deniedPermanently:
+        final bool open = await showAppDialog(
+          context,
+          title: 'Notifications are blocked',
+          message: 'Android will not show another prompt. Open system settings '
+              'and allow notifications for MOVEXA.',
+          confirmLabel: 'Open settings',
+          cancelLabel: 'Close',
+        );
+        if (open) {
+          await MovexaPush.instance.openSystemSettings();
+        }
+        return;
+      case PushPermissionStatus.notRequested:
+      case PushPermissionStatus.denied:
+        final PushPermissionStatus next =
+            await MovexaPush.instance.requestPermission();
+        if (!context.mounted) return;
+        if (next == PushPermissionStatus.deniedPermanently) {
+          await _managePermission(context, next);
+          return;
+        }
+        final String message = switch (next) {
+          PushPermissionStatus.granted => 'Notifications are enabled.',
+          PushPermissionStatus.denied =>
+            'Notifications are still denied. Tap the row again or enable '
+                'MOVEXA in Android settings.',
+          PushPermissionStatus.notRequested =>
+            'Android did not show the permission prompt.',
+          PushPermissionStatus.unavailable =>
+            'Push is not configured in this build.',
+          PushPermissionStatus.deniedPermanently => '',
+        };
+        final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+        messenger.hideCurrentSnackBar();
+        messenger.showSnackBar(SnackBar(content: Text(message)));
+    }
   }
 
   IconData _activityIcon(MyActivityNotification kind) {
@@ -53,34 +180,36 @@ class NotificationSettingsScreen extends StatelessWidget {
           'Optional categories return off and Account & security stays on. No '
           'system permission is changed.',
       children: <Widget>[
-        const InfoBanner(
-          message: 'System notification permission is not requested in this '
-              'build. In-app preferences are editable and saved locally; no '
-              'notification is delivered.',
+        ValueListenableBuilder<PushPermissionStatus>(
+          valueListenable: MovexaPush.instance.permission,
+          builder: (BuildContext context, PushPermissionStatus status, _) {
+            return InfoBanner(message: _permissionBanner(status));
+          },
         ),
         const SettingsSectionLabel('System permission'),
         SettingsCard(
           children: <Widget>[
-            SettingsTile(
-              key: const ValueKey<String>('notification-permission'),
-              icon: Icons.notifications_off_outlined,
-              title: 'Notification permission',
-              subtitle: 'Requested after the first meaningful action, once '
-                  'delivery exists',
-              trailing: const StatusPill(
-                label: 'Not configured',
-                configured: false,
-              ),
-              onTap: () => showAppDialog(
-                context,
-                title: 'Notification permission is not wired',
-                message: 'This build does not request Android notification '
-                    'permission and delivers no notification. When delivery '
-                    'exists, the permission request opens the system settings '
-                    'route after the first meaningful action.',
-                confirmLabel: 'OK',
-                cancelLabel: 'Close',
-              ),
+            ValueListenableBuilder<PushPermissionStatus>(
+              valueListenable: MovexaPush.instance.permission,
+              builder: (BuildContext context, PushPermissionStatus status, _) {
+                final ({
+                  String label,
+                  String subtitle,
+                  IconData icon,
+                  bool configured,
+                }) copy = _permissionCopy(status);
+                return SettingsTile(
+                  key: const ValueKey<String>('notification-permission'),
+                  icon: copy.icon,
+                  title: 'Notification permission',
+                  subtitle: copy.subtitle,
+                  trailing: StatusPill(
+                    label: copy.label,
+                    configured: copy.configured,
+                  ),
+                  onTap: () => _managePermission(context, status),
+                );
+              },
             ),
           ],
         ),
@@ -181,8 +310,8 @@ class NotificationSettingsScreen extends StatelessWidget {
               ),
               child: Text(
                 'The master switch gates all three rows. These preferences '
-                'filter the local inbox now; push delivery and server events '
-                'arrive with accounts.',
+                'filter push messages received while MOVEXA is open; Android '
+                'paints background notifications from the system tray.',
                 style: AppText.caption.copyWith(
                   color: palette.textTertiary,
                 ),

@@ -8,7 +8,6 @@ import '../../core/ui/app_dialog.dart';
 import '../../core/ui/app_sheet.dart';
 import '../../core/ui/page_scaffold.dart';
 import 'extension_host.dart';
-import 'mihon_host.dart';
 import 'source_browse_screen.dart';
 import 'source_host.dart';
 import 'source_library.dart';
@@ -178,6 +177,12 @@ class _EcosystemSourcesScreenState extends State<EcosystemSourcesScreen> {
     final String title = _ecosystem.supportsKinds
         ? 'Add $kindLabel repository'
         : (_ecosystem.repoDialogTitle ?? 'Add ${_ecosystem.name} repo');
+    final AppSettingsController settings = AppSettingsScope.of(context);
+    final bool seen = settings.getPref<bool>(
+      'sources.repoDisclaimerSeen',
+      false,
+    );
+    settings.setPrefBool('sources.repoDisclaimerSeen', true);
     final String? url = await showSourceRepoDialog(
       context,
       title: title,
@@ -186,6 +191,7 @@ class _EcosystemSourcesScreenState extends State<EcosystemSourcesScreen> {
               'device; extension files are not downloaded or executed.',
       hint: _ecosystem.repoHint,
       initialValue: _ecosystem.officialRepoUrl,
+      showDisclaimer: !seen,
     );
     if (url == null || !mounted) return;
     await _importRepository(url: url, kind: kind);
@@ -324,11 +330,19 @@ class _EcosystemSourcesScreenState extends State<EcosystemSourcesScreen> {
   }
 
   bool get _isMihon => widget.ecosystemId == 'mihon';
+  bool get _isAniyomi => widget.ecosystemId == 'aniyomi';
+  bool get _isMovexa => widget.ecosystemId == 'movexa';
+
+  /// Mihon and Aniyomi both publish executable `.apk` extensions.
+  bool get _isExtensionApk => _isMihon || _isAniyomi;
 
   Future<void> _install(SourceEntry source) async {
     String? pluginUrl = source.pluginUrl;
     String? fileHash = source.fileHash;
-    if ((widget.ecosystemId == 'cloudstream' || _isMihon) && !source.preview) {
+    if ((widget.ecosystemId == 'cloudstream' ||
+            _isMovexa ||
+            _isExtensionApk) &&
+        !source.preview) {
       _toast('Looking up ${source.name} in its repository…');
       // Always prefer the URL that belongs to the manifest revision loaded
       // now. Repositories rotate release assets, and older builds could also
@@ -341,18 +355,23 @@ class _EcosystemSourcesScreenState extends State<EcosystemSourcesScreen> {
     }
     if (!mounted) return;
     final bool hasFile = pluginUrl != null && pluginUrl.isNotEmpty;
-    final bool executable = _isMihon
-        ? hasFile && MihonHost.supported
-        : widget.ecosystemId == 'cloudstream' &&
-            hasFile &&
-            ExtensionHost.supported;
+    final bool executable = _isMovexa
+        ? hasFile && SourceHost.supported
+        : _isExtensionApk
+            ? hasFile && SourceHost.supported
+            : widget.ecosystemId == 'cloudstream' &&
+                hasFile &&
+                ExtensionHost.supported;
     if (!executable) {
-      if ((widget.ecosystemId == 'cloudstream' || _isMihon) &&
+      if ((widget.ecosystemId == 'cloudstream' ||
+              _isMovexa ||
+              _isExtensionApk) &&
           !source.preview &&
           !hasFile) {
         _toast(
           'Could not install ${source.name}: its repository did not publish '
-          'an extension file. Refresh the repository and try again.',
+          '${_isMovexa ? 'a provider' : 'an extension'} file. Refresh the '
+          'repository and try again.',
         );
         return;
       }
@@ -369,17 +388,12 @@ class _EcosystemSourcesScreenState extends State<EcosystemSourcesScreen> {
     }
     _toast('Downloading ${source.name}…');
     try {
-      final List<ExtensionProvider> providers = _isMihon
-          ? await MihonHost.install(
-              url: pluginUrl,
-              sha256: fileHash,
-              name: source.internalName ?? source.name,
-            )
-          : await ExtensionHost.install(
-              url: pluginUrl,
-              sha256: fileHash,
-              name: source.internalName ?? source.name,
-            );
+      final List<ExtensionProvider> providers = await SourceHost.install(
+        url: pluginUrl,
+        sha256: fileHash,
+        name: source.internalName ?? source.name,
+        ecosystemId: widget.ecosystemId,
+      );
       if (!mounted) return;
       if (providers.isEmpty) {
         _toast('${source.name} did not register a provider');
@@ -397,8 +411,12 @@ class _EcosystemSourcesScreenState extends State<EcosystemSourcesScreen> {
       _toast(
         _isMihon
             ? 'Installed ${source.name} · Mihon source ready'
-            : 'Installed ${source.name} · ${providers.length} provider'
-                '${providers.length == 1 ? '' : 's'}',
+            : _isAniyomi
+                ? 'Installed ${source.name} · Aniyomi source ready'
+                : _isMovexa
+                    ? 'Installed ${source.name} · JavaScript provider ready'
+                    : 'Installed ${source.name} · ${providers.length} provider'
+                        '${providers.length == 1 ? '' : 's'}',
       );
     } catch (error) {
       if (!mounted) return;
@@ -413,8 +431,8 @@ class _EcosystemSourcesScreenState extends State<EcosystemSourcesScreen> {
     final String? repoUrl = repo?.url;
     if (repoUrl == null || repoUrl.isEmpty) return null;
     try {
-      final RemoteRepoDraft draft = _repoDraftCache[repoUrl] ??
-          await SourceRepoFetcher.load(repoUrl);
+      final RemoteRepoDraft draft =
+          _repoDraftCache[repoUrl] ?? await SourceRepoFetcher.load(repoUrl);
       _repoDraftCache[repoUrl] = draft;
       for (final RemoteSourceDraft candidate in draft.sources) {
         final bool matches = candidate.name == source.name ||
@@ -458,7 +476,11 @@ class _EcosystemSourcesScreenState extends State<EcosystemSourcesScreen> {
     // Older builds marked reading extensions installed without downloading
     // their file. Tapping the row now finishes that download instead of only
     // opening a details sheet that could never run.
-    if (installed && needsDownload && (_isMihon || _ecosystem.id == 'cloudstream')) {
+    if (installed &&
+        needsDownload &&
+        (_isExtensionApk ||
+            _ecosystem.id == 'cloudstream' ||
+            _ecosystem.id == 'movexa')) {
       unawaited(_install(source));
       return;
     }
@@ -524,8 +546,13 @@ class _EcosystemSourcesScreenState extends State<EcosystemSourcesScreen> {
                     _RepoInfoLine(label: 'URL', value: repo.url!),
                   const SizedBox(height: AppSpacing.x3),
                   Text(
-                    'This build stores repository URLs locally. It does not '
-                    'fetch repository contents or execute remote code.',
+                    _ecosystem.id == 'movexa'
+                        ? 'Only repository metadata is fetched here. Provider '
+                            'JavaScript files are downloaded when you install '
+                            'a source and run locally in a sandboxed runtime.'
+                        : 'This build stores repository URLs locally. It does '
+                            'not fetch repository contents or execute remote '
+                            'code.',
                     style: AppText.caption.copyWith(
                       color: palette.textTertiary,
                       height: 1.4,
@@ -655,18 +682,26 @@ class _EcosystemSourcesScreenState extends State<EcosystemSourcesScreen> {
           Text(
             _ecosystem.builtIn
                 ? 'MOVEXA providers are built in and use local metadata.'
-                : _ecosystem.id == 'cloudstream'
-                    ? 'CloudStream extensions are downloaded and run locally '
-                        'inside MOVEXA when you install a source.'
-                    : _ecosystem.id == 'mihon'
-                        ? 'Mihon manga extensions are downloaded and run '
+                : _ecosystem.id == 'movexa'
+                    ? 'MOVEXA providers are JavaScript files downloaded and run '
+                        'locally in a sandboxed QuickJS runtime when you '
+                        'install a source.'
+                    : _ecosystem.id == 'cloudstream'
+                        ? 'CloudStream extensions are downloaded and run '
+                            'locally inside MOVEXA when you install a source.'
+                        : _ecosystem.id == 'aniyomi'
+                        ? 'Aniyomi anime extensions are downloaded and run '
                             'locally inside MOVEXA. Tap an installed source '
                             'once to finish its download.'
-                        : _ecosystem.id == 'lnreader'
-                            ? 'Repository metadata is fetched to list sources. '
-                                'LNReader JavaScript is not executed in this '
-                                'build; novels use MOVEXA\'s built-in reader.'
-                            : 'Repository metadata is fetched to list sources.',
+                        : _ecosystem.id == 'mihon'
+                            ? 'Mihon manga extensions are downloaded and run '
+                                'locally inside MOVEXA. Tap an installed source '
+                                'once to finish its download.'
+                            : _ecosystem.id == 'lnreader'
+                                ? 'Repository metadata is fetched to list sources. '
+                                    'LNReader JavaScript is not executed in this '
+                                    'build; novels use MOVEXA\'s built-in reader.'
+                                : 'Repository metadata is fetched to list sources.',
             textAlign: TextAlign.center,
             style: AppText.caption.copyWith(
               color: palette.textTertiary,
@@ -1015,6 +1050,39 @@ class _SourceRow extends StatelessWidget {
     final String subtitle = installedTab
         ? '${repo.name} · ${source.version}'
         : '$_language · ${source.description ?? source.version}';
+    final bool needsSetup = installed &&
+        (ecosystem.id == 'cloudstream' ||
+            ecosystem.id == 'mihon' ||
+            ecosystem.id == 'movexa') &&
+        (library.extensionPath(source) ?? '').isEmpty;
+    final List<Widget> iconActions = <Widget>[
+      _SourceIconAction(
+        key: ValueKey<String>('source-pin-${source.id}'),
+        icon: pinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
+        tooltip: pinned ? 'Unpin source' : 'Pin source',
+        onPressed: () => onPin(source),
+      ),
+      _SourceIconAction(
+        key: ValueKey<String>('source-filter-${source.id}'),
+        icon: Icons.tune_rounded,
+        tooltip: 'Source preferences',
+        onPressed: () => onPrefs(source),
+      ),
+      if (ecosystem.showOpen)
+        _SourceIconAction(
+          key: ValueKey<String>('source-open-${source.id}'),
+          icon: Icons.exit_to_app_rounded,
+          tooltip: 'Source details',
+          onPressed: () => onOpen(source),
+        ),
+      if (ecosystem.canUninstall)
+        _SourceIconAction(
+          key: ValueKey<String>('source-delete-${source.id}'),
+          icon: Icons.delete_outline_rounded,
+          tooltip: 'Uninstall source',
+          onPressed: () => onUninstall(source),
+        ),
+    ];
     return InkWell(
       key: ValueKey<String>('source-row-${source.id}'),
       onTap: installed ? () => onOpen(source) : () => onInstall(source),
@@ -1026,106 +1094,101 @@ class _SourceRow extends StatelessWidget {
           AppSpacing.x2,
           AppSpacing.x3,
         ),
-        child: Row(
-          children: <Widget>[
-            SourceAvatar(
-              name: source.name,
-              size: 38,
-              icon: source.preview ? Icons.science_outlined : null,
-              iconUrl: source.iconUrl,
-            ),
-            const SizedBox(width: AppSpacing.x3),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Row(
+        child: LayoutBuilder(
+          builder: (BuildContext context, BoxConstraints constraints) {
+            // Installed rows can carry a switch plus four compact icon
+            // actions. On phone widths that leaves too little room for the
+            // title when everything sits on one line, so the icon actions
+            // move under the subtitle and the switch stays trailing.
+            final bool inlineActions =
+                !installedTab || constraints.maxWidth >= 520;
+            return Row(
+              crossAxisAlignment: installedTab && !inlineActions
+                  ? CrossAxisAlignment.start
+                  : CrossAxisAlignment.center,
+              children: <Widget>[
+                SourceAvatar(
+                  name: source.name,
+                  size: 38,
+                  icon: source.preview ? Icons.science_outlined : null,
+                  iconUrl: source.iconUrl,
+                ),
+                const SizedBox(width: AppSpacing.x3),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      Flexible(
-                        child: Text(
-                          source.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppText.rowTitle,
+                      Row(
+                        children: <Widget>[
+                          Flexible(
+                            child: Text(
+                              source.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppText.rowTitle,
+                            ),
+                          ),
+                          if (source.nsfw) ...<Widget>[
+                            const SizedBox(width: AppSpacing.x2),
+                            SourcePill(label: 'NSFW', color: palette.danger),
+                          ],
+                          if (needsSetup) ...<Widget>[
+                            const SizedBox(width: AppSpacing.x2),
+                            SourcePill(
+                              label: 'Setup',
+                              color: palette.warning,
+                            ),
+                          ],
+                          if (pinned) ...<Widget>[
+                            const SizedBox(width: AppSpacing.x1),
+                            Icon(
+                              Icons.push_pin_rounded,
+                              size: 14,
+                              color: palette.accent,
+                            ),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 1),
+                      Text(
+                        subtitle,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppText.caption.copyWith(
+                          color: palette.textTertiary,
                         ),
                       ),
-                      if (source.nsfw) ...<Widget>[
-                        const SizedBox(width: AppSpacing.x2),
-                        SourcePill(label: 'NSFW', color: palette.danger),
-                      ],
-                      if (installed &&
-                          (ecosystem.id == 'cloudstream' ||
-                              ecosystem.id == 'mihon') &&
-                          (library.extensionPath(source) ?? '')
-                              .isEmpty) ...<Widget>[
-                        const SizedBox(width: AppSpacing.x2),
-                        SourcePill(label: 'Setup', color: palette.warning),
-                      ],
-                      if (pinned) ...<Widget>[
-                        const SizedBox(width: AppSpacing.x1),
-                        Icon(
-                          Icons.push_pin_rounded,
-                          size: 14,
-                          color: palette.accent,
+                      if (installedTab &&
+                          !inlineActions &&
+                          iconActions.isNotEmpty) ...<Widget>[
+                        const SizedBox(height: AppSpacing.x1),
+                        Wrap(
+                          spacing: AppSpacing.x1,
+                          runSpacing: AppSpacing.x1,
+                          children: iconActions,
                         ),
                       ],
                     ],
                   ),
-                  const SizedBox(height: 1),
-                  Text(
-                    subtitle,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppText.caption.copyWith(
-                      color: palette.textTertiary,
+                ),
+                const SizedBox(width: AppSpacing.x1),
+                if (installedTab) ...<Widget>[
+                  if (ecosystem.showToggle)
+                    Transform.scale(
+                      scale: 0.78,
+                      child: Switch(
+                        key: ValueKey<String>('source-toggle-${source.id}'),
+                        value: library.sourceEnabled(source),
+                        onChanged: (bool value) =>
+                            library.setSourceEnabled(source, value),
+                      ),
                     ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: AppSpacing.x1),
-            if (installedTab) ...<Widget>[
-              if (ecosystem.showToggle)
-                Transform.scale(
-                  scale: 0.78,
-                  child: Switch(
-                    key: ValueKey<String>('source-toggle-${source.id}'),
-                    value: library.sourceEnabled(source),
-                    onChanged: (bool value) =>
-                        library.setSourceEnabled(source, value),
-                  ),
-                ),
-              _SourceIconAction(
-                key: ValueKey<String>('source-pin-${source.id}'),
-                icon: pinned
-                    ? Icons.push_pin_rounded
-                    : Icons.push_pin_outlined,
-                tooltip: pinned ? 'Unpin source' : 'Pin source',
-                onPressed: () => onPin(source),
-              ),
-              _SourceIconAction(
-                key: ValueKey<String>('source-filter-${source.id}'),
-                icon: Icons.tune_rounded,
-                tooltip: 'Source preferences',
-                onPressed: () => onPrefs(source),
-              ),
-              if (ecosystem.showOpen)
-                _SourceIconAction(
-                  key: ValueKey<String>('source-open-${source.id}'),
-                  icon: Icons.exit_to_app_rounded,
-                  tooltip: 'Source details',
-                  onPressed: () => onOpen(source),
-                ),
-              if (ecosystem.canUninstall)
-                _SourceIconAction(
-                  key: ValueKey<String>('source-delete-${source.id}'),
-                  icon: Icons.delete_outline_rounded,
-                  tooltip: 'Uninstall source',
-                  onPressed: () => onUninstall(source),
-                ),
-            ] else
-              _repoAction(installed: installed, hasUpdate: hasUpdate),
-          ],
+                  if (inlineActions) ...iconActions,
+                ] else
+                  _repoAction(installed: installed, hasUpdate: hasUpdate),
+              ],
+            );
+          },
         ),
       ),
     );

@@ -19,9 +19,8 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('CR-42 seed and assets', () {
-    test('all 143 supplied companions are seeded with Osage as the default',
-        () {
-      expect(kCompanions.length, 143);
+    test('all 146 companions are seeded with Osage as the default', () {
+      expect(kCompanions.length, 146);
       final CompanionSeed osage =
           kCompanions.firstWhere((CompanionSeed seed) => seed.id == '16xux7jd');
       final CompanionSeed hitori =
@@ -63,7 +62,7 @@ void main() {
       expect(library.defaultCompanion.id, '16xux7jd');
       expect(library.visible, isTrue);
       expect(library.isUnlocked(dazai), isTrue);
-      expect(library.unlockedCount, 143);
+      expect(library.unlockedCount, 146);
 
       library.select(dazai);
       expect(library.storedActive.id, 'dazai');
@@ -86,6 +85,7 @@ void main() {
       library.setScope(CompanionShowScope.allScreens);
       library.setIdleBehaviour(CompanionIdleBehaviour.sleep);
       library.setFrameRateCap(12);
+      library.setWatchTogether(true);
 
       library.resetPreferences();
 
@@ -97,6 +97,7 @@ void main() {
       expect(library.scope, CompanionShowScope.mainTabs);
       expect(library.idleBehaviour, CompanionIdleBehaviour.wander);
       expect(library.frameRateCap, 30);
+      expect(library.watchTogether, isFalse);
     });
   });
 
@@ -129,6 +130,22 @@ void main() {
       expect(behavior.pose, 'sit');
       behavior.update(0.2);
       expect(behavior.pose, 'sleep');
+    });
+
+    test('watch together holds sit or sleep and never wanders', () {
+      final CompanionBehavior behavior = CompanionBehavior(random: Random(5));
+      behavior.watchPose('sit');
+      for (int step = 0; step < 120; step++) {
+        behavior.update(1);
+        expect(behavior.consumeWalkRequest(), isFalse);
+      }
+      expect(behavior.pose, 'sit');
+      expect(behavior.moving, isFalse);
+
+      behavior.watchPose('sleep');
+      behavior.update(600);
+      expect(behavior.pose, 'sleep');
+      expect(behavior.moving, isFalse);
     });
 
     test('touch and drag rules use only supplied clips', () {
@@ -164,6 +181,7 @@ void main() {
       bool resumed = true,
       bool enabled = true,
       bool unlocked = true,
+      bool watchTogether = false,
       CompanionShowScope scope = CompanionShowScope.mainTabs,
     }) {
       return CompanionVisibilityPolicy.shouldShow(
@@ -173,6 +191,7 @@ void main() {
         enabled: enabled,
         unlocked: unlocked,
         appResumed: resumed,
+        watchTogether: watchTogether,
       );
     }
 
@@ -206,6 +225,13 @@ void main() {
         reason: route,
       );
     }
+
+    // Watch together is the only switch that brings the companion onto a
+    // player, and it must never leak onto a reader.
+    expect(show(route: 's31Player', watchTogether: true), isTrue);
+    expect(show(route: 'LocalVideoPlayerScreen', watchTogether: true), isTrue);
+    expect(show(route: 's34MangaReader', watchTogether: true), isFalse);
+    expect(show(route: 's35NovelReader', watchTogether: true), isFalse);
   });
 
   testWidgets('CR-42 gallery summons any included companion',
@@ -215,7 +241,7 @@ void main() {
     await tester.pumpWidget(testApp(const SenpaiScreen(), settings));
     await tester.pumpAndSettle();
 
-    expect(find.text('143 companions'), findsOneWidget);
+    expect(find.text('146 companions'), findsOneWidget);
     expect(find.byKey(const ValueKey<String>('companion-card-hitori')),
         findsOneWidget);
     expect(find.text('Default'), findsOneWidget);

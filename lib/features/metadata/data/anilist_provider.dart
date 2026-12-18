@@ -165,8 +165,7 @@ class AniListProvider implements MetadataProvider, AiringScheduleProvider {
     final Set<String> formats = <String>{
       ...base.formats,
       for (final String format in chip.formats)
-        if (_aniListFormat(format, type) != null)
-          _aniListFormat(format, type)!,
+        if (_aniListFormat(format, type) != null) _aniListFormat(format, type)!,
     };
     final Set<String> statuses = <String>{
       ...base.statuses,
@@ -416,8 +415,7 @@ class AniListProvider implements MetadataProvider, AiringScheduleProvider {
     final List<MediaTitle> heroes = all.take(5).toList(growable: false);
     final List<HomeRow> rows = <HomeRow>[];
     for (final RailDefinition rail in rails) {
-      final List<MediaTitle> fetched =
-          extra[rail.id] ?? const <MediaTitle>[];
+      final List<MediaTitle> fetched = extra[rail.id] ?? const <MediaTitle>[];
       final List<MediaTitle> aliasTitles = fetched.isNotEmpty
           ? fetched
           : _titlesForAlias(data, rail.id, type, kidsMode);

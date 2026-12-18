@@ -297,7 +297,7 @@ void main() {
         settings,
       ),
     );
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
     expect(
       find.byKey(const ValueKey<String>('poster-title-static-bloom')),
       findsNothing,

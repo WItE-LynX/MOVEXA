@@ -153,10 +153,9 @@ class ContentRow extends StatelessWidget {
                                   BuildContext context,
                                   BoxConstraints constraints,
                                 ) {
-                                  final double contentWidth =
-                                      items.length * AppSizes.posterWidth +
-                                          (items.length - 1) *
-                                              AppSizes.posterGap;
+                                  final double contentWidth = items.length *
+                                          AppSizes.posterWidth +
+                                      (items.length - 1) * AppSizes.posterGap;
                                   final double side = centered &&
                                           contentWidth < constraints.maxWidth
                                       ? (constraints.maxWidth - contentWidth) /

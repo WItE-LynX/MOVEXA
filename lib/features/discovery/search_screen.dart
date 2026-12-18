@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../core/content/content_filters.dart';
 import '../../core/content/content_type.dart';
 import '../../core/settings/app_settings.dart';
+import '../../core/services/voice_search.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/content_widgets.dart';
 import '../../core/ui/state_views.dart';
@@ -36,6 +37,7 @@ class _SearchScreenState extends State<SearchScreen> {
   bool _loading = false;
   bool _initialised = false;
   bool _kidsMode = false;
+  bool _listening = false;
   late ContentType _type;
   List<CatalogueEntry> _results = const <CatalogueEntry>[];
   ContentFilters _filters = const ContentFilters();
@@ -104,7 +106,8 @@ class _SearchScreenState extends State<SearchScreen> {
     // rows into live results would make the provider boundary invisible.
     if (moviesRemote && searchMovies) {
       results = results
-          .where((CatalogueEntry entry) => entry.contentType != ContentType.movieTv)
+          .where((CatalogueEntry entry) =>
+              entry.contentType != ContentType.movieTv)
           .toList();
     }
     // CR-48/CR-74: scoped and universal search ask the metadata layer for
@@ -189,17 +192,59 @@ class _SearchScreenState extends State<SearchScreen> {
     setState(() => _filters = result);
   }
 
-  void _voice() {
+  Future<void> _voice() async {
+    if (_listening) {
+      await _stopVoice();
+      return;
+    }
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
     messenger.hideCurrentSnackBar();
     messenger.showSnackBar(
       const SnackBar(
-        content: Text(
-          'Voice search is a kit entry point. Microphone permissions and '
-          'recognition arrive in a later phase; typed search stays available.',
-        ),
+        duration: Duration(seconds: 30),
+        content: Text('Listening… tap the mic again to stop'),
       ),
     );
+    setState(() => _listening = true);
+    final VoiceSearchResult result = await VoiceSearch.listen();
+    if (!mounted) return;
+    setState(() => _listening = false);
+    messenger.hideCurrentSnackBar();
+    if (result.hasText) {
+      final String text = result.text!;
+      _controller.text = text;
+      _controller.selection = TextSelection.collapsed(offset: text.length);
+      _onQueryChanged(text);
+      _focus.unfocus();
+      return;
+    }
+    final VoiceSearchError? error = result.error;
+    if (error == VoiceSearchError.cancelled) return;
+    messenger.showSnackBar(
+      SnackBar(content: Text(_voiceMessage(error))),
+    );
+  }
+
+  Future<void> _stopVoice() async {
+    setState(() => _listening = false);
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    await VoiceSearch.cancel();
+  }
+
+  String _voiceMessage(VoiceSearchError? error) {
+    return switch (error) {
+      VoiceSearchError.unavailable =>
+        'Voice search is not available on this device',
+      VoiceSearchError.permissionDenied =>
+        'Allow microphone access to search by voice',
+      VoiceSearchError.noSpeech => 'Nothing was heard. Tap the mic and speak.',
+      VoiceSearchError.noMatch => 'That was not clear. Please try again.',
+      VoiceSearchError.network =>
+        'Voice search needs a network connection. Typed search still works.',
+      VoiceSearchError.busy => 'Voice search is busy. Try again in a moment.',
+      VoiceSearchError.audio => 'The microphone could not start.',
+      _ => 'Voice search failed. Typed search still works.',
+    };
   }
 
   @override
@@ -257,9 +302,15 @@ class _SearchScreenState extends State<SearchScreen> {
                               ),
                             IconButton(
                               key: const ValueKey<String>('search-voice'),
-                              tooltip: 'Voice search',
+                              tooltip: _listening
+                                  ? 'Stop listening'
+                                  : 'Voice search',
                               onPressed: _voice,
-                              icon: const Icon(Icons.mic_none_rounded),
+                              icon: Icon(
+                                _listening
+                                    ? Icons.stop_circle_outlined
+                                    : Icons.mic_none_rounded,
+                              ),
                             ),
                           ],
                         ),

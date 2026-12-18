@@ -138,7 +138,7 @@ Commits follow the milestones: theme/model, screens, verification/docs.
 
 ## 7. Known constraints
 
-- `11_ZANGETSU_PRIORITY_DECISIONS.md` was referenced by the user but is absent from `SPEC_V2`;
+- A priority-decisions document was referenced by the user but is absent from `SPEC_V2`;
   the phase proceeds from the locked decisions and the screen specs.
 - No `adb` device is confirmed, so R7 side-by-side capture may be unavailable; differences are
   listed from the reference and the widget tree.

@@ -36,19 +36,28 @@ class FileMetadataCache implements MetadataCacheStore {
     this.maxBytes = 64 * 1024 * 1024,
     this.maxAge = const Duration(days: 30),
     DateTime Function()? clock,
-  }) : _clock = clock ?? DateTime.now;
+    Future<Directory> Function()? directoryProvider,
+  })  : _clock = clock ?? DateTime.now,
+        _directoryProvider = directoryProvider ?? _defaultDirectory;
 
   final int maxBytes;
 
   /// CR-73: absolute age ceiling for every cached metadata entry.
   final Duration maxAge;
   final DateTime Function() _clock;
+
+  /// Test seam. Production caches under `<app cache>/metadata`.
+  final Future<Directory> Function() _directoryProvider;
   Directory? _directory;
+
+  static Future<Directory> _defaultDirectory() async {
+    final Directory base = await getApplicationCacheDirectory();
+    return Directory('${base.path}/metadata');
+  }
 
   Future<Directory> _dir() async {
     if (_directory != null) return _directory!;
-    final Directory base = await getApplicationCacheDirectory();
-    final Directory dir = Directory('${base.path}/metadata');
+    final Directory dir = await _directoryProvider();
     if (!dir.existsSync()) dir.createSync(recursive: true);
     _directory = dir;
     return dir;
@@ -84,17 +93,27 @@ class FileMetadataCache implements MetadataCacheStore {
 
   @override
   Future<void> write(String key, CacheEntry entry) async {
-    final Directory dir = await _dir();
-    final File file = File('${dir.path}/${_name(key)}.json');
-    await file.writeAsString(
-      jsonEncode(<String, Object>{
-        'savedAt': entry.savedAt.toIso8601String(),
-        'ttl': entry.ttl.inSeconds,
-        'payload': entry.payload,
-      }),
-      flush: true,
-    );
-    await _evictIfNeeded(dir);
+    try {
+      final Directory dir = await _dir();
+      // The OS can trim the app cache, and Settings -> Clear cache deletes the
+      // whole temporary directory, while the process keeps running. Recreate
+      // the folder so a stale handle never turns a successful metadata fetch
+      // into a `PathNotFoundException`.
+      await dir.create(recursive: true);
+      final File file = File('${dir.path}/${_name(key)}.json');
+      await file.writeAsString(
+        jsonEncode(<String, Object>{
+          'savedAt': entry.savedAt.toIso8601String(),
+          'ttl': entry.ttl.inSeconds,
+          'payload': entry.payload,
+        }),
+        flush: true,
+      );
+      await _evictIfNeeded(dir);
+    } on Object {
+      // The cache is best-effort. Live metadata must still reach the UI even
+      // when the cache directory disappears or becomes unwritable.
+    }
   }
 
   Future<void> _evictIfNeeded(Directory dir) async {

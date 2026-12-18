@@ -28,8 +28,8 @@ class CommentsSection extends StatefulWidget {
 }
 
 class _CommentsSectionState extends State<CommentsSection> {
-  late final CommentsRepository _repository = widget.repository ??
-      LocalDemoCommentsRepository();
+  late final CommentsRepository _repository =
+      widget.repository ?? LocalDemoCommentsRepository();
   final TextEditingController _composer = TextEditingController();
   final FocusNode _focus = FocusNode();
   final Set<String> _revealed = <String>{};
@@ -319,9 +319,8 @@ class _CommentsSectionState extends State<CommentsSection> {
             const SizedBox(width: AppSpacing.x2),
             FilledButton(
               key: const ValueKey<String>('comments-send'),
-              onPressed: _composer.text.trim().isEmpty || _sending
-                  ? null
-                  : _send,
+              onPressed:
+                  _composer.text.trim().isEmpty || _sending ? null : _send,
               child: Text(_sending ? 'Posting…' : 'Post'),
             ),
           ],

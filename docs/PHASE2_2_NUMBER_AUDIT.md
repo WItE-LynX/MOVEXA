@@ -11,7 +11,7 @@ into Phase 3.
 
 | Tag | Meaning |
 |---|---|
-| `[KIT]` | Rebuild-kit token from `04_DESIGN_SYSTEM_V2.md`. |
+| `[KIT]` | Design-kit token from `04_DESIGN_SYSTEM_V2.md`. |
 | `[Z-EST]` | Estimate from the old-app screenshots. Not a production source. |
 | `[DERIVED]` | Derived from the nearest kit component or by a stated percentage. |
 | `[OBSERVED]` | Measured on a 1080-wide frame only to find the kit token. |

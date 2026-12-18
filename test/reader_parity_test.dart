@@ -7,13 +7,18 @@ import 'package:movexa/features/catalogue/data/mock_catalogue.dart';
 import 'package:movexa/features/reader/manga_reader_screen.dart';
 import 'package:movexa/features/reader/novel_reader_screen.dart';
 import 'package:movexa/features/settings/reader_settings_screen.dart';
+import 'package:movexa/features/sources/extension_host.dart';
+import 'package:movexa/features/sources/mihon_host.dart' show SourcePage;
+import 'package:movexa/features/sources/source_auto_resolve.dart';
+import 'package:movexa/features/sources/source_host.dart';
+import 'package:movexa/features/sources/source_models.dart';
 
 import 'test_harness.dart';
 
 void main() {
   const Key readerScroll = ValueKey<String>('settings-page-Reader settings');
 
-  testWidgets('reader settings expose the Zangetsu manga controls',
+  testWidgets('reader settings expose the manga controls',
       (WidgetTester tester) async {
     usePhoneSize(tester);
     final AppSettingsController settings = await testSettings();
@@ -22,6 +27,7 @@ void main() {
     await tester.pumpAndSettle();
 
     for (final String key in <String>[
+      'reader-manga-ai-enhance',
       'reader-manga-filter',
       'reader-manga-double-page',
       'reader-manga-crop',
@@ -54,10 +60,41 @@ void main() {
       'Sepia',
     );
 
+    await scrollUntilFound(
+      tester,
+      find.byKey(const ValueKey<String>('reader-manga-ai-enhance')),
+      readerScroll,
+      maxSteps: 40,
+    );
+    await tester
+        .tap(find.byKey(const ValueKey<String>('reader-manga-ai-enhance')));
+    await tester.pumpAndSettle();
+    expect(settings.getPref<bool>('reader.manga.aiEnhance', false), isTrue);
+
+    await scrollUntilFound(
+      tester,
+      find.byKey(const ValueKey<String>('reader-manga-crop')),
+      readerScroll,
+      maxSteps: 40,
+    );
+    await tester.ensureVisible(
+      find.byKey(const ValueKey<String>('reader-manga-crop')),
+    );
+    await pumpFrames(tester);
     await tester.tap(find.byKey(const ValueKey<String>('reader-manga-crop')));
     await tester.pumpAndSettle();
     expect(settings.getPref<bool>('reader.manga.cropBorders', false), isTrue);
 
+    await scrollUntilFound(
+      tester,
+      find.byKey(const ValueKey<String>('reader-manga-double-page')),
+      readerScroll,
+      maxSteps: 40,
+    );
+    await tester.ensureVisible(
+      find.byKey(const ValueKey<String>('reader-manga-double-page')),
+    );
+    await pumpFrames(tester);
     await tester
         .tap(find.byKey(const ValueKey<String>('reader-manga-double-page')));
     await tester.pumpAndSettle();
@@ -69,7 +106,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('reader settings expose the Zangetsu novel controls',
+  testWidgets('reader settings expose the novel controls',
       (WidgetTester tester) async {
     usePhoneSize(tester);
     final AppSettingsController settings = await testSettings();
@@ -319,6 +356,84 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('manga reader defaults to long strip and turns pages',
+      (WidgetTester tester) async {
+    usePhoneSize(tester);
+    final AppSettingsController settings = await testSettings();
+    final CatalogueEntry entry = MockCatalogue.entryFor('ink-and-iron')!;
+
+    await tester.pumpWidget(
+      testApp(MangaReaderScreen(entry: entry), settings),
+    );
+    await tester.pumpAndSettle();
+
+    expect(settings.mangaDirection, MangaDirection.longStrip);
+    expect(
+      find.byKey(const ValueKey<String>('manga-long-strip')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey<String>('manga-pages')), findsNothing);
+
+    final Finder scrollable = find.descendant(
+      of: find.byKey(const ValueKey<String>('manga-long-strip')),
+      matching: find.byType(Scrollable),
+    );
+    expect(tester.state<ScrollableState>(scrollable).position.pixels, 0);
+
+    // Next-page tap zone lands on the top of page 2 using its measured height.
+    await tester.tapAt(const Offset(370, 420));
+    await tester.pumpAndSettle();
+    final double contentWidth = 390 * (1 - 0.06);
+    final double pageHeight = contentWidth * 1.5;
+    expect(
+      tester.state<ScrollableState>(scrollable).position.pixels,
+      closeTo(pageHeight, 1.0),
+    );
+    expect(settings.progressEntries.first.page, 1);
+
+    await tester.tapAt(const Offset(20, 420));
+    await tester.pumpAndSettle();
+    expect(
+      tester.state<ScrollableState>(scrollable).position.pixels,
+      closeTo(0, 1.0),
+    );
+    expect(settings.progressEntries.first.page, 0);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('manga long strip opens at the saved page top',
+      (WidgetTester tester) async {
+    usePhoneSize(tester);
+    final AppSettingsController settings = await testSettings();
+    final CatalogueEntry entry = MockCatalogue.entryFor('ink-and-iron')!;
+
+    await tester.pumpWidget(
+      testApp(MangaReaderScreen(entry: entry, initialPage: 4), settings),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey<String>('manga-long-strip')),
+      findsOneWidget,
+    );
+    final Finder scrollable = find.descendant(
+      of: find.byKey(const ValueKey<String>('manga-long-strip')),
+      matching: find.byType(Scrollable),
+    );
+    final double contentWidth = 390 * (1 - 0.06);
+    final double pageHeight = contentWidth * 1.5;
+    expect(
+      tester.state<ScrollableState>(scrollable).position.pixels,
+      closeTo(pageHeight * 4, 1.0),
+    );
+    expect(settings.progressEntries.first.page, 4);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('manga long strip with gaps renders as a continuous list',
       (WidgetTester tester) async {
     usePhoneSize(tester);
@@ -393,6 +508,129 @@ void main() {
     await tester.tapAt(const Offset(5, 5));
     await tester.pumpAndSettle();
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('manga reader sheet exposes the AI 4K enhancer toggle',
+      (WidgetTester tester) async {
+    usePhoneSize(tester);
+    final AppSettingsController settings = await testSettings();
+    final CatalogueEntry entry = MockCatalogue.entryFor('ink-and-iron')!;
+
+    await tester.pumpWidget(
+      testApp(MangaReaderScreen(entry: entry), settings),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey<String>('manga-settings')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey<String>('reader-sheet-tab-general')),
+    );
+    await tester.pumpAndSettle();
+
+    final Finder row = find.byKey(
+      const ValueKey<String>('reader-sheet-manga-ai-enhance'),
+    );
+    await scrollUntilFound(
+      tester,
+      row,
+      const ValueKey<String>('reader-sheet-scroll'),
+      maxSteps: 30,
+    );
+    expect(find.text('AI 4K image enhancer'), findsOneWidget);
+    expect(settings.getPref<bool>('reader.manga.aiEnhance', false), isFalse);
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(settings.getPref<bool>('reader.manga.aiEnhance', false), isTrue);
+
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('source long strip appends the next chapter while scrolling',
+      (WidgetTester tester) async {
+    usePhoneSize(tester);
+    final AppSettingsController settings = await testSettings();
+    final Map<String, int> calls = <String, int>{};
+    SourceHost.debugPagesLoader = ({
+      required String provider,
+      required String data,
+    }) async {
+      calls[data] = (calls[data] ?? 0) + 1;
+      return <SourcePage>[
+        SourcePage(index: 0, url: 'https://example.test/$data-1.jpg'),
+        SourcePage(index: 1, url: 'https://example.test/$data-2.jpg'),
+      ];
+    };
+    addTearDown(() => SourceHost.debugPagesLoader = null);
+
+    const SourceEntry source = SourceEntry(
+      id: 'fixture-manga',
+      name: 'Fixture Manga',
+      language: 'en',
+      version: '1.0',
+      repoId: 'fixture',
+      kind: SourceKind.manga,
+    );
+    const ExtensionMedia media = ExtensionMedia(
+      name: 'Fixture Manga',
+      url: 'https://example.test/series',
+      apiName: 'Fixture Manga',
+      episodes: <ExtensionEpisode>[
+        ExtensionEpisode(name: 'Chapter 1', data: 'ch1', episode: 1),
+        ExtensionEpisode(name: 'Chapter 2', data: 'ch2', episode: 2),
+      ],
+    );
+    const SourceAutoMatch match = SourceAutoMatch(
+      source: source,
+      provider: 'fixture',
+      result: ExtensionSearchResult(
+        name: 'Fixture Manga',
+        url: 'https://example.test/series',
+        apiName: 'Fixture Manga',
+      ),
+      query: 'Fixture Manga',
+      media: media,
+    );
+    final CatalogueEntry entry = MockCatalogue.entryFor('ink-and-iron')!;
+
+    await tester.pumpWidget(
+      testApp(
+        MangaReaderScreen(entry: entry, sourceMatch: match),
+        settings,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final Finder list = find.byKey(const ValueKey<String>('manga-long-strip'));
+    expect(list, findsOneWidget);
+    expect(calls['ch1'], 1);
+    expect(calls['ch2'], 1);
+
+    // Scrolling past the end of chapter 1 lands on chapter 2 in the same strip.
+    await tester.drag(list, const Offset(0, -1300));
+    await tester.pumpAndSettle();
+    expect(find.text('Chapter 2'), findsWidgets);
+    expect(settings.progressEntries.first.chapter, 2);
+    expect(calls['ch2'], 1);
+
+    // The last chapter ends with the latest-chapter card, not another loader.
+    await tester.drag(list, const Offset(0, -2000));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('You have reached the latest chapter.'),
+      findsOneWidget,
+    );
+    expect(
+      find.widgetWithText(FilledButton, 'Next chapter'),
+      findsNothing,
+    );
+    expect(calls['ch1'], 1);
+    expect(calls['ch2'], 1);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
   });
 }
 

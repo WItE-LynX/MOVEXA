@@ -9,7 +9,7 @@ enum SourceMenuAction { solveCloudflare, signIn, sourceSettings }
 
 /// The source line under the detail page's Play row.
 ///
-/// Zangetsu-style: a rounded bar with the resolver (`Auto Resolve` plus the
+/// A rounded bar with the resolver (`Auto Resolve` plus the
 /// matched ecosystem/source), a dropdown chevron and a three-dot menu for
 /// Cloudflare, sign-in and extension settings. The matched title and the
 /// “Wrong title?” action sit just below the bar.

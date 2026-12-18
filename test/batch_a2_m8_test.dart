@@ -146,21 +146,21 @@ void main() {
         settings,
       ),
     );
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
 
     final Finder hero = find.byType(PageView);
     expect(hero, findsOneWidget);
     await tester.drag(hero, const Offset(-320, 0));
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
     await tester.drag(hero, const Offset(-320, 0));
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
     expect(collapsed.where((bool value) => value), isEmpty);
 
     await tester.drag(
       find.byKey(const ValueKey<String>('home-scroll')),
       const Offset(0, -720),
     );
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
     expect(collapsed.contains(true), isTrue);
 
     await tester.pumpWidget(const SizedBox.shrink());

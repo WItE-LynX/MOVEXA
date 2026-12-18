@@ -7,6 +7,7 @@ import 'source_capabilities.dart';
 import 'source_host.dart';
 import 'source_library.dart';
 import 'source_models.dart';
+import 'source_season.dart';
 
 typedef SourceSearch = Future<List<ExtensionSearchResult>> Function({
   required String provider,
@@ -29,34 +30,54 @@ class SourceResolveRequest {
     required this.title,
     required this.kind,
     this.alternativeTitles = const <String>[],
+    this.searchAliases = const <String>[],
     this.year,
   });
 
   final String title;
   final SourceKind kind;
 
-  /// English, romaji, native and synonym titles, tried after [title].
+  /// English, romaji and native spellings of the same work, tried after
+  /// [title] and accepted as exact proof keys.
   final List<String> alternativeTitles;
+
+  /// Low-confidence spellings (for example AniList synonyms) worth a search
+  /// query but never proof that a result is this exact work.
+  final List<String> searchAliases;
   final int? year;
 
   /// Distinct search queries, primary first. Metadata providers often know a
-  /// title by a different name than a source uses. Four spellings are enough
+  /// title by a different name than a source uses. Five spellings are enough
   /// for one source sweep; more would multiply every search.
+  ///
+  /// A sequel spelling also contributes its base title, because providers
+  /// usually catalogue `Mob Psycho 100 III` as `Mob Psycho 100 S1-S3`.
   List<String> get queries {
     final List<String> values = <String>[];
     final Set<String> seen = <String>{};
-    for (final String candidate in <String>[title, ...alternativeTitles]) {
+    void add(String candidate) {
       final String trimmed = candidate.trim();
       final String key = normalizedTitleKey(trimmed);
-      if (trimmed.isEmpty || key.isEmpty || !seen.add(key)) continue;
+      if (trimmed.isEmpty || key.isEmpty || !seen.add(key)) return;
       values.add(trimmed);
-      if (values.length == 4) break;
+    }
+
+    for (final String candidate in <String>[
+      title,
+      ...alternativeTitles,
+      ...searchAliases,
+    ]) {
+      add(candidate);
+      final String base = baseTitleWithoutSeason(candidate);
+      if (base != candidate.trim()) add(base);
+      if (values.length >= 5) break;
     }
     return values;
   }
 
-  /// Every key an exact source result may carry, including synonym spellings
-  /// that are not searched because the query budget stopped earlier.
+  /// Every key an exact source result may carry. Deliberately excludes
+  /// [searchAliases]: a synonym can name a different work, so it cannot prove
+  /// this title's audio.
   Set<String> get titleKeys {
     return <String>{
       for (final String candidate in <String>[title, ...alternativeTitles])
@@ -64,6 +85,14 @@ class SourceResolveRequest {
           normalizedTitleKey(candidate),
     };
   }
+
+  /// The franchise season this title represents, when its spelling carries
+  /// one. `Mob Psycho 100 III` is season 3 and may be satisfied by a provider
+  /// pack titled `Mob Psycho 100 S1-S3`.
+  int? get seasonNumber => seasonNumberFromTitles(<String?>[
+        title,
+        ...alternativeTitles,
+      ]);
 
   /// Remembered matches are scoped by kind, title and year so a remake does
   /// not inherit the original's source.
@@ -151,8 +180,8 @@ class SourceAutoResolver {
     SourceExtensionLoader? extensionLoader,
     bool silentLoads = false,
   })  : _search = search ?? _hostSearch,
-        _mediaLoader = mediaLoader ??
-            (silentLoads ? _hostSilentMedia : _hostMedia),
+        _mediaLoader =
+            mediaLoader ?? (silentLoads ? _hostSilentMedia : _hostMedia),
         _extensionLoader = extensionLoader ??
             (SourceHost.supported ? SourceHost.load : _emptyLoader) {
     _canLoadExtensions = extensionLoader != null || SourceHost.supported;
@@ -284,7 +313,8 @@ class SourceAutoResolver {
 
   /// Pins [request] to one source, or back to Auto Resolve with null.
   void pinSource(SourceResolveRequest request, String? sourceId) {
-    library.settings.setPrefString(_pinSourceKey(request), sourceId ?? '');
+    library.settings
+        .setPrefStringQuiet(_pinSourceKey(request), sourceId ?? '');
   }
 
   /// A manually corrected match ("Wrong title?"), when one is saved for this
@@ -304,14 +334,14 @@ class SourceAutoResolver {
   }
 
   void pinMatch(SourceResolveRequest request, SourceAutoMatch match) {
-    library.settings.setPrefString(
+    library.settings.setPrefStringQuiet(
       _pinMatchKey(request),
       jsonEncode(_payload(match)),
     );
   }
 
   void clearPinnedMatch(SourceResolveRequest request) {
-    library.settings.setPrefString(_pinMatchKey(request), '');
+    library.settings.setPrefStringQuiet(_pinMatchKey(request), '');
   }
 
   SourceAutoMatch? _decodeMatch(String raw, SourceResolveRequest request) {
@@ -632,14 +662,14 @@ class SourceAutoResolver {
   bool _hasEpisodes(ExtensionMedia media) => media.episodes.isNotEmpty;
 
   void _remember(SourceResolveRequest request, SourceAutoMatch match) {
-    library.settings.setPrefString(
+    library.settings.setPrefStringQuiet(
       request.cacheKey,
       jsonEncode(_payload(match)),
     );
   }
 
   void forget(SourceResolveRequest request) {
-    library.settings.setPrefString(request.cacheKey, '');
+    library.settings.setPrefStringQuiet(request.cacheKey, '');
   }
 }
 
@@ -650,6 +680,11 @@ class SourceAutoResolver {
 /// Year and season guards keep a sequel/remake or an `S1-S5` catalogue entry
 /// from proving the wrong title: when both sides carry a year they must agree,
 /// and a movie can never be matched by a result that advertises seasons.
+///
+/// A roman-numeral sequel is the one exception: `Mob Psycho 100 III` may be
+/// proved by `Mob Psycho 100 [Hindi] S1-S3` because the result's base title is
+/// exact and its advertised season range covers season 3. That is how one
+/// provider entry serves every season page.
 ExtensionSearchResult? bestSearchMatch(
   List<ExtensionSearchResult> results,
   SourceResolveRequest request, {
@@ -662,6 +697,7 @@ ExtensionSearchResult? bestSearchMatch(
       name: result.name,
       titleKeys: wanted,
       year: request.year,
+      season: request.seasonNumber,
       isMovie: isMovie,
     )) {
       return result;
@@ -702,12 +738,36 @@ bool sourceResultMatchesTruth({
   required String name,
   required Set<String> titleKeys,
   int? year,
+  int? season,
   bool isMovie = false,
 }) {
   if (titleKeys.isEmpty) return false;
-  if (!titleKeys.contains(normalizedTitleKey(name))) return false;
+  final String resultKey = normalizedTitleKey(name);
+  final bool exact = titleKeys.contains(resultKey);
+  bool franchise = false;
+  if (!exact && season != null && season > 0) {
+    final ({int start, int end})? range = sourceResultSeasonRange(name);
+    if (range != null && season >= range.start && season <= range.end) {
+      final String? suffix = romanSeasonSuffixes[season];
+      franchise = suffix != null &&
+          titleKeys.any(
+            (String key) =>
+                key.length > suffix.length &&
+                key.endsWith(suffix) &&
+                key.substring(0, key.length - suffix.length) == resultKey,
+          );
+    }
+  }
+  if (!exact && !franchise) return false;
   final int? resultYear = sourceResultYear(name);
-  if (year != null && year > 0 && resultYear != null && resultYear != year) {
+  // A combined pack starts at season 1, so its year can predate the later
+  // season page. The exact base title plus the covering range is proof
+  // enough; the year guard only applies to plain exact matches.
+  if (!franchise &&
+      year != null &&
+      year > 0 &&
+      resultYear != null &&
+      resultYear != year) {
     return false;
   }
   if (isMovie && sourceResultSeasonRange(name) != null) return false;
@@ -718,7 +778,11 @@ final RegExp _titleDecorations = RegExp(
   r'\b(?:'
   r'(?:19|20)\d{2}'
   r'|s\d{1,2}(?:e\d{1,3})?'
-  r'|season\s*\d+|part\s*\d+|episode\s*\d+'
+  r'|season\s*\d+(?:\s*[-–—~]\s*\d+)?'
+  r'|\d{1,2}(?:st|nd|rd|th)\s+season'
+  r'|(?:first|second|third|fourth|fifth|final)\s+season'
+  r'|part\s*\d+(?:\s*[-–—~]\s*\d+)?'
+  r'|episode\s*\d+'
   r'|the\s*movie'
   r'|watch|online|full\s*movie|free'
   r'|dual\s*audio|multi\s*audio|dubbed|subbed'
@@ -776,6 +840,9 @@ const Map<String, String> _foldedLetters = <String, String>{
 /// League" compare equal.
 String normalizedTitleKey(String value) {
   String out = value.toLowerCase().replaceAll(RegExp('[&＆﹠]'), 'and');
+  // `SPY×FAMILY` and `Spy x Family` are the same work. The multiplication
+  // sign is punctuation to the final filter, so spell it as the letter first.
+  out = out.replaceAll(RegExp('[×✕╳]'), 'x');
   _foldedLetters.forEach((String accented, String plain) {
     if (out.contains(accented)) out = out.replaceAll(accented, plain);
   });

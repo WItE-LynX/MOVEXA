@@ -14,6 +14,7 @@ import '../downloads/download_service.dart';
 import '../home/models/home_models.dart';
 import '../player/local_video_player_screen.dart';
 import '../player/playback_source.dart';
+import '../player/player_episode.dart';
 import '../player/player_settings.dart';
 import '../reader/manga_reader_screen.dart';
 import '../reader/novel_reader_screen.dart';
@@ -26,6 +27,7 @@ import 'source_models.dart';
 import 'source_network.dart';
 import 'source_playback.dart';
 import 'source_widgets.dart';
+import 'stream_quality_probe.dart';
 
 /// Searches one installed extension and plays or downloads its links.
 class SourceBrowseScreen extends StatefulWidget {
@@ -67,8 +69,10 @@ class _SourceBrowseScreenState extends State<SourceBrowseScreen> {
     super.dispose();
   }
 
+  String? get _ecosystemId => _library.ecosystemForSource(_source)?.id;
+
   Future<void> _prepare() async {
-    if (!ExtensionHost.supported) {
+    if (!SourceHost.supported) {
       setState(() {
         _preparing = false;
         _error = 'Extensions run inside the Android app only.';
@@ -117,10 +121,11 @@ class _SourceBrowseScreenState extends State<SourceBrowseScreen> {
             're-add the repository to refresh its source list.',
           );
         }
-        providers = await ExtensionHost.install(
+        providers = await SourceHost.install(
           url: url,
           sha256: _source.fileHash,
           name: _source.internalName ?? _source.name,
+          ecosystemId: _ecosystemId,
         );
       }
       if (!mounted) return;
@@ -262,14 +267,21 @@ class _SourceBrowseScreenState extends State<SourceBrowseScreen> {
       ),
     );
     if (confirmed != true || !mounted) return;
-    if (SourceHost.isMihonProvider(provider)) {
-      _toast('Open Source settings to reset this Mihon source.');
+    if (SourceHost.isMihonProvider(provider) ||
+        SourceHost.isAniyomiProvider(provider)) {
+      _toast('Open Source settings to reset this source’s preferences.');
       return;
     }
     try {
-      await ExtensionHost.resetData(provider: provider);
+      final bool cleared = await SourceHost.resetData(provider: provider);
       if (!mounted) return;
-      _toast('Source settings and cookies cleared.');
+      _toast(
+        SourceHost.isMovexaProvider(provider)
+            ? 'Source cache cleared.'
+            : cleared
+                ? 'Source settings and cookies cleared.'
+                : 'Open Source settings to reset this source’s preferences.',
+      );
     } catch (error) {
       if (!mounted) return;
       _toast(_clean(error));
@@ -386,6 +398,11 @@ class _SourceBrowseScreenState extends State<SourceBrowseScreen> {
     );
     Navigator.of(context).push(
       MaterialPageRoute<void>(
+        settings: RouteSettings(
+          name: _source.kind == SourceKind.novel
+              ? 's35NovelReader'
+              : 's34MangaReader',
+        ),
         builder: (_) => _source.kind == SourceKind.novel
             ? NovelReaderScreen(entry: entry, chapter: index + 1)
             : MangaReaderScreen(
@@ -469,7 +486,7 @@ class _SourceBrowseScreenState extends State<SourceBrowseScreen> {
   ) async {
     final String provider = media.apiName.isEmpty ? _provider! : media.apiName;
     final ExtensionLinks? links = await _busy<ExtensionLinks?>(
-      () => ExtensionHost.links(
+      () => SourceHost.links(
         provider: provider,
         data: episode.data,
         fast: true,
@@ -478,19 +495,28 @@ class _SourceBrowseScreenState extends State<SourceBrowseScreen> {
     );
     if (!mounted || links == null) {
       unawaited(
-        ExtensionHost.cancelLinks(provider: provider, data: episode.data),
+        SourceHost.cancelLinks(provider: provider, data: episode.data),
       );
       return;
     }
+    final List<ExtensionLink> honest =
+        await StreamQualityProbe.relabel(links.links);
+    if (!mounted) return;
+    final ExtensionLinks probed = ExtensionLinks(
+      links: honest,
+      subtitles: links.subtitles,
+      completed: links.completed,
+      done: links.done,
+    );
     _library.capabilities.recordLinks(
       _source,
-      links.links,
+      honest,
       links.subtitles,
       titleId: media.name,
     );
-    if (links.links.isEmpty && links.done) {
+    if (honest.isEmpty && links.done) {
       unawaited(
-        ExtensionHost.cancelLinks(provider: provider, data: episode.data),
+        SourceHost.cancelLinks(provider: provider, data: episode.data),
       );
       _toast('This episode returned no playable links.');
       return;
@@ -504,13 +530,16 @@ class _SourceBrowseScreenState extends State<SourceBrowseScreen> {
         nextIndex == null ? null : () => _playNext(media, nextIndex);
     final String? nextEpisodeTitle =
         nextIndex == null ? null : media.episodes[nextIndex].name;
+    final List<PlayerEpisode> episodes = _playerEpisodes(media);
+    final int currentEpisode =
+        _episodeNumber(media, episodeIndex < 0 ? 0 : episodeIndex);
     await showAppSheet<void>(
       context,
       title: '${media.name} · ${episode.name}',
       child: _SourceLinksSheet(
         provider: provider,
         data: episode.data,
-        initial: links,
+        initial: probed,
         onPlay: (
           ExtensionLink link,
           String? subtitleUrl,
@@ -526,6 +555,9 @@ class _SourceBrowseScreenState extends State<SourceBrowseScreen> {
               subtitleUrl: subtitleUrl,
               onNextEpisode: onNextEpisode,
               nextEpisodeTitle: nextEpisodeTitle,
+              episodes: episodes,
+              currentEpisode: currentEpisode,
+              onLoadEpisode: (int unit) => _loadEpisodeFor(media, unit),
             ),
           );
         },
@@ -544,6 +576,9 @@ class _SourceBrowseScreenState extends State<SourceBrowseScreen> {
               subtitleUrl: allSubtitles.isEmpty ? null : allSubtitles.first.url,
               onNextEpisode: onNextEpisode,
               nextEpisodeTitle: nextEpisodeTitle,
+              episodes: episodes,
+              currentEpisode: currentEpisode,
+              onLoadEpisode: (int unit) => _loadEpisodeFor(media, unit),
             ),
           );
         },
@@ -563,8 +598,7 @@ class _SourceBrowseScreenState extends State<SourceBrowseScreen> {
     );
     // The resolve may still be gathering mirrors after the sheet closes;
     // playback and downloads only need the link that was picked.
-    unawaited(
-        ExtensionHost.cancelLinks(provider: provider, data: episode.data));
+    unawaited(SourceHost.cancelLinks(provider: provider, data: episode.data));
   }
 
   int _bestSourceIndex(List<ExtensionLink> links) {
@@ -596,6 +630,9 @@ class _SourceBrowseScreenState extends State<SourceBrowseScreen> {
     bool replace = false,
     VoidCallback? onNextEpisode,
     String? nextEpisodeTitle,
+    List<PlayerEpisode> episodes = const <PlayerEpisode>[],
+    int? currentEpisode,
+    Future<PlayerEpisodePlayback?> Function(int unit)? onLoadEpisode,
   }) async {
     final List<PlaybackSource> sources = playbackSourcesFromLinks(links);
     int initial = sources.indexWhere(
@@ -603,6 +640,7 @@ class _SourceBrowseScreenState extends State<SourceBrowseScreen> {
     );
     if (initial < 0) initial = 0;
     final Route<void> route = MaterialPageRoute<void>(
+      settings: const RouteSettings(name: 's31Player'),
       builder: (_) => LocalVideoPlayerScreen(
         title: title,
         sources: sources,
@@ -610,6 +648,9 @@ class _SourceBrowseScreenState extends State<SourceBrowseScreen> {
         subtitles: playbackSubtitlesFromLinks(subtitles),
         onNextEpisode: onNextEpisode,
         nextEpisodeTitle: nextEpisodeTitle,
+        episodes: episodes,
+        currentEpisode: currentEpisode,
+        onLoadEpisode: onLoadEpisode,
         // A junk or unsupported address still falls back to the single-link
         // path so the player can explain the failure.
         networkUrl: sources.isEmpty ? link.url : null,
@@ -629,6 +670,77 @@ class _SourceBrowseScreenState extends State<SourceBrowseScreen> {
     }
   }
 
+  List<PlayerEpisode> _playerEpisodes(ExtensionMedia media) {
+    return <PlayerEpisode>[
+      for (int index = 0; index < media.episodes.length; index++)
+        PlayerEpisode(
+          number: media.episodes[index].episode ?? index + 1,
+          name: media.episodes[index].name,
+          description: media.episodes[index].description,
+          posterUrl: media.episodes[index].posterUrl ?? media.posterUrl,
+        ),
+    ];
+  }
+
+  int _episodeNumber(ExtensionMedia media, int index) =>
+      media.episodes[index].episode ?? index + 1;
+
+  int _episodeIndexFor(ExtensionMedia media, int unit) {
+    for (int index = 0; index < media.episodes.length; index++) {
+      if (_episodeNumber(media, index) == unit) return index;
+    }
+    return -1;
+  }
+
+  Future<PlayerEpisodePlayback?> _loadEpisodeFor(
+    ExtensionMedia media,
+    int unit,
+  ) async {
+    final int index = _episodeIndexFor(media, unit);
+    if (index < 0) return null;
+    final ExtensionEpisode episode = media.episodes[index];
+    final String provider = media.apiName.isEmpty ? _provider! : media.apiName;
+    try {
+      final ExtensionLinks links = await SourceHost.links(
+        provider: provider,
+        data: episode.data,
+        fast: true,
+      );
+      if (!mounted) return null;
+      final List<ExtensionLink> honest =
+          await StreamQualityProbe.relabel(links.links);
+      if (!mounted) return null;
+      final List<ExtensionLink> playable = <ExtensionLink>[
+        for (final ExtensionLink link in honest)
+          if (link.isPlayable) link,
+      ];
+      _library.capabilities.recordLinks(
+        _source,
+        playable,
+        links.subtitles,
+        titleId: media.name,
+      );
+      if (playable.isEmpty) return null;
+      final List<PlaybackSource> sources = playbackSourcesFromLinks(playable);
+      final AppSettingsController settings = AppSettingsScope.of(context);
+      final String quality = PlayerSettings.defaultQuality(settings);
+      final String audio = PlayerSettings.defaultAudio(settings);
+      final int best = PlaybackSource.bestMatchIndex(
+        sources,
+        quality: quality == 'Auto' ? null : quality,
+        audio: audio == 'Auto' ? null : audio,
+      );
+      return PlayerEpisodePlayback(
+        title: '${media.name} · ${episode.name}',
+        sources: sources,
+        subtitles: playbackSubtitlesFromLinks(links.subtitles),
+        initialSourceIndex: best < 0 ? 0 : best,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Resolves one episode silently and replaces the finished player. Used by
   /// Autoplay next; the same preference-driven quality/audio match picks the
   /// stream.
@@ -637,14 +749,17 @@ class _SourceBrowseScreenState extends State<SourceBrowseScreen> {
     final ExtensionEpisode episode = media.episodes[index];
     final String provider = media.apiName.isEmpty ? _provider! : media.apiName;
     try {
-      final ExtensionLinks links = await ExtensionHost.links(
+      final ExtensionLinks links = await SourceHost.links(
         provider: provider,
         data: episode.data,
         fast: true,
       );
       if (!mounted) return;
+      final List<ExtensionLink> honest =
+          await StreamQualityProbe.relabel(links.links);
+      if (!mounted) return;
       final List<ExtensionLink> playable = <ExtensionLink>[
-        for (final ExtensionLink link in links.links)
+        for (final ExtensionLink link in honest)
           if (link.isPlayable) link,
       ];
       _library.capabilities.recordLinks(
@@ -672,6 +787,9 @@ class _SourceBrowseScreenState extends State<SourceBrowseScreen> {
             nextIndex == null ? null : () => _playNext(media, nextIndex),
         nextEpisodeTitle:
             nextIndex == null ? null : media.episodes[nextIndex].name,
+        episodes: _playerEpisodes(media),
+        currentEpisode: _episodeNumber(media, index),
+        onLoadEpisode: (int unit) => _loadEpisodeFor(media, unit),
       );
     } catch (error) {
       if (mounted) _toast(_clean(error));
@@ -1065,7 +1183,7 @@ class _SourceLinksSheetState extends State<_SourceLinksSheet> {
     if (!mounted || _polling) return;
     _polling = true;
     try {
-      final ExtensionLinks next = await ExtensionHost.pollLinks(
+      final ExtensionLinks next = await SourceHost.pollLinks(
         provider: widget.provider,
         data: widget.data,
       );

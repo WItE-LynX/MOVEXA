@@ -287,7 +287,9 @@ class _TitleFolder {
         0,
         (int sum, DownloadTask task) =>
             sum +
-            (task.status == DownloadStatus.completed ? task.receivedBytes : 0),
+            (task.status == DownloadStatus.completed
+                ? task.receivedBytes
+                : task.downloadedBytes),
       );
 
   double get progress {
@@ -321,7 +323,8 @@ class _TitleFolderCard extends StatelessWidget {
     final bool downloading = folder.active > 0;
     final String subtitle = downloading
         ? 'Downloading ${folder.active} · '
-            '${(folder.progress * 100).round()}%'
+            '${(folder.progress * 100).round()}% · '
+            '${DownloadTask.bytes(folder.bytes)}'
         : '${folder.completed}/${folder.tasks.length} '
             '${type.unitPlural.toLowerCase()} · '
             '${DownloadTask.bytes(folder.bytes)}';
@@ -466,6 +469,10 @@ class _DownloadFolderScreenState extends State<DownloadFolderScreen> {
   Future<void> _remove(DownloadTask item) =>
       _confirmRemoveDownload(context, item);
 
+  void _retry(DownloadTask item) {
+    unawaited(DownloadService.instance.retry(item));
+  }
+
   @override
   Widget build(BuildContext context) {
     final DownloadService service = DownloadService.instance;
@@ -609,6 +616,7 @@ class _DownloadFolderScreenState extends State<DownloadFolderScreen> {
                                 fallbackIcon: widget.type.icon,
                                 onOpen: () => _open(folder.tasks[index]),
                                 onRemove: () => _remove(folder.tasks[index]),
+                                onRetry: () => _retry(folder.tasks[index]),
                               ),
                             ],
                           ],
@@ -716,6 +724,7 @@ class _DownloadEpisodeRow extends StatelessWidget {
     required this.task,
     required this.onOpen,
     required this.onRemove,
+    required this.onRetry,
     this.posterUrl,
     this.fallbackIcon = Icons.download_rounded,
   });
@@ -723,6 +732,7 @@ class _DownloadEpisodeRow extends StatelessWidget {
   final DownloadTask task;
   final VoidCallback onOpen;
   final VoidCallback onRemove;
+  final VoidCallback onRetry;
 
   /// The title folder's poster, repeated beside each episode so the row still
   /// reads as part of the folder when it scrolls.
@@ -856,6 +866,18 @@ class _DownloadEpisodeRow extends StatelessWidget {
                 color: tone,
               ),
             ),
+            if (task.status == DownloadStatus.failed)
+              IconButton(
+                key: ValueKey<String>('download-retry-${task.id}'),
+                tooltip: 'Retry download',
+                visualDensity: VisualDensity.compact,
+                onPressed: onRetry,
+                icon: Icon(
+                  Icons.refresh_rounded,
+                  size: 18,
+                  color: palette.accent,
+                ),
+              ),
             if (!complete)
               IconButton(
                 tooltip: 'Cancel download',

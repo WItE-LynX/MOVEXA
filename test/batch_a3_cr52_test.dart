@@ -28,7 +28,8 @@ void main() {
     test('Top sorts by likes and Newest by time', () async {
       final LocalDemoCommentsRepository repo = LocalDemoCommentsRepository();
       final CommentPage top = await repo.fetch('t', sort: CommentSort.top);
-      expect(top.comments.first.likes, greaterThanOrEqualTo(top.comments.last.likes));
+      expect(top.comments.first.likes,
+          greaterThanOrEqualTo(top.comments.last.likes));
       final CommentPage newest =
           await repo.fetch('t', sort: CommentSort.newest);
       expect(
@@ -98,7 +99,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey<String>('comments-section')), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('comments-section')),
+          findsOneWidget);
       expect(find.text('Demo comments'), findsOneWidget);
       expect(find.textContaining('Comments · 4'), findsOneWidget);
       expect(find.text('Spoiler — tap to reveal'), findsOneWidget);

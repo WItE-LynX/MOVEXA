@@ -196,10 +196,10 @@ The 94 bundled provider files plus `manifest.json` were restored from the CR-56 
 
 ## Companion sprites (CR-42)
 
-All 143 supplied companions are bundled as transparent PNG
+All 146 supplied companions are bundled as transparent PNG
 sprite frames copied from the read-only user folder. Only frames referenced
-by the 21 supplied clips plus the gallery preview are included. Free and
-locked state, prices and the per-companion clip table are in
+by the 21 supplied clips plus the gallery preview are included. The
+default companion and the per-companion clip table are in
 `docs/BATCH_A2_COMPANION_MAP.md`.
 
 | Asset | Source | Owner | Treatment | Bytes |
@@ -347,6 +347,9 @@ locked state, prices and the per-companion clip table are in
 | `assets/companions/182lniqd/` | `user_assets/companions/182lniqd_yuri/` | user-provided | 21 transparent PNG frames, preview frame01 | 433,492 |
 | `assets/companions/e007l1bj/` | `user_assets/companions/e007l1bj_zero-two/` | user-provided | 24 transparent PNG frames, preview frame01 | 656,610 |
 | `assets/companions/4er9pvi9/` | `user_assets/companions/4er9pvi9_zhongli/` | user-provided | 16 transparent PNG frames, preview frame01 | 348,175 |
+| `assets/companions/sassy/` | `user_assets/companions/sassy_mint/` | user-provided | 24 transparent PNG frames, preview frame01 | 464,786 |
+| `assets/companions/xeia/` | `user_assets/companions/xeia_rose/` | user-provided | 24 transparent PNG frames, preview frame01 | 581,506 |
+| `assets/companions/konoha/` | `user_assets/companions/konoha_frost/` | user-provided | 16 transparent PNG frames, preview frame01 | 387,744 |
 
 ## Other assets
 

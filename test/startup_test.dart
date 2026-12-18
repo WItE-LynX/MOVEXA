@@ -85,7 +85,7 @@ void main() {
     );
 
     await tester.pump(const Duration(milliseconds: 600));
-    await tester.pumpAndSettle();
+    await pumpFrames(tester, frames: 30);
     expect(find.byType(ProfilePickerScreen), findsOneWidget);
   });
 
@@ -147,14 +147,14 @@ void main() {
       testApp(const SplashScreen(hold: Duration(milliseconds: 20)), settings),
     );
     await tester.pump(const Duration(milliseconds: 20));
-    await tester.pumpAndSettle();
+    await pumpFrames(tester, frames: 30);
     // CR-15 root cause: the Phase 4 splash skipped S37 when profileSelected
     // was true, which is why the phone went straight into the app.
     expect(find.byType(ProfilePickerScreen), findsOneWidget);
     expect(find.byType(RootShell), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey<String>('profile-you')));
-    await tester.pumpAndSettle();
+    await pumpFrames(tester, frames: 30);
     expect(find.byType(RootShell), findsOneWidget);
   });
 
@@ -233,7 +233,7 @@ void main() {
 
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    await tester.pumpAndSettle();
+    await pumpFrames(tester, frames: 30);
     expect(find.byType(ProfilePickerScreen), findsOneWidget);
     expect(find.byType(SplashScreen), findsNothing);
   });
@@ -259,12 +259,12 @@ void main() {
     expect(find.byType(ProfilePickerScreen), findsNothing);
 
     await tester.pump(const Duration(milliseconds: 2600));
-    await tester.pumpAndSettle();
+    await pumpFrames(tester, frames: 30);
     expect(find.byType(ProfilePickerScreen), findsOneWidget);
     expect(find.byType(RootShell), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey<String>('profile-you')));
-    await tester.pumpAndSettle();
+    await pumpFrames(tester, frames: 30);
     expect(find.byType(RootShell), findsOneWidget);
     expect(find.byKey(const ValueKey<String>('dock-home')), findsOneWidget);
 
@@ -286,7 +286,7 @@ void main() {
       ),
     );
     await tester.pump(const Duration(milliseconds: 20));
-    await tester.pumpAndSettle();
+    await pumpFrames(tester, frames: 30);
 
     expect(find.byKey(const ValueKey<String>('boot-error-screen')),
         findsOneWidget);
@@ -310,7 +310,7 @@ void main() {
     await tester.pumpWidget(
       testApp(const BootErrorScreen(reference: 'BOOT-42'), settings),
     );
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
     expect(find.text('Reference BOOT-42'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());

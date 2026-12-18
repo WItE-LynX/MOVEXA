@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 
 /**
@@ -30,15 +31,34 @@ class DownloadForegroundService : Service() {
         private const val ACTION_UPDATE = "com.lynxd.movexa.downloads.UPDATE"
         private const val ACTION_STOP = "com.lynxd.movexa.downloads.STOP"
         private const val EXTRA_TEXT = "text"
+        private const val EXTRA_PERCENT = "percent"
         private const val WAKE_TAG = "MOVEXA:downloads"
         private const val WAKE_TIMEOUT_MS = 6 * 60 * 60 * 1000L
 
-        fun start(context: Context, text: String) {
+        /** The live service, if any, so progress updates need no extra start. */
+        private var running: DownloadForegroundService? = null
+
+        fun start(context: Context, text: String, percent: Int = -1) {
             val intent = Intent(context, DownloadForegroundService::class.java).apply {
                 action = ACTION_UPDATE
                 putExtra(EXTRA_TEXT, text)
+                putExtra(EXTRA_PERCENT, percent)
             }
             ContextCompat.startForegroundService(context, intent)
+        }
+
+        /**
+         * Repaints the ongoing card while segment workers make progress.
+         * Directly notifying the already-running service avoids Android 12+
+         * background foreground-service start restrictions.
+         */
+        fun update(context: Context, text: String, percent: Int) {
+            val service = running
+            if (service != null) {
+                service.updateNotification(text, percent)
+                return
+            }
+            start(context, text, percent)
         }
 
         fun stop(context: Context) {
@@ -76,7 +96,9 @@ class DownloadForegroundService : Service() {
             ?.getStringExtra(EXTRA_TEXT)
             ?.takeIf { it.isNotBlank() }
             ?: "Downloading in the background"
-        val notification = buildNotification(text)
+        val percent = intent?.getIntExtra(EXTRA_PERCENT, -1) ?: -1
+        running = this
+        val notification = buildNotification(text, percent)
         // Safe to repeat: the same notification id updates the ongoing card,
         // and Android still expects a foreground promotion for every start
         // request delivered to the service.
@@ -99,7 +121,16 @@ class DownloadForegroundService : Service() {
         stopSelf()
     }
 
-    private fun buildNotification(text: String): Notification {
+    private fun updateNotification(text: String, percent: Int) {
+        try {
+            NotificationManagerCompat.from(this)
+                .notify(NOTIFICATION_ID, buildNotification(text, percent))
+        } catch (_: Exception) {
+            // A revoked notification permission must not kill the download.
+        }
+    }
+
+    private fun buildNotification(text: String, percent: Int): Notification {
         val launch = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or
                 Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -110,16 +141,24 @@ class DownloadForegroundService : Service() {
             launch,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+        val bounded = percent.coerceIn(-1, 100)
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle("MOVEXA downloads")
             .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(pending)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setPriority(NotificationCompat.PRIORITY_LOW)
-            .setProgress(0, 0, true)
+            .apply {
+                if (bounded in 0..100) {
+                    setProgress(100, bounded, false)
+                } else {
+                    setProgress(0, 0, true)
+                }
+            }
             .build()
     }
 
@@ -159,6 +198,7 @@ class DownloadForegroundService : Service() {
     }
 
     override fun onDestroy() {
+        if (running === this) running = null
         releaseWakeLock()
         super.onDestroy()
     }

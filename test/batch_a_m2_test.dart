@@ -47,7 +47,7 @@ Future<AppSettingsController> _pumpHome(
       controller,
     ),
   );
-  await tester.pumpAndSettle();
+  await pumpSettled(tester);
   return controller;
 }
 
@@ -193,9 +193,9 @@ void main() {
       expect(find.text('Streaming services'), findsOneWidget);
 
       state.openSwitcher();
-      await tester.pumpAndSettle();
+      await pumpSettled(tester);
       await tester.tap(find.byKey(const ValueKey<String>('section-manga')));
-      await tester.pumpAndSettle();
+      await pumpSettled(tester);
       expect(find.text('Streaming services'), findsNothing);
 
       await tester.pumpWidget(
@@ -385,18 +385,18 @@ void main() {
         find.byKey(const ValueKey<String>('home-scroll')),
         const Offset(0, 160),
       );
-      await tester.pumpAndSettle();
+      await pumpSettled(tester);
 
       await tester.longPress(
         find.byKey(const ValueKey<String>('continue-card-0')),
       );
-      await tester.pumpAndSettle();
+      await pumpSettled(tester);
       expect(find.text('Remove from Continue Watching?'), findsOneWidget);
 
       await tester.tap(
         find.byKey(const ValueKey<String>('continue-remove-confirm')),
       );
-      await tester.pumpAndSettle();
+      await pumpSettled(tester);
       expect(settings.progressForTitle(id), isNull);
       expect(
         find.byKey(const ValueKey<String>('continue-card-0')),
@@ -1001,13 +1001,13 @@ void main() {
           settings,
         ),
       );
-      await tester.pumpAndSettle();
+      await pumpSettled(tester);
 
       expect(find.text('Choose your content language'), findsOneWidget);
       await tester.tap(
         find.byKey(const ValueKey<String>('content-language-skip')),
       );
-      await tester.pumpAndSettle();
+      await pumpSettled(tester);
       expect(settings.contentLanguageChosen, isTrue);
       expect(find.text('Choose your content language'), findsNothing);
 
@@ -1021,7 +1021,7 @@ void main() {
           settings,
         ),
       );
-      await tester.pumpAndSettle();
+      await pumpSettled(tester);
       expect(find.text('Choose your content language'), findsNothing);
 
       await tester.pumpWidget(const SizedBox.shrink());
@@ -1046,13 +1046,13 @@ void main() {
           settings,
         ),
       );
-      await tester.pumpAndSettle();
+      await pumpSettled(tester);
       expect(find.text('Choose your content language'), findsOneWidget);
 
       await tester.tap(
         find.byKey(const ValueKey<String>('content-language-skip')),
       );
-      await tester.pumpAndSettle();
+      await pumpSettled(tester);
       expect(settings.contentLanguagePromptPending, isFalse);
 
       final SharedPreferences prefs = await SharedPreferences.getInstance();
@@ -1077,12 +1077,12 @@ void main() {
           settings,
         ),
       );
-      await tester.pumpAndSettle();
+      await pumpSettled(tester);
 
       await tester.tap(
         find.byKey(const ValueKey<String>('content-language-Hindi')),
       );
-      await tester.pumpAndSettle();
+      await pumpSettled(tester);
       expect(settings.contentLanguage, 'Hindi');
       expect(settings.contentLanguageChosen, isTrue);
       expect(find.text('Choose your content language'), findsNothing);

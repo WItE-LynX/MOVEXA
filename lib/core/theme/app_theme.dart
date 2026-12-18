@@ -345,13 +345,17 @@ class AppSizes {
   /// as too tight on tall phones.
   static const double heroArtworkZoom = 1.0;
 
+  /// Slow artwork-only drift. The 5 s hero rotation only reveals the first
+  /// ~40% of this, so a poster never reaches full zoom before switching.
+  static const double heroArtworkZoomAmount = 0.06;
+
   /// Space reserved inside the hero for the Schedule & lists / Genres row.
   static const double heroQuickActionsBand = 70;
   static const double heroDotsHeight = 36;
   static const double heroTitleMaxWidth = 312;
 
-  /// Height of TMDB's stylised title logo in the hero. Zangetsu caps the logo
-  /// at 96 dp; MOVEXA's hero is tall enough for the same cap while keeping the
+  /// Height of TMDB's stylised title logo in the hero. The logo is capped at
+  /// 96 dp; MOVEXA's hero is tall enough for that cap while keeping the
   /// meta line and View Details pill in place.
   static const double heroLogoHeight = 96;
   static const double heroButtonHeight = 34;
@@ -1061,6 +1065,7 @@ class AppDurations {
   static const Duration launchShake = Duration(milliseconds: 120);
   static const Duration backgroundCrossfade = Duration(milliseconds: 700);
   static const Duration heroRotation = Duration(seconds: 5);
+  static const Duration heroArtworkZoom = Duration(seconds: 12);
   static const Duration skeletonPulse = Duration(milliseconds: 900);
   static const Duration searchDebounce = Duration(milliseconds: 400);
   static const Duration errorBanner = Duration(milliseconds: 4000);

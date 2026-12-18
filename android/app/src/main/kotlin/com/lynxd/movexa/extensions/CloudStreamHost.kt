@@ -379,7 +379,8 @@ object CloudStreamHost {
     /**
      * Reads one page of a provider's home/list feed. The Hindi index harvest
      * uses this to enumerate MovieBox's explicit `classify=Hindi dub` lists
-     * without loading any media page or opening a WebView.
+     * without loading any media page or opening a WebView. The generic source
+     * scan passes an empty [data], which providers treat as their default tab.
      */
     fun homePage(
         providerName: String,
@@ -388,12 +389,26 @@ object CloudStreamHost {
         silent: Boolean = true,
     ): Map<String, Any?> {
         val provider = findProvider(providerName)
+        // Most providers use `request.data` as the URL of one of their own home
+        // feeds; a blank data therefore becomes `app.get("")`. Resolve it to the
+        // provider's first real mainPage entry. Providers without main pages are
+        // left alone so their default getMainPage can still run.
+        val feed = provider.mainPage.firstOrNull { it.data.isNotBlank() }
+        if (data.isBlank() && feed == null && !provider.hasMainPage) {
+            return mapOf("lists" to emptyList<Map<String, Any?>>(), "hasNext" to false)
+        }
+        val requestData = data.ifBlank { feed?.data ?: "" }
+        val requestName = feed?.name ?: requestData
         val call = {
             runBlocking {
                 withTimeoutOrNull(HOME_TIMEOUT_MS) {
                     provider.getMainPage(
                         page.coerceAtLeast(1),
-                        com.lagradost.cloudstream3.MainPageRequest(data, data, true),
+                        com.lagradost.cloudstream3.MainPageRequest(
+                            requestName,
+                            requestData,
+                            true,
+                        ),
                     )
                 }
             }

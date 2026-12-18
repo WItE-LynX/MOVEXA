@@ -52,5 +52,5 @@ override) are not repeated here. They are recorded in `SPEC_V2/00_DECISIONS_LOCK
 - S02, S30, S34, S35 and S83 have no visual reference.
 - Third-party posters, logos and portraits are replaced by original gradients and initials.
 - The visual index is a first pass; Medium-confidence frames have not all been opened at full size.
-- `11_ZANGETSU_PRIORITY_DECISIONS.md` was referenced by the user but is absent; Phase 3 proceeds
+- A priority-decisions document was referenced by the user but is absent; Phase 3 proceeds
   from the locked decisions and screen specs.

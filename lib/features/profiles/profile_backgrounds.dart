@@ -8,7 +8,6 @@ import 'dart:math';
 /// `user-provided`; no third-party artwork is copied by the build itself.
 export 'profile_background_assets.g.dart';
 
-
 /// Shuffled-bag order for the rotating background.
 ///
 /// The first pick is random, every picture is shown once per cycle, and the

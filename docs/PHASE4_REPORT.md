@@ -59,7 +59,7 @@ No Phase 5 work was started.
 
 | Milestone | Delivered | Key files |
 |---|---|---|
-| M0 | Decisions lock, CR register, Zangetsu priority decisions, Senpai/Save sheet stubs, Songs/Visuals removal, Phase 4 re-scope | `SPEC_V2\00_DECISIONS_LOCKED.md`, `11_ZANGETSU_PRIORITY_DECISIONS.md`, `12_CHANGE_REQUESTS.md`, `07_PHASE_PLAN_V2.md` |
+| M0 | Decisions lock, CR register, priority decisions, Senpai/Save sheet stubs, Songs/Visuals removal, Phase 4 re-scope | `SPEC_V2\00_DECISIONS_LOCKED.md`, `12_CHANGE_REQUESTS.md`, `07_PHASE_PLAN_V2.md` |
 | M1 | X brand mark, launch zoom, S37 rework, rotating backgrounds | `splash_screen.dart`, `brand_mark.dart`, `profile_picker_screen.dart`, `rotating_background.dart`, `profile_backgrounds.dart`, Android mipmaps, `assets/branding/logo.png`, 20 profile JPEGs |
 | M2 | 50% hero, per-type rail catalogue, Customise Home, genre art | `hero_carousel.dart`, `rail_catalogue.dart`, `mock_home_repository.dart`, `customise_home_screen.dart`, `genres_screen.dart`, `docs/RAIL_CATALOGUE.md` |
 | M3 | Glass dock/collapse, icon-only labels, Senpai shell, parallax/shimmer/Hero/press/haptics, Appearance controls | `shell_dock.dart`, `root_shell.dart`, `section_switcher.dart`, `senpai_screen.dart`, `press_scale.dart`, `appearance_screen.dart` |
@@ -141,7 +141,7 @@ D-TOK-42 (source resolution spec only).
 | Scan | Result |
 |---|---|
 | Secrets (`api_key`, secret, password, bearer, private key) | **No real secret in `lib`.** Only placeholder config, signing instructions and fictional copy. |
-| Old identity (`Zangetsu`, `zangetsu`) | **No app code or UI use.** Only historical docs/spec references. |
+| Old identity | **No app code or UI use.** No legacy brand strings remain in app code or UI. |
 | Firebase / google-services / Crashlytics | **None.** No dependency, file or import. |
 | Keystores / `key.properties` / `google-services.json` | **None.** Only `android/key.properties.example`; release falls back to debug signing. |
 | Network (`http`, `https`, Dio, HttpClient, WebSocket, socket) | **0 hits in `lib`.** |

@@ -19,22 +19,25 @@ class ChapterDownloadsScreen extends StatefulWidget {
   final CatalogueEntry entry;
 
   @override
-  State<ChapterDownloadsScreen> createState() =>
-      _ChapterDownloadsScreenState();
+  State<ChapterDownloadsScreen> createState() => _ChapterDownloadsScreenState();
 }
 
 class _ChapterDownloadsScreenState extends State<ChapterDownloadsScreen> {
   late final List<_ChapterTask> _tasks = <_ChapterTask>[
-    _ChapterTask(number: 1, state: _TaskState.complete, progress: 1, size: '38 MB'),
-    _ChapterTask(number: 2, state: _TaskState.complete, progress: 1, size: '41 MB'),
+    _ChapterTask(
+        number: 1, state: _TaskState.complete, progress: 1, size: '38 MB'),
+    _ChapterTask(
+        number: 2, state: _TaskState.complete, progress: 1, size: '41 MB'),
     _ChapterTask(
       number: 3,
       state: _TaskState.downloading,
       progress: 0.46,
       size: '18 MB',
     ),
-    _ChapterTask(number: 4, state: _TaskState.paused, progress: 0.22, size: '9 MB'),
-    _ChapterTask(number: 5, state: _TaskState.failed, progress: 0.12, size: '5 MB'),
+    _ChapterTask(
+        number: 4, state: _TaskState.paused, progress: 0.22, size: '9 MB'),
+    _ChapterTask(
+        number: 5, state: _TaskState.failed, progress: 0.12, size: '5 MB'),
   ];
 
   Future<void> _delete(_ChapterTask task) async {
@@ -242,7 +245,8 @@ class _TaskRow extends StatelessWidget {
           const SizedBox(width: AppSpacing.x2),
           if (task.state != _TaskState.complete)
             IconButton(
-              tooltip: task.state == _TaskState.downloading ? 'Pause' : 'Resume',
+              tooltip:
+                  task.state == _TaskState.downloading ? 'Pause' : 'Resume',
               onPressed: onToggle,
               icon: Icon(
                 task.state == _TaskState.downloading

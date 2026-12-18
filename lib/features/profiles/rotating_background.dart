@@ -45,6 +45,7 @@ class RotatingProfileBackgroundState extends State<RotatingProfileBackground>
     with TickerProviderStateMixin, WidgetsBindingObserver {
   late ProfileBackgroundSequence _sequence;
   late final AnimationController _fade;
+  late final CurvedAnimation _fadeCurve;
   late final AnimationController _kenBurnsController;
   Timer? _timer;
   int? _current;
@@ -73,11 +74,18 @@ class RotatingProfileBackgroundState extends State<RotatingProfileBackground>
       duration: widget.crossfade,
       value: 1,
     )..addStatusListener(_onFadeStatus);
+    _fadeCurve = CurvedAnimation(parent: _fade, curve: Curves.easeInOut);
     _kenBurnsController = AnimationController(
       vsync: this,
-      duration: const Duration(seconds: 4),
+      // 3x faster than the old 14 s drift, keeping the same 6.5% scale.
+      duration: const Duration(milliseconds: 4700),
     );
-    if (_animated) _kenBurnsController.forward();
+    if (_animated && widget.kenBurns) {
+      // Breathing zoom: 4.7 s in, 4.7 s out. The owner asked for the old
+      // 14-second calm drift to run three times faster without changing the
+      // scale or the eased breathing feel.
+      _kenBurnsController.repeat(reverse: true);
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) => _preloadNext());
   }
 
@@ -106,7 +114,16 @@ class RotatingProfileBackgroundState extends State<RotatingProfileBackground>
     }
     if (oldWidget.interval != widget.interval ||
         oldWidget.enabled != widget.enabled ||
-        oldWidget.reduceMotion != widget.reduceMotion) {
+        oldWidget.reduceMotion != widget.reduceMotion ||
+        oldWidget.kenBurns != widget.kenBurns) {
+      if (widget.kenBurns && _animated) {
+        if (!_kenBurnsController.isAnimating) {
+          _kenBurnsController.repeat(reverse: true);
+        }
+      } else {
+        _kenBurnsController.stop();
+        _kenBurnsController.value = 0;
+      }
       _syncTimer();
     }
   }
@@ -115,6 +132,7 @@ class RotatingProfileBackgroundState extends State<RotatingProfileBackground>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
+    _fadeCurve.dispose();
     _fade.dispose();
     _kenBurnsController.dispose();
     super.dispose();
@@ -157,7 +175,6 @@ class RotatingProfileBackgroundState extends State<RotatingProfileBackground>
       _current = next;
     });
     _fade.forward(from: 0);
-    if (widget.kenBurns) _kenBurnsController.forward(from: 0);
   }
 
   void _preloadNext() {
@@ -213,57 +230,62 @@ class RotatingProfileBackgroundState extends State<RotatingProfileBackground>
     }
     final int current = _current ?? 0;
     if (!_animated) {
-      return _BackgroundImage(
-        key: const ValueKey<String>('profile-background-static'),
-        asset: widget.assets[current],
-        cacheWidth: _cacheWidth,
-        onError: () => _onImageError(current),
+      return RepaintBoundary(
+        child: _BackgroundImage(
+          key: const ValueKey<String>('profile-background-static'),
+          asset: widget.assets[current],
+          cacheWidth: _cacheWidth,
+          onError: () => _onImageError(current),
+        ),
       );
     }
     final int? previous = _previous;
-    final Widget currentImage = _BackgroundImage(
-      key: ValueKey<String>('profile-background-image-$current'),
-      asset: widget.assets[current],
-      cacheWidth: _cacheWidth,
-      onError: () => _onImageError(current),
+    final Widget currentImage = RepaintBoundary(
+      child: _BackgroundImage(
+        key: ValueKey<String>('profile-background-image-$current'),
+        asset: widget.assets[current],
+        cacheWidth: _cacheWidth,
+        onError: () => _onImageError(current),
+      ),
     );
-    return Stack(
-      fit: StackFit.expand,
-      children: <Widget>[
-        if (previous != null)
-          _BackgroundImage(
-            key: ValueKey<String>('profile-background-previous-$previous'),
-            asset: widget.assets[previous],
-            cacheWidth: _cacheWidth,
-            onError: () => _onImageError(previous),
+    return RepaintBoundary(
+      child: Stack(
+        fit: StackFit.expand,
+        children: <Widget>[
+          if (previous != null)
+            RepaintBoundary(
+              child: _BackgroundImage(
+                key: ValueKey<String>('profile-background-previous-$previous'),
+                asset: widget.assets[previous],
+                cacheWidth: _cacheWidth,
+                onError: () => _onImageError(previous),
+              ),
+            ),
+          FadeTransition(
+            // [DERIVED] CR-14 allows 600–900 ms; 700 ms is the midpoint. The
+            // kit has no crossfade curve, so easeInOut is used.
+            opacity: _fadeCurve,
+            child: widget.kenBurns
+                ? AnimatedBuilder(
+                    animation: _kenBurnsController,
+                    builder: (BuildContext context, Widget? child) {
+                      // A 14-second eased drift keeps the background alive
+                      // without the old 4-second zoom that read as a sudden jolt.
+                      final double t = Curves.easeInOut.transform(
+                        _kenBurnsController.value,
+                      );
+                      return Transform.scale(
+                        scale: 1 + t * 0.065,
+                        alignment: Alignment.center,
+                        child: child,
+                      );
+                    },
+                    child: currentImage,
+                  )
+                : currentImage,
           ),
-        FadeTransition(
-          // [DERIVED] CR-14 allows 600–900 ms; 700 ms is the midpoint. The
-          // kit has no crossfade curve, so easeInOut is used.
-          opacity: CurvedAnimation(
-            parent: _fade,
-            curve: Curves.easeInOut,
-          ),
-          child: widget.kenBurns
-              ? AnimatedBuilder(
-                  animation: _kenBurnsController,
-                  builder: (BuildContext context, Widget? child) {
-                    final double t = Curves.easeOut.transform(
-                      _kenBurnsController.value,
-                    );
-                    return Transform.scale(
-                      scale: 1 + t * 0.06,
-                      alignment: current.isEven
-                          ? Alignment.topLeft
-                          : Alignment.bottomRight,
-                      child: child,
-                    );
-                  },
-                  child: currentImage,
-                )
-              : currentImage,
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

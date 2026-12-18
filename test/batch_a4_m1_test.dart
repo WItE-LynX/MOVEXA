@@ -71,7 +71,7 @@ void main() {
     usePhoneSize(tester);
     final AppSettingsController settings = await testSettings();
     await tester.pumpWidget(testApp(const RootShell(), settings));
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
 
     final Finder scroll = find.byKey(const ValueKey<String>('home-scroll'));
     expect(scroll, findsOneWidget);
@@ -84,7 +84,7 @@ void main() {
     );
 
     await tester.drag(scroll, const Offset(0, -720));
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
     expect(tester.widget<ShellDock>(find.byType(ShellDock)).collapsed, isTrue);
     expect(
       tester.getTopLeft(find.byKey(const ValueKey<String>('dock-menu'))),
@@ -92,7 +92,7 @@ void main() {
     );
 
     await tester.drag(scroll, const Offset(0, 320));
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
     expect(tester.widget<ShellDock>(find.byType(ShellDock)).collapsed, isFalse);
     expect(
       tester.getTopLeft(find.byKey(const ValueKey<String>('dock-pill'))),
@@ -111,10 +111,10 @@ void main() {
     usePhoneSize(tester);
     final AppSettingsController settings = await testSettings();
     await tester.pumpWidget(testApp(const RootShell(), settings));
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
 
     await tester.tap(find.byKey(const ValueKey<String>('dock-sources')));
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
     expect(
       find.byKey(const ValueKey<String>('sources-scroll')),
       findsOneWidget,
@@ -154,7 +154,7 @@ void main() {
     expect(find.text('INSTALLED'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey<String>('sources-tab-manga')));
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
     expect(
       find.byKey(const ValueKey<String>('sources-empty-message')),
       findsOneWidget,
@@ -164,25 +164,25 @@ void main() {
       find.byKey(const ValueKey<String>('sources-search')),
       'local',
     );
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
     expect(find.text('No matching sources'), findsOneWidget);
 
     await tester.enterText(
       find.byKey(const ValueKey<String>('sources-search')),
       '',
     );
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
 
     // Tapping the round section-switcher button is always possible and
     // restores the pill before the switcher opens.
     await tester.tap(find.byKey(const ValueKey<String>('dock-menu')));
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
     expect(tester.widget<ShellDock>(find.byType(ShellDock)).collapsed, isFalse);
     await tester.tapAt(const Offset(20, 200));
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
 
     await tester.tap(find.byKey(const ValueKey<String>('dock-myList')));
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
     expect(find.byKey(const ValueKey<String>('my-list-grid')), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -194,11 +194,11 @@ void main() {
     final AppSettingsController settings = await testSettings();
     settings.setPrefBool('app.dockCollapse', false);
     await tester.pumpWidget(testApp(const RootShell(), settings));
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
 
     final Finder scroll = find.byKey(const ValueKey<String>('home-scroll'));
     await tester.drag(scroll, const Offset(0, -540));
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
     expect(tester.widget<ShellDock>(find.byType(ShellDock)).collapsed, isFalse);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -209,7 +209,7 @@ void main() {
     usePhoneSize(tester);
     final AppSettingsController settings = await testSettings();
     await tester.pumpWidget(testApp(const AppearanceScreen(), settings));
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
 
     expect(settings.collapseDockOnScroll, isTrue);
     final Finder switchTile =
@@ -222,11 +222,11 @@ void main() {
     expect(switchTile, findsOneWidget);
 
     await tester.tap(switchTile);
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
     expect(settings.collapseDockOnScroll, isFalse);
 
     await tester.tap(switchTile);
-    await tester.pumpAndSettle();
+    await pumpSettled(tester);
     expect(settings.collapseDockOnScroll, isTrue);
 
     await tester.pumpWidget(const SizedBox.shrink());

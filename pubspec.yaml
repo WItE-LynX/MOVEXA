@@ -14,11 +14,18 @@ dependencies:
   image_picker: ^1.2.4
   path_provider: ^2.1.6
   pointycastle: ^3.9.1
-  video_player: 2.14.1
+  media_kit: ^1.2.6
+  media_kit_video: ^2.0.1
+  media_kit_libs_android_video: ^1.3.8
   xml: ^6.6.1
   file_picker: 13.4.0
   url_launcher: ^6.3.2
   webview_flutter: ^4.9.0
+  flutter_js: ^0.8.7
+  firebase_core: ^5.3.0
+  firebase_auth: ^7.2.0
+  google_sign_in: ^7.2.0
+  firebase_messaging: ^17.2.0
 
 dev_dependencies:
   flutter_test:
@@ -173,6 +180,9 @@ flutter:
     - assets/companions/182lniqd/
     - assets/companions/e007l1bj/
     - assets/companions/4er9pvi9/
+    - assets/companions/sassy/
+    - assets/companions/xeia/
+    - assets/companions/konoha/
     # END companion assets
     # CR-53 profile dance frames (20 s, 12 fps, transparent WebP).
     - assets/dance/
@@ -195,9 +205,20 @@ flutter:
     - assets/providers/mal.png
     - assets/providers/simkl.png
     - assets/streaming_logos/
-    - assets/licenses/LICENSE-MPL-2.0.txt
     - assets/licenses/LUCIDE_LICENSE.txt
     - assets/licenses/FONT_NOTICE.txt
+    - assets/licenses/LICENSE-MPL-2.0.txt
+    - assets/licenses/LICENSE-GPL-3.0.txt
+    - assets/licenses/LICENSE-Apache-2.0.txt
+    - assets/licenses/THIRD_PARTY_NOTICES.txt
+    # Anime4K v4.0.1 GLSL shaders (MIT, bloc97). Copied to app support on
+    # first playback so libmpv can load them by absolute path.
+    - assets/shaders/anime4k/
+    # XLSR 4x manga page upscaler (BSD-3-Clause, Qualcomm AI Hub). Runs
+    # on-device through the Android LiteRT/TFLite bridge; no network fetch.
+    - assets/models/
+    - assets/licenses/XLSR_LICENSE.txt
+    - assets/licenses/TFLITE_LICENSE.txt
 
   fonts:
     - family: Inter

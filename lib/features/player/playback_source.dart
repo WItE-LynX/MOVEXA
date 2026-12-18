@@ -49,7 +49,7 @@ class PlaybackSource {
     return 'MP4';
   }
 
-  /// `1080p · HLS · Hindi` — the same compact shape Zangetsu uses.
+  /// `1080p · HLS · Hindi` — compact quality, format and audio summary.
   String get detailLabel => <String>[
         qualityLabel,
         formatLabel,
@@ -114,6 +114,39 @@ class PlaybackSource {
     return bestIndex;
   }
 
+  /// Short label for the quality picker: a 2160p source is simply "4K".
+  static String qualityDisplay(String label) {
+    final int? height = heightOf(label);
+    return height != null && height >= 2000 ? '4K' : label;
+  }
+
+  /// Best native 4K mirror, preferring the audio track already in use.
+  /// Returns -1 when the ladder has no 2160p source; callers must not silently
+  /// pretend that a 1080p stream was upscaled.
+  static int bestUhdIndex(
+    List<PlaybackSource> sources, {
+    String? audio,
+  }) {
+    final String wantedAudio = audio == null ? '' : normalizeAudio(audio) ?? '';
+    int bestIndex = -1;
+    int bestScore = -1 << 30;
+    for (int index = 0; index < sources.length; index++) {
+      final PlaybackSource source = sources[index];
+      final int height = heightOf(source.qualityLabel) ?? 0;
+      if (height < 2000) continue;
+      int score = height;
+      if (wantedAudio.isNotEmpty &&
+          source.audioLabel.toLowerCase() == wantedAudio.toLowerCase()) {
+        score += 10000;
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        bestIndex = index;
+      }
+    }
+    return bestIndex;
+  }
+
   /// Highest quality first; unknown qualities last.
   static List<String> qualityLadder(List<PlaybackSource> sources) {
     final Set<String> seen = <String>{};
@@ -152,6 +185,8 @@ class PlaybackSource {
 
   static int? heightOf(String? quality) {
     if (quality == null) return null;
+    final String lower = quality.toLowerCase();
+    if (lower.contains('4k') || lower.contains('uhd')) return 2160;
     final RegExpMatch? match = RegExp(r'(\d{3,4})').firstMatch(quality);
     return match == null ? null : int.tryParse(match.group(1)!);
   }
@@ -247,5 +282,21 @@ class PlaybackSubtitle {
     final String? value = lang?.trim();
     if (value == null || value.isEmpty) return 'Subtitle track';
     return value;
+  }
+
+  Map<String, Object?> toJson() => <String, Object?>{
+        'url': url,
+        'lang': lang,
+      };
+
+  static PlaybackSubtitle? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final Object? url = raw['url'];
+    if (url is! String || url.trim().isEmpty) return null;
+    final Object? lang = raw['lang'];
+    return PlaybackSubtitle(
+      url: url,
+      lang: lang is String && lang.trim().isNotEmpty ? lang : null,
+    );
   }
 }

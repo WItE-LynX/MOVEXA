@@ -316,6 +316,20 @@ void main() {
       expect(manifest, contains('@mipmap/ic_launcher_dragon'));
     });
 
+    test('the main activity keeps the default task affinity', () {
+      final String manifest =
+          File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
+      // A blank taskAffinity split direct/alias launches into two Recents
+      // cards; MainActivity must inherit the app package affinity.
+      final int start = manifest.indexOf('android:name=".MainActivity"');
+      expect(start, greaterThanOrEqualTo(0));
+      final int end = manifest.indexOf('</activity>', start);
+      expect(end, greaterThan(start));
+      final String activity = manifest.substring(start, end);
+      expect(activity, isNot(contains('taskAffinity')));
+      expect(activity, contains('android:launchMode="singleTop"'));
+    });
+
     test('the Kotlin channel uses DONT_KILL_APP aliases', () {
       final String activity = File(
         'android/app/src/main/kotlin/com/lynxd/movexa/MainActivity.kt',

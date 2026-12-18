@@ -20,8 +20,7 @@ bool languageAvailableFor(
   if (needle.isEmpty) return false;
   final String original = originalAudioLanguageFor(title, type);
   return (original.isNotEmpty && original.toLowerCase() == needle) ||
-      title.dubLanguages
-          .any((String value) => value.toLowerCase() == needle) ||
+      title.dubLanguages.any((String value) => value.toLowerCase() == needle) ||
       observedAudio.any((String value) => value.toLowerCase() == needle);
 }
 

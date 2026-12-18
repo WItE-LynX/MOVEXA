@@ -38,6 +38,7 @@ class _GenresScreenState extends State<GenresScreen> {
   List<String> _networkGenres = const <String>[];
   ContentType? _genreType;
   bool _genreRequested = false;
+  bool _genreLoading = false;
 
   /// Genre-matched poster art. One palette request fills the common genres;
   /// any genre still missing gets a single cached browse request. Values are
@@ -113,8 +114,7 @@ class _GenresScreenState extends State<GenresScreen> {
     if (type == null) return;
     while (_artInFlight < 2 && _artQueue.isNotEmpty) {
       final String genre = _artQueue.removeAt(0);
-      if (_genreArt.containsKey(genre) ||
-          _genreArtRequested.contains(genre)) {
+      if (_genreArt.containsKey(genre) || _genreArtRequested.contains(genre)) {
         continue;
       }
       _genreArtRequested.add(genre);
@@ -131,16 +131,36 @@ class _GenresScreenState extends State<GenresScreen> {
     }
   }
 
-  void _loadNetworkGenres(ContentType type) {
+  void _loadNetworkGenres(ContentType type, {bool force = false}) {
     // TMDB serves Movies & Series; AniList serves Anime, Manga and Novels.
     // The service picks the right provider for the active section.
-    if (_genreRequested) return;
+    if (_genreRequested && !force) return;
     _genreRequested = true;
     _genreType = type;
+    _genreLoading = true;
     MetadataService.instance.genres(type: type).then((List<String> genres) {
-      if (!mounted || genres.isEmpty) return;
-      setState(() => _networkGenres = genres);
+      // A section switch can leave an older request in flight; its answer must
+      // not populate the new section's vocabulary.
+      if (!mounted || _genreType != type) return;
+      // Settle the loader even for an empty answer. Previously the screen
+      // showed "No genres" from the first frame and had no way to retry, so a
+      // slow or failed request looked like the section had been removed.
+      setState(() {
+        _networkGenres = genres;
+        _genreLoading = false;
+      });
+    }).catchError((Object _) {
+      if (!mounted) return;
+      setState(() => _genreLoading = false);
     });
+  }
+
+  void _retryGenres(ContentType type) {
+    setState(() {
+      _networkGenres = const <String>[];
+      _genreRequested = false;
+    });
+    _loadNetworkGenres(type, force: true);
   }
 
   Future<void> _openFilters(
@@ -169,6 +189,7 @@ class _GenresScreenState extends State<GenresScreen> {
     if (_genreType != type) {
       _genreRequested = false;
       _networkGenres = const <String>[];
+      _genreLoading = false;
       _genreType = type;
     }
     _loadNetworkGenres(type);
@@ -179,8 +200,7 @@ class _GenresScreenState extends State<GenresScreen> {
         MockCatalogue.visibleAll(kidsMode: kidsMode)
             .where((CatalogueEntry entry) => entry.contentType == type)
             .toList(growable: false);
-    final List<CatalogueEntry> all =
-        remote ? const <CatalogueEntry>[] : local;
+    final List<CatalogueEntry> all = remote ? const <CatalogueEntry>[] : local;
     final List<CatalogueEntry> filtered =
         applyContentFilters(all, _filters, now: DateTime.now());
     final Set<String> localGenres = <String>{
@@ -206,7 +226,7 @@ class _GenresScreenState extends State<GenresScreen> {
             genre.toLowerCase() == 'hentai' || genre.toLowerCase() == 'ecchi',
       );
     }
-    _ensureGenreArt(type, genres);
+    if (genres.isNotEmpty) _ensureGenreArt(type, genres);
 
     return AppPageScaffold(
       key: const ValueKey<String>('genres-screen'),
@@ -247,25 +267,35 @@ class _GenresScreenState extends State<GenresScreen> {
             ),
             Expanded(
               child: genres.isEmpty
-                  ? AppEmptyView(
-                      icon: Icons.sell_outlined,
-                      title: _filters.isActive
-                          ? 'No genres match these filters'
-                          : 'No genres',
-                      message: _filters.isActive
-                          ? 'Reset the filters to see the full genre set.'
-                          : remote
-                              ? 'The metadata provider did not return a genre '
-                                  'list. Check the connection or the metadata '
-                                  'setting.'
-                              : 'This section has no local genre metadata yet.',
-                      actionLabel: _filters.isActive ? 'Reset filters' : null,
-                      onAction: _filters.isActive
-                          ? () => setState(
-                                () => _filters = const ContentFilters(),
-                              )
-                          : null,
-                    )
+                  ? remote && _genreLoading
+                      ? const AppLoadingView(label: 'Loading genres')
+                      : remote
+                          ? AppErrorView(
+                              title: 'Genres did not load',
+                              message: 'The metadata provider did not return '
+                                  'a genre list. Check the connection or the '
+                                  'metadata setting.',
+                              onRetry: () => _retryGenres(type),
+                            )
+                          : AppEmptyView(
+                              icon: Icons.sell_outlined,
+                              title: _filters.isActive
+                                  ? 'No genres match these filters'
+                                  : 'No genres',
+                              message: _filters.isActive
+                                  ? 'Reset the filters to see the full genre '
+                                      'set.'
+                                  : 'This section has no local genre metadata '
+                                      'yet.',
+                              actionLabel:
+                                  _filters.isActive ? 'Reset filters' : null,
+                              onAction: _filters.isActive
+                                  ? () => setState(
+                                        () => _filters =
+                                            const ContentFilters(),
+                                      )
+                                  : null,
+                            )
                   : GridView.builder(
                       padding: const EdgeInsets.fromLTRB(
                         AppSpacing.pageInset,

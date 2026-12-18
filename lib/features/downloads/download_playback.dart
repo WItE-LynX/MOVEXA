@@ -16,16 +16,22 @@ Future<void> openDownloadedEpisode(
   final String? path = task.filePath;
   if (path == null) return;
   final String label = title ?? task.name;
+  final String lookupTitle =
+      task.titleName.trim().isEmpty ? label : task.titleName.trim();
   if (task.isDashDownload) {
     try {
       final String url = await LocalDashServer.instance.serve(path);
       if (!context.mounted) return;
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
+          settings: const RouteSettings(name: 's31Player'),
           builder: (_) => LocalVideoPlayerScreen(
             entry: entry,
             title: label,
             networkUrl: url,
+            subtitles: task.subtitles,
+            currentEpisode: task.episodeNumber,
+            subtitleLookupTitle: lookupTitle,
           ),
         ),
       );
@@ -41,10 +47,14 @@ Future<void> openDownloadedEpisode(
   }
   await Navigator.of(context).push(
     MaterialPageRoute<void>(
+      settings: const RouteSettings(name: 's31Player'),
       builder: (_) => LocalVideoPlayerScreen(
         entry: entry,
         title: label,
         filePath: path,
+        subtitles: task.subtitles,
+        currentEpisode: task.episodeNumber,
+        subtitleLookupTitle: lookupTitle,
       ),
     ),
   );

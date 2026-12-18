@@ -68,7 +68,7 @@ void main() {
     expect(PlaybackSource.inferAudio('MovieBox DASH'), isNull);
   });
 
-  test('source detail label follows the Zangetsu shape', () {
+  test('source detail label joins quality, format and audio', () {
     expect(hindi1080.detailLabel, '1080p · DASH · Hindi');
     expect(original720.detailLabel, '720p · HLS · Original');
     expect(hindi480.formatLabel, 'MP4');

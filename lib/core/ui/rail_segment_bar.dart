@@ -44,11 +44,9 @@ class RailSegmentBar extends StatelessWidget {
                   : 0,
             ),
             child: Row(
-              mainAxisSize:
-                  centered ? MainAxisSize.max : MainAxisSize.min,
-              mainAxisAlignment: centered
-                  ? MainAxisAlignment.center
-                  : MainAxisAlignment.start,
+              mainAxisSize: centered ? MainAxisSize.max : MainAxisSize.min,
+              mainAxisAlignment:
+                  centered ? MainAxisAlignment.center : MainAxisAlignment.start,
               children: <Widget>[
                 for (final RailSegment segment in segments)
                   Padding(

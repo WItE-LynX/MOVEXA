@@ -11,6 +11,8 @@ import 'package:pointycastle/export.dart'
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/content/content_type.dart';
+import '../player/playback_source.dart';
+import '../player/subtitle_ingest.dart';
 import 'dash_download.dart';
 import 'download_background.dart';
 
@@ -41,26 +43,34 @@ class DownloadTask {
     this.posterUrl,
     this.episodePosterUrl,
     this.language,
+    this.subtitles = const <PlaybackSubtitle>[],
+    this.episodeNumber,
     DateTime? createdAt,
   }) : createdAt = createdAt ?? DateTime.now();
 
   final String id;
-  final String name;
-  final String url;
-  final String provider;
-  final String? quality;
-  final Map<String, String> headers;
-  final bool isHls;
-  final bool isDash;
-  final ContentType contentType;
-  final String titleName;
-  final String episodeLabel;
-  final String? posterUrl;
+  String name;
+  String url;
+  String provider;
+  String? quality;
+  Map<String, String> headers;
+  bool isHls;
+  bool isDash;
+  ContentType contentType;
+  String titleName;
+  String episodeLabel;
+  String? posterUrl;
 
   /// The source's own episode thumbnail, when it supplied one. The folder still
   /// uses [posterUrl]; the episode row uses this first.
-  final String? episodePosterUrl;
-  final String? language;
+  String? episodePosterUrl;
+  String? language;
+
+  /// Provider caption tracks captured with the stream. They are copied into
+  /// the subtitle store when the download starts, so the offline copy lists
+  /// and applies them exactly like streaming playback does.
+  List<PlaybackSubtitle> subtitles;
+  int? episodeNumber;
   final DateTime createdAt;
 
   DownloadStatus status;
@@ -113,7 +123,12 @@ class DownloadTask {
     if ((isHls || isDash) && status == DownloadStatus.downloading) {
       return downloadedBytes > 0 ? _bytes(downloadedBytes) : '—';
     }
-    // A failed/cancelled stream has had its partial output deleted.
+    // An interrupted DASH folder is kept on disk so Retry can resume it. Show
+    // how much is already saved instead of hiding the partial file size.
+    if ((isHls || isDash) && status == DownloadStatus.failed) {
+      return downloadedBytes > 0 ? _bytes(downloadedBytes) : '—';
+    }
+    // A cancelled or restarted stream has had its partial output deleted.
     if ((isHls || isDash) && status != DownloadStatus.completed) return '—';
     final int? total = totalBytes;
     if (total == null || total <= 0) {
@@ -152,9 +167,20 @@ class DownloadTask {
       case DownloadStatus.queued:
         return 'Queued';
       case DownloadStatus.downloading:
-        if ((isHls || isDash) && totalBytes != null) {
+        if (isHls || isDash) {
+          final int total = totalBytes ?? 0;
+          final int received =
+              downloadedBytes > 0 ? downloadedBytes : receivedBytes;
+          if (received <= 0) return 'Downloading';
+          final String size = total > 0
+              ? '${_bytes(received)} of ${_bytes(total)}'
+              : '${_bytes(received)} downloaded';
+          final String percent =
+              total > 0 ? ' · ${(progress * 100).round()}%' : '';
           final String left = _timeLeftLabel;
-          return left.isEmpty ? 'Downloading' : 'Downloading · $left';
+          return left.isEmpty
+              ? 'Downloading · $size$percent'
+              : 'Downloading · $size$percent · $left';
         }
         return totalBytes == null
             ? 'Downloading · ${_bytes(receivedBytes)}'
@@ -185,6 +211,10 @@ class DownloadTask {
       'posterUrl': posterUrl,
       'episodePosterUrl': episodePosterUrl,
       'language': language,
+      'subtitles': <Object?>[
+        for (final PlaybackSubtitle subtitle in subtitles) subtitle.toJson(),
+      ],
+      'episodeNumber': episodeNumber,
       'status': status.name,
       'receivedBytes': receivedBytes,
       'downloadedBytes': downloadedBytes,
@@ -224,6 +254,17 @@ class DownloadTask {
       posterUrl: json['posterUrl'] as String?,
       episodePosterUrl: json['episodePosterUrl'] as String?,
       language: json['language'] as String?,
+      subtitles: json['subtitles'] is List
+          ? <PlaybackSubtitle>[
+              for (final Object? raw in json['subtitles']! as List)
+                if (PlaybackSubtitle.fromJson(raw)
+                    case final PlaybackSubtitle subtitle)
+                  subtitle,
+            ]
+          : const <PlaybackSubtitle>[],
+      episodeNumber: json['episodeNumber'] is num
+          ? (json['episodeNumber']! as num).toInt()
+          : int.tryParse('${json['episodeNumber']}'),
       status: DownloadStatus.values.firstWhere(
         (DownloadStatus value) => value.name == rawStatus,
         orElse: () => DownloadStatus.cancelled,
@@ -363,6 +404,9 @@ class DownloadService extends ChangeNotifier {
   String _backgroundText = '';
   int _backgroundAttempt = 0;
   Timer? _backgroundRetry;
+  DateTime? _lastBackgroundTick;
+  int _lastBackgroundPercent = -1;
+  String _lastBackgroundDetail = '';
 
   List<DownloadTask> get tasks => List<DownloadTask>.unmodifiable(_tasks);
 
@@ -374,6 +418,8 @@ class DownloadService extends ChangeNotifier {
       final String? raw = prefs.getString(_prefsKey);
       final Object? decoded =
           raw == null || raw.isEmpty ? null : jsonDecode(raw);
+      bool changed = false;
+      final List<DownloadTask> interrupted = <DownloadTask>[];
       if (decoded is List) {
         for (final Object? item in decoded) {
           if (item is! Map) continue;
@@ -382,16 +428,40 @@ class DownloadService extends ChangeNotifier {
           );
           if (task != null) _tasks.add(task);
         }
+        for (final DownloadTask task in _tasks) {
+          if (task.status == DownloadStatus.queued ||
+              task.status == DownloadStatus.downloading) {
+            interrupted.add(task);
+          }
+        }
         // Older builds saved a DASH manifest as if it were the episode. Those
         // entries are a few kilobytes and cannot play, so remove them entirely
         // instead of leaving a bogus second row for the same episode.
-        final bool removedLegacy = await removeLegacyManifestTasks(_tasks);
-        final bool interrupted = markInterruptedDownloads(_tasks);
-        if (removedLegacy || interrupted) await _persist();
+        changed = await removeLegacyManifestTasks(_tasks);
+        changed = markInterruptedDownloads(_tasks) || changed;
       }
       await _removeOrphanOutputs();
+      // A DASH download killed with the process has a folder full of segments.
+      // Put it back in the queue so the user does not come back to a dead row;
+      // `_downloadDash` skips every file that is already on disk.
+      bool resumed = false;
+      for (final DownloadTask task in interrupted) {
+        final String? path = task.filePath;
+        if (!task.isDashDownload || path == null || task.cancelRequested) {
+          continue;
+        }
+        if (!await File(path).exists()) continue;
+        task
+          ..status = DownloadStatus.queued
+          ..error = null
+          ..startedAt = null;
+        resumed = true;
+        changed = true;
+      }
+      if (changed) await _persist();
       notifyListeners();
       _syncBackground();
+      if (resumed) _schedule();
     } catch (_) {
       // No preferences plugin (tests) or a corrupt list: start empty.
     }
@@ -425,15 +495,17 @@ class DownloadService extends ChangeNotifier {
   /// Tells the Android host whether a foreground download service is needed.
   /// Only status changes call this, never the per-chunk progress path.
   void _syncBackground() {
-    final int active = _tasks
+    final List<DownloadTask> activeTasks = _tasks
         .where((DownloadTask task) =>
             task.status == DownloadStatus.downloading ||
             task.status == DownloadStatus.queued)
-        .length;
+        .toList(growable: false);
+    final int active = activeTasks.length;
     if (active <= 0 && !_backgroundHold) {
       _backgroundRetry?.cancel();
       _backgroundRetry = null;
       _backgroundAttempt++;
+      _resetBackgroundProgress();
       if (!_backgroundActive) return;
       _backgroundActive = false;
       _backgroundText = '';
@@ -444,12 +516,7 @@ class DownloadService extends ChangeNotifier {
     if (active <= 0) {
       text = 'Preparing downloads';
     } else if (active == 1) {
-      final DownloadTask task = _tasks.firstWhere(
-        (DownloadTask item) => item.status == DownloadStatus.downloading,
-        orElse: () => _tasks.firstWhere(
-          (DownloadTask item) => item.status == DownloadStatus.queued,
-        ),
-      );
+      final DownloadTask task = activeTasks.first;
       final String episode = task.episodeKey.trim();
       text = episode.isEmpty || episode == task.titleKey
           ? task.titleKey
@@ -457,22 +524,109 @@ class DownloadService extends ChangeNotifier {
     } else {
       text = 'Downloading $active episodes';
     }
-    if (_backgroundActive && text == _backgroundText) return;
+    if (_backgroundActive && text == _backgroundText) {
+      _notifyBackgroundProgress();
+      return;
+    }
     _backgroundActive = true;
     _backgroundText = text;
     final int attempt = ++_backgroundAttempt;
     unawaited(
       DownloadBackground.start(text).then((bool started) {
-        if (started || attempt != _backgroundAttempt || !_backgroundActive) {
+        if (attempt != _backgroundAttempt || !_backgroundActive) return;
+        if (!started) {
+          // Android refused the start because the app was already backgrounded.
+          // Retry shortly; promotion succeeds once the app is foreground again.
+          _backgroundActive = false;
+          _backgroundText = '';
+          _scheduleBackgroundRetry();
           return;
         }
-        // Android refused the start because the app was already backgrounded.
-        // Retry shortly; promotion succeeds once the app is foreground again.
-        _backgroundActive = false;
-        _backgroundText = '';
-        _scheduleBackgroundRetry();
+        // First progress frame: the sheet may have already resolved several
+        // segments before the service was promoted.
+        _notifyBackgroundProgress(force: true);
       }),
     );
+  }
+
+  /// Posts a determinate progress card with downloaded/total MB. Android
+  /// notifications are expensive to rebuild, so updates are throttled to one
+  /// per percent (or every few seconds when the size estimate is unknown).
+  void _notifyBackgroundProgress({bool force = false}) {
+    if (!_backgroundActive) return;
+    final List<DownloadTask> active = <DownloadTask>[
+      for (final DownloadTask task in _tasks)
+        if (task.status == DownloadStatus.downloading) task,
+    ];
+    if (active.isEmpty) return;
+    int downloaded = 0;
+    int total = 0;
+    bool hasTotal = true;
+    for (final DownloadTask task in active) {
+      // Direct files count bytes in receivedBytes; stream downloads mirror the
+      // real bytes into downloadedBytes (receivedBytes carries the same value).
+      downloaded +=
+          task.downloadedBytes > 0 ? task.downloadedBytes : task.receivedBytes;
+      final int? size = task.totalBytes;
+      if (size == null || size <= 0) {
+        hasTotal = false;
+      } else {
+        total += size;
+      }
+    }
+    final int? percent = hasTotal && total > 0
+        ? ((downloaded * 100) / total).round().clamp(0, 100)
+        : null;
+    final String detail = _backgroundProgressDetail(active, downloaded, total);
+    final DateTime now = DateTime.now();
+    final DateTime? last = _lastBackgroundTick;
+    if (!force && last != null) {
+      if (now.difference(last) < const Duration(milliseconds: 900)) return;
+    }
+    if (!force &&
+        percent == _lastBackgroundPercent &&
+        detail == _lastBackgroundDetail) {
+      return;
+    }
+    _lastBackgroundTick = now;
+    _lastBackgroundPercent = percent ?? -1;
+    _lastBackgroundDetail = detail;
+    unawaited(
+      DownloadBackground.update(text: detail, percent: percent),
+    );
+  }
+
+  String _backgroundProgressDetail(
+    List<DownloadTask> active,
+    int downloaded,
+    int total,
+  ) {
+    final String size = total > 0
+        ? '${DownloadTask.bytes(downloaded)} of ${DownloadTask.bytes(total)}'
+        : '${DownloadTask.bytes(downloaded)} downloaded';
+    final String remaining = total > downloaded
+        ? ' · ${DownloadTask.bytes(total - downloaded)} left'
+        : '';
+    if (active.length == 1) {
+      final DownloadTask task = active.single;
+      final String episode = task.episodeKey.trim();
+      final String name = episode.isEmpty || episode == task.titleKey
+          ? task.titleKey
+          : '${task.titleKey} · $episode';
+      final String left = task._timeLeftLabel;
+      return <String>[
+        name,
+        '$size$remaining',
+        if (left.isNotEmpty) left,
+      ].join(' · ');
+    }
+    return 'Downloading ${active.length} episodes · $size$remaining';
+  }
+
+  void _resetBackgroundProgress() {
+    _lastBackgroundTick = null;
+    _lastBackgroundPercent = -1;
+    _lastBackgroundDetail = '';
   }
 
   void _scheduleBackgroundRetry() {
@@ -515,6 +669,119 @@ class DownloadService extends ChangeNotifier {
       ..autoUncompress = false;
   }
 
+  /// Reads the real size of one download link without saving any media.
+  ///
+  /// Progressive files answer with `Content-Length` (HEAD, then a one-byte
+  /// range GET for CDNs that reject HEAD). HLS sums the chosen variant's
+  /// `EXTINF` duration and multiplies by its advertised average bitrate. DASH
+  /// reuses the segment planner, so the number matches the file that will
+  /// actually be written. `null` means the source did not expose a size; the
+  /// sheet then shows a dash instead of inventing one.
+  Future<int?> probeDownloadSize({
+    required String url,
+    required String provider,
+    Map<String, String> headers = const <String, String>{},
+    String? quality,
+    String? language,
+    bool isHls = false,
+    bool isDash = false,
+  }) async {
+    final DownloadTask probe = DownloadTask(
+      id: 'probe',
+      name: 'probe',
+      url: url,
+      provider: provider,
+      quality: quality,
+      headers: headers,
+      language: language,
+    );
+    final HttpClient client = _newClient();
+    try {
+      if (isDash) {
+        final ({String text, Uri url}) manifest = await _getDocument(
+          client,
+          Uri.parse(url),
+          probe,
+        );
+        final DashPlan plan = buildDashPlan(
+          manifestText: manifest.text,
+          manifestUrl: manifest.url,
+          quality: quality,
+          audio: language,
+        );
+        return plan.estimatedBytes > 0 ? plan.estimatedBytes : null;
+      }
+      if (isHls) {
+        final ({String url, String text, int? bandwidth}) resolved =
+            await _resolveMediaPlaylist(client, probe);
+        final _HlsPlaylist playlist =
+            _parseHlsMedia(resolved.text, Uri.parse(resolved.url));
+        final int? bandwidth = resolved.bandwidth;
+        if (bandwidth == null ||
+            bandwidth <= 0 ||
+            playlist.durationSeconds <= 0) {
+          return null;
+        }
+        return (bandwidth * playlist.durationSeconds / 8).round();
+      }
+      final int? size = await _probeProgressiveSize(client, probe);
+      return size;
+    } catch (_) {
+      return null;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  Future<int?> _probeProgressiveSize(
+    HttpClient client,
+    DownloadTask task,
+  ) async {
+    final Uri uri = Uri.parse(task.url);
+    try {
+      final HttpClientRequest request = await client.headUrl(uri);
+      _headers(task).forEach(request.headers.set);
+      final HttpClientResponse response = await request.close().timeout(
+            const Duration(seconds: 20),
+          );
+      final int status = response.statusCode;
+      final int length = response.contentLength;
+      await response.drain<void>();
+      if (status >= 200 && status < 300 && length > 0) return length;
+    } catch (_) {
+      // HEAD is often blocked; a range GET below gets the same answer.
+    }
+    try {
+      final HttpClientRequest request = await client.getUrl(uri);
+      _headers(task).forEach(request.headers.set);
+      request.headers.set(HttpHeaders.rangeHeader, 'bytes=0-0');
+      final HttpClientResponse response = await request.close().timeout(
+            const Duration(seconds: 20),
+          );
+      final int status = response.statusCode;
+      int? total;
+      final String? contentRange =
+          response.headers.value(HttpHeaders.contentRangeHeader);
+      if (contentRange != null) {
+        total = int.tryParse(
+          RegExp(r'/(\d+)\s*$').firstMatch(contentRange)?.group(1) ?? '',
+        );
+      }
+      if (status == HttpStatus.ok) {
+        // A server that ignores Range would stream the whole episode here.
+        // Take its Content-Length and drop the connection instead.
+        final int length = response.contentLength;
+        await response.listen(null).cancel();
+        return length > 0 ? length : total;
+      }
+      await response.drain<void>();
+      if (status == HttpStatus.partialContent) return total;
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Test seam: drops in-memory tasks and the loader guard so a widget test
   /// can seed SharedPreferences and pump the real screen.
   @visibleForTesting
@@ -528,6 +795,7 @@ class DownloadService extends ChangeNotifier {
     _backgroundAttempt++;
     _backgroundRetry?.cancel();
     _backgroundRetry = null;
+    _resetBackgroundProgress();
   }
 
   /// Deletes partial output that no saved task points at any more. Android can
@@ -541,7 +809,10 @@ class DownloadService extends ChangeNotifier {
       );
       final Set<String> keep = <String>{
         for (final DownloadTask task in _tasks)
-          if (task.status == DownloadStatus.completed &&
+          // Completed folders play offline; failed/queued folders are partial
+          // DASH downloads kept so Retry can resume them instead of starting
+          // the whole episode again.
+          if (task.status != DownloadStatus.cancelled &&
               task.isDashDownload &&
               task.filePath != null)
             File(task.filePath!).parent.path,
@@ -566,6 +837,8 @@ class DownloadService extends ChangeNotifier {
     String? posterUrl,
     String? episodePosterUrl,
     String? language,
+    List<PlaybackSubtitle> subtitles = const <PlaybackSubtitle>[],
+    int? episodeNumber,
   }) async {
     await load();
     final DownloadTask task = DownloadTask(
@@ -583,30 +856,140 @@ class DownloadService extends ChangeNotifier {
       posterUrl: posterUrl,
       episodePosterUrl: episodePosterUrl,
       language: language,
+      subtitles: subtitles,
+      episodeNumber: episodeNumber,
       createdAt: DateTime.now(),
     );
-    // One row per episode: a real completed file wins, and any older failed or
-    // in-flight attempt for the same title/episode is replaced. This is what
-    // stops the old 10 KB manifest entry sitting next to a fresh download.
+    // One row per episode: a real completed file wins, and any older failed
+    // attempt for the same title/episode is replaced. A failed DASH folder is
+    // reused instead, because its already-downloaded segments are exactly what
+    // makes Retry fast. A task that is already running is returned untouched:
+    // removing it would orphan its workers while a second copy of the episode
+    // races the same files.
     final List<DownloadTask> duplicates = _tasks
         .where((DownloadTask item) => item.downloadKey == task.downloadKey)
         .toList();
     DownloadTask? finished;
+    DownloadTask? resumable;
     for (final DownloadTask existing in duplicates) {
+      if (existing.status == DownloadStatus.downloading) return existing;
       if (existing.status == DownloadStatus.completed) {
         finished = existing;
         break;
       }
+      if (resumable == null &&
+          existing.isDashDownload &&
+          existing.filePath != null &&
+          existing.status != DownloadStatus.cancelled &&
+          (existing.quality ?? 'auto') == (task.quality ?? 'auto') &&
+          existing.language == task.language &&
+          existing.provider == task.provider) {
+        resumable = existing;
+      }
+    }
+    if (finished != null) {
+      for (final DownloadTask existing in duplicates) {
+        if (!identical(existing, finished)) await remove(existing);
+      }
+      if (task.subtitles.isNotEmpty) {
+        finished
+          ..subtitles = task.subtitles
+          ..episodeNumber = task.episodeNumber ?? finished.episodeNumber;
+        await _persist();
+        unawaited(_cacheDownloadSubtitles(finished));
+      }
+      return finished;
+    }
+    if (resumable != null) {
+      for (final DownloadTask existing in duplicates) {
+        if (!identical(existing, resumable)) await remove(existing);
+      }
+      resumable
+        ..name = task.name
+        ..url = task.url
+        ..provider = task.provider
+        ..quality = task.quality
+        ..headers = task.headers
+        ..isHls = task.isHls
+        ..isDash = task.isDash
+        ..contentType = task.contentType
+        ..titleName =
+            task.titleName.trim().isEmpty ? resumable.titleName : task.titleName
+        ..episodeLabel = task.episodeLabel.trim().isEmpty
+            ? resumable.episodeLabel
+            : task.episodeLabel
+        ..posterUrl = task.posterUrl ?? resumable.posterUrl
+        ..episodePosterUrl = task.episodePosterUrl ?? resumable.episodePosterUrl
+        ..language = task.language ?? resumable.language
+        ..subtitles =
+            task.subtitles.isNotEmpty ? task.subtitles : resumable.subtitles
+        ..episodeNumber = task.episodeNumber ?? resumable.episodeNumber
+        ..status = DownloadStatus.queued
+        ..cancelRequested = false
+        ..error = null
+        ..startedAt = null;
+      await _persist();
+      notifyListeners();
+      _schedule();
+      return resumable;
     }
     for (final DownloadTask existing in duplicates) {
-      if (!identical(existing, finished)) await remove(existing);
+      await remove(existing);
     }
-    if (finished != null) return finished;
     _tasks.insert(0, task);
     await _persist();
+    unawaited(_cacheDownloadSubtitles(task));
     notifyListeners();
     _schedule();
     return task;
+  }
+
+  /// Copies the provider captions into the same store the player reads, using
+  /// the title/episode content key. Offline playback then lists them without a
+  /// network call, even after the provider's signed subtitle URLs expire.
+  Future<void> _cacheDownloadSubtitles(DownloadTask task) async {
+    if (task.subtitles.isEmpty) return;
+    final String title = task.titleName.trim();
+    if (title.isEmpty) return;
+    await cacheProviderSubtitles(
+      subtitles: task.subtitles,
+      contentKey: subtitleContentKey(title, task.episodeNumber),
+      headers: task.headers,
+    );
+  }
+
+  /// Restarts a failed/cancelled task. DASH keeps its folder and skips the
+  /// segments that are already on disk.
+  Future<void> retry(DownloadTask task) async {
+    if (task.status == DownloadStatus.completed ||
+        task.status == DownloadStatus.queued ||
+        task.status == DownloadStatus.downloading) {
+      return;
+    }
+    task
+      ..status = DownloadStatus.queued
+      ..cancelRequested = false
+      ..error = null
+      ..startedAt = null;
+    if (task.isDashDownload && task.filePath != null) {
+      if (await File(task.filePath!).exists()) {
+        task.receivedBytes = task.downloadedBytes;
+      } else {
+        task
+          ..isDashDownload = false
+          ..filePath = null
+          ..downloadedBytes = 0
+          ..receivedBytes = 0;
+      }
+    } else {
+      task
+        ..downloadedBytes = 0
+        ..receivedBytes = 0;
+    }
+    notifyListeners();
+    await _persist();
+    unawaited(_cacheDownloadSubtitles(task));
+    _schedule();
   }
 
   void cancel(DownloadTask task) {
@@ -690,54 +1073,116 @@ class DownloadService extends ChangeNotifier {
       if (!task.cancelRequested) {
         task.status = DownloadStatus.failed;
         task.error = _message(error);
+        // HLS/direct output is a single .part file with no resumable segment
+        // map; delete it so Retry starts clean instead of leaking storage.
+        if (!task.isDash && task.filePath != null) {
+          try {
+            final File partial = File('${task.filePath}.part');
+            if (await partial.exists()) await partial.delete();
+          } catch (_) {
+            // The next launch's orphan sweep retries this.
+          }
+          task
+            ..downloadedBytes = 0
+            ..receivedBytes = 0;
+        }
       }
     }
     notifyListeners();
+    _notifyBackgroundProgress(force: true);
     await _persist();
     _syncBackground();
   }
 
   Future<void> _downloadFile(DownloadTask task, File target) async {
-    final HttpClient client = _newClient();
     final File partial = File('${target.path}.part');
-    try {
-      final HttpClientRequest request =
-          await client.getUrl(Uri.parse(task.url));
-      _headers(task).forEach(request.headers.set);
-      final HttpClientResponse response = await request.close();
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw HttpException('HTTP ${response.statusCode}');
-      }
-      task.totalBytes =
-          response.contentLength > 0 ? response.contentLength : null;
-      final IOSink sink = partial.openWrite();
-      int lastNotified = 0;
+    Object? lastError;
+    const int maxAttempts = 4;
+    for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+      if (task.cancelRequested) break;
+      final HttpClient client = _newClient();
+      IOSink? sink;
       try {
+        int offset = 0;
+        try {
+          if (await partial.exists()) offset = await partial.length();
+        } catch (_) {
+          // A locked .part file restarts from zero.
+        }
+        final HttpClientRequest request =
+            await client.getUrl(Uri.parse(task.url));
+        _headers(task).forEach(request.headers.set);
+        if (offset > 0) {
+          request.headers.set(HttpHeaders.rangeHeader, 'bytes=$offset-');
+        }
+        final HttpClientResponse response =
+            await request.close().timeout(const Duration(seconds: 30));
+        final int status = response.statusCode;
+        if (status == HttpStatus.requestedRangeNotSatisfiable) {
+          await response.drain<void>();
+          if (await partial.exists()) await partial.delete();
+          continue;
+        }
+        if (status < 200 || status >= 300) {
+          await response.drain<void>();
+          throw HttpException('HTTP $status');
+        }
+        final bool append = offset > 0 && status == HttpStatus.partialContent;
+        if (!append) offset = 0;
+        task.totalBytes =
+            response.contentLength > 0 ? response.contentLength + offset : null;
+        task.receivedBytes = offset;
+        task.downloadedBytes = offset;
+        sink = partial.openWrite(
+          mode: append ? FileMode.append : FileMode.write,
+        );
+        int lastNotified = offset;
         await for (final List<int> chunk in response) {
           if (task.cancelRequested) break;
           sink.add(chunk);
           task.receivedBytes += chunk.length;
+          task.downloadedBytes = task.receivedBytes;
           // One rebuild per half-megabyte keeps the UI smooth without
           // interrupting the socket read loop for every network packet.
           if (task.receivedBytes - lastNotified >= 512 * 1024) {
             lastNotified = task.receivedBytes;
             notifyListeners();
+            _notifyBackgroundProgress();
           }
         }
-      } finally {
         await sink.flush();
         await sink.close();
-      }
-      notifyListeners();
-      if (task.cancelRequested) {
-        if (await partial.exists()) await partial.delete();
+        sink = null;
+        notifyListeners();
+        if (task.cancelRequested) {
+          if (await partial.exists()) await partial.delete();
+          return;
+        }
+        if (await target.exists()) await target.delete();
+        await partial.rename(target.path);
         return;
+      } catch (error) {
+        lastError = error;
+        if (sink != null) {
+          try {
+            await sink.close();
+          } catch (_) {
+            // The response is already broken; the partial stays for resume.
+          }
+          sink = null;
+        }
+        if (attempt < maxAttempts) {
+          await Future<void>.delayed(Duration(seconds: attempt));
+        }
+      } finally {
+        client.close(force: true);
       }
-      if (await target.exists()) await target.delete();
-      await partial.rename(target.path);
-    } finally {
-      client.close(force: true);
     }
+    if (task.cancelRequested) {
+      if (await partial.exists()) await partial.delete();
+      return;
+    }
+    throw lastError ?? const HttpException('Could not download the file.');
   }
 
   /// Downloads one DASH episode as a folder: a rewritten manifest plus the
@@ -754,97 +1199,227 @@ class DownloadService extends ChangeNotifier {
     final Directory folder = Directory(
       '${dir.path}${Platform.pathSeparator}$safe-$suffix',
     );
-    if (await folder.exists()) await folder.delete(recursive: true);
+    // A retry/reconnect reuses the folder; a fresh task starts clean.
+    final bool resuming = task.isDashDownload && await folder.exists();
+    if (!resuming && await folder.exists()) {
+      await folder.delete(recursive: true);
+    }
     await folder.create(recursive: true);
-    final HttpClient client = _newClient();
-    try {
-      final ({String text, Uri url}) manifest = await _getDocument(
-        client,
-        Uri.parse(task.url),
-        task,
-      );
-      final DashPlan plan = buildDashPlan(
-        manifestText: manifest.text,
-        manifestUrl: manifest.url,
-        quality: task.quality,
-        audio: task.language,
-      );
-      final File target = File(
-        '${folder.path}${Platform.pathSeparator}manifest.mpd',
-      );
-      await target.writeAsString(plan.manifest, flush: true);
-      task.filePath = target.path;
-      task.isDashDownload = true;
-      task.totalBytes = plan.resources.length;
-      task.receivedBytes = 0;
-      // Create every output folder up front so concurrent workers never race
-      // each other while writing the first file of a track.
-      final Set<String> parents = <String>{
-        for (final DashResource resource in plan.resources)
-          File(
-            '${folder.path}${Platform.pathSeparator}'
-            '${resource.relativePath.replaceAll('/', Platform.pathSeparator)}',
-          ).parent.path,
-      };
-      for (final String parent in parents) {
-        await Directory(parent).create(recursive: true);
+    final File target = File(
+      '${folder.path}${Platform.pathSeparator}manifest.mpd',
+    );
+
+    const int maxAttempts = 4;
+    Object? lastError;
+    int lastDone = 0;
+    int lastTotal = 0;
+
+    for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+      if (task.cancelRequested) {
+        try {
+          if (await folder.exists()) await folder.delete(recursive: true);
+        } catch (_) {
+          // Cancellation still wins even if the folder is in use.
+        }
+        throw const _DownloadCancelled();
       }
-      // A long episode is hundreds of small segment requests. A solo download
-      // uses up to sixteen in parallel; batch downloads divide that budget.
-      int nextIndex = 0;
-      Object? failure;
-      Future<void> worker() async {
-        while (!task.cancelRequested && failure == null) {
-          final int index = nextIndex++;
-          if (index >= plan.resources.length) return;
-          final DashResource resource = plan.resources[index];
-          final Uint8List? bytes = await _fetchBytes(
-            client,
-            resource.url.toString(),
-            task,
-          );
-          if (bytes == null) {
-            if (task.cancelRequested) return;
-            failure = HttpException(
-              'Could not download ${resource.relativePath} '
-              '(${task.receivedBytes} of ${plan.resources.length} finished).',
-            );
-            return;
-          }
+      final HttpClient client = _newClient();
+      try {
+        final ({String text, Uri url}) manifest = await _getDocument(
+          client,
+          Uri.parse(task.url),
+          task,
+        );
+        final DashPlan plan = buildDashPlan(
+          manifestText: manifest.text,
+          manifestUrl: manifest.url,
+          quality: task.quality,
+          audio: task.language,
+        );
+        await target.writeAsString(plan.manifest, flush: true);
+        task.filePath = target.path;
+        task.isDashDownload = true;
+        // Persist the partial folder before the first segment so a process
+        // death leaves enough information for the startup resume path.
+        await _persist();
+        // No bitrate means no honest total; the UI then shows the downloaded
+        // MB without a fake percentage.
+        task.totalBytes = plan.estimatedBytes > 0 ? plan.estimatedBytes : null;
+
+        // Create every output folder up front so concurrent workers never race
+        // each other while writing the first file of a track.
+        final Set<String> parents = <String>{
+          for (final DashResource resource in plan.resources)
+            File(
+              '${folder.path}${Platform.pathSeparator}'
+              '${resource.relativePath.replaceAll('/', Platform.pathSeparator)}',
+            ).parent.path,
+        };
+        for (final String parent in parents) {
+          await Directory(parent).create(recursive: true);
+        }
+
+        // Segments saved by an earlier attempt are skipped, so a reconnect
+        // resumes at the first missing file instead of restarting the episode.
+        final Map<String, File> files = <String, File>{};
+        int existingBytes = 0;
+        int done = 0;
+        for (final DashResource resource in plan.resources) {
           final File file = File(
             '${folder.path}${Platform.pathSeparator}'
             '${resource.relativePath.replaceAll('/', Platform.pathSeparator)}',
           );
-          await file.writeAsBytes(bytes, flush: false);
-          task.downloadedBytes += bytes.length;
-          task.receivedBytes++;
-          if (task.receivedBytes % 4 == 0) notifyListeners();
+          files[resource.relativePath] = file;
+          if (!await file.exists()) continue;
+          final int length = await file.length();
+          if (length <= 0) continue;
+          existingBytes += length;
+          done++;
         }
-      }
+        task.downloadedBytes = existingBytes;
+        task.receivedBytes = existingBytes;
+        lastDone = done;
+        lastTotal = plan.resources.length;
+        notifyListeners();
+        _notifyBackgroundProgress(force: true);
 
-      final int workers = _workerCount(plan.resources.length, _maxDashWorkers);
-      await Future.wait(<Future<void>>[
-        for (int index = 0; index < workers; index++) worker(),
-      ]);
-      if (failure != null) throw failure!;
-      notifyListeners();
-      if (task.cancelRequested) {
-        await folder.delete(recursive: true);
+        // A long episode is hundreds of small segment requests. A solo download
+        // uses up to sixteen in parallel; batch downloads divide that budget.
+        int nextIndex = 0;
+        Object? failure;
+        Future<void> worker() async {
+          while (!task.cancelRequested && failure == null) {
+            final int index = nextIndex++;
+            if (index >= plan.resources.length) return;
+            final DashResource resource = plan.resources[index];
+            final File file = files[resource.relativePath]!;
+            if (await file.exists() && await file.length() > 0) continue;
+            final Uint8List? bytes = await _fetchBytes(
+              client,
+              resource.url.toString(),
+              task,
+            );
+            if (bytes == null) {
+              if (task.cancelRequested) return;
+              failure = HttpException(
+                'Could not download ${resource.relativePath} '
+                '($done of ${plan.resources.length} segments, '
+                '${DownloadTask.bytes(task.downloadedBytes)} saved).',
+              );
+              return;
+            }
+            // Write beside the target and rename, so a process kill can never
+            // leave a truncated segment that the resume scan mistakes for a
+            // finished one.
+            final File temp = File('${file.path}.part');
+            await temp.writeAsBytes(bytes, flush: false);
+            try {
+              if (await file.exists()) await file.delete();
+              await temp.rename(file.path);
+            } catch (_) {
+              // Storage that rejects atomic replace still gets the bytes.
+              await file.writeAsBytes(bytes, flush: true);
+              try {
+                if (await temp.exists()) await temp.delete();
+              } catch (_) {
+                // A leftover .part file is ignored by playback and overwritten
+                // by the next segment retry.
+              }
+            }
+            task.downloadedBytes += bytes.length;
+            task.receivedBytes = task.downloadedBytes;
+            // The bitrate estimate can be a little low; keep the bar from
+            // sitting at a misleading 100% while more segments are arriving.
+            final int? total = task.totalBytes;
+            if (total != null && task.downloadedBytes > total) {
+              task.totalBytes = task.downloadedBytes;
+            }
+            done++;
+            lastDone = done;
+            if (done % 4 == 0) {
+              notifyListeners();
+              _notifyBackgroundProgress();
+            }
+          }
+        }
+
+        final int workers =
+            _workerCount(plan.resources.length, _maxDashWorkers);
+        await Future.wait(<Future<void>>[
+          for (int index = 0; index < workers; index++) worker(),
+        ]);
+        if (task.cancelRequested) {
+          try {
+            if (await folder.exists()) await folder.delete(recursive: true);
+          } catch (_) {
+            // Cancellation still wins if the folder is held by the player.
+          }
+          throw const _DownloadCancelled();
+        }
+        if (failure != null) throw failure!;
+        notifyListeners();
+        _notifyBackgroundProgress(force: true);
         return target;
+      } catch (error) {
+        if (task.cancelRequested) {
+          try {
+            if (await folder.exists()) await folder.delete(recursive: true);
+          } catch (_) {
+            // Nothing else to clean up.
+          }
+          throw const _DownloadCancelled();
+        }
+        lastError = error;
+        if (attempt < maxAttempts) {
+          // The signed segment URLs may have expired. Sleeping briefly also
+          // lets a flaky connection recover before the manifest is fetched
+          // again and the remaining files are retried.
+          await Future<void>.delayed(
+            Duration(seconds: attempt == 1 ? 1 : attempt * 2),
+          );
+        }
+      } finally {
+        client.close(force: true);
       }
-      return target;
+    }
+
+    int keptBytes = 0;
+    try {
+      if (await folder.exists()) keptBytes = await _directorySize(folder);
     } catch (_) {
-      task.isDashDownload = false;
-      task.filePath = null;
+      // The error below is more useful than a failed size probe.
+    }
+    // A folder that already held segments from an earlier run must survive a
+    // failed reconnect; deleting it would throw away the resumable progress
+    // that Retry exists to use.
+    final bool keepFolder = lastDone > 0 || (resuming && keptBytes > 0);
+    if (!keepFolder) {
       try {
         if (await folder.exists()) await folder.delete(recursive: true);
       } catch (_) {
-        // Cleanup is best-effort; the original error is more useful.
+        // Best-effort cleanup; the original error is still reported.
       }
-      rethrow;
-    } finally {
-      client.close(force: true);
+      task
+        ..isDashDownload = false
+        ..filePath = null
+        ..downloadedBytes = 0
+        ..receivedBytes = 0;
+      throw lastError ??
+          const HttpException('Could not download the DASH manifest.');
     }
+    task
+      ..downloadedBytes = keptBytes
+      ..receivedBytes = keptBytes;
+    final String detail =
+        lastError is HttpException ? lastError.message : '$lastError';
+    final String saved = lastTotal > 0
+        ? '$lastDone of $lastTotal segments '
+            '(${DownloadTask.bytes(keptBytes)}) were saved'
+        : '${DownloadTask.bytes(keptBytes)} was already saved';
+    throw HttpException(
+      'Could not finish ${task.episodeKey}. $saved. '
+      'Tap Retry to resume. $detail',
+    );
   }
 
   Future<({String text, Uri url})> _getDocument(
@@ -884,7 +1459,7 @@ class DownloadService extends ChangeNotifier {
   ) async {
     final HttpClient client = _newClient();
     try {
-      final ({String url, String text}) resolved =
+      final ({String url, String text, int? bandwidth}) resolved =
           await _resolveMediaPlaylist(client, task);
       final _HlsPlaylist playlist =
           _parseHlsMedia(resolved.text, Uri.parse(resolved.url));
@@ -898,7 +1473,13 @@ class DownloadService extends ChangeNotifier {
       );
       task.filePath = target.path;
       final File partial = File('${target.path}.part');
-      task.totalBytes = playlist.segments.length;
+      // BANDWIDTH is bits per second; EXTINF sums to the playlist duration in
+      // seconds. The result is a close estimate of the finished file size.
+      final int sized =
+          resolved.bandwidth != null && playlist.durationSeconds > 0
+              ? (resolved.bandwidth! * playlist.durationSeconds / 8).round()
+              : 0;
+      task.totalBytes = sized > 0 ? sized : null;
       task.receivedBytes = 0;
       task.downloadedBytes = 0;
 
@@ -992,9 +1573,14 @@ class DownloadService extends ChangeNotifier {
             if (!fmp4) data = hlsStripToTsSync(data);
             sink.add(data);
             task.downloadedBytes += data.length;
-            task.receivedBytes = index + 1;
-            if (task.receivedBytes % 4 == 0 || index == end - 1) {
+            task.receivedBytes = task.downloadedBytes;
+            final int? total = task.totalBytes;
+            if (total != null && task.downloadedBytes > total) {
+              task.totalBytes = task.downloadedBytes;
+            }
+            if (index % 4 == 0 || index == end - 1) {
               notifyListeners();
+              _notifyBackgroundProgress();
             }
           }
         }
@@ -1016,16 +1602,21 @@ class DownloadService extends ChangeNotifier {
 
   /// Follows master playlists down to a media playlist, choosing the variant
   /// closest to the requested quality (highest bandwidth when unknown).
-  Future<({String url, String text})> _resolveMediaPlaylist(
+  Future<({String url, String text, int? bandwidth})> _resolveMediaPlaylist(
     HttpClient client,
     DownloadTask task,
   ) async {
     Uri current = Uri.parse(task.url);
+    int? bandwidth;
     for (int depth = 0; depth < 3; depth++) {
       final String text = await _get(client, current, task);
       final List<_HlsVariant> variants = _parseHlsVariants(text, current);
-      if (variants.isEmpty) return (url: current.toString(), text: text);
-      current = Uri.parse(_pickVariant(variants, task.quality).url);
+      if (variants.isEmpty) {
+        return (url: current.toString(), text: text, bandwidth: bandwidth);
+      }
+      final _HlsVariant picked = _pickVariant(variants, task.quality);
+      bandwidth = picked.bandwidth;
+      current = Uri.parse(picked.url);
     }
     throw const HttpException('The HLS master playlist nests too deeply.');
   }
@@ -1067,22 +1658,24 @@ class DownloadService extends ChangeNotifier {
     return response.transform(utf8.decoder).join();
   }
 
-  /// Fetches a segment (or key) with a few retries. 4xx answers are not
-  /// retried: the resource is gone or forbidden and retrying only delays the
-  /// failure.
+  /// Fetches a segment (or key) with a few retries. Signed URLs that return
+  /// 401/403/404/410 are reported immediately so the caller can refresh the
+  /// manifest and get a fresh address instead of hammering a dead link.
   Future<Uint8List?> _fetchBytes(
     HttpClient client,
     String url,
-    DownloadTask task,
-  ) async {
-    for (int attempt = 1; attempt <= 3; attempt++) {
+    DownloadTask task, {
+    int attempts = 5,
+  }) async {
+    for (int attempt = 1; attempt <= attempts; attempt++) {
       if (task.cancelRequested) return null;
       try {
         final HttpClientRequest request = await client.getUrl(Uri.parse(url));
         _headers(task).forEach(request.headers.set);
         final HttpClientResponse response =
             await request.close().timeout(const Duration(seconds: 30));
-        if (response.statusCode >= 200 && response.statusCode < 300) {
+        final int status = response.statusCode;
+        if (status >= 200 && status < 300) {
           final BytesBuilder builder = BytesBuilder(copy: false);
           await response
               .forEach(builder.add)
@@ -1090,14 +1683,19 @@ class DownloadService extends ChangeNotifier {
           return builder.takeBytes();
         }
         await response.drain<void>();
-        if (response.statusCode >= 400 && response.statusCode < 500) {
+        if (status == 401 || status == 403 || status == 404 || status == 410) {
+          return null;
+        }
+        if (status < 500 && status != 408 && status != 425 && status != 429) {
           return null;
         }
       } catch (_) {
         // Timeout, reset, DNS: exactly what a retry is for.
       }
-      if (attempt < 3) {
-        await Future<void>.delayed(Duration(milliseconds: 400 * attempt));
+      if (attempt < attempts) {
+        await Future<void>.delayed(
+          Duration(milliseconds: math.min(1200 * attempt, 5000)),
+        );
       }
     }
     return null;
@@ -1184,6 +1782,7 @@ class _HlsSegment {
 
 class _HlsPlaylist {
   int mediaSequence = 0;
+  double durationSeconds = 0;
   final List<_HlsSegment> segments = <_HlsSegment>[];
 }
 
@@ -1202,8 +1801,12 @@ List<_HlsVariant> _parseHlsVariants(String text, Uri base) {
     if (line.isEmpty) continue;
     if (line.startsWith('#EXT-X-STREAM-INF:')) {
       final String attrs = line.substring('#EXT-X-STREAM-INF:'.length);
+      // Average bitrate matches the finished file better than peak bandwidth
+      // when the master advertises it; fall back to BANDWIDTH otherwise.
       bandwidth = int.tryParse(
-        RegExp(r'BANDWIDTH=(\d+)').firstMatch(attrs)?.group(1) ?? '',
+        RegExp(r'AVERAGE-BANDWIDTH=(\d+)').firstMatch(attrs)?.group(1) ??
+            RegExp(r'(?:^|,)\s*BANDWIDTH=(\d+)').firstMatch(attrs)?.group(1) ??
+            '',
       );
       height = int.tryParse(
         RegExp(r'RESOLUTION=\d+x(\d+)').firstMatch(attrs)?.group(1) ?? '',
@@ -1247,6 +1850,15 @@ _HlsPlaylist _parseHlsMedia(String text, Uri base) {
             line.substring('#EXT-X-MEDIA-SEQUENCE:'.length).trim(),
           ) ??
           0;
+    } else if (line.startsWith('#EXTINF:')) {
+      final String raw = line.substring('#EXTINF:'.length);
+      final int comma = raw.indexOf(',');
+      final double? seconds = double.tryParse(
+        (comma < 0 ? raw : raw.substring(0, comma)).trim(),
+      );
+      if (seconds != null && seconds > 0) {
+        playlist.durationSeconds += seconds;
+      }
     } else if (line.startsWith('#EXT-X-KEY:')) {
       final String attrs = line.substring('#EXT-X-KEY:'.length);
       final String method =

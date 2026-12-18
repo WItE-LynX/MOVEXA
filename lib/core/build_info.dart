@@ -7,5 +7,5 @@ class BuildInfo {
 
   static const String phase = 'Phase 4.1';
   static const String version = '0.1.0 (1)';
-  static const String stamp = '2026-11-29 13:24 | ef32c3e';
+  static const String stamp = '2026-12-18 | public-release';
 }

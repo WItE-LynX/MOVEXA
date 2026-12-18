@@ -165,29 +165,37 @@ class SourceHealthStatus {
 }
 
 // ---------------------------------------------------------------------------
-// MOVEXA provider ecosystem (intentionally empty)
+// MOVEXA provider ecosystem
 // ---------------------------------------------------------------------------
 
-// Metadata providers (TMDB/AniList) are not source repositories. They live in
-// Settings > Metadata. The MOVEXA row stays here so the owner can add a MOVEXA
-// repository later, but it ships with no built-in sources.
+/// Official MOVEXA JavaScript provider repository manifest.
+///
+/// The repository ships no built-in provider files of its own; the manifest is
+/// added once on first run and providers are downloaded from it when the user
+/// installs one. Metadata providers (TMDB/AniList) are not source repositories
+/// and live in Settings > Metadata.
+const String kMovexaOfficialRepoUrl =
+    'https://raw.githubusercontent.com/WItE-LynX/movexa-providers/main/'
+    'index.json';
+
 const SourceEcosystem _movexa = SourceEcosystem(
   id: 'movexa',
   name: 'MOVEXA',
-  description: 'Add a MOVEXA provider repository',
+  description: 'JavaScript providers for MOVEXA',
   icon: Icons.hub_rounded,
   group: EcosystemGroup.streaming,
   repos: <SourceRepo>[],
-  active: false,
-  showOpen: false,
-  canUninstall: false,
+  showOpen: true,
   addRepoLabel: 'Add MOVEXA repo',
   repoDialogTitle: 'Add MOVEXA repo',
   repoDialogMessage:
-      'Paste a repository URL. Its source list is fetched for this device; '
-      'extension files are not downloaded or executed.',
+      'Paste a MOVEXA providers index.json URL. Its provider list is fetched '
+      'from the repository; .js providers are downloaded and run locally in a '
+      'sandboxed runtime when you install a source.',
+  repoHint: 'index.json URL',
   searchHint: 'Search providers',
   sourceNoun: 'provider',
+  officialRepoUrl: kMovexaOfficialRepoUrl,
 );
 
 const SourceEcosystem _mangayomi = SourceEcosystem(
@@ -254,6 +262,9 @@ const SourceEcosystem _aniyomi = SourceEcosystem(
       'source list is fetched; extension files are not executed.',
   repoHint: 'Repo base URL',
   searchHint: 'Search extensions',
+  officialRepoUrl:
+      'https://raw.githubusercontent.com/aniyomiorg/aniyomi-extensions/repo/'
+      'index.min.json',
 );
 
 const SourceEcosystem _mihon = SourceEcosystem(

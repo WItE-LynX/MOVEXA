@@ -470,6 +470,24 @@ class ExtensionLink {
   final String? drmKey;
   final Map<String, String> headers;
 
+  /// Copy with a corrected quality label. Used after a manifest probe proves
+  /// that the extension's shared label does not match the stream it points at.
+  ExtensionLink copyWith({String? quality}) {
+    return ExtensionLink(
+      url: url,
+      name: name,
+      isM3u8: isM3u8,
+      source: source,
+      referer: referer,
+      quality: quality ?? this.quality,
+      type: type,
+      isDash: isDash,
+      drmKid: drmKid,
+      drmKey: drmKey,
+      headers: headers,
+    );
+  }
+
   /// True for addresses the built-in player can open. Extensions sometimes
   /// answer with a junk body ("Ok") or a torrent/magnet link; those must not
   /// reach the player.

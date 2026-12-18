@@ -74,8 +74,7 @@ void main() {
     });
 
     test('migrates the Phase 4.1 boolean', () async {
-      final AppSettingsController off =
-          await testSettings(<String, Object>{
+      final AppSettingsController off = await testSettings(<String, Object>{
         'startup_prefs.launchAnimation': false,
       });
       expect(off.launchAnimationMode, LaunchAnimationMode.off);
@@ -168,8 +167,7 @@ void main() {
 
   group('CR-26 bundled backgrounds', () {
     test('the generated list matches the manifest and every WebP exists', () {
-      final File manifestFile =
-          File('docs/PROFILE_BACKGROUND_MANIFEST.json');
+      final File manifestFile = File('docs/PROFILE_BACKGROUND_MANIFEST.json');
       expect(manifestFile.existsSync(), isTrue);
       final Map<String, Object?> manifest =
           jsonDecode(manifestFile.readAsStringSync()) as Map<String, Object?>;

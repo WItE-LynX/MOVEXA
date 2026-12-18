@@ -82,6 +82,7 @@ class CompanionLibrary {
   static const String idleKey = 'companion.idle';
   static const String fpsKey = 'companion.fps';
   static const String effectsKey = 'companion.effects';
+  static const String watchKey = 'companion.watchTogether';
 
   final AppSettingsController settings;
 
@@ -181,6 +182,13 @@ class CompanionLibrary {
   void setIdleBehaviour(CompanionIdleBehaviour value) =>
       settings.setPrefString(idleKey, value.name);
 
+  /// Player-only "sit & watch together" mode. It never changes the normal
+  /// scope rules outside playback; the visibility policy special-cases the
+  /// player route when this is on.
+  bool get watchTogether => settings.getPref<bool>(watchKey, false);
+
+  void setWatchTogether(bool value) => settings.setPrefBool(watchKey, value);
+
   /// The verified target is 30 fps. Performance mode lowers the overlay to
   /// 12 fps; the user-facing switch keeps 30 fps or 12 fps.
   int get frameRateCap {
@@ -203,6 +211,7 @@ class CompanionLibrary {
       idleKey,
       fpsKey,
       effectsKey,
+      watchKey,
     ]);
     settings.setCompanionEnabled(true);
   }
@@ -259,6 +268,20 @@ class CompanionVisibilityPolicy {
         name.endsWith('TrailerScreen');
   }
 
+  /// Route names that represent a video player. The watch-together toggle is
+  /// the only thing allowed to show the companion on these routes.
+  static bool isPlayerRoute(String? name) {
+    if (name == null) return false;
+    if (name == 's31Player' ||
+        name == 's32DrmPlayer' ||
+        name == 's33TvPlayer' ||
+        name == 's62PhonePlayer' ||
+        name == 's63TvPlayerNative') {
+      return true;
+    }
+    return name.endsWith('PlayerScreen');
+  }
+
   static bool shouldShow({
     required String? routeName,
     required bool popupOpen,
@@ -266,9 +289,12 @@ class CompanionVisibilityPolicy {
     required bool enabled,
     required bool unlocked,
     required bool appResumed,
+    bool watchTogether = false,
   }) {
     if (!enabled || !unlocked || !appResumed || popupOpen) return false;
-    if (hiddenForRoute(routeName)) return false;
+    if (hiddenForRoute(routeName)) {
+      return watchTogether && isPlayerRoute(routeName);
+    }
     switch (scope) {
       case CompanionShowScope.home:
         return routeName == null;

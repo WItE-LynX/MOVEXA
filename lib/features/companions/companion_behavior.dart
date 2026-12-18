@@ -149,6 +149,13 @@ class CompanionBehavior {
     _lookFlipped = false;
   }
 
+  /// A held pose for the player-only "sit & watch" mode. Zero duration means
+  /// [update] returns before the pose can expire; the companion only moves when
+  /// the viewer drags it.
+  void watchPose(String key) {
+    _setPose(key == 'sleep' ? 'sleep' : 'sit', manual: true);
+  }
+
   /// True once after [update] asked the overlay for a new roam target.
   bool consumeWalkRequest() {
     if (!_walkRequested) return false;

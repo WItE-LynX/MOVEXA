@@ -644,6 +644,34 @@ void main() {
     );
   });
 
+  test('Aniyomi index lists bare APK names under the apk directory', () {
+    final Uri uri = Uri.parse(
+      'https://raw.githubusercontent.com/aniyomiorg/aniyomi-extensions/repo/'
+      'index.min.json',
+    );
+    final RemoteRepoDraft draft = buildRemoteRepoFromPlugins(
+      uri,
+      <Object?>[
+        <String, Object?>{
+          'name': 'Aniyomi: Google Drive',
+          'pkg': 'eu.kanade.tachiyomi.animeextension.all.googledrive',
+          'apk': 'aniyomi-all.googledrive-v14.15.apk',
+          'lang': 'all',
+          'version': '14.15',
+          'nsfw': 0,
+        },
+      ],
+    );
+
+    final RemoteSourceDraft source = draft.sources.single;
+    expect(
+      source.pluginUrl,
+      'https://raw.githubusercontent.com/aniyomiorg/aniyomi-extensions/repo/'
+      'apk/aniyomi-all.googledrive-v14.15.apk',
+    );
+    expect(source.internalName, contains('animeextension'));
+  });
+
   test('LNReader plugins array maps site, language and JS plugin URL', () {
     final Uri uri = Uri.parse(
       'https://raw.githubusercontent.com/lnreader/lnreader-plugins/plugins/'

@@ -1,5 +1,7 @@
+import 'dart:collection';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
 import 'package:flutter/material.dart';
 
 /// Kinds drawn by the companion effect layer. All shapes are original vectors;
@@ -69,17 +71,35 @@ class CompanionEffectSystem {
   final math.Random _random;
   final int maxParticles;
   final List<CompanionEffectParticle> _particles = <CompanionEffectParticle>[];
+  late final List<CompanionEffectParticle> _particlesView =
+      UnmodifiableListView<CompanionEffectParticle>(_particles);
+  final ValueNotifier<int> _revision = ValueNotifier<int>(0);
   int _version = 0;
   int _spawned = 0;
 
-  List<CompanionEffectParticle> get particles =>
-      List<CompanionEffectParticle>.unmodifiable(_particles);
+  /// Read-only view over the pool; the overlay painter reads this only when
+  /// [revision] fires instead of copying the list on every sprite tick.
+  List<CompanionEffectParticle> get particles => _particlesView;
+
+  /// Fires when the particle pool changes (spawn, advance, clear). The
+  /// effects layer listens to this independently of the sprite ticker.
+  ValueListenable<int> get revision => _revision;
 
   int get version => _version;
 
   int get spawned => _spawned;
 
   bool get isEmpty => _particles.isEmpty;
+
+  void _bump() {
+    _version++;
+    _revision.value = _version;
+  }
+
+  /// Releases the notifier. Only the overlay that owns the system needs this.
+  void dispose() {
+    _revision.dispose();
+  }
 
   void hearts(Offset origin, {int count = 3, required Color color}) {
     for (int index = 0; index < count; index++) {
@@ -275,13 +295,13 @@ class CompanionEffectSystem {
     _particles
       ..clear()
       ..addAll(next);
-    _version++;
+    _bump();
   }
 
   void clear() {
     if (_particles.isEmpty) return;
     _particles.clear();
-    _version++;
+    _bump();
   }
 
   void _add(CompanionEffectParticle particle) {
@@ -290,7 +310,7 @@ class CompanionEffectSystem {
       _particles.removeAt(0);
     }
     _particles.add(particle);
-    _version++;
+    _bump();
   }
 }
 

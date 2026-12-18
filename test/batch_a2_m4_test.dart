@@ -704,7 +704,7 @@ void main() {
           settings,
         ),
       );
-      await tester.pumpAndSettle();
+      await pumpSettled(tester);
       await scrollUntilFound(
         tester,
         find.text('Recently Released'),
@@ -715,7 +715,7 @@ void main() {
       );
       expect(movies, findsOneWidget);
       await tester.tap(movies);
-      await tester.pumpAndSettle();
+      await pumpSettled(tester);
       expect(
         RailFilterStore.segmentIdFor(ContentType.movieTv, 'recentlyReleased'),
         'movies',
@@ -725,7 +725,7 @@ void main() {
       );
       expect(series, findsOneWidget);
       await tester.tap(series);
-      await tester.pumpAndSettle();
+      await pumpSettled(tester);
       expect(
         RailFilterStore.segmentIdFor(ContentType.movieTv, 'recentlyReleased'),
         'series',

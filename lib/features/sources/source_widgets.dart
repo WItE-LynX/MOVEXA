@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/app_sheet.dart';
+import '../../core/ui/disclaimer.dart';
 import 'source_library.dart';
 import 'source_models.dart';
 
@@ -467,12 +468,16 @@ class SourceActionButton extends StatelessWidget {
 }
 
 /// URL dialog used by every ecosystem's Add repository action.
+///
+/// [showDisclaimer] renders the compact scope note above the URL field; the
+/// add-repository flow passes `true` only on the first open.
 Future<String?> showSourceRepoDialog(
   BuildContext context, {
   required String title,
   required String message,
   required String hint,
   String? initialValue,
+  bool showDisclaimer = false,
 }) {
   return showDialog<String>(
     context: context,
@@ -482,6 +487,7 @@ Future<String?> showSourceRepoDialog(
       message: message,
       hint: hint,
       initialValue: initialValue,
+      showDisclaimer: showDisclaimer,
     ),
   );
 }
@@ -492,12 +498,14 @@ class _SourceRepoDialog extends StatefulWidget {
     required this.message,
     required this.hint,
     this.initialValue,
+    this.showDisclaimer = false,
   });
 
   final String title;
   final String message;
   final String hint;
   final String? initialValue;
+  final bool showDisclaimer;
 
   @override
   State<_SourceRepoDialog> createState() => _SourceRepoDialogState();
@@ -553,7 +561,14 @@ class _SourceRepoDialogState extends State<_SourceRepoDialog> {
                 widget.message,
                 style: AppText.body.copyWith(height: 1.45),
               ),
-              const SizedBox(height: AppSpacing.x4),
+              const SizedBox(height: AppSpacing.x3),
+              if (widget.showDisclaimer) ...<Widget>[
+                const MovexaDisclaimer(
+                  key: ValueKey<String>('source-repo-disclaimer'),
+                  compact: true,
+                ),
+                const SizedBox(height: AppSpacing.x3),
+              ],
               TextField(
                 key: const ValueKey<String>('source-repo-url'),
                 controller: _controller,

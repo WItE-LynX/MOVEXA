@@ -221,7 +221,7 @@ class _TitleHeroTrailerState extends State<TitleHeroTrailer>
     final bool showPlayButton = hasTrailer && !_started;
     final bool loading = _started && !_ready;
     final String? trailerId = widget.entry.title.trailerId;
-    // CR-77: the same Zangetsu-style decode as the Home hero. TMDB artwork is
+    // CR-77: the same decode as the Home hero. TMDB artwork is
     // upgraded to the `original` file and bounded by both edges, so the detail
     // hero is sharp without decoding a 4K bitmap for a 320 dp slot.
     final int heroCacheWidth = HeroArtwork.decodeWidth(context);

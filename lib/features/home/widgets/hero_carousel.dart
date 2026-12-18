@@ -24,6 +24,7 @@ class HeroCarousel extends StatelessWidget {
     required this.onOpen,
     required this.onInfo,
     this.reduceMotion = false,
+    this.artworkMotion,
     this.bottomInset = 0,
   });
 
@@ -34,6 +35,12 @@ class HeroCarousel extends StatelessWidget {
   final ValueChanged<MediaTitle> onOpen;
   final ValueChanged<MediaTitle> onInfo;
   final bool reduceMotion;
+
+  /// Controls only the slow artwork drift. Defaults to the opposite of
+  /// [reduceMotion]. Home keeps the drift running under automatic Performance
+  /// mode, and freezes it only for an explicit Reduce motion / Animation off
+  /// choice, just like the Who's watching background.
+  final bool? artworkMotion;
 
   /// Extra space kept clear at the bottom for the quick-action overlay. The
   /// page dots and the title block move up by the same amount so the hero can
@@ -63,6 +70,8 @@ class HeroCarousel extends StatelessWidget {
                 pageIndex: pageIndex,
                 parallaxAmount: reduceMotion ? 0 : AppSizes.heroParallax,
                 heroTag: reduceMotion ? null : 'home-hero-${title.id}',
+                reduceMotion:
+                    artworkMotion == null ? reduceMotion : !artworkMotion!,
                 bottomInset: bottomInset,
                 onOpen: () => onOpen(title),
                 onInfo: () => onInfo(title),
@@ -146,6 +155,7 @@ class _HeroPage extends StatefulWidget {
     this.pageIndex = 0,
     this.parallaxAmount = 0,
     this.heroTag,
+    this.reduceMotion = false,
     this.bottomInset = 0,
   });
 
@@ -156,28 +166,93 @@ class _HeroPage extends StatefulWidget {
   final int pageIndex;
   final double parallaxAmount;
   final String? heroTag;
+  final bool reduceMotion;
   final double bottomInset;
 
   @override
   State<_HeroPage> createState() => _HeroPageState();
 }
 
-class _HeroPageState extends State<_HeroPage> {
-  /// Zangetsu-style title logo + text-free backdrop, resolved once per title.
+class _HeroPageState extends State<_HeroPage>
+    with SingleTickerProviderStateMixin {
+  /// Title logo + text-free backdrop, resolved once per title.
   TitleArtwork? _artwork;
+
+  /// Artwork-only drift. The text/logo layers stay outside this controller so
+  /// their position and size never move.
+  late final AnimationController _artworkZoom;
+  bool _isCurrent = false;
 
   @override
   void initState() {
     super.initState();
+    _artworkZoom = AnimationController(
+      vsync: this,
+      duration: AppDurations.heroArtworkZoom,
+    );
+    widget.controller?.addListener(_syncArtworkZoom);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _syncArtworkZoom());
     _loadArtwork();
   }
 
   @override
   void didUpdateWidget(_HeroPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller?.removeListener(_syncArtworkZoom);
+      widget.controller?.addListener(_syncArtworkZoom);
+      _syncArtworkZoom();
+    }
+    if (oldWidget.reduceMotion != widget.reduceMotion) {
+      if (widget.reduceMotion) {
+        _artworkZoom
+          ..stop()
+          ..value = 0;
+      } else {
+        _syncArtworkZoom();
+      }
+    }
     if (oldWidget.title.id != widget.title.id) {
       _artwork = null;
+      _isCurrent = false;
+      _artworkZoom
+        ..stop()
+        ..value = 0;
+      _syncArtworkZoom();
       _loadArtwork();
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller?.removeListener(_syncArtworkZoom);
+    _artworkZoom.dispose();
+    super.dispose();
+  }
+
+  /// Starts the slow drift only while this page is the one on screen. A page
+  /// therefore always starts at natural scale and never reaches full zoom
+  /// before the 5 s rotation moves on.
+  void _syncArtworkZoom() {
+    if (!mounted || widget.reduceMotion) return;
+    final PageController? pages = widget.controller;
+    if (pages == null || !pages.hasClients) {
+      if (!_isCurrent) {
+        _isCurrent = true;
+        _artworkZoom.forward(from: 0);
+      }
+      return;
+    }
+    if (!pages.position.hasContentDimensions) return;
+    final double? page = pages.page;
+    if (page == null) return;
+    final bool current = page.round() == widget.pageIndex;
+    if (current == _isCurrent) return;
+    _isCurrent = current;
+    if (current) {
+      _artworkZoom.forward(from: 0);
+    } else {
+      _artworkZoom.stop();
     }
   }
 
@@ -201,7 +276,7 @@ class _HeroPageState extends State<_HeroPage> {
     final String meta = metaParts.join(' · ');
     final double heroHeight =
         MediaQuery.sizeOf(context).height * AppSizes.heroHeightFraction;
-    // Zangetsu's hero decode: request the original file for TMDB artwork and
+    // Hero decode: request the original file for TMDB artwork and
     // bound the decode by both edges, so a wide backdrop stays sharp in a
     // tall frame instead of being enlarged and looking "zoomed".
     final int imageCacheWidth = HeroArtwork.decodeWidth(context);
@@ -233,23 +308,38 @@ class _HeroPageState extends State<_HeroPage> {
           ),
         );
       },
-      child: Transform.scale(
-        scale: AppSizes.heroArtworkZoom,
-        child: Artwork(
-          artIndex: title.artIndex,
-          asset: title.artAsset,
-          seed: title.title,
-          glyphSize: 220,
-          glyphOpacity: 0.09,
-          glyphAlignment: Alignment.topCenter,
-          imageUrl: artUrl,
-          imageCacheWidth: imageCacheWidth,
-          imageCacheHeight: imageCacheHeight,
-          imageResizePolicy: ResizeImagePolicy.fit,
-          imageAlignment: Alignment.topCenter,
+      child: AnimatedBuilder(
+        animation: _artworkZoom,
+        builder: (BuildContext context, Widget? child) {
+          final double t = Curves.easeInOut.transform(_artworkZoom.value);
+          return Transform.scale(
+            // Artwork only: the gradient, logo and text layers sit outside.
+            scale: AppSizes.heroArtworkZoom +
+                t * AppSizes.heroArtworkZoomAmount,
+            alignment: Alignment.center,
+            child: child,
+          );
+        },
+        child: RepaintBoundary(
+          child: Artwork(
+            artIndex: title.artIndex,
+            asset: title.artAsset,
+            seed: title.title,
+            glyphSize: 220,
+            glyphOpacity: 0.09,
+            glyphAlignment: Alignment.topCenter,
+            imageUrl: artUrl,
+            imageCacheWidth: imageCacheWidth,
+            imageCacheHeight: imageCacheHeight,
+            imageResizePolicy: ResizeImagePolicy.fit,
+            imageAlignment: Alignment.topCenter,
+          ),
         ),
       ),
     );
+    // The slow drift and parallax repaint only this layer; the gradient,
+    // logo, metadata and buttons sit outside the boundary.
+    artwork = RepaintBoundary(child: artwork);
     if (widget.heroTag != null) {
       artwork = Hero(tag: widget.heroTag!, child: artwork);
     }
@@ -336,7 +426,7 @@ class _HeroTitle extends StatelessWidget {
 
   final MediaTitle title;
 
-  /// TMDB's stylised title logo (Zangetsu style). Text stays the fallback when
+  /// TMDB's stylised title logo. Text stays the fallback when
   /// there is no logo, images are disabled, or the file fails to load.
   final String? logoUrl;
 

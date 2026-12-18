@@ -115,6 +115,7 @@ MediaTitle mapTmdbDetailsToMediaTitle(
       details.originalTitle,
       details.title.isNotEmpty ? details.title : base.title,
     ),
+    searchAliases: base.searchAliases,
     tagline: (details.tagline ?? '').trim().isNotEmpty
         ? details.tagline!
         : base.tagline,

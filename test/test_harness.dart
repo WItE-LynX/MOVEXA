@@ -74,6 +74,34 @@ void usePhoneSize(WidgetTester tester) {
   addTearDown(tester.view.resetDevicePixelRatio);
 }
 
+/// Advances a fixed number of frames instead of waiting for every animation to
+/// finish. The Home hero artwork drifts continuously, so `pumpAndSettle` can
+/// never settle while a hero is mounted.
+Future<void> pumpFrames(
+  WidgetTester tester, {
+  int frames = 8,
+  Duration step = const Duration(milliseconds: 100),
+}) async {
+  for (int index = 0; index < frames; index++) {
+    await tester.pump(step);
+  }
+}
+
+/// Like [WidgetTester.pumpAndSettle], but gives up after [maxFrames] frames
+/// instead of throwing when an ambient animation (hero artwork drift, profile
+/// Ken Burns) keeps scheduling frames forever. Finite page, sheet and snackbar
+/// animations still settle exactly as they did with `pumpAndSettle`.
+Future<void> pumpSettled(
+  WidgetTester tester, {
+  int maxFrames = 30,
+  Duration step = const Duration(milliseconds: 100),
+}) async {
+  for (int index = 0; index < maxFrames; index++) {
+    await tester.pump(step);
+    if (!tester.binding.hasScheduledFrame) return;
+  }
+}
+
 /// Scrolls the list identified by [scrollKey] until [target] is built and
 /// visible, then leaves it in place. Fails when the target never appears.
 Future<void> scrollUntilFound(
@@ -87,11 +115,11 @@ Future<void> scrollUntilFound(
   for (int index = 0; index < maxSteps; index++) {
     if (target.evaluate().isNotEmpty) {
       await tester.ensureVisible(target.first);
-      await tester.pumpAndSettle();
+      await pumpFrames(tester);
       return;
     }
     await tester.drag(scrollable, Offset(0, -step));
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
   }
   expect(target, findsWidgets);
 }

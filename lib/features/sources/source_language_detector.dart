@@ -8,6 +8,7 @@ import '../home/models/home_models.dart';
 import 'extension_host.dart';
 import 'source_auto_resolve.dart';
 import 'source_capabilities.dart';
+import 'source_host.dart';
 import 'source_language_index.dart';
 import 'source_library.dart';
 import 'source_models.dart';
@@ -41,6 +42,10 @@ class SourceLanguageDetector {
     this.cooldown = const Duration(hours: 12),
     this.missCooldown = const Duration(minutes: 30),
     this.sourceTimeout = const Duration(seconds: 45),
+    this.maxSourcesPerHarvest = 4,
+    this.maxLinkProbesPerHarvest = 2,
+    this.maxTitlesPerHarvestSession = 200,
+    this.harvestCooldown = const Duration(hours: 24),
   }) : _links = linksLoader ?? _hostLinks {
     _resolver = SourceAutoResolver(
       library: library,
@@ -64,6 +69,7 @@ class SourceLanguageDetector {
   }
 
   static const String _scanPrefix = 'sources.langscan.v3.';
+  static const String _harvestPrefix = 'sources.langharvest.v1.';
 
   final SourceLibrary library;
   final int maxSourcesPerTitle;
@@ -73,6 +79,15 @@ class SourceLanguageDetector {
   final Duration cooldown;
   final Duration missCooldown;
   final Duration sourceTimeout;
+
+  /// Background catalogue harvest. Unlike [scan], this mode has no target
+  /// language: it asks each source for the title and stores every audio
+  /// language the source actually reports, even when the viewer keeps English.
+  final int maxSourcesPerHarvest;
+  final int maxLinkProbesPerHarvest;
+  final int maxTitlesPerHarvestSession;
+  final Duration harvestCooldown;
+
   final SourceLinksLoader _links;
   late final SourceAutoResolver _resolver;
 
@@ -80,6 +95,7 @@ class SourceLanguageDetector {
   final Set<String> _known = <String>{};
   int _active = 0;
   int _started = 0;
+  int _harvestStarted = 0;
   late int _sourceEpoch = library.installEpoch;
   bool _disposed = false;
 
@@ -101,6 +117,7 @@ class SourceLanguageDetector {
     if (epoch != _sourceEpoch) {
       _sourceEpoch = epoch;
       _started = 0;
+      _harvestStarted = 0;
     }
     final String chosen = (language ?? library.settings.contentLanguage).trim();
     if (chosen.isEmpty || chosen.toLowerCase() == 'english') return;
@@ -167,6 +184,90 @@ class SourceLanguageDetector {
     await job.done.future;
   }
 
+  /// Language-agnostic sweep for the background catalogue harvester.
+  ///
+  /// It never uses the content-language setting: for each exact source result
+  /// it records the result-name tags, the episode `dub` labels and the link
+  /// names, so Hindi (or Tamil, Telugu, ...) evidence is stored while the user
+  /// still has English selected. MovieBox runs first, but every installed
+  /// streaming extension is eligible. A completed sweep is cached for
+  /// [harvestCooldown], so an app relaunch reads the stored evidence instead of
+  /// asking the sources again.
+  Future<void> harvest(
+    MediaTitle title,
+    ContentType type, {
+    bool visible = false,
+  }) async {
+    if (_disposed || type.isReading) return;
+    final int epoch = library.installEpoch;
+    if (epoch != _sourceEpoch) {
+      _sourceEpoch = epoch;
+      _started = 0;
+      _harvestStarted = 0;
+    }
+    final String titleKey = normalizedTitleKey(
+      title.id.isNotEmpty ? title.id : title.title,
+    );
+    if (titleKey.isEmpty) return;
+    final String key = 'all.$titleKey';
+    if (_known.contains(key) || _freshHarvest(key)) return;
+    if (!visible && _harvestStarted >= maxTitlesPerHarvestSession) return;
+
+    final List<SourceEntry> sources = _harvestSources();
+    if (sources.isEmpty) return;
+    _harvestStarted++;
+    _known.add(key);
+    final _DetectJob job = _DetectJob(
+      key: key,
+      title: title,
+      type: type,
+      language: '',
+      sources: sources,
+      isMovie: _isMovie(title),
+      visible: visible,
+      allLanguages: true,
+    );
+    _queue.add(job);
+    _pump();
+    await job.done.future;
+  }
+
+  /// Installed, enabled and runnable streaming sources, MovieBox first so its
+  /// broad dub catalogue is learned before the smaller extensions.
+  List<SourceEntry> _harvestSources() {
+    final List<SourceEntry> sources = <SourceEntry>[
+      for (final SourceEntry source in library.resolveSources)
+        if (source.kind == SourceKind.streaming &&
+            !source.preview &&
+            library.sourceEnabled(source) &&
+            _resolver.isRunnable(source))
+          source,
+    ];
+    if (sources.isEmpty) return sources;
+    final Map<String, int> order = <String, int>{
+      for (int index = 0; index < sources.length; index++)
+        sources[index].id: index,
+    };
+    bool movieBox(SourceEntry source) {
+      final String haystack =
+          '${source.name} ${source.internalName ?? ''}'.toLowerCase();
+      return haystack.contains('moviebox');
+    }
+
+    sources.sort((SourceEntry a, SourceEntry b) {
+      final int byMovieBox =
+          (movieBox(a) ? 0 : 1).compareTo(movieBox(b) ? 0 : 1);
+      if (byMovieBox != 0) return byMovieBox;
+      return (order[a.id] ?? 0).compareTo(order[b.id] ?? 0);
+    });
+    final int limit = maxSourcesPerHarvest <= 0
+        ? sources.length
+        : (maxSourcesPerHarvest < sources.length
+            ? maxSourcesPerHarvest
+            : sources.length);
+    return sources.take(limit).toList(growable: false);
+  }
+
   void _pump() {
     while (!_disposed && _active < maxConcurrent && _queue.isNotEmpty) {
       // Visible posters are served before background catalogue work, while
@@ -186,6 +287,10 @@ class SourceLanguageDetector {
   }
 
   Future<void> _run(_DetectJob job) async {
+    if (job.allLanguages) {
+      await _runHarvest(job);
+      return;
+    }
     final SourceCapabilityStore store = library.capabilities;
     final Set<String> found = <String>{};
     int probes = 0;
@@ -307,6 +412,149 @@ class SourceLanguageDetector {
         _writeScan(job.key, found, proven: false);
       }
     }
+  }
+
+  /// The language-agnostic half of [harvest]. It walks the ranked sources,
+  /// records name-tag evidence for every exact result, loads the first exact
+  /// result for episode labels and probes one episode's link names, then keeps
+  /// going so a later source can add another language.
+  Future<void> _runHarvest(_DetectJob job) async {
+    final SourceCapabilityStore store = library.capabilities;
+    final Set<String> found = <String>{};
+    int probes = 0;
+    bool searched = false;
+    bool failed = false;
+
+    void refresh() {
+      found.addAll(store.audioForTitle(job.title.id));
+      found.addAll(store.audioForTitle(job.title.title));
+      found.addAll(
+        SourceLanguageIndex(library.settings).languagesFor(
+          job.title,
+          job.type,
+        ),
+      );
+    }
+
+    try {
+      for (final SourceEntry source in job.sources) {
+        if (_disposed) return;
+        final _DetectMatch attempt;
+        try {
+          attempt = await _matchAny(source, job).timeout(sourceTimeout);
+        } on TimeoutException {
+          failed = true;
+          continue;
+        }
+        if (attempt.failed) failed = true;
+        if (attempt.searched) searched = true;
+        final SourceAutoMatch? match = attempt.match;
+        if (match == null) continue;
+
+        final Set<String> tagged = taggedAudioLanguages(match.result.name);
+        if (tagged.isNotEmpty) {
+          store.recordTitleAudio(job.title.id, tagged);
+          store.recordTitleAudio(job.title.title, tagged);
+        }
+        final ExtensionMedia? media = match.media;
+        if (media != null && probes < maxLinkProbesPerHarvest) {
+          probes++;
+          final ExtensionEpisode episode = _probeEpisode(media);
+          final ExtensionLinks links = await _loadLinks(
+            match.provider,
+            episode.data,
+          );
+          store.recordLinks(
+            match.source,
+            links.links,
+            links.subtitles,
+            titleId: job.title.id,
+          );
+        }
+        refresh();
+      }
+      if (found.isNotEmpty) {
+        store.recordTitleAudio(job.title.id, found);
+        store.recordTitleAudio(job.title.title, found);
+      }
+    } catch (_) {
+      failed = true;
+    } finally {
+      // A completed search with no language is a real miss and is cached for
+      // the long cooldown as well; a total source failure is retried later.
+      if (found.isNotEmpty || (searched && !failed)) {
+        _writeHarvest(job.key, found);
+      }
+    }
+  }
+
+  /// Searches [source] once and returns its first exact result, after recording
+  /// every explicit audio tag the result list carried. No target language is
+  /// required, so an English-default install still learns Hindi/Tamil rows.
+  Future<_DetectMatch> _matchAny(SourceEntry source, _DetectJob job) async {
+    final SourceResolveRequest request = _request(job);
+    bool sawTagged = false;
+    bool searched = false;
+    bool failed = false;
+    for (final String query in request.queries.take(2)) {
+      if (_disposed) return const _DetectMatch();
+      final SourceSearchOutcome outcome =
+          await _resolver.searchSourceOutcome(source, query);
+      if (outcome.failed) {
+        failed = true;
+        continue;
+      }
+      searched = true;
+      final List<ExtensionSearchResult> exact = <ExtensionSearchResult>[];
+      for (final ExtensionSearchResult result in outcome.results) {
+        if (!sourceResultMatchesTruth(
+          name: result.name,
+          titleKeys: request.titleKeys,
+          year: request.year,
+          season: request.seasonNumber,
+          isMovie: job.isMovie,
+        )) {
+          continue;
+        }
+        final Set<String> tags = taggedAudioLanguages(result.name);
+        if (tags.isNotEmpty) {
+          sawTagged = true;
+          library.capabilities.recordTitleAudio(job.title.id, tags);
+          library.capabilities.recordTitleAudio(job.title.title, tags);
+        }
+        exact.add(result);
+      }
+      // Tagged exact rows go first: their own name is already evidence, and
+      // loading the media is only needed for the remaining language detail.
+      exact.sort((ExtensionSearchResult a, ExtensionSearchResult b) {
+        final bool aTag = taggedAudioLanguages(a.name).isNotEmpty;
+        final bool bTag = taggedAudioLanguages(b.name).isNotEmpty;
+        if (aTag == bTag) return 0;
+        return aTag ? -1 : 1;
+      });
+      final Set<String> tried = <String>{};
+      for (final ExtensionSearchResult result in exact) {
+        if (!tried.add(result.url)) continue;
+        final SourceAutoMatch? match = await _resolver.chooseResult(
+          source,
+          result,
+          query: query,
+          titleId: job.title.id,
+        );
+        if (match != null) {
+          return _DetectMatch(
+            match: match,
+            sawTagged: sawTagged,
+            searched: true,
+          );
+        }
+      }
+    }
+    return _DetectMatch(
+      sawTagged: sawTagged,
+      searched: searched,
+      failed: failed && !searched,
+    );
   }
 
   Future<_DetectMatch> _match(SourceEntry source, _DetectJob job) async {
@@ -448,6 +696,7 @@ class SourceLanguageDetector {
         name: result.name,
         titleKeys: request.titleKeys,
         year: request.year,
+        season: request.seasonNumber,
         isMovie: job.isMovie,
       )) {
         continue;
@@ -476,6 +725,7 @@ class SourceLanguageDetector {
       name: result.name,
       titleKeys: request.titleKeys,
       year: request.year,
+      season: request.seasonNumber,
       isMovie: job.isMovie,
     )) {
       return null;
@@ -498,6 +748,7 @@ class SourceLanguageDetector {
       title: job.title.title,
       kind: SourceKind.streaming,
       alternativeTitles: job.title.alternativeTitles,
+      searchAliases: job.title.searchAliases,
       year: job.title.year > 0
           ? job.title.year
           : DateTime.tryParse(job.title.releaseDate)?.year,
@@ -596,8 +847,37 @@ class SourceLanguageDetector {
     return lang.isEmpty ? titleKey : '$titleKey.$lang';
   }
 
+  bool _freshHarvest(String key) {
+    final String raw =
+        library.settings.getPref<String>('$_harvestPrefix$key', '');
+    if (raw.isEmpty) return false;
+    try {
+      final Object? decoded = jsonDecode(raw);
+      if (decoded is! Map) return false;
+      final Object? at = decoded['at'];
+      if (at is! num) return false;
+      final Object? epoch = decoded['epoch'];
+      if (epoch is num && epoch.toInt() != library.installEpoch) return false;
+      final DateTime time = DateTime.fromMillisecondsSinceEpoch(at.toInt());
+      return DateTime.now().difference(time) < harvestCooldown;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  void _writeHarvest(String key, Set<String> found) {
+    library.settings.setPrefStringQuiet(
+      '$_harvestPrefix$key',
+      jsonEncode(<String, Object?>{
+        'at': DateTime.now().millisecondsSinceEpoch,
+        'epoch': library.installEpoch,
+        if (found.isNotEmpty) 'audio': found.toList()..sort(),
+      }),
+    );
+  }
+
   void _writeScan(String key, Set<String> found, {required bool proven}) {
-    library.settings.setPrefString(
+    library.settings.setPrefStringQuiet(
       '$_scanPrefix$key',
       jsonEncode(<String, Object?>{
         'at': DateTime.now().millisecondsSinceEpoch,
@@ -617,7 +897,7 @@ class SourceLanguageDetector {
     required String provider,
     required String data,
   }) {
-    return ExtensionHost.links(
+    return SourceHost.links(
       provider: provider,
       data: data,
       silent: true,
@@ -643,6 +923,7 @@ class _DetectJob {
     required this.sources,
     required this.isMovie,
     required this.visible,
+    this.allLanguages = false,
   });
 
   final String key;
@@ -656,6 +937,10 @@ class _DetectJob {
 
   /// Visible posters outrank background catalogue scans in the queue.
   final bool visible;
+
+  /// True for [SourceLanguageDetector.harvest]: collect every language instead
+  /// of stopping at [language].
+  final bool allLanguages;
   final Completer<void> done = Completer<void>();
 }
 

@@ -123,7 +123,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       ..showSnackBar(
         SnackBar(
           content: Text(
-            next ? 'Airing alert enabled for $title.' : 'Airing alert disabled.',
+            next
+                ? 'Airing alert enabled for $title.'
+                : 'Airing alert disabled.',
           ),
         ),
       );
@@ -155,8 +157,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   }
 
   List<MockRelease> _mockReleases(AppSettingsController settings) {
-    final List<MockRelease> all = MockLibrary.releases()
-        .where((MockRelease release) {
+    final List<MockRelease> all =
+        MockLibrary.releases().where((MockRelease release) {
       final CatalogueEntry? entry = MockCatalogue.entryFor(release.id);
       return entry == null || entry.contentType == _type;
     }).toList(growable: false);
@@ -312,8 +314,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                   ),
                   slot: slot,
                   alerted: TitleAlertStore.instance.isOn(slot.media.id),
-                  onAlert: () =>
-                      _toggleAlert(slot.media.id, slot.media.title),
+                  onAlert: () => _toggleAlert(slot.media.id, slot.media.title),
                   onOpen: () {
                     Navigator.of(context).push(
                       MaterialPageRoute<void>(
@@ -608,7 +609,9 @@ String _relativeLabel(DateTime time) {
   if (diff.inMinutes < 60) return 'in ${diff.inMinutes}m';
   if (diff.inHours < 24) {
     final int minutes = diff.inMinutes % 60;
-    return minutes == 0 ? 'in ${diff.inHours}h' : 'in ${diff.inHours}h ${minutes}m';
+    return minutes == 0
+        ? 'in ${diff.inHours}h'
+        : 'in ${diff.inHours}h ${minutes}m';
   }
   return 'in ${diff.inDays}d';
 }

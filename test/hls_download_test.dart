@@ -141,5 +141,15 @@ void main() {
       expect(dash.sizeLabel, '76.0 MB');
       expect(dash.statusLabel, 'Downloaded · 76.0 MB');
     });
+
+    test('a failed DASH task keeps its partial MB and error', () {
+      final DownloadTask dash = task(hls: false, dash: true)
+        ..status = DownloadStatus.failed
+        ..downloadedBytes = 132 * 1024 * 1024
+        ..totalBytes = 200 * 1024 * 1024
+        ..error = 'Could not finish Episode 1 (132.0 MB saved).';
+      expect(dash.sizeLabel, '132.0 MB');
+      expect(dash.statusLabel, contains('132.0 MB saved'));
+    });
   });
 }

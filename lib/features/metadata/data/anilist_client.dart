@@ -47,8 +47,7 @@ class TokenBucket {
       _last = now;
       return;
     }
-    final double seconds =
-        now.difference(_last!).inMilliseconds / 1000.0;
+    final double seconds = now.difference(_last!).inMilliseconds / 1000.0;
     if (seconds <= 0) return;
     _tokens = min(
       capacity.toDouble(),
