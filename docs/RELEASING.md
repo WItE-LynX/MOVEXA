@@ -28,10 +28,11 @@ Optional repository variable: `EXPECTED_SIGNING_SHA256` overrides the expected
 release certificate SHA-256 (defaults to the public MOVEXA release fingerprint
 in `docs/BUILD_AND_SIGNING.md`).
 
-Create the base64 values locally without printing them, for example:
+Create the base64 values locally without printing them, for example (use the
+keystore path configured in `android/key.properties`):
 
 ```powershell
-[Convert]::ToBase64String([IO.File]::ReadAllBytes("C:\MOVEXA_KEYS\movexa-release.jks")) | Set-Clipboard
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("C:\path\to\movexa-release.jks")) | Set-Clipboard
 [Convert]::ToBase64String([IO.File]::ReadAllBytes("android\app\google-services.json")) | Set-Clipboard
 ```
 
@@ -48,13 +49,22 @@ base64 -w0 android/app/google-services.json  # paste into GOOGLE_SERVICES_JSON_B
 3. Build with
    `flutter build apk --release --split-per-abi --dart-define-from-file=env/dev.json`
    and then the universal APK with `flutter build apk --release --dart-define-from-file=env/dev.json`.
-4. Verify every APK signature against the expected certificate SHA-256.
+4. Verify every APK signature against the expected certificate SHA-256 using
+   `apksigner verify --print-certs` from the newest SDK build-tools. The
+   workflow matches the common `certificate SHA-256 digest:` suffix because
+   build-tools 37 labels a single signer as `V3.0 Signer:` instead of
+   `Signer #1` (build-tools 36 and older).
 5. Rename outputs to `MOVEXA-vX.Y.Z-arm64-v8a.apk`,
    `MOVEXA-vX.Y.Z-armeabi-v7a.apk` and `MOVEXA-vX.Y.Z-universal.apk`, and
    write `SHA256SUMS.txt`.
 6. Publish the GitHub Release with generated notes and those four files.
    The in-app updater reads the GitHub `releases/latest` API and picks the APK
    for the device ABI.
+
+The first public release is
+[`v0.1.0`](https://github.com/WItE-LynX/MOVEXA/releases/tag/v0.1.0)
+(2026-12-18); its asset checksums and signer details are recorded in
+`docs/MOVEXA_RELEASE_PROGRESS.md`.
 
 ## Codeberg mirror
 

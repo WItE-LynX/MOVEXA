@@ -63,7 +63,38 @@ implementation lands; nothing here replaces the source code or the README.
       (armeabi-v7a),
       `33c98b672354b5d935659598f5077a8970137eaaaa4647ed4c28cf6fa267854a`
       (x86_64). The universal APK is produced by the release workflow.
-- [ ] Initial commits/pushes, GitHub release, Pages enablement
+- [x] Initial commits/pushes, GitHub release, Pages enablement — app repo
+      pushed (release commit `58de906`), providers repo `117f80a`, Pages
+      workflow success, release `v0.1.0` published with three APKs +
+      `SHA256SUMS.txt`
+
+## Public release v0.1.0
+
+- Release: <https://github.com/WItE-LynX/MOVEXA/releases/tag/v0.1.0>
+  (published 2026-12-18; workflow run
+  [#4](https://github.com/WItE-LynX/MOVEXA/actions/runs/50317109386); annotated
+  tag `v0.1.0` → commit `58de906`).
+- CI assets (SHA-256 from the release `SHA256SUMS.txt`, cross-checked against
+  the GitHub asset digests):
+  - `MOVEXA-v0.1.0-arm64-v8a.apk` (128,144,420 bytes):
+    `84407b88f1d8812e6b72ce08a6abcd5c44b908e666945cc4099612d3ecbd5271`
+  - `MOVEXA-v0.1.0-armeabi-v7a.apk` (123,686,954 bytes):
+    `7d35d834dba1d159f0cdfc083bf7366aa4dbf00a0e549835d88735d6638d7250`
+  - `MOVEXA-v0.1.0-universal.apk` (211,575,927 bytes):
+    `185e235aaf6b2e64c3b3c4d4e3a87f69ef023d5bc399609d82f48e742a257f97`
+- Signing certificate: `CN=movexa`, SHA-256
+  `03:A6:9D:3B:C5:CF:C7:8E:CC:5B:97:3D:51:ED:EA:A7:5A:85:B7:28:17:D0:3E:FD:E2:5A:09:86:83:62:12:E5`
+  (verified in CI with `apksigner`).
+- Pages site: <https://wite-lynx.github.io/MOVEXA/> (workflow run #2, manual
+  dispatch, success).
+- Providers manifest:
+  <https://raw.githubusercontent.com/WItE-LynX/movexa-providers/main/index.json>
+  (commit `117f80a`).
+- CI notes: the release workflow locates `sdkmanager` under
+  `ANDROID_SDK_ROOT`, and verifies signatures with `apksigner` from the newest
+  build-tools. Build-tools 37 prints a single signer as `V3.0 Signer:` instead
+  of `Signer #1`, so the workflow matches the common
+  `certificate SHA-256 digest:` suffix.
 
 ## Provider runtime notes
 
@@ -94,12 +125,14 @@ implementation lands; nothing here replaces the source code or the README.
 - Installing requires `REQUEST_INSTALL_PACKAGES` and a `FileProvider` with
   authority `${applicationId}.fileprovider`.
 
-## Manual steps left for the owner
+## Remaining owner steps
 
-- GitHub push uses Git Credential Manager; first push should open the browser
-  sign-in. If headless, set a token with `gh auth login` or credential helper.
-- Codeberg mirror needs a Codeberg account/token and repository secrets
-  (`CODEBERG_TOKEN`, `CODEBERG_REPO`); workflow skips cleanly when absent.
-- Enable GitHub Pages (Settings → Pages → GitHub Actions) once pushed.
-- Configure repository About/topics and upload the signed APKs to the GitHub
-  release created by the release workflow (or verify the automated one).
+- Device smoke test: install `MOVEXA-v0.1.0-arm64-v8a.apk` (or the universal
+  APK), confirm the one-time provider onboarding succeeds, and run
+  Settings → "Check for updates" against the published `v0.1.0` release.
+- Optional Codeberg mirror: create the Codeberg repository and token, add the
+  `CODEBERG_TOKEN` and `CODEBERG_REPO` repository secrets, then re-run the
+  release workflow for `v0.1.0` (or wait for the next tag). The `codeberg` job
+  force-pushes `main` and tags and mirrors the release assets; it is skipped
+  cleanly while the secrets are absent.
+- Optional repository About/topics polish on GitHub.
