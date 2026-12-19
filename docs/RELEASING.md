@@ -61,9 +61,11 @@ base64 -w0 android/app/google-services.json  # paste into GOOGLE_SERVICES_JSON_B
    The in-app updater reads the GitHub `releases/latest` API and picks the APK
    for the device ABI.
 
-The first public release is
+Latest public release is
+[`v0.2.0`](https://github.com/WItE-LynX/MOVEXA/releases/tag/v0.2.0)
+(2026-12-19); the first release was
 [`v0.1.0`](https://github.com/WItE-LynX/MOVEXA/releases/tag/v0.1.0)
-(2026-12-18); its asset checksums and signer details are recorded in
+(2026-12-18). Asset checksums and signer details are recorded in
 `docs/MOVEXA_RELEASE_PROGRESS.md`.
 
 ## Codeberg mirror

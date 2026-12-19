@@ -137,9 +137,24 @@ implementation lands; nothing here replaces the source code or the README.
   cleanly while the secrets are absent.
 - Optional repository About/topics polish on GitHub.
 
-## v0.2.0 — "Little changes" batch (2026-12-19)
+## Public release v0.2.0 — "Little changes" batch (2026-12-19)
 
-Working tree release; `v0.1.0` stays available as the previous public release.
+- Release: <https://github.com/WItE-LynX/MOVEXA/releases/tag/v0.2.0>
+  (published 2026-12-19; workflow run
+  [#50444695173](https://github.com/WItE-LynX/MOVEXA/actions/runs/50444695173);
+  annotated tag `v0.2.0` → commit `ce7a13b`; not a prerelease).
+- CI assets (SHA-256 from the release `SHA256SUMS.txt`, cross-checked against
+  the GitHub asset digests):
+  - `MOVEXA-v0.2.0-arm64-v8a.apk` (128,880,394 bytes):
+    `f85a509509e1041040def1442215adf28598bc729a4d801871873017a9fc8f4f`
+  - `MOVEXA-v0.2.0-armeabi-v7a.apk` (124,390,160 bytes):
+    `aa08150bfa480de2f3f47523c7677bb0c1a5e206c26e45bdd637e0bf26602a2c`
+  - `MOVEXA-v0.2.0-universal.apk` (212,541,277 bytes):
+    `6bf3088c5d18bdb7b83875926980034e9bd949b3ee359a2dda3a74b840da1e6b`
+- Signing certificate: `CN=movexa`, SHA-256
+  `03:A6:9D:3B:C5:CF:C7:8E:CC:5B:97:3D:51:ED:EA:A7:5A:85:B7:28:17:D0:3E:FD:E2:5A:09:86:83:62:12:E5`
+  (all three APKs verified in CI with `apksigner`).
+- Codeberg mirror job: cleanly skipped (secrets not configured).
 
 - Clean starting Settings root (Profile, Interface, About, and grouped
   sub-pages); no settings removed. Later-phase placeholders trimmed.
@@ -164,5 +179,6 @@ Working tree release; `v0.1.0` stays available as the previous public release.
   859 tests passing (includes `adult_mode_regression_test.dart`,
   `little_changes_test.dart`, `auth_screens_test.dart`,
   `update_popup_test.dart`).
-- Release: version bumped to `0.2.0+2`, tag `v0.2.0` pushed; the release
-  workflow builds the signed APKs and publishes the GitHub release.
+- Version bumped to `0.2.0+2` (`BuildInfo` `0.2.0 (2) | 2026-12-19 |
+  public-release`); `About` and `Contributors` now derive the shown version
+  from `BuildInfo` instead of hardcoded strings.
