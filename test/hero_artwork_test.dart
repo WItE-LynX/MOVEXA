@@ -42,7 +42,7 @@ class _ArtworkProvider implements MetadataProvider, TitleArtworkProvider {
   }
 
   @override
-  Future<HomeFeed> home(ContentType type, {bool kidsMode = false}) async =>
+  Future<HomeFeed> home(ContentType type, {bool kidsMode = false, bool adultMode = false}) async =>
       HomeFeed(
           mode: type, heroes: const <MediaTitle>[], rows: const <HomeRow>[]);
 
@@ -51,7 +51,7 @@ class _ArtworkProvider implements MetadataProvider, TitleArtworkProvider {
     String query, {
     required ContentType type,
     int page = 1,
-    bool kidsMode = false,
+    bool kidsMode = false, bool adultMode = false,
   }) async =>
       const <MediaTitle>[];
 
@@ -68,7 +68,7 @@ class _ArtworkProvider implements MetadataProvider, TitleArtworkProvider {
     String? country,
     String sort = 'POPULARITY_DESC',
     int page = 1,
-    bool kidsMode = false,
+    bool kidsMode = false, bool adultMode = false,
     List<String> formats = const <String>[],
     List<String> countries = const <String>[],
     List<String> originalLanguages = const <String>[],
@@ -84,7 +84,7 @@ class _ArtworkProvider implements MetadataProvider, TitleArtworkProvider {
   @override
   Future<TitleMetadataBundle?> details(
     String id, {
-    bool kidsMode = false,
+    bool kidsMode = false, bool adultMode = false,
   }) async =>
       null;
 
@@ -94,7 +94,7 @@ class _ArtworkProvider implements MetadataProvider, TitleArtworkProvider {
     String chipId = 'all',
     ContentType type = ContentType.movieTv,
     int page = 1,
-    bool kidsMode = false,
+    bool kidsMode = false, bool adultMode = false,
     ContentFilters filters = const ContentFilters(),
   }) async =>
       const <MediaTitle>[];

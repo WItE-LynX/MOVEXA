@@ -114,6 +114,7 @@ void main() {
       usePhoneSize(tester);
       final AppSettingsController settings = await testSettings();
       settings.setMyActivityNotificationsEnabled(true);
+      settings.setProfileAdultMode(true);
       await tester.pumpWidget(testApp(const NotificationsScreen(), settings));
       await _settleLocal(tester);
 

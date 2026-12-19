@@ -566,24 +566,34 @@ class MockCatalogue {
     ],
   };
 
-  /// Titles for one section. Kids Mode removes every adult-flagged title
-  /// before the feed, grid or detail list is built (CR-18).
-  static List<MediaTitle> forType(ContentType type, {bool kidsMode = false}) {
+  /// Titles for one section. Adult-flagged titles stay hidden unless Adult
+  /// Mode is on; Kids Mode always wins and removes them too (CR-18).
+  static List<MediaTitle> forType(
+    ContentType type, {
+    bool kidsMode = false,
+    bool adultMode = false,
+  }) {
     final List<MediaTitle> titles = byType[type] ?? const <MediaTitle>[];
-    if (!kidsMode) return titles;
+    if (adultMode && !kidsMode) return titles;
     return titles
         .where((MediaTitle title) => !title.adultRated)
         .toList(growable: false);
   }
 
+  /// The complete raw pool, including adult-flagged titles. Lookups such as
+  /// [entryFor] use this so a saved or deep-linked title still resolves while
+  /// visibility is gated by the caller's current mode.
   static List<CatalogueEntry> get all => <CatalogueEntry>[
         for (final ContentType type in ContentType.values)
-          for (final MediaTitle title in forType(type))
+          for (final MediaTitle title in byType[type] ?? const <MediaTitle>[])
             CatalogueEntry(contentType: type, title: title),
       ];
 
-  static List<CatalogueEntry> visibleAll({bool kidsMode = false}) {
-    if (!kidsMode) return all;
+  static List<CatalogueEntry> visibleAll({
+    bool kidsMode = false,
+    bool adultMode = false,
+  }) {
+    if (adultMode && !kidsMode) return all;
     return all
         .where((CatalogueEntry entry) => !entry.title.adultRated)
         .toList(growable: false);
@@ -600,13 +610,18 @@ class MockCatalogue {
     String query, {
     ContentType? type,
     bool kidsMode = false,
+    bool adultMode = false,
   }) {
     final String needle = query.trim().toLowerCase();
     if (needle.isEmpty) return const <CatalogueEntry>[];
     final List<CatalogueEntry> pool = type == null
-        ? visibleAll(kidsMode: kidsMode)
+        ? visibleAll(kidsMode: kidsMode, adultMode: adultMode)
         : <CatalogueEntry>[
-            for (final MediaTitle title in forType(type, kidsMode: kidsMode))
+            for (final MediaTitle title in forType(
+              type,
+              kidsMode: kidsMode,
+              adultMode: adultMode,
+            ))
               CatalogueEntry(contentType: type, title: title),
           ];
     final List<CatalogueEntry> scored = <CatalogueEntry>[];
@@ -640,9 +655,13 @@ class MockCatalogue {
 
   static List<String> get genres => genresFor();
 
-  static List<String> genresFor({bool kidsMode = false}) {
+  static List<String> genresFor({
+    bool kidsMode = false,
+    bool adultMode = false,
+  }) {
     final Set<String> values = <String>{};
-    for (final CatalogueEntry entry in visibleAll(kidsMode: kidsMode)) {
+    for (final CatalogueEntry entry
+        in visibleAll(kidsMode: kidsMode, adultMode: adultMode)) {
       values.addAll(entry.title.genres);
     }
     final List<String> sorted = values.toList()..sort();
@@ -653,8 +672,9 @@ class MockCatalogue {
     String genre, {
     ContentType? type,
     bool kidsMode = false,
+    bool adultMode = false,
   }) {
-    return visibleAll(kidsMode: kidsMode)
+    return visibleAll(kidsMode: kidsMode, adultMode: adultMode)
         .where((CatalogueEntry entry) =>
             (type == null || entry.contentType == type) &&
             entry.title.genres.contains(genre))

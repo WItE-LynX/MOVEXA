@@ -80,7 +80,8 @@ void main() {
     await tester.pump();
   });
 
-  testWidgets('S37 gates stay informational', (WidgetTester tester) async {
+  testWidgets('S37 opens login, signup and profile editing screens',
+      (WidgetTester tester) async {
     usePhoneSize(tester);
     final AppSettingsController settings = await testSettings();
     await tester.pumpWidget(testApp(const ProfilePickerScreen(), settings));
@@ -88,24 +89,36 @@ void main() {
     await tester.pump(const Duration(milliseconds: 800));
 
     expect(MovexaAuth.instance.isAvailable, isFalse);
-    expect(find.text('Not configured'), findsOneWidget);
+    expect(find.text('Guest'), findsOneWidget);
+    expect(find.text('Not configured'), findsNothing);
+
     await tester.tap(find.byKey(const ValueKey<String>('profile-login')));
     await pumpSettled(tester);
-    expect(find.text('Not configured'), findsNWidgets(2));
-    await tester.tap(find.text('Close'));
+    expect(find.byKey(const ValueKey<String>('login-screen')), findsOneWidget);
+    expect(find.text('Welcome back'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey<String>('login-back')));
     await pumpSettled(tester);
+    expect(
+      find.byKey(const ValueKey<String>('profile-picker-screen')),
+      findsOneWidget,
+    );
 
     await tester.tap(find.byKey(const ValueKey<String>('profile-add')));
     await pumpSettled(tester);
-    expect(find.text('Profile limit reached'), findsOneWidget);
-    await tester.tap(find.text('Close'));
+    expect(find.byKey(const ValueKey<String>('login-screen')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey<String>('login-back')));
     await pumpSettled(tester);
+    expect(
+      find.byKey(const ValueKey<String>('profile-picker-screen')),
+      findsOneWidget,
+    );
 
     await tester.tap(find.text('Manage profiles'));
     await pumpSettled(tester);
-    expect(find.text('Profile management is a later phase'), findsOneWidget);
-    await tester.tap(find.text('Close'));
+    expect(find.byKey(const ValueKey<String>('login-screen')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey<String>('login-back')));
     await pumpSettled(tester);
+    expect(find.text('Who’s watching?'), findsOneWidget);
 
     expect(settings.profileSelected, isFalse);
 
@@ -113,7 +126,7 @@ void main() {
     await tester.pump();
   });
 
-  testWidgets('S37 signs in and out with a Google account',
+  testWidgets('S37 signs in and out with an account',
       (WidgetTester tester) async {
     usePhoneSize(tester);
     final AppSettingsController settings = await testSettings();
@@ -131,7 +144,14 @@ void main() {
     expect(find.text('Google'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey<String>('profile-login')));
     await pumpSettled(tester);
+    expect(find.byKey(const ValueKey<String>('login-screen')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey<String>('login-google')));
+    await pumpSettled(tester);
 
+    expect(
+      find.byKey(const ValueKey<String>('profile-picker-screen')),
+      findsOneWidget,
+    );
     expect(find.text('Signed in'), findsOneWidget);
     expect(find.text('Asha Rao'), findsOneWidget);
     expect(find.text('Signed in as Asha Rao.'), findsOneWidget);

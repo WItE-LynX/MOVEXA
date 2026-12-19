@@ -37,6 +37,7 @@ class _SearchScreenState extends State<SearchScreen> {
   bool _loading = false;
   bool _initialised = false;
   bool _kidsMode = false;
+  bool _adultMode = false;
   bool _listening = false;
   late ContentType _type;
   List<CatalogueEntry> _results = const <CatalogueEntry>[];
@@ -53,14 +54,17 @@ class _SearchScreenState extends State<SearchScreen> {
     super.didChangeDependencies();
     final AppSettingsController settings = AppSettingsScope.of(context);
     final bool kidsMode = settings.profileKidsMode;
+    final bool adultMode = settings.showsAdultContent;
     if (!_initialised) {
       _initialised = true;
       _type = settings.contentType;
       _kidsMode = kidsMode;
+      _adultMode = adultMode;
       return;
     }
-    if (_kidsMode != kidsMode) {
+    if (_kidsMode != kidsMode || _adultMode != adultMode) {
       _kidsMode = kidsMode;
+      _adultMode = adultMode;
       if (_query.trim().isNotEmpty) {
         _loading = true;
         _run(_query);
@@ -101,6 +105,7 @@ class _SearchScreenState extends State<SearchScreen> {
       query,
       type: _universal ? null : _type,
       kidsMode: _kidsMode,
+      adultMode: _adultMode,
     );
     // When TMDB is configured it owns Movies & Series. Mixing SAMPLE movie
     // rows into live results would make the provider boundary invisible.
@@ -129,6 +134,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 query,
                 type: type,
                 kidsMode: _kidsMode,
+                adultMode: _adultMode,
               ),
         ],
       );
@@ -578,10 +584,13 @@ class _Idle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
-    final bool kidsMode =
-        AppSettingsScope.maybeOf(context)?.profileKidsMode ?? false;
-    final List<String> suggestions =
-        MockCatalogue.genresFor(kidsMode: kidsMode).take(8).toList();
+    final AppSettingsController? settings = AppSettingsScope.maybeOf(context);
+    final bool kidsMode = settings?.profileKidsMode ?? false;
+    final bool adultMode = settings?.showsAdultContent ?? false;
+    final List<String> suggestions = MockCatalogue.genresFor(
+      kidsMode: kidsMode,
+      adultMode: adultMode,
+    ).take(8).toList();
     return ListView(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.pageInset,

@@ -146,7 +146,11 @@ void main() {
       }
 
       for (final StreamingProvider provider in kStreamingProviders) {
-        final List<CatalogueEntry> titles = titlesForProvider(provider);
+        // Coverage is measured against the full local catalogue. Adult-flagged
+        // titles are hidden by default, so a provider whose only title for a
+        // carried type is adult can be empty until Adult Mode is enabled.
+        final List<CatalogueEntry> titles =
+            titlesForProvider(provider, adultMode: true);
         expect(titles, isNotEmpty, reason: provider.id);
         expect(
           titles.every(
@@ -154,6 +158,13 @@ void main() {
           ),
           isTrue,
           reason: provider.id,
+        );
+        expect(
+          titlesForProvider(provider).any(
+            (CatalogueEntry entry) => entry.title.adultRated,
+          ),
+          isFalse,
+          reason: '${provider.id} leaks an adult title by default',
         );
         for (final ContentType type in provider.types) {
           expect(

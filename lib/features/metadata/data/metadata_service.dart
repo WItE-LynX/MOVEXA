@@ -171,11 +171,23 @@ class MetadataService {
     return _providerFor(type) != null;
   }
 
-  Future<HomeFeed?> home(ContentType type, {bool kidsMode = false}) async {
+  /// Upper bound for one Home feed load. Without it a blocked metadata host
+  /// stalls Home on its loading skeleton while every rail burns its own
+  /// retries. The underlying requests may still finish and fill the cache;
+  /// Home simply stops waiting and offers Retry.
+  static const Duration homeTimeout = Duration(seconds: 25);
+
+  Future<HomeFeed?> home(
+    ContentType type, {
+    bool kidsMode = false,
+    bool adultMode = false,
+  }) async {
     final MetadataProvider? source = _providerFor(type);
     if (source == null || !online) return null;
     try {
-      final HomeFeed feed = await source.home(type, kidsMode: kidsMode);
+      final HomeFeed feed = await source
+          .home(type, kidsMode: kidsMode, adultMode: adultMode)
+          .timeout(homeTimeout);
       if (feed.isEmpty) {
         TmdbDiagnostics.rail(
           railId: 'home',
@@ -201,13 +213,19 @@ class MetadataService {
     String query, {
     required ContentType type,
     bool kidsMode = false,
+    bool adultMode = false,
   }) async {
     final MetadataProvider? source = _providerFor(type);
     if (source == null || !online || query.trim().isEmpty) {
       return const <MediaTitle>[];
     }
     try {
-      return await source.search(query, type: type, kidsMode: kidsMode);
+      return await source.search(
+        query,
+        type: type,
+        kidsMode: kidsMode,
+        adultMode: adultMode,
+      );
     } on Object {
       return const <MediaTitle>[];
     }
@@ -228,6 +246,7 @@ class MetadataService {
     String sort = 'POPULARITY_DESC',
     int page = 1,
     bool kidsMode = false,
+    bool adultMode = false,
     List<String> formats = const <String>[],
     List<String> countries = const <String>[],
     List<String> originalLanguages = const <String>[],
@@ -257,6 +276,7 @@ class MetadataService {
         sort: sort,
         page: page,
         kidsMode: kidsMode,
+        adultMode: adultMode,
         formats: formats,
         countries: countries,
         originalLanguages: originalLanguages,
@@ -281,6 +301,7 @@ class MetadataService {
     ContentType type = ContentType.movieTv,
     int page = 1,
     bool kidsMode = false,
+    bool adultMode = false,
     ContentFilters filters = const ContentFilters(),
   }) async {
     final ({List<MediaTitle> items, bool ok}) result = await railResult(
@@ -289,6 +310,7 @@ class MetadataService {
       type: type,
       page: page,
       kidsMode: kidsMode,
+      adultMode: adultMode,
       filters: filters,
     );
     return result.items;
@@ -303,6 +325,7 @@ class MetadataService {
     ContentType type = ContentType.movieTv,
     int page = 1,
     bool kidsMode = false,
+    bool adultMode = false,
     ContentFilters filters = const ContentFilters(),
   }) async {
     final MetadataProvider? source = _providerFor(type);
@@ -316,6 +339,7 @@ class MetadataService {
         type: type,
         page: page,
         kidsMode: kidsMode,
+        adultMode: adultMode,
         filters: filters,
       );
       return (items: items, ok: true);
@@ -333,6 +357,7 @@ class MetadataService {
   Future<TitleMetadataBundle?> details(
     String id, {
     bool kidsMode = false,
+    bool adultMode = false,
   }) async {
     if (!online) return null;
     final MetadataProvider? source;
@@ -350,7 +375,11 @@ class MetadataService {
     }
     if (source == null) return null;
     try {
-      return await source.details(id, kidsMode: kidsMode);
+      return await source.details(
+        id,
+        kidsMode: kidsMode,
+        adultMode: adultMode,
+      );
     } on Object {
       return null;
     }
@@ -389,6 +418,7 @@ class MetadataService {
     DateTime? until,
     int page = 1,
     bool kidsMode = false,
+    bool adultMode = false,
   }) async {
     final Object? source = animeProvider;
     final AiringScheduleProvider? schedule =
@@ -402,6 +432,7 @@ class MetadataService {
         until: until,
         page: page,
         kidsMode: kidsMode,
+        adultMode: adultMode,
       );
     } on Object {
       return const <AiringScheduleSlot>[];

@@ -44,6 +44,8 @@ class _StreamingProviderScreenState extends State<StreamingProviderScreen> {
   bool _liveLoading = false;
   bool _liveLoaded = false;
   ContentType? _liveType;
+  bool _liveKidsMode = false;
+  bool _liveAdultMode = false;
 
   @override
   void initState() {
@@ -72,9 +74,18 @@ class _StreamingProviderScreenState extends State<StreamingProviderScreen> {
   /// empty query leaves [_liveEntries] empty, which keeps the bundled local
   /// catalogue visible as the placeholder.
   Future<void> _loadLive({bool force = false}) async {
+    final AppSettingsController settings = AppSettingsScope.of(context);
+    final bool kids = settings.profileKidsMode;
+    final bool adult = settings.showsAdultContent;
     final ContentType? selected = _type;
     if (selected == null || _liveLoading) return;
-    if (!force && _liveLoaded && _liveType == selected) return;
+    if (!force &&
+        _liveLoaded &&
+        _liveType == selected &&
+        _liveKidsMode == kids &&
+        _liveAdultMode == adult) {
+      return;
+    }
     final bool live = MetadataService.instance.moviesOnline;
     if (!live) {
       if (!mounted) return;
@@ -83,16 +94,19 @@ class _StreamingProviderScreenState extends State<StreamingProviderScreen> {
         _liveLoading = false;
         _liveLoaded = true;
         _liveType = selected;
+        _liveKidsMode = kids;
+        _liveAdultMode = adult;
       });
       return;
     }
-    final bool kids = AppSettingsScope.of(context).profileKidsMode;
     final bool anime = selected == ContentType.anime;
     final ProviderTmdbProfile profile =
         anime ? kAnimeProviderProfile : providerTmdbProfile(widget.provider.id);
     setState(() {
       _liveLoading = true;
       _liveType = selected;
+      _liveKidsMode = kids;
+      _liveAdultMode = adult;
     });
     List<MediaTitle> titles = const <MediaTitle>[];
     try {
@@ -104,12 +118,14 @@ class _StreamingProviderScreenState extends State<StreamingProviderScreen> {
         formats: profile.formats,
         sort: profile.sort,
         kidsMode: kids,
+        adultMode: adult,
       );
       if (titles.isEmpty && profile.isSpecific && !anime) {
         titles = await MetadataService.instance.browse(
           type: ContentType.movieTv,
           formats: kGenericProviderProfile.formats,
           kidsMode: kids,
+          adultMode: adult,
         );
       }
     } on Object {
@@ -134,8 +150,12 @@ class _StreamingProviderScreenState extends State<StreamingProviderScreen> {
         .where((CatalogueEntry entry) => entry.contentType == _type)
         .toList(growable: false);
     if (live.isNotEmpty) return live;
-    final bool kids = AppSettingsScope.of(context).profileKidsMode;
-    return titlesForProvider(widget.provider, kidsMode: kids)
+    final AppSettingsController settings = AppSettingsScope.of(context);
+    return titlesForProvider(
+      widget.provider,
+      kidsMode: settings.profileKidsMode,
+      adultMode: settings.showsAdultContent,
+    )
         .where((CatalogueEntry entry) => entry.contentType == _type)
         .toList(growable: false);
   }

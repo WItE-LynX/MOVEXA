@@ -20,13 +20,13 @@ class PersonScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
-    final bool kidsMode =
-        AppSettingsScope.maybeOf(context)?.profileKidsMode ?? false;
-    final List<CatalogueEntry> works = kidsMode
+    final bool adultAllowed =
+        AppSettingsScope.maybeOf(context)?.showsAdultContent ?? false;
+    final List<CatalogueEntry> works = adultAllowed
         ? person.related
+        : person.related
             .where((CatalogueEntry entry) => !entry.title.adultRated)
-            .toList(growable: false)
-        : person.related;
+            .toList(growable: false);
     return AppPageScaffold(
       key: const ValueKey<String>('person-screen'),
       title: 'Person',

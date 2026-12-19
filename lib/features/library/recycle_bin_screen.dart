@@ -9,7 +9,7 @@ import '../../core/ui/content_widgets.dart';
 import '../../core/ui/page_scaffold.dart';
 import '../../core/ui/settings_widgets.dart';
 import '../../core/ui/state_views.dart';
-import '../catalogue/data/mock_catalogue.dart';
+import '../catalogue/data/title_resolver.dart';
 
 /// S83 - Recycle Bin.
 ///
@@ -23,7 +23,11 @@ class RecycleBinScreen extends StatelessWidget {
     AppSettingsController settings,
     DeletedLibraryEntry item,
   ) async {
-    final CatalogueEntry? entry = MockCatalogue.entryFor(item.entry.titleId);
+    final CatalogueEntry? entry = resolveCatalogueEntry(
+      settings,
+      item.entry.titleId,
+      contentType: item.entry.contentType,
+    );
     final bool confirmed = await showAppDialog(
       context,
       title: 'Delete permanently?',
@@ -41,14 +45,18 @@ class RecycleBinScreen extends StatelessWidget {
     final AppSettingsController settings = AppSettingsScope.of(context);
     final AppPalette palette = AppPalette.of(context);
     final List<DeletedLibraryEntry> allDeleted = settings.recycleBin;
-    final List<DeletedLibraryEntry> deleted = settings.profileKidsMode
-        ? allDeleted.where((DeletedLibraryEntry item) {
-            final CatalogueEntry? entry =
-                MockCatalogue.entryFor(item.entry.titleId);
+    final bool kidsMode = settings.profileKidsMode;
+    final List<DeletedLibraryEntry> deleted = settings.showsAdultContent
+        ? allDeleted
+        : allDeleted.where((DeletedLibraryEntry item) {
+            final CatalogueEntry? entry = resolveCatalogueEntry(
+              settings,
+              item.entry.titleId,
+              contentType: item.entry.contentType,
+            );
             return entry == null || !entry.title.adultRated;
-          }).toList(growable: false)
-        : allDeleted;
-    final bool hiddenByKids = deleted.length != allDeleted.length;
+          }).toList(growable: false);
+    final bool hidden = deleted.length != allDeleted.length;
     return AppPageScaffold(
       key: const ValueKey<String>('recycle-bin-screen'),
       title: 'Recycle Bin',
@@ -72,13 +80,19 @@ class RecycleBinScreen extends StatelessWidget {
       body: deleted.isEmpty
           ? AppEmptyView(
               icon: Icons.delete_outline_rounded,
-              title:
-                  hiddenByKids ? 'Hidden by Kids Mode' : 'Recycle Bin is empty',
-              message: hiddenByKids
+              title: kidsMode
+                  ? 'Hidden by Kids Mode'
+                  : hidden
+                      ? 'Hidden while Adult Mode is off'
+                      : 'Recycle Bin is empty',
+              message: kidsMode
                   ? 'Turn off Kids Mode in Edit profile to see every deleted '
                       'library item.'
-                  : 'Library items removed from My List appear here and can '
-                      'be restored. Download files are managed separately.',
+                  : hidden
+                      ? 'Turn on Adult Mode in Edit profile to see every '
+                          'deleted library item.'
+                      : 'Library items removed from My List appear here and can '
+                          'be restored. Download files are managed separately.',
             )
           : ListView(
               padding: const EdgeInsets.fromLTRB(
@@ -130,7 +144,12 @@ class _DeletedRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
-    final CatalogueEntry? entry = MockCatalogue.entryFor(item.entry.titleId);
+    final AppSettingsController settings = AppSettingsScope.of(context);
+    final CatalogueEntry? entry = resolveCatalogueEntry(
+      settings,
+      item.entry.titleId,
+      contentType: item.entry.contentType,
+    );
     if (entry == null) return const SizedBox.shrink();
     return LibraryRow(
       entry: entry,

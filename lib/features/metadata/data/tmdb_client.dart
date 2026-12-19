@@ -61,6 +61,33 @@ class TmdbClient {
   final Map<String, Future<Map<String, dynamic>>> _inFlight =
       <String, Future<Map<String, dynamic>>>{};
 
+  /// TMDB serves the same v3 API from two official hosts. If one cannot be
+  /// reached at the transport layer (for example an ISP blackhole), remember
+  /// it for this client and fail over to the other host immediately instead
+  /// of stalling every request behind the dead host.
+  final Set<String> _unreachableHosts = <String>{};
+
+  String _apiHost() => NetworkAllowlist.tmdbApiHosts.firstWhere(
+        (String host) => !_unreachableHosts.contains(host),
+        orElse: () => NetworkAllowlist.tmdbApiHosts.last,
+      );
+
+  /// Returns true when another untried host remains for an immediate retry.
+  bool _failOverHost(String host) {
+    final bool hasAlternative = NetworkAllowlist.tmdbApiHosts.any(
+      (String candidate) =>
+          candidate != host && !_unreachableHosts.contains(candidate),
+    );
+    if (!hasAlternative) {
+      // Both hosts failed (for example the phone is offline). Forget the
+      // failures so retries and later loads start from the preferred host.
+      _unreachableHosts.clear();
+      return false;
+    }
+    _unreachableHosts.add(host);
+    return true;
+  }
+
   /// Batch A6 follow-up: at most four sockets at once. The device reproduces
   /// SocketException bursts when all nine rails plus their genre lookups start
   /// together; queueing the rest trades a few milliseconds for fewer failures.
@@ -109,16 +136,21 @@ class TmdbClient {
     required String cacheKey,
     required Duration ttl,
     bool force = false,
+    bool? includeAdult,
   }) {
+    final bool adult = includeAdult ?? false;
     final Map<String, String> params = <String, String>{
       ...query,
       'language': _language,
       'region': _region,
     };
-    if (path.startsWith('discover/') || path.startsWith('search/')) {
-      params['include_adult'] = 'false';
+    final bool searchOrDiscover =
+        path.startsWith('discover/') || path.startsWith('search/');
+    if (searchOrDiscover || adult) {
+      params['include_adult'] = adult ? 'true' : 'false';
     }
-    final String key = '$cacheKey|$_language|$_region';
+    final String key =
+        '$cacheKey${adult ? '|adult' : ''}|$_language|$_region';
     if (!force) {
       final Future<Map<String, dynamic>>? pending = _inFlight[key];
       if (pending != null) return pending;
@@ -188,8 +220,9 @@ class TmdbClient {
     int attempt = 0;
     final Stopwatch watch = Stopwatch()..start();
     while (true) {
+      final String host = _apiHost();
       try {
-        final Uri uri = NetworkAllowlist.tmdbApi(path, query);
+        final Uri uri = NetworkAllowlist.tmdbApi(path, query, host);
         final MetadataResponse response = await _send(
           uri,
           <String, String>{
@@ -277,6 +310,17 @@ class TmdbClient {
       } on Object catch (error) {
         // SocketException, TimeoutException and HttpException are transient on
         // a phone that just woke its radio; retry them with the same budget.
+        // A transport failure can also mean this host is blocked, so try the
+        // other official host once before spending retry backoff.
+        if (_retryableTransportError(error) && _failOverHost(host)) {
+          TmdbDiagnostics.retry(
+            path: path,
+            statusCode: 0,
+            attempt: attempt,
+            delay: Duration.zero,
+          );
+          continue;
+        }
         if (_retryableTransportError(error) && attempt < config.maxRetries) {
           attempt += 1;
           final Duration delay = _backoff(attempt);
@@ -374,12 +418,14 @@ class TmdbClient {
     String mediaType, {
     String window = 'day',
     int page = 1,
+    bool includeAdult = false,
   }) async {
     final Map<String, dynamic> json = await getJson(
       'trending/$mediaType/$window',
       query: <String, String>{'page': '$page'},
       cacheKey: 'trending:$mediaType:$window:$page',
       ttl: TmdbConfig.listTtl,
+      includeAdult: includeAdult,
     );
     return TmdbPage.fromJson(
       json,
@@ -387,22 +433,32 @@ class TmdbClient {
     );
   }
 
-  Future<TmdbPage> movieList(String list, {int page = 1}) async {
+  Future<TmdbPage> movieList(
+    String list, {
+    int page = 1,
+    bool includeAdult = false,
+  }) async {
     final Map<String, dynamic> json = await getJson(
       'movie/$list',
       query: <String, String>{'page': '$page'},
       cacheKey: 'movie:$list:$page',
       ttl: TmdbConfig.listTtl,
+      includeAdult: includeAdult,
     );
     return TmdbPage.fromJson(json, mediaType: 'movie');
   }
 
-  Future<TmdbPage> tvList(String list, {int page = 1}) async {
+  Future<TmdbPage> tvList(
+    String list, {
+    int page = 1,
+    bool includeAdult = false,
+  }) async {
     final Map<String, dynamic> json = await getJson(
       'tv/$list',
       query: <String, String>{'page': '$page'},
       cacheKey: 'tv:$list:$page',
       ttl: TmdbConfig.listTtl,
+      includeAdult: includeAdult,
     );
     return TmdbPage.fromJson(json, mediaType: 'tv');
   }
@@ -412,32 +468,37 @@ class TmdbClient {
     Map<String, String> filters = const <String, String>{},
     String sort = 'popularity.desc',
     int page = 1,
+    bool includeAdult = false,
   }) async {
     final Map<String, String> query = <String, String>{
       ...filters,
       'sort_by': sort,
       'page': '$page',
-      'include_adult': 'false',
     };
     final Map<String, dynamic> json = await getJson(
       'discover/$mediaType',
       query: query,
       cacheKey: 'discover:$mediaType:$sort:$page:${_fingerprint(filters)}',
       ttl: TmdbConfig.listTtl,
+      includeAdult: includeAdult,
     );
     return TmdbPage.fromJson(json, mediaType: mediaType);
   }
 
-  Future<TmdbPage> search(String query, {int page = 1}) async {
+  Future<TmdbPage> search(
+    String query, {
+    int page = 1,
+    bool includeAdult = false,
+  }) async {
     final Map<String, dynamic> json = await getJson(
       'search/multi',
       query: <String, String>{
         'query': query,
         'page': '$page',
-        'include_adult': 'false',
       },
       cacheKey: 'search:$query:$page',
       ttl: TmdbConfig.listTtl,
+      includeAdult: includeAdult,
     );
     return TmdbPage.fromJson(json);
   }

@@ -8,13 +8,18 @@ import 'tmdb_models.dart';
 /// local sample catalogue implements the same interface so Movies & Series and
 /// offline mode keep working without a second code path.
 abstract class MetadataProvider {
-  Future<HomeFeed> home(ContentType type, {bool kidsMode = false});
+  Future<HomeFeed> home(
+    ContentType type, {
+    bool kidsMode = false,
+    bool adultMode = false,
+  });
 
   Future<List<MediaTitle>> search(
     String query, {
     required ContentType type,
     int page = 1,
     bool kidsMode = false,
+    bool adultMode = false,
   });
 
   Future<List<MediaTitle>> browse({
@@ -30,6 +35,7 @@ abstract class MetadataProvider {
     String sort = 'POPULARITY_DESC',
     int page = 1,
     bool kidsMode = false,
+    bool adultMode = false,
     List<String> formats = const <String>[],
     List<String> countries = const <String>[],
     List<String> originalLanguages = const <String>[],
@@ -52,11 +58,16 @@ abstract class MetadataProvider {
     ContentType type = ContentType.movieTv,
     int page = 1,
     bool kidsMode = false,
+    bool adultMode = false,
     ContentFilters filters = const ContentFilters(),
   }) async =>
       const <MediaTitle>[];
 
-  Future<TitleMetadataBundle?> details(String id, {bool kidsMode = false});
+  Future<TitleMetadataBundle?> details(
+    String id, {
+    bool kidsMode = false,
+    bool adultMode = false,
+  });
 
   /// CR-75: TV season episodes for the details page. Only TMDB can back this;
   /// every other provider returns null and the UI keeps its normal empty state.
@@ -83,5 +94,6 @@ abstract class AiringScheduleProvider {
     int page = 1,
     int perPage = 50,
     bool kidsMode = false,
+    bool adultMode = false,
   });
 }

@@ -3,12 +3,33 @@ import '../../../core/library/library_models.dart';
 import '../../../core/settings/app_settings.dart';
 import 'mock_catalogue.dart';
 
-/// Local-only Phase 3 fixtures.
+/// Local-only Phase 3 fixtures used by tests and explicit fixture seeding.
 ///
 /// Every value is fictional. No third-party title, poster, person or metadata
-/// is copied, and nothing is fetched from a network.
+/// is copied, and nothing is fetched from a network. Production screens never
+/// call [ensureSeeded]; only tests and developer fixtures opt in.
 class MockLibrary {
   MockLibrary._();
+
+  /// The eight library rows and four history rows from the old automatic demo
+  /// seed. Upgrade cleanup removes only these ids once, leaving anything the
+  /// viewer saved from providers or sources untouched.
+  static const List<String> legacySeedTitleIds = <String>[
+    'astra-vale',
+    'neon-koi',
+    'last-cartographer',
+    'midnight-transit',
+    'ink-and-iron',
+    'lantern-keep',
+    'ashes-of-aether',
+    'ninth-door',
+  ];
+
+  static void purgeLegacyDemoSeed(AppSettingsController settings) {
+    if (settings.legacyDemoCleanupDone) return;
+    settings.purgeLibraryEntries(legacySeedTitleIds);
+    settings.markLegacyDemoCleanupDone();
+  }
 
   static void ensureSeeded(AppSettingsController settings) {
     settings.seedLibraryIfNeeded(
@@ -84,8 +105,16 @@ class MockLibrary {
     );
   }
 
-  static List<CatalogueEntry> entriesFor(ContentType type) {
-    return MockCatalogue.forType(type)
+  static List<CatalogueEntry> entriesFor(
+    ContentType type, {
+    bool kidsMode = false,
+    bool adultMode = false,
+  }) {
+    return MockCatalogue.forType(
+      type,
+      kidsMode: kidsMode,
+      adultMode: adultMode,
+    )
         .map(
           (title) => CatalogueEntry(contentType: type, title: title),
         )

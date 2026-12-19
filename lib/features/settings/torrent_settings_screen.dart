@@ -13,10 +13,9 @@ class TorrentSettingsScreen extends StatelessWidget {
     return SettingsPage(
       title: 'Torrent settings',
       children: <Widget>[
-        InfoBanner(
-          message: 'The native torrent service is not part of this build, so '
-              'the torrent engine is unavailable. No torrent job can be '
-              'started and no toggle is shown as if it worked.',
+        const InfoBanner(
+          message: 'Torrent downloads are currently unavailable, so the '
+              'engine and its options stay off.',
         ),
         const SettingsSectionLabel('Engine'),
         SettingsCard(
@@ -30,13 +29,13 @@ class TorrentSettingsScreen extends StatelessWidget {
             SettingsTile(
               icon: Icons.download_outlined,
               title: 'Sequential download',
-              subtitle: 'Shown only when the engine is present',
+              subtitle: 'Download pieces in order',
               trailing: StatusPill(label: 'Unavailable', configured: false),
             ),
             SettingsTile(
               icon: Icons.upload_outlined,
               title: 'Seed after download',
-              subtitle: 'Seeding and ratio rules are not proven',
+              subtitle: 'Share finished downloads with other peers',
               trailing: StatusPill(label: 'Unavailable', configured: false),
             ),
           ],
@@ -56,8 +55,8 @@ class TorrentSettingsScreen extends StatelessWidget {
               const SizedBox(width: AppSpacing.x3),
               Expanded(
                 child: Text(
-                  'Torrent options will appear here only after the native '
-                  'service ships. The app never starts a torrent without it.',
+                  'Torrent options turn on once the engine is available. '
+                  'MOVEXA never starts a torrent without it.',
                   style: AppText.caption.copyWith(height: 1.4),
                 ),
               ),

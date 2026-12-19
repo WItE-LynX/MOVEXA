@@ -96,7 +96,7 @@ class AniListQueries {
   /// live source even when the generic trending/top pool would not contain its
   /// niche (for example Classic Anime or Isekai). Chips filter each rail's own
   /// pool locally, so a chip with no real match is hidden.
-  static String home(ContentType type) {
+  static String home(ContentType type, {bool includeAdult = false}) {
     final String mediaType =
         type == ContentType.manga || type == ContentType.novel
             ? 'MANGA'
@@ -106,10 +106,14 @@ class AniListQueries {
         : type == ContentType.manga
             ? ', format_not: NOVEL'
             : '';
+    // Adult Mode drops the server-side isAdult filter so flagged media is
+    // returned alongside the regular catalogue. The default and Kids Mode
+    // keep isAdult: false.
+    final String adultClause = includeAdult ? '' : ', isAdult: false';
     String rail(String name, String args) =>
         '$name: Page(page: 1, perPage: 24) { '
         'pageInfo { total currentPage hasNextPage } '
-        'media(type: $mediaType, $args, isAdult: false$format) '
+        'media(type: $mediaType, $args$adultClause$format) '
         '{ $_homeFields } } ';
     if (type == ContentType.novel) {
       return 'query { '
@@ -150,16 +154,17 @@ class AniListQueries {
         '}';
   }
 
-  static const String search =
+  static String search({bool includeAdult = false}) =>
       'query (\$search: String, \$type: MediaType, \$format: MediaFormat, '
       '\$formatNot: MediaFormat, \$page: Int, \$perPage: Int) { '
       'Page(page: \$page, perPage: \$perPage) { '
       'pageInfo { total currentPage lastPage hasNextPage } '
       'media(search: \$search, type: \$type, format: \$format, '
-      'format_not: \$formatNot, sort: SEARCH_MATCH, isAdult: false) '
+      'format_not: \$formatNot, sort: SEARCH_MATCH'
+      '${includeAdult ? '' : ', isAdult: false'}) '
       '{ $_mediaFields } } }';
 
-  static const String browse =
+  static String browse({bool includeAdult = false}) =>
       'query (\$type: MediaType, \$page: Int, \$perPage: Int, '
       '\$genres: [String], \$excludedGenres: [String], \$tags: [String], '
       '\$format: MediaFormat, '
@@ -173,13 +178,14 @@ class AniListQueries {
       'format_not: \$formatNot, '
       'status: \$status, season: \$season, seasonYear: \$seasonYear, '
       'averageScore_greater: \$minScore, countryOfOrigin: \$country, '
-      'sort: \$sort, isAdult: false) { $_mediaFields } } }';
+      'sort: \$sort${includeAdult ? '' : ', isAdult: false'}) '
+      '{ $_mediaFields } } }';
 
   /// CR-57/58 follow-up: Home rail chips are real AniList queries. The rail
   /// base (trending, airing, classic, tag…) is combined with the chip's own
   /// kind/format/status/genre/tag/year/episode range, so a chip never filters
   /// only the rail's first page on the device.
-  static const String rail =
+  static String rail({bool includeAdult = false}) =>
       'query (\$type: MediaType, \$page: Int, \$perPage: Int, '
       '\$genres: [String], \$excludedGenres: [String], \$tags: [String], '
       '\$formats: [MediaFormat], \$formatNot: MediaFormat, '
@@ -197,11 +203,19 @@ class AniListQueries {
       'episodes_greater: \$episodesGreater, episodes_lesser: \$episodesLesser, '
       'chapters_greater: \$chaptersGreater, chapters_lesser: \$chaptersLesser, '
       'countryOfOrigin: \$country, averageScore_greater: \$minScore, '
-      'sort: \$sort, isAdult: false) { $_homeFields } } }';
+      'sort: \$sort${includeAdult ? '' : ', isAdult: false'}) '
+      '{ $_homeFields } } }';
 
   static const String details =
       'query (\$id: Int) { Media(id: \$id, isAdult: false) '
       '{ $_mediaFields $_relationFragment } }';
+
+  static const String _detailsAdult =
+      'query (\$id: Int) { Media(id: \$id) '
+      '{ $_mediaFields $_relationFragment } }';
+
+  static String detailsFor({bool includeAdult = false}) =>
+      includeAdult ? _detailsAdult : details;
 
   static const String schedule = 'query (\$page: Int, \$perPage: Int, '
       '\$since: Int, \$until: Int) { '

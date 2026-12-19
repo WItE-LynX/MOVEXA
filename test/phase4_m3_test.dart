@@ -103,7 +103,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Companions coming soon.'), findsNothing);
-    expect(find.text('146 companions'), findsOneWidget);
+    expect(find.text('147 companions'), findsOneWidget);
     expect(find.text('Hitori Gotou'), findsWidgets);
     expect(
       find.byKey(const ValueKey<String>('companion-card-hitori')),

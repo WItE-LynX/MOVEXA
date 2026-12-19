@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/build_info.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/page_scaffold.dart';
 import '../../core/ui/settings_widgets.dart';
@@ -21,16 +22,50 @@ class ContributorsScreen extends StatelessWidget {
     return AppPageScaffold(
       title: 'Contributors',
       body: ListView(
+        key: const ValueKey<String>('contributors-scroll'),
         padding: const EdgeInsets.fromLTRB(
           AppSpacing.pageInset,
-          AppSpacing.x4,
+          AppSpacing.x2,
           AppSpacing.pageInset,
           AppSpacing.x8,
         ),
         children: <Widget>[
-          const InfoBanner(
-            message: 'These credits are bundled with the app. No remote '
-                'contributor request is made.',
+          const SettingsSectionLabel('Team', icon: Icons.groups_outlined),
+          SettingsCard(
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.x5,
+                  vertical: AppSpacing.x4,
+                ),
+                child: Text(
+                  'No team members are listed here.',
+                  style: AppText.rowSubtitle.copyWith(
+                    color: palette.textTertiary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SettingsSectionLabel(
+            'Community contributors',
+            icon: Icons.volunteer_activism_outlined,
+          ),
+          SettingsCard(
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.x5,
+                  vertical: AppSpacing.x4,
+                ),
+                child: Text(
+                  'No community contributors are listed here.',
+                  style: AppText.rowSubtitle.copyWith(
+                    color: palette.textTertiary,
+                  ),
+                ),
+              ),
+            ],
           ),
           const SettingsSectionLabel('Built with'),
           SettingsCard(
@@ -65,12 +100,12 @@ class ContributorsScreen extends StatelessWidget {
                   'assets/licenses/FONT_NOTICE.txt',
                 ),
               ),
-              SettingsTile(
+              const SettingsTile(
                 icon: Icons.movie_filter_outlined,
                 title: 'MOVEXA icon set',
                 subtitle: 'Original Default, Classic and Crescent artwork',
               ),
-              SettingsTile(
+              const SettingsTile(
                 icon: Icons.business_outlined,
                 title: 'Provider marks',
                 subtitle: 'AniList, MyAnimeList, Simkl and TMDB belong to '
@@ -142,14 +177,10 @@ class ContributorsScreen extends StatelessWidget {
                 onTap: () => showLicensePage(
                   context: context,
                   applicationName: 'MOVEXA',
-                  applicationVersion: '0.1.0 (1)',
+                  applicationVersion: BuildInfo.version,
                 ),
               ),
             ],
-          ),
-          Text(
-            'No contributor name, avatar or URL is fetched at runtime.',
-            style: AppText.caption.copyWith(color: palette.textTertiary),
           ),
         ],
       ),

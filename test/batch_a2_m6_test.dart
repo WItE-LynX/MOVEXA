@@ -19,8 +19,8 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('CR-42 seed and assets', () {
-    test('all 146 companions are seeded with Osage as the default', () {
-      expect(kCompanions.length, 146);
+    test('all 147 companions are seeded with Osage as the default', () {
+      expect(kCompanions.length, 147);
       final CompanionSeed osage =
           kCompanions.firstWhere((CompanionSeed seed) => seed.id == '16xux7jd');
       final CompanionSeed hitori =
@@ -62,7 +62,7 @@ void main() {
       expect(library.defaultCompanion.id, '16xux7jd');
       expect(library.visible, isTrue);
       expect(library.isUnlocked(dazai), isTrue);
-      expect(library.unlockedCount, 146);
+      expect(library.unlockedCount, 147);
 
       library.select(dazai);
       expect(library.storedActive.id, 'dazai');
@@ -241,7 +241,7 @@ void main() {
     await tester.pumpWidget(testApp(const SenpaiScreen(), settings));
     await tester.pumpAndSettle();
 
-    expect(find.text('146 companions'), findsOneWidget);
+    expect(find.text('147 companions'), findsOneWidget);
     expect(find.byKey(const ValueKey<String>('companion-card-hitori')),
         findsOneWidget);
     expect(find.text('Default'), findsOneWidget);

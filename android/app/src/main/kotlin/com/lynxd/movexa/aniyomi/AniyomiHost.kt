@@ -2,6 +2,7 @@ package com.lynxd.movexa.aniyomi
 
 import android.content.Context
 import android.content.pm.PackageManager
+import com.lynxd.movexa.mihon.MihonCloudflare
 import com.lynxd.movexa.mihon.MihonRuntime
 import dalvik.system.DexClassLoader
 import eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
@@ -258,6 +259,18 @@ object AniyomiHost {
 
     @Synchronized
     fun search(provider: String, query: String): List<Map<String, Any?>> {
+        // Searches fan out across every source; never let one challenge open
+        // the hidden solver or surface a challenge error. Mirrors
+        // MihonHost.search.
+        MihonCloudflare.silentDepth.incrementAndGet()
+        return try {
+            searchNow(provider, query)
+        } finally {
+            MihonCloudflare.silentDepth.decrementAndGet()
+        }
+    }
+
+    private fun searchNow(provider: String, query: String): List<Map<String, Any?>> {
         val extension = extensionFor(provider)
         val filters = runCatching { extension.source.getFilterList() }
             .getOrDefault(AnimeFilterList())
@@ -287,7 +300,21 @@ object AniyomiHost {
         provider: String,
         url: String,
         title: String?,
-        @Suppress("UNUSED_PARAMETER") silent: Boolean = false,
+        silent: Boolean = false,
+    ): Map<String, Any?> {
+        if (!silent) return loadMediaNow(provider, url, title)
+        MihonCloudflare.silentDepth.incrementAndGet()
+        return try {
+            loadMediaNow(provider, url, title)
+        } finally {
+            MihonCloudflare.silentDepth.decrementAndGet()
+        }
+    }
+
+    private fun loadMediaNow(
+        provider: String,
+        url: String,
+        title: String?,
     ): Map<String, Any?> {
         val extension = extensionFor(provider)
         val anime = animeCache[cacheKey(extension.packageName, url)] ?: run {
@@ -338,8 +365,18 @@ object AniyomiHost {
         provider: String,
         data: String,
         @Suppress("UNUSED_PARAMETER") fast: Boolean = false,
-        @Suppress("UNUSED_PARAMETER") silent: Boolean = false,
+        silent: Boolean = false,
     ): Map<String, Any?> {
+        if (!silent) return linksNow(provider, data)
+        MihonCloudflare.silentDepth.incrementAndGet()
+        return try {
+            linksNow(provider, data)
+        } finally {
+            MihonCloudflare.silentDepth.decrementAndGet()
+        }
+    }
+
+    private fun linksNow(provider: String, data: String): Map<String, Any?> {
         val extension = extensionFor(provider)
         val episode = episodeCache[cacheKey(extension.packageName, data)] ?: run {
             SEpisode.create().apply {

@@ -59,7 +59,9 @@ class IoMetadataTransport implements MetadataTransport {
   IoMetadataTransport({
     HttpClient? client,
     this.timeout = const Duration(seconds: 15),
-  }) : _client = client ?? HttpClient();
+    Duration connectTimeout = const Duration(seconds: 6),
+  }) : _client =
+            client ?? (HttpClient()..connectionTimeout = connectTimeout);
 
   final HttpClient _client;
   final Duration timeout;
@@ -80,8 +82,9 @@ class IoMetadataTransport implements MetadataTransport {
     return _read(request);
   }
 
-  /// Batch A6: the TMDB metadata GET. Only `api.themoviedb.org` is accepted
-  /// and the caller supplies the Authorization header; it is never logged.
+  /// Batch A6: the TMDB metadata GET. Only the official TMDB API hosts are
+  /// accepted and the caller supplies the Authorization header; it is never
+  /// logged.
   @override
   Future<MetadataResponse> get(
     Uri uri, {

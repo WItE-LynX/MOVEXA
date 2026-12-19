@@ -348,13 +348,16 @@ void main() {
 
       await scrollUntilFound(
         tester,
-        find.text('MOVEXA'),
+        find.text('About'),
         const ValueKey<String>('settings-scroll'),
       );
-      await tester.tap(find.text('MOVEXA'));
+      await tester.tap(find.text('About'));
       await tester.pumpAndSettle();
 
-      expect(find.text('About MOVEXA'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('about-scroll')),
+        findsOneWidget,
+      );
       await _scrollTo(
         tester,
         find.byKey(const ValueKey<String>('about-tmdb-notice')),

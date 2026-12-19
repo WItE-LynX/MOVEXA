@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:movexa/core/content/content_type.dart';
 import 'package:movexa/core/settings/app_settings.dart';
 import 'package:movexa/features/catalogue/data/mock_catalogue.dart';
+import 'package:movexa/features/catalogue/data/mock_library.dart';
 import 'package:movexa/features/detail/title_detail_screen.dart';
 import 'package:movexa/features/discovery/search_screen.dart';
 import 'package:movexa/features/library/my_list_screen.dart';
@@ -14,6 +15,7 @@ void main() {
       (WidgetTester tester) async {
     usePhoneSize(tester);
     final AppSettingsController settings = await testSettings();
+    settings.setProfileAdultMode(true);
     await tester.pumpWidget(testApp(const SearchScreen(), settings));
     await tester.pumpAndSettle();
 
@@ -64,6 +66,8 @@ void main() {
       (WidgetTester tester) async {
     usePhoneSize(tester);
     final AppSettingsController settings = await testSettings();
+    MockLibrary.ensureSeeded(settings);
+    settings.setProfileAdultMode(true);
     await tester.pumpWidget(testApp(const MyListScreen(), settings));
     await tester.pumpAndSettle();
 

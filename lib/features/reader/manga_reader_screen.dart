@@ -553,6 +553,11 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _settings = AppSettingsScope.of(context);
+    _settings?.rememberTitle(
+      widget.entry.id,
+      widget.entry.contentType,
+      widget.entry.title.toJson(),
+    );
     if (_platformApplied) return;
     _platformApplied = true;
     _applyPlatformSettings();

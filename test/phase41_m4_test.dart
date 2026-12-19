@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:movexa/core/content/content_type.dart';
 import 'package:movexa/core/settings/app_settings.dart';
+import 'package:movexa/features/catalogue/data/mock_library.dart';
 import 'package:movexa/features/library/my_list_screen.dart';
 
 import 'test_harness.dart';
@@ -11,6 +12,8 @@ void main() {
       (WidgetTester tester) async {
     usePhoneSize(tester);
     final AppSettingsController settings = await testSettings();
+    MockLibrary.ensureSeeded(settings);
+    settings.setProfileAdultMode(true);
     settings.setContentType(ContentType.movieTv);
 
     await tester.pumpWidget(testApp(const MyListScreen(), settings));
@@ -46,6 +49,7 @@ void main() {
       (WidgetTester tester) async {
     usePhoneSize(tester);
     final AppSettingsController settings = await testSettings();
+    MockLibrary.ensureSeeded(settings);
     settings.setContentType(ContentType.movieTv);
     await tester.pumpWidget(testApp(const MyListScreen(), settings));
     await tester.pumpAndSettle();
@@ -130,6 +134,7 @@ void main() {
       (WidgetTester tester) async {
     usePhoneSize(tester);
     final AppSettingsController settings = await testSettings();
+    MockLibrary.ensureSeeded(settings);
     settings.setContentType(ContentType.movieTv);
     settings.setReduceMotion(true);
     await tester.pumpWidget(testApp(const MyListScreen(), settings));

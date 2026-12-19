@@ -21,7 +21,7 @@ void main() {
     expect(kMovexaDisclaimer, contains('responsible for them, not MOVEXA'));
   });
 
-  testWidgets('About MOVEXA shows the disclaimer', (WidgetTester tester) async {
+  testWidgets('About shows the disclaimer', (WidgetTester tester) async {
     usePhoneSize(tester);
     final AppSettingsController settings = await testSettings();
     await tester.pumpWidget(testApp(const SettingsScreen(), settings));
@@ -29,13 +29,27 @@ void main() {
 
     await scrollUntilFound(
       tester,
-      find.text('MOVEXA'),
+      find.text('About'),
       const ValueKey<String>('settings-scroll'),
     );
-    await tester.tap(find.text('MOVEXA'));
+    await tester.tap(find.text('About'));
     await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey<String>('about-scroll')),
+      findsOneWidget,
+    );
 
-    expect(find.text('About MOVEXA'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey<String>('about-disclaimer')),
+      240,
+      scrollable: find
+          .descendant(
+            of: find.byKey(const ValueKey<String>('about-scroll')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey<String>('about-disclaimer')),
       findsOneWidget,

@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../core/services/service_gate.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/page_scaffold.dart';
-import '../../core/ui/settings_widgets.dart';
 
 class DonateScreen extends StatelessWidget {
   const DonateScreen({super.key});
@@ -14,6 +12,7 @@ class DonateScreen extends StatelessWidget {
     return AppPageScaffold(
       title: 'Donate',
       body: ListView(
+        key: const ValueKey<String>('donate-scroll'),
         padding: const EdgeInsets.fromLTRB(
           AppSpacing.pageInset,
           AppSpacing.x4,
@@ -37,49 +36,20 @@ class DonateScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSpacing.x3),
                 Text(
-                  'Donations are not available in this build',
+                  'Support MOVEXA',
                   textAlign: TextAlign.center,
                   style: AppText.title,
                 ),
                 const SizedBox(height: AppSpacing.x2),
                 Text(
-                  'MOVEXA does not bundle a donation URL. The previous '
-                  'product identity’s links are deliberately excluded, and '
-                  'no placeholder request is made.',
+                  'MOVEXA is free and open source. Donation options are not '
+                  'set up yet — sharing the app with other anime and manga '
+                  'fans helps a lot in the meantime.',
                   textAlign: TextAlign.center,
                   style: AppText.body,
                 ),
               ],
             ),
-          ),
-          const SizedBox(height: AppSpacing.x4),
-          const InfoBanner(
-            message: 'A new donation destination must be supplied before any '
-                'button is shown. This route stays reachable so the profile '
-                'menu link does not dead-end.',
-          ),
-          const SettingsSectionLabel('Planned'),
-          SettingsCard(
-            children: const <Widget>[
-              SettingsTile(
-                icon: Icons.link_off_rounded,
-                title: 'Donation link',
-                subtitle: 'No public URL is bundled',
-                trailing: StatusPill(
-                  label: 'Not configured',
-                  configured: false,
-                ),
-              ),
-              SettingsTile(
-                icon: Icons.receipt_long_outlined,
-                title: 'Supporter perks',
-                subtitle: 'No perk or purchase flow exists',
-                trailing: StatusPill(
-                  label: 'Not configured',
-                  configured: false,
-                ),
-              ),
-            ],
           ),
         ],
       ),

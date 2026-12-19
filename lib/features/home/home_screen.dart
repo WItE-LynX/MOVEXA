@@ -21,6 +21,7 @@ import '../../core/ui/page_scaffold.dart';
 import '../../core/ui/state_views.dart';
 import '../catalogue/data/mock_catalogue.dart';
 import '../catalogue/data/mock_providers.dart';
+import '../catalogue/data/title_resolver.dart';
 import '../detail/title_detail_screen.dart';
 import '../library/save_to_list_sheet.dart';
 import '../metadata/data/metadata_service.dart';
@@ -70,6 +71,7 @@ class HomeScreenState extends State<HomeScreen> {
   bool _initialized = false;
   bool _reduceMotion = false;
   bool _kidsMode = false;
+  bool _adultMode = false;
   final ValueNotifier<bool> _topBarVisible = ValueNotifier<bool>(true);
   bool _dockCollapsed = false;
   bool _languageSheetShown = false;
@@ -108,14 +110,19 @@ class HomeScreenState extends State<HomeScreen> {
     final AppSettingsController settings = AppSettingsScope.of(context);
     _reduceMotion = settings.motionDisabled || settings.performanceModeOn;
     final bool kidsMode = settings.profileKidsMode;
+    final bool adultMode = settings.showsAdultContent;
     if (!_initialized) {
       _initialized = true;
       _activeType = settings.contentType;
       _kidsMode = kidsMode;
+      _adultMode = adultMode;
       _load();
-    } else if (_activeType != settings.contentType || _kidsMode != kidsMode) {
+    } else if (_activeType != settings.contentType ||
+        _kidsMode != kidsMode ||
+        _adultMode != adultMode) {
       _activeType = settings.contentType;
       _kidsMode = kidsMode;
+      _adultMode = adultMode;
       _load();
     }
     _syncTimer();
@@ -215,6 +222,7 @@ class HomeScreenState extends State<HomeScreen> {
       HomeFeed? networkFeed = await MetadataService.instance.home(
         _activeType,
         kidsMode: _kidsMode,
+        adultMode: _adultMode,
       );
       if (!mounted) return;
       if (networkFeed == null && live) {
@@ -250,6 +258,7 @@ class HomeScreenState extends State<HomeScreen> {
           await widget.repository.load(
             _activeType,
             kidsMode: _kidsMode,
+            adultMode: _adultMode,
           );
       if (!mounted) return;
       _topBarVisible.value = true;
@@ -445,8 +454,8 @@ class HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _editList(MediaTitle media) async {
-    final CatalogueEntry? entry = MockCatalogue.entryFor(media.id);
-    if (entry == null) return;
+    final CatalogueEntry entry = MockCatalogue.entryFor(media.id) ??
+        CatalogueEntry(contentType: _activeType, title: media);
     final bool changed = await showSaveToListSheet(context, entry);
     if (!mounted || !changed) return;
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
@@ -488,9 +497,13 @@ class HomeScreenState extends State<HomeScreen> {
     final List<HomeRowItem> items = <HomeRowItem>[];
     for (final ProgressEntry progress
         in settings.continueProgressFor(_activeType)) {
-      final CatalogueEntry? entry = MockCatalogue.entryFor(progress.titleId);
+      final CatalogueEntry? entry = resolveCatalogueEntry(
+        settings,
+        progress.titleId,
+        contentType: progress.contentType,
+      );
       if (entry == null || entry.contentType != _activeType) continue;
-      if (_kidsMode && entry.title.adultRated) continue;
+      if (!_adultMode && entry.title.adultRated) continue;
       items.add(
         HomeRowItem(
           entry.title,
@@ -561,7 +574,11 @@ class HomeScreenState extends State<HomeScreen> {
         for (final MediaTitle title in railTitlesFor(
           _activeType,
           row.id,
-          MockCatalogue.forType(_activeType, kidsMode: _kidsMode),
+          MockCatalogue.forType(
+            _activeType,
+            kidsMode: _kidsMode,
+            adultMode: _adultMode,
+          ),
         ))
           CatalogueEntry(contentType: _activeType, title: title),
       ];
@@ -988,6 +1005,7 @@ class HomeScreenState extends State<HomeScreen> {
       chipId: chipId,
       type: _activeType,
       kidsMode: _kidsMode,
+      adultMode: _adultMode,
       filters: filters,
     )
         .then((({List<MediaTitle> items, bool ok}) result) {
@@ -1040,7 +1058,11 @@ class HomeScreenState extends State<HomeScreen> {
     return rankTmdbLibraryGenres(<List<String>>[
       for (final LibraryEntry entry in settings.libraryEntries)
         if (entry.contentType == ContentType.movieTv)
-          MockCatalogue.entryFor(entry.titleId)?.title.genres ??
+          resolveCatalogueEntry(
+            settings,
+            entry.titleId,
+            contentType: entry.contentType,
+          )?.title.genres ??
               const <String>[],
     ]);
   }

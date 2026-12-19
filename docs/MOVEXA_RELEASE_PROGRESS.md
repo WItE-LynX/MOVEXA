@@ -136,3 +136,33 @@ implementation lands; nothing here replaces the source code or the README.
   force-pushes `main` and tags and mirrors the release assets; it is skipped
   cleanly while the secrets are absent.
 - Optional repository About/topics polish on GitHub.
+
+## v0.2.0 — "Little changes" batch (2026-12-19)
+
+Working tree release; `v0.1.0` stays available as the previous public release.
+
+- Clean starting Settings root (Profile, Interface, About, and grouped
+  sub-pages); no settings removed. Later-phase placeholders trimmed.
+- Login/Signup/Account/Reset screens rebuilt from the reference layout with a
+  working forgot-password flow and Google sign-in kept.
+- About matches the reference layout: Lead Developer `WitE-LynX` with the
+  GitHub avatar (`assets/branding/lead_developer.png`), Contributors empty,
+  site/social links marked "Soon".
+- Startup update popup (`UpdateCenter`) checks once per session, supports
+  Later/Skip, beta channel and install/retry flows.
+- Adult Mode switch next to Kids Mode in Edit profile (default OFF; Kids Mode
+  always hides adult titles). TMDB/AniList/catalogue/notifications honour it.
+- Guest mode: one local profile only; adding/managing profiles and the
+  My List/Profile shell tabs require login. New guest avatar
+  (`assets/branding/guest_avatar.png`).
+- Companions: Lynx restored with an empty source line, Osamu Dazai re-added
+  with its 30 frames, Who's Watching Ken Burns zoom eased to 1.04×.
+- Example/demo titles no longer auto-seed My List or History in production;
+  legacy seed ids are cleaned once and saved provider/source titles resolve
+  through `TitleSnapshot`.
+- Verification: `flutter analyze --no-pub` clean; `flutter test --no-pub`
+  859 tests passing (includes `adult_mode_regression_test.dart`,
+  `little_changes_test.dart`, `auth_screens_test.dart`,
+  `update_popup_test.dart`).
+- Release: version bumped to `0.2.0+2`, tag `v0.2.0` pushed; the release
+  workflow builds the signed APKs and publishes the GitHub release.

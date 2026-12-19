@@ -71,15 +71,26 @@ void main() {
 
     Finder stat(String id) => find.byKey(ValueKey<String>('profile-stat-$id'));
     expect(
+      find.descendant(of: stat('myList'), matching: find.text('6')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: stat('inProgress'), matching: find.text('2')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: stat('completed'), matching: find.text('2')),
+      findsOneWidget,
+    );
+
+    settings.setProfileAdultMode(true);
+    await tester.pumpAndSettle();
+    expect(
       find.descendant(of: stat('myList'), matching: find.text('8')),
       findsOneWidget,
     );
     expect(
       find.descendant(of: stat('inProgress'), matching: find.text('3')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: stat('completed'), matching: find.text('2')),
       findsOneWidget,
     );
 
@@ -225,7 +236,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey<String>('edit-profile-lock')));
     await tester.pumpAndSettle();
     expect(find.textContaining('PIN policy'), findsOneWidget);
-    expect(find.text('Available in a later version'), findsOneWidget);
+    expect(find.text('Not available in this build'), findsOneWidget);
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
   });
@@ -252,33 +263,53 @@ void main() {
 
   test('Kids Mode filters the catalogue and search without touching the rest',
       () {
-    final List<String> allAnime = MockCatalogue.forType(ContentType.anime)
+    final List<String> defaultAnime = MockCatalogue.forType(ContentType.anime)
         .map((title) => title.id)
         .toList();
-    final List<String> kidsAnime =
-        MockCatalogue.forType(ContentType.anime, kidsMode: true)
-            .map((title) => title.id)
-            .toList();
+    expect(defaultAnime, isNot(contains('static-bloom')));
+
+    final List<String> allAnime = MockCatalogue.forType(
+      ContentType.anime,
+      adultMode: true,
+    ).map((title) => title.id).toList();
+    final List<String> kidsAnime = MockCatalogue.forType(
+      ContentType.anime,
+      kidsMode: true,
+      adultMode: true,
+    ).map((title) => title.id).toList();
     expect(allAnime, contains('static-bloom'));
     expect(kidsAnime, isNot(contains('static-bloom')));
     expect(kidsAnime, contains('astra-vale'));
 
     expect(
-      MockCatalogue.search('static bloom')
+      MockCatalogue.search('static bloom', adultMode: true)
           .map((CatalogueEntry entry) => entry.title.id),
       contains('static-bloom'),
     );
     expect(
-      MockCatalogue.search('static bloom', kidsMode: true)
-          .map((CatalogueEntry entry) => entry.title.id),
+      MockCatalogue.search('static bloom'),
+      isEmpty,
+    );
+    expect(
+      MockCatalogue.search(
+        'static bloom',
+        kidsMode: true,
+        adultMode: true,
+      ).map((CatalogueEntry entry) => entry.title.id),
       isNot(contains('static-bloom')),
     );
     expect(
-      MockCatalogue.forGenre('Horror', kidsMode: true)
-          .map((entry) => entry.title.id),
+      MockCatalogue.forGenre(
+        'Horror',
+        kidsMode: true,
+        adultMode: true,
+      ).map((entry) => entry.title.id),
       isNot(contains('thornfield')),
     );
-    expect(MockCatalogue.genresFor(kidsMode: true), isNotEmpty);
+    expect(
+      MockCatalogue.genresFor(kidsMode: true, adultMode: true),
+      isNotEmpty,
+    );
   });
 
   testWidgets('Kids Mode hides adult titles on Home and in My List',

@@ -24,6 +24,11 @@ class AniListProvider implements MetadataProvider, AiringScheduleProvider {
   @override
   bool get supportsMoviesAndSeries => false;
 
+  /// Cache-key mode segment. Kids Mode always wins over Adult Mode so an
+  /// adult-enabled response can never be served to a child profile.
+  static String _modeKey(bool kidsMode, bool adultMode) =>
+      kidsMode ? 'kids' : (adultMode ? 'adult' : 'all');
+
   @override
   Future<List<MediaTitle>> rail(
     String railId, {
@@ -31,9 +36,11 @@ class AniListProvider implements MetadataProvider, AiringScheduleProvider {
     ContentType type = ContentType.movieTv,
     int page = 1,
     bool kidsMode = false,
+    bool adultMode = false,
     ContentFilters filters = const ContentFilters(),
   }) async {
     if (type == ContentType.movieTv) return const <MediaTitle>[];
+    final bool adultAllowed = adultMode && !kidsMode;
     final RailDefinition? rail = railById(type, railId);
     if (rail == null) return const <MediaTitle>[];
     _RailSpec spec = _baseRailSpec(railId);
@@ -60,9 +67,9 @@ class AniListProvider implements MetadataProvider, AiringScheduleProvider {
       ...spec.formats,
     };
     final String cacheKey = 'anilist:rail:${type.name}:$railId:$chipId:'
-        '${kidsMode ? 'kids' : 'all'}:$filterKey:$page';
+        '${_modeKey(kidsMode, adultMode)}:$filterKey:$page';
     final Map<String, dynamic> data = await client.query(
-      AniListQueries.rail,
+      AniListQueries.rail(includeAdult: adultAllowed),
       variables: <String, dynamic>{
         'type': _mediaType(type),
         'page': page,
@@ -88,7 +95,7 @@ class AniListProvider implements MetadataProvider, AiringScheduleProvider {
       cacheKey: cacheKey,
       ttl: listTtl,
     );
-    return _mapPage(data, type, kidsMode);
+    return _mapPage(data, type, kidsMode, adultMode);
   }
 
   /// The rail's own AniList base, matching the alias used by [home].
@@ -365,10 +372,16 @@ class AniListProvider implements MetadataProvider, AiringScheduleProvider {
       value.year * 10000 + value.month * 100 + value.day;
 
   @override
-  Future<HomeFeed> home(ContentType type, {bool kidsMode = false}) async {
+  Future<HomeFeed> home(
+    ContentType type, {
+    bool kidsMode = false,
+    bool adultMode = false,
+  }) async {
+    final bool adultAllowed = adultMode && !kidsMode;
     final Map<String, dynamic> data = await client.query(
-      AniListQueries.home(type),
-      cacheKey: 'anilist:home:${type.name}:${kidsMode ? 'kids' : 'all'}',
+      AniListQueries.home(type, includeAdult: adultAllowed),
+      cacheKey:
+          'anilist:home:${type.name}:${_modeKey(kidsMode, adultMode)}',
       ttl: listTtl,
     );
     final Map<String, MediaTitle> byId = <String, MediaTitle>{};
@@ -376,7 +389,7 @@ class AniListProvider implements MetadataProvider, AiringScheduleProvider {
       final Object? page = data[alias];
       if (page is! Map<String, dynamic>) continue;
       for (final AniListMedia media in _mediaList(page['media'])) {
-        if (kidsMode && isMatureMedia(media)) continue;
+        if (!adultAllowed && isMatureMedia(media)) continue;
         final MediaTitle mapped =
             mapAniListMedia(media, contentType: type, kidsMode: kidsMode);
         if (mapped.title.isEmpty) continue;
@@ -405,7 +418,12 @@ class AniListProvider implements MetadataProvider, AiringScheduleProvider {
       final List<List<MediaTitle>> extraRows = await Future.wait(
         <Future<List<MediaTitle>>>[
           for (final String id in extraIds)
-            _homeExtraRail(type, id, kidsMode: kidsMode),
+            _homeExtraRail(
+              type,
+              id,
+              kidsMode: kidsMode,
+              adultMode: adultMode,
+            ),
         ],
       );
       for (int i = 0; i < extraIds.length; i++) {
@@ -418,7 +436,13 @@ class AniListProvider implements MetadataProvider, AiringScheduleProvider {
       final List<MediaTitle> fetched = extra[rail.id] ?? const <MediaTitle>[];
       final List<MediaTitle> aliasTitles = fetched.isNotEmpty
           ? fetched
-          : _titlesForAlias(data, rail.id, type, kidsMode);
+          : _titlesForAlias(
+              data,
+              rail.id,
+              type,
+              kidsMode: kidsMode,
+              adultMode: adultMode,
+            );
       // A dedicated alias is already the rail; do not run the base predicate
       // again because AniList uses its own tag names. If an alias is missing,
       // fall back to the local base rules over everything we fetched.
@@ -445,9 +469,15 @@ class AniListProvider implements MetadataProvider, AiringScheduleProvider {
     ContentType type,
     String railId, {
     required bool kidsMode,
+    required bool adultMode,
   }) async {
     try {
-      return await rail(railId, type: type, kidsMode: kidsMode);
+      return await rail(
+        railId,
+        type: type,
+        kidsMode: kidsMode,
+        adultMode: adultMode,
+      );
     } on Object {
       return const <MediaTitle>[];
     }
@@ -456,14 +486,16 @@ class AniListProvider implements MetadataProvider, AiringScheduleProvider {
   List<MediaTitle> _titlesForAlias(
     Map<String, dynamic> data,
     String alias,
-    ContentType type,
-    bool kidsMode,
-  ) {
+    ContentType type, {
+    required bool kidsMode,
+    required bool adultMode,
+  }) {
+    final bool adultAllowed = adultMode && !kidsMode;
     final Object? page = data[alias];
     if (page is! Map<String, dynamic>) return const <MediaTitle>[];
     final Map<String, MediaTitle> byId = <String, MediaTitle>{};
     for (final AniListMedia media in _mediaList(page['media'])) {
-      if (kidsMode && isMatureMedia(media)) continue;
+      if (!adultAllowed && isMatureMedia(media)) continue;
       final MediaTitle mapped =
           mapAniListMedia(media, contentType: type, kidsMode: kidsMode);
       if (mapped.title.isEmpty) continue;
@@ -489,11 +521,13 @@ class AniListProvider implements MetadataProvider, AiringScheduleProvider {
     required ContentType type,
     int page = 1,
     bool kidsMode = false,
+    bool adultMode = false,
   }) async {
+    final bool adultAllowed = adultMode && !kidsMode;
     final String trimmed = query.trim();
     if (trimmed.isEmpty) return const <MediaTitle>[];
     final Map<String, dynamic> data = await client.query(
-      AniListQueries.search,
+      AniListQueries.search(includeAdult: adultAllowed),
       variables: <String, dynamic>{
         'search': trimmed,
         'type': _mediaType(type),
@@ -502,11 +536,11 @@ class AniListProvider implements MetadataProvider, AiringScheduleProvider {
         'page': page,
         'perPage': 20,
       },
-      cacheKey:
-          'anilist:search:${type.name}:$trimmed:$page:${kidsMode ? 'kids' : 'all'}',
+      cacheKey: 'anilist:search:${type.name}:$trimmed:$page:'
+          '${_modeKey(kidsMode, adultMode)}',
       ttl: listTtl,
     );
-    return _mapPage(data, type, kidsMode);
+    return _mapPage(data, type, kidsMode, adultMode);
   }
 
   @override
@@ -523,6 +557,7 @@ class AniListProvider implements MetadataProvider, AiringScheduleProvider {
     String sort = 'POPULARITY_DESC',
     int page = 1,
     bool kidsMode = false,
+    bool adultMode = false,
     List<String> formats = const <String>[],
     List<String> countries = const <String>[],
     List<String> originalLanguages = const <String>[],
@@ -533,12 +568,13 @@ class AniListProvider implements MetadataProvider, AiringScheduleProvider {
     int? runtimeMin,
     int? runtimeMax,
   }) async {
+    final bool adultAllowed = adultMode && !kidsMode;
     final String? effectiveFormat =
         format ?? (type == ContentType.novel ? 'NOVEL' : null);
     final String? effectiveFormatNot =
         effectiveFormat == null && type == ContentType.manga ? 'NOVEL' : null;
     final String cacheKey = 'anilist:browse:${type.name}:'
-        '${kidsMode ? 'kids' : 'all'}:'
+        '${_modeKey(kidsMode, adultMode)}:'
         '${genres.join(',')}|${excludedGenres.join(',')}|${tags.join(',')}|'
         '${effectiveFormat ?? ''}|'
         '${effectiveFormatNot ?? ''}|'
@@ -546,7 +582,7 @@ class AniListProvider implements MetadataProvider, AiringScheduleProvider {
         '${season ?? ''}|${seasonYear ?? ''}|${minScore ?? ''}|'
         '${country ?? ''}|$sort|$page';
     final Map<String, dynamic> data = await client.query(
-      AniListQueries.browse,
+      AniListQueries.browse(includeAdult: adultAllowed),
       variables: <String, dynamic>{
         'type': _mediaType(type),
         'page': page,
@@ -566,19 +602,21 @@ class AniListProvider implements MetadataProvider, AiringScheduleProvider {
       cacheKey: cacheKey,
       ttl: listTtl,
     );
-    return _mapPage(data, type, kidsMode);
+    return _mapPage(data, type, kidsMode, adultMode);
   }
 
   List<MediaTitle> _mapPage(
     Map<String, dynamic> data,
     ContentType type,
     bool kidsMode,
+    bool adultMode,
   ) {
+    final bool adultAllowed = adultMode && !kidsMode;
     final Object? page = data['Page'];
     if (page is! Map<String, dynamic>) return const <MediaTitle>[];
     final List<MediaTitle> out = <MediaTitle>[];
     for (final AniListMedia media in _mediaList(page['media'])) {
-      if (kidsMode && isMatureMedia(media)) continue;
+      if (!adultAllowed && isMatureMedia(media)) continue;
       final MediaTitle mapped =
           mapAniListMedia(media, contentType: type, kidsMode: kidsMode);
       if (mapped.title.isNotEmpty) out.add(mapped);
@@ -590,19 +628,22 @@ class AniListProvider implements MetadataProvider, AiringScheduleProvider {
   Future<TitleMetadataBundle?> details(
     String id, {
     bool kidsMode = false,
+    bool adultMode = false,
   }) async {
+    final bool adultAllowed = adultMode && !kidsMode;
     final int? anilistId = int.tryParse(id.replaceFirst('anilist-', ''));
     if (anilistId == null) return null;
     final Map<String, dynamic> data = await client.query(
-      AniListQueries.details,
+      AniListQueries.detailsFor(includeAdult: adultAllowed),
       variables: <String, dynamic>{'id': anilistId},
-      cacheKey: 'anilist:details:$anilistId',
+      cacheKey: 'anilist:details:$anilistId${adultAllowed ? '|adult' : ''}',
       ttl: detailsTtl,
     );
     final Object? raw = data['Media'];
     if (raw is! Map<String, dynamic>) return null;
     final AniListMedia media = AniListMedia.fromJson(raw);
-    if (media.id == 0 || (kidsMode && isMatureMedia(media))) return null;
+    if (media.id == 0) return null;
+    if (!adultAllowed && isMatureMedia(media)) return null;
     return TitleMetadataBundle(
       media: media,
       cast: media.characters,
@@ -648,7 +689,9 @@ class AniListProvider implements MetadataProvider, AiringScheduleProvider {
     int page = 1,
     int perPage = 50,
     bool kidsMode = false,
+    bool adultMode = false,
   }) async {
+    final bool adultAllowed = adultMode && !kidsMode;
     final DateTime start = (since ?? DateTime.now()).toUtc();
     final DateTime end =
         (until ?? start.toLocal().add(const Duration(days: 14))).toUtc();
@@ -662,7 +705,8 @@ class AniListProvider implements MetadataProvider, AiringScheduleProvider {
         'since': sinceUnix,
         'until': untilUnix,
       },
-      cacheKey: 'anilist:schedule:$sinceUnix:$untilUnix:$page:$perPage',
+      cacheKey: 'anilist:schedule:$sinceUnix:$untilUnix:$page:$perPage:'
+          '${_modeKey(kidsMode, adultMode)}',
       ttl: const Duration(minutes: 15),
     );
     final Object? pageData = data['Page'];
@@ -686,7 +730,7 @@ class AniListProvider implements MetadataProvider, AiringScheduleProvider {
       }
       final AniListMedia media = AniListMedia.fromJson(rawMedia);
       if (media.id == 0) continue;
-      if (kidsMode && isMatureMedia(media)) continue;
+      if (!adultAllowed && isMatureMedia(media)) continue;
       final MediaTitle mapped =
           mapAniListMedia(media, contentType: ContentType.anime);
       if (mapped.title.isEmpty) continue;

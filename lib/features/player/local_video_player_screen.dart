@@ -219,6 +219,14 @@ class _LocalVideoPlayerScreenState extends State<LocalVideoPlayerScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _settingsCache = AppSettingsScope.of(context);
+    final CatalogueEntry? entry = widget.entry;
+    if (entry != null) {
+      _settingsCache?.rememberTitle(
+        entry.id,
+        entry.contentType,
+        entry.title.toJson(),
+      );
+    }
     if (_migrationScheduled) return;
     _migrationScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {

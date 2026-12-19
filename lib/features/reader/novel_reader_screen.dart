@@ -57,6 +57,11 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
     _settings = settings;
     if (!_platformApplied) {
       _platformApplied = true;
+      settings.rememberTitle(
+        widget.entry.id,
+        widget.entry.contentType,
+        widget.entry.title.toJson(),
+      );
       _applyPlatformSettings();
     }
     _configureAutoScroll(settings);

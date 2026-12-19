@@ -1,6 +1,6 @@
 import '../../core/library/library_models.dart';
 import '../../core/settings/app_settings.dart';
-import '../catalogue/data/mock_catalogue.dart';
+import '../catalogue/data/title_resolver.dart';
 
 /// Live Profile-tab counts for the single local profile (CR-17, Q-114).
 ///
@@ -31,8 +31,12 @@ class ProfileStats {
     int inProgress = 0;
     int completed = 0;
     for (final LibraryEntry entry in settings.libraryEntries) {
-      if (settings.profileKidsMode) {
-        final CatalogueEntry? catalogue = MockCatalogue.entryFor(entry.titleId);
+      if (!settings.showsAdultContent) {
+        final CatalogueEntry? catalogue = resolveCatalogueEntry(
+          settings,
+          entry.titleId,
+          contentType: entry.contentType,
+        );
         if (catalogue != null && catalogue.title.adultRated) continue;
       }
       saved += 1;

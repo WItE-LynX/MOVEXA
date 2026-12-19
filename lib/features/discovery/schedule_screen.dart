@@ -8,7 +8,6 @@ import '../../core/ui/artwork.dart';
 import '../../core/ui/content_widgets.dart';
 import '../../core/ui/page_scaffold.dart';
 import '../catalogue/data/mock_catalogue.dart';
-import '../catalogue/data/mock_library.dart';
 import '../detail/title_detail_screen.dart';
 import '../metadata/data/anilist_models.dart';
 import '../metadata/data/metadata_service.dart';
@@ -16,10 +15,8 @@ import '../metadata/data/metadata_service.dart';
 /// S09 - Schedule.
 ///
 /// Live airings come from AniList's AiringSchedule, converted to the device
-/// timezone. When no metadata provider is configured (offline or widget tests)
-/// the screen falls back to the local sample releases so the calendar still
-/// demonstrates a day. Alerts persist through [TitleAlertStore] and are shared
-/// with the Notify button on Detail.
+/// timezone. Only provider-backed airings are listed; alerts persist through
+/// [TitleAlertStore] and are shared with the Notify button on Detail.
 class ScheduleScreen extends StatefulWidget {
   const ScheduleScreen({super.key});
 
@@ -59,7 +56,6 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     if (_initialised) return;
     _initialised = true;
     _type = AppSettingsScope.of(context).contentType;
-    MockLibrary.ensureSeeded(AppSettingsScope.of(context));
     _loadLive();
   }
 
@@ -80,11 +76,14 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     });
     final DateTime now = DateTime.now();
     final DateTime today = DateTime(now.year, now.month, now.day);
+    final AppSettingsController settings = AppSettingsScope.of(context);
     final List<AiringScheduleSlot> slots =
         await MetadataService.instance.airingSchedule(
       since: today,
       until: today.add(const Duration(days: _liveWindowDays)),
       page: more ? _livePage + 1 : 1,
+      kidsMode: settings.profileKidsMode,
+      adultMode: settings.showsAdultContent,
     );
     if (!mounted) return;
     setState(() {
@@ -143,56 +142,32 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   }
 
   bool _hasRelease(DateTime day, AppSettingsController settings) {
-    if (_live.any(
+    return _live.any(
       (AiringScheduleSlot slot) =>
           _sameDay(slot.airTime, day) &&
-          (!settings.profileKidsMode || !slot.isAdult),
-    )) {
-      return true;
-    }
-    if (_live.isNotEmpty) return false;
-    return _mockReleases(settings).any(
-      (MockRelease release) => _sameDay(release.day, day),
+          (settings.showsAdultContent || !slot.isAdult),
     );
-  }
-
-  List<MockRelease> _mockReleases(AppSettingsController settings) {
-    final List<MockRelease> all =
-        MockLibrary.releases().where((MockRelease release) {
-      final CatalogueEntry? entry = MockCatalogue.entryFor(release.id);
-      return entry == null || entry.contentType == _type;
-    }).toList(growable: false);
-    if (!settings.profileKidsMode) return all;
-    return all.where((MockRelease release) {
-      final CatalogueEntry? entry = MockCatalogue.entryFor(release.id);
-      return entry == null || !entry.title.adultRated;
-    }).toList(growable: false);
   }
 
   @override
   Widget build(BuildContext context) {
     final AppSettingsController settings = AppSettingsScope.of(context);
     final AppPalette palette = AppPalette.of(context);
-    final bool kids = settings.profileKidsMode;
+    final bool adultAllowed = settings.showsAdultContent;
+    final bool online = MetadataService.instance.online;
     final bool liveMode = _live.isNotEmpty;
     final List<AiringScheduleSlot> liveDay = _live
         .where(
           (AiringScheduleSlot slot) =>
-              _sameDay(slot.airTime, _selected) && (!kids || !slot.isAdult),
+              _sameDay(slot.airTime, _selected) &&
+              (adultAllowed || !slot.isAdult),
         )
         .where(
           (AiringScheduleSlot slot) =>
               !_myListOnly || settings.isSaved(slot.media.id),
         )
         .toList(growable: false);
-    final List<MockRelease> mockDay = liveMode
-        ? const <MockRelease>[]
-        : _mockReleases(settings).where((MockRelease release) {
-            if (!_sameDay(release.day, _selected)) return false;
-            if (_myListOnly && !settings.isSaved(release.id)) return false;
-            return true;
-          }).toList(growable: false);
-    final int total = liveMode ? liveDay.length : mockDay.length;
+    final int total = liveDay.length;
 
     return AppPageScaffold(
       key: const ValueKey<String>('schedule-screen'),
@@ -262,7 +237,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                   ),
                 ),
                 MetaPill(
-                  label: '$total ${liveMode ? 'airings' : 'releases'}',
+                  label: '$total airings',
                   color: palette.accent,
                 ),
               ],
@@ -289,7 +264,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                           ? 'No saved title airs on this day'
                           : liveMode
                               ? 'No airings on this day'
-                              : 'No releases on this day',
+                              : 'No live airings on this day',
                       style: AppText.headline,
                     ),
                     const SizedBox(height: AppSpacing.x1),
@@ -298,8 +273,17 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                           ? 'Airings load for the next $_liveWindowDays days '
                               'from AniList. Pick another date or pull down to '
                               'refresh.'
-                          : 'Pick another date, turn off My List, or connect '
-                              'to load live airings.',
+                          : _type != ContentType.anime
+                              ? 'Live airing schedules are only available for '
+                                  'anime. Your library and history are '
+                                  'unchanged.'
+                              : online
+                                  ? 'No provider-backed airings are loaded for '
+                                      'this date. Pick another date or pull '
+                                      'down to refresh.'
+                                  : 'No provider-backed airings are loaded. '
+                                      'Connect to the internet and pull down '
+                                      'to refresh.',
                       textAlign: TextAlign.center,
                       style: AppText.listSubtitle,
                     ),
@@ -327,29 +311,6 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                       ),
                     );
                   },
-                )
-            else
-              for (final MockRelease release in mockDay)
-                _ReleaseRow(
-                  key: ValueKey<String>(
-                    'schedule-release-${release.id}-${release.time}',
-                  ),
-                  release: release,
-                  alerted: TitleAlertStore.instance.isOn(release.id),
-                  onAlert: () => _toggleAlert(
-                    release.id,
-                    release.entry?.title.title ?? release.id,
-                  ),
-                  onOpen: release.entry == null
-                      ? null
-                      : () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) =>
-                                  TitleDetailScreen(entry: release.entry!),
-                            ),
-                          );
-                        },
                 ),
             if (liveMode &&
                 _liveLastPageCount > 0 &&
@@ -379,11 +340,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                     liveMode
                         ? 'Live airings from AniList. Times use the device '
                             'timezone.'
-                        : _type == ContentType.anime
-                            ? 'Offline sample schedule. Times use the device '
-                                'timezone.'
-                            : '${_type.label} release calendar. Times use the '
-                                'device timezone.',
+                        : 'Only provider-backed airings are shown. Times use '
+                            'the device timezone.',
                     style: AppText.caption.copyWith(
                       color: palette.textTertiary,
                     ),
@@ -440,8 +398,8 @@ class _LiveStatusRow extends StatelessWidget {
                 : live
                     ? 'Live airings · $liveCount loaded'
                     : online
-                        ? 'No live airings cached yet'
-                        : 'Offline · local sample schedule',
+                        ? 'No live airings loaded yet'
+                        : 'Offline · no live airings loaded',
             style: AppText.caption.copyWith(
               color: live ? palette.textSecondary : palette.textTertiary,
             ),
@@ -483,7 +441,7 @@ class _ReleaseCalendarStatusRow extends StatelessWidget {
         const SizedBox(width: AppSpacing.x2),
         Expanded(
           child: Text(
-            '${type.label} release calendar · local sample',
+            '${type.label} live airings · provider metadata only',
             style: AppText.caption.copyWith(color: palette.textTertiary),
           ),
         ),
@@ -778,76 +736,6 @@ class _DayCell extends StatelessWidget {
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ReleaseRow extends StatelessWidget {
-  const _ReleaseRow({
-    super.key,
-    required this.release,
-    required this.alerted,
-    required this.onAlert,
-    required this.onOpen,
-  });
-
-  final MockRelease release;
-  final bool alerted;
-  final VoidCallback onAlert;
-  final VoidCallback? onOpen;
-
-  @override
-  Widget build(BuildContext context) {
-    final AppPalette palette = AppPalette.of(context);
-    final CatalogueEntry? entry = release.entry;
-    return Container(
-      margin: const EdgeInsets.only(bottom: AppSpacing.x2),
-      decoration: BoxDecoration(
-        color: palette.surface,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(color: palette.divider),
-      ),
-      child: ListTile(
-        onTap: onOpen,
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.x3,
-          vertical: 2,
-        ),
-        leading: SizedBox(
-          width: 48,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: <Widget>[
-              Text(release.time, style: AppText.listTitle),
-              Text(
-                release.delayed ? 'Delayed' : 'Local',
-                style: AppText.pill.copyWith(
-                  color: release.delayed ? palette.warning : palette.success,
-                ),
-              ),
-            ],
-          ),
-        ),
-        title: Text(
-          entry?.title.title ?? release.id,
-          style: AppText.rowLabel,
-        ),
-        subtitle: Text(
-          '${release.label} · ${entry?.contentType.label ?? 'Unknown'}',
-          style: AppText.listSubtitle,
-        ),
-        trailing: IconButton(
-          key: ValueKey<String>('schedule-alert-${release.id}'),
-          tooltip: alerted ? 'Disable alert' : 'Enable alert',
-          onPressed: onAlert,
-          icon: Icon(
-            alerted
-                ? Icons.notifications_active_rounded
-                : Icons.notifications_none_rounded,
-            color: alerted ? palette.accent : palette.textTertiary,
-          ),
         ),
       ),
     );

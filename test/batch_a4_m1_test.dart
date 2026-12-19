@@ -183,7 +183,11 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey<String>('dock-myList')));
     await pumpSettled(tester);
-    expect(find.byKey(const ValueKey<String>('my-list-grid')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('guest-login-gate-myList')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey<String>('dock-menu')), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
   });

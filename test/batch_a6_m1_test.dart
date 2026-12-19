@@ -336,7 +336,7 @@ Map<String, dynamic> providerFixture(Uri uri) {
 
 void main() {
   group('A6 CR-73 allowlist', () {
-    test('accepts exactly the two TMDB hosts over https', () {
+    test('accepts exactly the TMDB API and image hosts over https', () {
       expect(
         NetworkAllowlist.isAllowed(
           Uri.parse('https://api.themoviedb.org/3/trending/all/day'),
@@ -345,9 +345,27 @@ void main() {
       );
       expect(
         NetworkAllowlist.isAllowed(
+          Uri.parse('https://api.tmdb.org/3/trending/all/day'),
+        ),
+        isTrue,
+      );
+      expect(
+        NetworkAllowlist.isAllowed(
           Uri.parse('https://image.tmdb.org/t/p/w500/a.jpg'),
         ),
         isTrue,
+      );
+      expect(
+        NetworkAllowlist.isAllowed(
+          Uri.parse('http://api.tmdb.org/3/trending/all/day'),
+        ),
+        isFalse,
+      );
+      expect(
+        NetworkAllowlist.isAllowed(
+          Uri.parse('https://api.tmdb.org.evil.test/3/x'),
+        ),
+        isFalse,
       );
       expect(
         NetworkAllowlist.isAllowed(
@@ -376,6 +394,22 @@ void main() {
       expect(
         NetworkAllowlist.tmdbApi('trending/all/day').toString(),
         'https://api.themoviedb.org/3/trending/all/day',
+      );
+      expect(
+        NetworkAllowlist.tmdbApi(
+          'trending/all/day',
+          const <String, String>{},
+          NetworkAllowlist.tmdbApiAltHost,
+        ).toString(),
+        'https://api.tmdb.org/3/trending/all/day',
+      );
+      expect(
+        () => NetworkAllowlist.tmdbApi(
+          'trending/all/day',
+          const <String, String>{},
+          'evil.test',
+        ),
+        throwsArgumentError,
       );
       expect(
         NetworkAllowlist.tmdbImage('/a.jpg', size: 'w342').toString(),
@@ -431,7 +465,7 @@ void main() {
       );
       await client.trending('movie');
       final Uri uri = transport.calls.single;
-      expect(uri.host, 'api.themoviedb.org');
+      expect(uri.host, NetworkAllowlist.tmdbApiAltHost);
       expect(uri.path, '/3/trending/movie/day');
       expect(uri.queryParameters['language'], 'en-US');
       expect(uri.queryParameters['region'], 'IN');
@@ -1048,13 +1082,13 @@ class _FakeProvider implements MetadataProvider {
     String chipId = 'all',
     ContentType type = ContentType.movieTv,
     int page = 1,
-    bool kidsMode = false,
+    bool kidsMode = false, bool adultMode = false,
     ContentFilters filters = const ContentFilters(),
   }) async =>
       const <MediaTitle>[];
 
   @override
-  Future<HomeFeed> home(ContentType type, {bool kidsMode = false}) async =>
+  Future<HomeFeed> home(ContentType type, {bool kidsMode = false, bool adultMode = false}) async =>
       const HomeFeed(
         mode: ContentType.movieTv,
         heroes: <MediaTitle>[],
@@ -1066,7 +1100,7 @@ class _FakeProvider implements MetadataProvider {
     String query, {
     required ContentType type,
     int page = 1,
-    bool kidsMode = false,
+    bool kidsMode = false, bool adultMode = false,
   }) async =>
       <MediaTitle>[
         mapTmdbTitle(TmdbTitle.fromJson(titleJson(1))!),
@@ -1085,7 +1119,7 @@ class _FakeProvider implements MetadataProvider {
     String? country,
     String sort = 'POPULARITY_DESC',
     int page = 1,
-    bool kidsMode = false,
+    bool kidsMode = false, bool adultMode = false,
     List<String> formats = const <String>[],
     List<String> countries = const <String>[],
     List<String> originalLanguages = const <String>[],
@@ -1101,7 +1135,7 @@ class _FakeProvider implements MetadataProvider {
   @override
   Future<TitleMetadataBundle?> details(
     String id, {
-    bool kidsMode = false,
+    bool kidsMode = false, bool adultMode = false,
   }) async =>
       null;
 

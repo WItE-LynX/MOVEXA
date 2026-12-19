@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:movexa/app.dart';
+import 'package:movexa/core/auth/auth_service.dart';
 import 'package:movexa/core/settings/app_settings.dart';
 import 'package:movexa/features/home/widgets/hero_carousel.dart';
 import 'package:movexa/features/home/widgets/home_top_bar.dart';
@@ -38,6 +39,12 @@ void main() {
   testWidgets('splash gates into Who’s watching and the four-tab shell',
       (WidgetTester tester) async {
     usePhoneSize(tester);
+    MovexaAuth.instance.account.value = const MovexaAccount(
+      uid: 'uid-nav',
+      displayName: 'Rin',
+      email: 'rin@example.com',
+    );
+    addTearDown(() => MovexaAuth.instance.account.value = null);
     final AppSettingsController settings = await testSettings();
     await _bootToProfileGate(tester, settings);
 
@@ -157,7 +164,8 @@ void main() {
       find.byKey(const ValueKey<String>('settings-search')),
       findsOneWidget,
     );
-    expect(find.text('Appearance'), findsOneWidget);
+    expect(find.text('Interface'), findsOneWidget);
+    expect(find.text('Appearance'), findsNothing);
 
     await tester.pageBack();
     await pumpSettled(tester);

@@ -173,6 +173,7 @@ class _SeeAllScreenState extends State<SeeAllScreen> {
   Future<void> _fetchRemotePage(int page, int request) async {
     final AppSettingsController settings = AppSettingsScope.of(context);
     final bool kidsMode = settings.profileKidsMode;
+    final bool adultMode = settings.showsAdultContent;
     final ContentType type = _type ?? ContentType.movieTv;
     final String? genre = widget.remoteGenre;
     List<MediaTitle> titles;
@@ -195,6 +196,7 @@ class _SeeAllScreenState extends State<SeeAllScreen> {
           sort: params.sort,
           page: page,
           kidsMode: kidsMode,
+          adultMode: adultMode,
         );
       } else {
         titles = await MetadataService.instance.rail(
@@ -202,6 +204,7 @@ class _SeeAllScreenState extends State<SeeAllScreen> {
           chipId: _segmentId ?? 'all',
           page: page,
           kidsMode: kidsMode,
+          adultMode: adultMode,
           filters: _filters,
         );
       }
@@ -226,6 +229,7 @@ class _SeeAllScreenState extends State<SeeAllScreen> {
         sort: params.sort,
         page: page,
         kidsMode: kidsMode,
+        adultMode: adultMode,
       );
     }
     if (!mounted || request != _remoteRequest) return;
@@ -264,15 +268,16 @@ class _SeeAllScreenState extends State<SeeAllScreen> {
     final Set<String> saved =
         settings.libraryEntries.map((entry) => entry.titleId).toSet();
     final bool remote = widget.remote;
-    // Any local source (Home row, genre grid) passes through the same Kids
-    // Mode gate. Remote results were already gated by the provider.
+    // Any local source (Home row, genre grid) passes through the same
+    // Adult/Kids mode gate. Remote results were already gated by the provider.
+    final bool adultAllowed = settings.showsAdultContent;
     final List<CatalogueEntry> base = remote
         ? _remoteEntries
-        : settings.profileKidsMode
+        : adultAllowed
             ? widget.entries
+            : widget.entries
                 .where((CatalogueEntry entry) => !entry.title.adultRated)
-                .toList(growable: false)
-            : widget.entries;
+                .toList(growable: false);
     final ContentType? type = _type;
     final String? railId = widget.railId;
     final DateTime now = DateTime.now();
@@ -573,10 +578,17 @@ SeeAllScreen seeAllForGenre(
   ContentType type, {
   ContentFilters filters = const ContentFilters(),
   bool remote = false,
+  bool kidsMode = false,
+  bool adultMode = false,
 }) {
   final List<CatalogueEntry> entries = remote
       ? const <CatalogueEntry>[]
-      : MockCatalogue.forGenre(genre, type: type);
+      : MockCatalogue.forGenre(
+          genre,
+          type: type,
+          kidsMode: kidsMode,
+          adultMode: adultMode,
+        );
   return SeeAllScreen(
     title: '$genre · ${type.label}',
     entries: entries,

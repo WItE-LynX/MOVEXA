@@ -9,8 +9,7 @@ import '../../core/ui/content_widgets.dart';
 import '../../core/ui/page_scaffold.dart';
 import '../../core/ui/settings_widgets.dart';
 import '../../core/ui/state_views.dart';
-import '../catalogue/data/mock_catalogue.dart';
-import '../catalogue/data/mock_library.dart';
+import '../catalogue/data/title_resolver.dart';
 import '../detail/title_detail_screen.dart';
 
 /// S08 - History.
@@ -25,16 +24,6 @@ class HistoryScreen extends StatefulWidget {
 }
 
 class _HistoryScreenState extends State<HistoryScreen> {
-  bool _initialised = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_initialised) return;
-    _initialised = true;
-    MockLibrary.ensureSeeded(AppSettingsScope.of(context));
-  }
-
   Future<void> _clear(AppSettingsController settings) async {
     final bool confirmed = await showAppDialog(
       context,
@@ -112,9 +101,13 @@ class _HistoryScreenState extends State<HistoryScreen> {
     final List<Widget> widgets = <Widget>[];
     String? lastDay;
     for (final HistoryEntry item in history) {
-      final CatalogueEntry? entry = MockCatalogue.entryFor(item.titleId);
+      final CatalogueEntry? entry = resolveCatalogueEntry(
+        settings,
+        item.titleId,
+        contentType: item.contentType,
+      );
       if (entry == null) continue;
-      if (settings.profileKidsMode && entry.title.adultRated) continue;
+      if (!settings.showsAdultContent && entry.title.adultRated) continue;
       final String day = _dayLabel(item.viewedAt);
       if (day != lastDay) {
         lastDay = day;

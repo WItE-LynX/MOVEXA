@@ -64,7 +64,7 @@ class _FakeMetadataProvider implements MetadataProvider {
   MediaTitle _title(ContentType type) => MockCatalogue.forType(type).first;
 
   @override
-  Future<HomeFeed> home(ContentType type, {bool kidsMode = false}) async {
+  Future<HomeFeed> home(ContentType type, {bool kidsMode = false, bool adultMode = false}) async {
     calls.add('home:${type.name}');
     final MediaTitle title = _title(type);
     return HomeFeed(
@@ -85,7 +85,7 @@ class _FakeMetadataProvider implements MetadataProvider {
     String query, {
     required ContentType type,
     int page = 1,
-    bool kidsMode = false,
+    bool kidsMode = false, bool adultMode = false,
   }) async {
     calls.add('search:${type.name}:$query');
     return <MediaTitle>[_title(type)];
@@ -104,7 +104,7 @@ class _FakeMetadataProvider implements MetadataProvider {
     String? country,
     String sort = 'POPULARITY_DESC',
     int page = 1,
-    bool kidsMode = false,
+    bool kidsMode = false, bool adultMode = false,
     List<String> formats = const <String>[],
     List<String> countries = const <String>[],
     List<String> originalLanguages = const <String>[],
@@ -125,7 +125,7 @@ class _FakeMetadataProvider implements MetadataProvider {
     String chipId = 'all',
     ContentType type = ContentType.movieTv,
     int page = 1,
-    bool kidsMode = false,
+    bool kidsMode = false, bool adultMode = false,
     ContentFilters filters = const ContentFilters(),
   }) async {
     calls.add('rail:$railId:$chipId:${type.name}');
@@ -135,7 +135,7 @@ class _FakeMetadataProvider implements MetadataProvider {
   @override
   Future<TitleMetadataBundle?> details(
     String id, {
-    bool kidsMode = false,
+    bool kidsMode = false, bool adultMode = false,
   }) async {
     calls.add('details:$id');
     return null;

@@ -16,12 +16,16 @@ class _FlakyHomeRepository extends MockHomeRepository {
   int calls = 0;
 
   @override
-  Future<HomeFeed> load(ContentMode mode, {bool kidsMode = false}) async {
+  Future<HomeFeed> load(
+    ContentMode mode, {
+    bool kidsMode = false,
+    bool adultMode = false,
+  }) async {
     calls++;
     if (calls == 1) {
       throw StateError('first load fails');
     }
-    return super.load(mode, kidsMode: kidsMode);
+    return super.load(mode, kidsMode: kidsMode, adultMode: adultMode);
   }
 }
 

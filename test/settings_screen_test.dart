@@ -31,7 +31,6 @@ import 'package:movexa/features/notifications/notifications_screen.dart';
 import 'test_harness.dart';
 
 void main() {
-  const Key settingsScroll = ValueKey<String>('settings-scroll');
   const Key appearanceScroll = ValueKey<String>('settings-page-Appearance');
 
   testWidgets('Settings search filters grouped destinations',
@@ -42,7 +41,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Search settings'), findsOneWidget);
-    expect(find.text('Appearance'), findsOneWidget);
+    expect(find.text('Interface'), findsOneWidget);
+    expect(find.text('Appearance'), findsNothing);
 
     await tester.enterText(
       find.byKey(const ValueKey<String>('settings-search')),
@@ -54,7 +54,7 @@ void main() {
 
     await tester.tap(find.byTooltip('Clear search'));
     await tester.pumpAndSettle();
-    expect(find.text('Appearance'), findsOneWidget);
+    expect(find.text('Interface'), findsOneWidget);
 
     await tester.enterText(
       find.byKey(const ValueKey<String>('settings-search')),
@@ -66,13 +66,23 @@ void main() {
     await tester.tap(find.byTooltip('Clear search'));
     await tester.pumpAndSettle();
 
-    await scrollUntilFound(
-        tester, find.text('Player controls'), settingsScroll);
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('settings-search')),
+      'player controls',
+    );
+    await tester.pumpAndSettle();
     expect(find.text('Player controls'), findsOneWidget);
-    await scrollUntilFound(
-        tester, find.text('Tracker settings'), settingsScroll);
+    expect(find.text('PLAYBACK'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('settings-search')),
+      'tracker',
+    );
+    await tester.pumpAndSettle();
     expect(find.text('Tracker settings'), findsOneWidget);
 
+    await tester.tap(find.byTooltip('Clear search'));
+    await tester.pumpAndSettle();
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -83,6 +93,9 @@ void main() {
     await tester.pumpWidget(testApp(const SettingsScreen(), settings));
     await tester.pumpAndSettle();
 
+    await tester.tap(find.text('Interface'));
+    await tester.pumpAndSettle();
+    expect(find.text('Appearance'), findsOneWidget);
     await tester.tap(find.text('Appearance'));
     await tester.pumpAndSettle();
 
@@ -274,8 +287,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       find.text('Donations are not available in this build'),
-      findsOneWidget,
+      findsNothing,
     );
+    expect(find.text('Planned'), findsNothing);
+    expect(find.text('Support MOVEXA'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
   });

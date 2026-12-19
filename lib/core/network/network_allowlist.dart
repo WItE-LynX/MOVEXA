@@ -13,6 +13,15 @@ class NetworkAllowlist {
 
   static const String anilistGraphQl = 'graphql.anilist.co';
   static const String tmdbApiHost = 'api.themoviedb.org';
+
+  /// TMDB serves the same v3 API from its own CloudFront alias. Some ISPs
+  /// blackhole the documented host, so the client prefers the alias and fails
+  /// over to [tmdbApiHost] on transport errors.
+  static const String tmdbApiAltHost = 'api.tmdb.org';
+  static const List<String> tmdbApiHosts = <String>[
+    tmdbApiAltHost,
+    tmdbApiHost,
+  ];
   static const String tmdbImageHost = 'image.tmdb.org';
   static const String openSubtitlesApiHost = 'api.opensubtitles.com';
   static const List<String> youtubeEmbedHosts = <String>[
@@ -49,6 +58,7 @@ class NetworkAllowlist {
   static const Set<String> exactHosts = <String>{
     anilistGraphQl,
     tmdbApiHost,
+    tmdbApiAltHost,
     tmdbImageHost,
     openSubtitlesApiHost,
     'www.youtube-nocookie.com',
@@ -73,10 +83,10 @@ class NetworkAllowlist {
       uri.host.toLowerCase() == anilistGraphQl &&
       (!uri.hasPort || uri.port == 443);
 
-  /// The only host used for TMDB metadata GETs.
+  /// The only hosts used for TMDB metadata GETs.
   static bool isTmdbApi(Uri uri) =>
       uri.scheme == 'https' &&
-      uri.host.toLowerCase() == tmdbApiHost &&
+      tmdbApiHosts.contains(uri.host.toLowerCase()) &&
       (!uri.hasPort || uri.port == 443) &&
       uri.userInfo.isEmpty;
 
@@ -126,19 +136,25 @@ class NetworkAllowlist {
   }
 
   /// Builds the only legal TMDB API URL. Path may omit the leading slash.
+  /// [host] must be one of [tmdbApiHosts].
   static Uri tmdbApi(
     String path, [
     Map<String, String> query = const <String, String>{},
+    String host = tmdbApiHost,
   ]) {
     final String clean = path.startsWith('/') ? path.substring(1) : path;
     if (clean.isEmpty || clean.startsWith('http')) {
       throw ArgumentError.value(path, 'path');
     }
+    final String target = host.toLowerCase();
+    if (!tmdbApiHosts.contains(target)) {
+      throw ArgumentError.value(host, 'host');
+    }
     final String fullPath = '/3/$clean';
     if (query.isEmpty) {
-      return Uri.https(tmdbApiHost, fullPath);
+      return Uri.https(target, fullPath);
     }
-    return Uri.https(tmdbApiHost, fullPath, query);
+    return Uri.https(target, fullPath, query);
   }
 
   /// Builds a TMDB image URL. A missing path returns null so callers can hide

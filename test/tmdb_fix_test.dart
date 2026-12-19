@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:movexa/core/content/content_filters.dart';
 import 'package:movexa/core/content/content_type.dart';
 import 'package:movexa/core/content/rail_catalogue.dart';
+import 'package:movexa/core/network/network_allowlist.dart';
 import 'package:movexa/core/ui/state_views.dart';
 import 'package:movexa/features/catalogue/data/mock_providers.dart';
 import 'package:movexa/features/home/home_screen.dart';
@@ -155,7 +156,7 @@ class _ChipProvider implements MetadataProvider {
   bool get supportsMoviesAndSeries => true;
 
   @override
-  Future<HomeFeed> home(ContentType type, {bool kidsMode = false}) async {
+  Future<HomeFeed> home(ContentType type, {bool kidsMode = false, bool adultMode = false}) async {
     return HomeFeed(
       mode: type,
       heroes: const <MediaTitle>[],
@@ -177,7 +178,7 @@ class _ChipProvider implements MetadataProvider {
     String chipId = 'all',
     ContentType type = ContentType.movieTv,
     int page = 1,
-    bool kidsMode = false,
+    bool kidsMode = false, bool adultMode = false,
     ContentFilters filters = const ContentFilters(),
   }) async {
     railCalls.add('$railId:$chipId');
@@ -192,7 +193,7 @@ class _ChipProvider implements MetadataProvider {
     String query, {
     required ContentType type,
     int page = 1,
-    bool kidsMode = false,
+    bool kidsMode = false, bool adultMode = false,
   }) async =>
       const <MediaTitle>[];
 
@@ -209,7 +210,7 @@ class _ChipProvider implements MetadataProvider {
     String? country,
     String sort = 'POPULARITY_DESC',
     int page = 1,
-    bool kidsMode = false,
+    bool kidsMode = false, bool adultMode = false,
     List<String> formats = const <String>[],
     List<String> countries = const <String>[],
     List<String> originalLanguages = const <String>[],
@@ -225,7 +226,7 @@ class _ChipProvider implements MetadataProvider {
   @override
   Future<TitleMetadataBundle?> details(
     String id, {
-    bool kidsMode = false,
+    bool kidsMode = false, bool adultMode = false,
   }) async =>
       null;
 
@@ -268,7 +269,7 @@ class _BrowseProvider implements MetadataProvider {
   bool get supportsMoviesAndSeries => true;
 
   @override
-  Future<HomeFeed> home(ContentType type, {bool kidsMode = false}) async =>
+  Future<HomeFeed> home(ContentType type, {bool kidsMode = false, bool adultMode = false}) async =>
       const HomeFeed(
         mode: ContentType.movieTv,
         heroes: <MediaTitle>[],
@@ -288,7 +289,7 @@ class _BrowseProvider implements MetadataProvider {
     String? country,
     String sort = 'POPULARITY_DESC',
     int page = 1,
-    bool kidsMode = false,
+    bool kidsMode = false, bool adultMode = false,
     List<String> formats = const <String>[],
     List<String> countries = const <String>[],
     List<String> originalLanguages = const <String>[],
@@ -313,7 +314,7 @@ class _BrowseProvider implements MetadataProvider {
     String query, {
     required ContentType type,
     int page = 1,
-    bool kidsMode = false,
+    bool kidsMode = false, bool adultMode = false,
   }) async =>
       const <MediaTitle>[];
 
@@ -323,7 +324,7 @@ class _BrowseProvider implements MetadataProvider {
     String chipId = 'all',
     ContentType type = ContentType.movieTv,
     int page = 1,
-    bool kidsMode = false,
+    bool kidsMode = false, bool adultMode = false,
     ContentFilters filters = const ContentFilters(),
   }) async =>
       const <MediaTitle>[];
@@ -331,7 +332,7 @@ class _BrowseProvider implements MetadataProvider {
   @override
   Future<TitleMetadataBundle?> details(
     String id, {
-    bool kidsMode = false,
+    bool kidsMode = false, bool adultMode = false,
   }) async =>
       null;
 
@@ -351,7 +352,7 @@ class _ThrowingProvider implements MetadataProvider {
   bool get supportsMoviesAndSeries => true;
 
   @override
-  Future<HomeFeed> home(ContentType type, {bool kidsMode = false}) async {
+  Future<HomeFeed> home(ContentType type, {bool kidsMode = false, bool adultMode = false}) async {
     throw const MetadataNetworkException('offline');
   }
 
@@ -360,7 +361,7 @@ class _ThrowingProvider implements MetadataProvider {
     String query, {
     required ContentType type,
     int page = 1,
-    bool kidsMode = false,
+    bool kidsMode = false, bool adultMode = false,
   }) async =>
       const <MediaTitle>[];
 
@@ -377,7 +378,7 @@ class _ThrowingProvider implements MetadataProvider {
     String? country,
     String sort = 'POPULARITY_DESC',
     int page = 1,
-    bool kidsMode = false,
+    bool kidsMode = false, bool adultMode = false,
     List<String> formats = const <String>[],
     List<String> countries = const <String>[],
     List<String> originalLanguages = const <String>[],
@@ -396,7 +397,7 @@ class _ThrowingProvider implements MetadataProvider {
     String chipId = 'all',
     ContentType type = ContentType.movieTv,
     int page = 1,
-    bool kidsMode = false,
+    bool kidsMode = false, bool adultMode = false,
     ContentFilters filters = const ContentFilters(),
   }) async =>
       const <MediaTitle>[];
@@ -404,7 +405,7 @@ class _ThrowingProvider implements MetadataProvider {
   @override
   Future<TitleMetadataBundle?> details(
     String id, {
-    bool kidsMode = false,
+    bool kidsMode = false, bool adultMode = false,
   }) async =>
       null;
 
@@ -477,6 +478,46 @@ void main() {
       );
 
       expect(transport.calls, 4);
+    });
+
+    test('fails over when one TMDB API host is blocked', () async {
+      final List<String> hosts = <String>[];
+      final _Transport transport = _Transport((Uri uri) {
+        hosts.add(uri.host);
+        if (uri.host == NetworkAllowlist.tmdbApiAltHost) {
+          throw const SocketException('host blocked');
+        }
+        return _page(<Map<String, dynamic>>[_title(1)]);
+      });
+      final TmdbClient client = _client(transport);
+
+      await client.trending('movie');
+      await client.trending('movie', page: 2);
+
+      expect(hosts, <String>[
+        NetworkAllowlist.tmdbApiAltHost,
+        NetworkAllowlist.tmdbApiHost,
+        NetworkAllowlist.tmdbApiHost,
+      ]);
+    });
+
+    test('tries both TMDB API hosts when they are all unreachable', () async {
+      final List<String> hosts = <String>[];
+      final _Transport transport = _Transport((Uri uri) {
+        hosts.add(uri.host);
+        throw const SocketException('offline');
+      });
+      final TmdbClient client = _client(transport);
+
+      await expectLater(
+        client.trending('movie'),
+        throwsA(isA<MetadataNetworkException>()),
+      );
+
+      expect(hosts, contains(NetworkAllowlist.tmdbApiAltHost));
+      expect(hosts, contains(NetworkAllowlist.tmdbApiHost));
+      expect(hosts.first, NetworkAllowlist.tmdbApiAltHost);
+      expect(hosts.length.isEven, isTrue);
     });
 
     test('limits parallel requests to four', () async {

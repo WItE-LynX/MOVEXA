@@ -172,13 +172,17 @@ class _ActiveCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(active.name, style: AppText.rowTitle),
-                const SizedBox(height: 2),
-                Text(
-                  active.source,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppText.caption.copyWith(color: palette.textSecondary),
-                ),
+                if (active.source.trim().isNotEmpty) ...<Widget>[
+                  const SizedBox(height: 2),
+                  Text(
+                    active.source,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.caption.copyWith(
+                      color: palette.textSecondary,
+                    ),
+                  ),
+                ],
                 const SizedBox(height: AppSpacing.x2),
                 Text(
                   visible ? 'Roaming now' : 'Dismissed',
@@ -277,12 +281,14 @@ class _CompanionCard extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: AppText.rowTitle,
                 ),
-                Text(
-                  seed.source,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppText.caption.copyWith(color: palette.textTertiary),
-                ),
+                if (seed.source.trim().isNotEmpty)
+                  Text(
+                    seed.source,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style:
+                        AppText.caption.copyWith(color: palette.textTertiary),
+                  ),
                 const SizedBox(height: AppSpacing.x2),
                 SizedBox(
                   width: double.infinity,

@@ -4,7 +4,7 @@ import 'package:movexa/core/navigation/app_route.dart';
 void main() {
   test('catalogue covers every enum value exactly once', () {
     expect(appRouteCatalog.length, AppRoute.values.length);
-    expect(appRouteCatalog.length, 75);
+    expect(appRouteCatalog.length, 59);
     for (final AppRoute route in AppRoute.values) {
       expect(appRouteCatalog.containsKey(route), isTrue, reason: route.name);
     }
@@ -18,7 +18,8 @@ void main() {
       expect(ids.add(info.id), isTrue, reason: 'duplicate ${info.id}');
     }
     expect(ids, contains('S44A'));
-    expect(ids, contains('S65'));
+    expect(ids, contains('S77'));
+    expect(ids, isNot(contains('S65')));
     expect(ids, contains('S85'));
     expect(ids, contains('S87'));
   });
@@ -119,7 +120,11 @@ void main() {
       AppRoute.s80PrivacyCentre,
       AppRoute.s84ImportExport,
       AppRoute.s91StreamingProvider,
+      AppRoute.s77Account,
+      AppRoute.s44aLogin,
     });
+    expect(AppRoute.s44aLogin.implemented, isTrue);
+    expect(AppRoute.s77Account.implemented, isTrue);
   });
 
   test('settings root links to every Phase 2 settings destination', () {

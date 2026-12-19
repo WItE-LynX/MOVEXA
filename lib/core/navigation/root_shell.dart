@@ -11,6 +11,7 @@ import '../../features/sources/sources_screen.dart';
 import '../diagnostics/frame_timing_recorder.dart';
 import '../settings/app_settings.dart';
 import '../theme/app_theme.dart';
+import '../ui/guest_login_gate.dart';
 import '../ui/press_scale.dart';
 import '../ui/shell_dock.dart';
 import 'app_route.dart';
@@ -356,11 +357,27 @@ class RootShellState extends State<RootShell> {
                   : null,
         );
       case 'myList':
-        return const MyListScreen(isTab: true);
+        return const GuestAccountGate(
+          gateKey: ValueKey<String>('guest-login-gate-myList'),
+          buttonKey: ValueKey<String>('guest-login-button-myList'),
+          title: 'Log in to view My List',
+          message: 'Guest mode keeps one local profile on this device. Log in '
+              'to open your saved titles, history and custom lists.',
+          icon: Icons.bookmark_border_rounded,
+          child: MyListScreen(isTab: true),
+        );
       case 'sources':
         return const SourcesScreen(isTab: true);
       case 'profile':
-        return const ProfileHomeScreen();
+        return const GuestAccountGate(
+          gateKey: ValueKey<String>('guest-login-gate-profile'),
+          buttonKey: ValueKey<String>('guest-login-button-profile'),
+          title: 'Log in to view your profile',
+          message: 'Guest mode keeps one local profile on this device. Log in '
+              'to open your profile dashboard, stats and account details.',
+          icon: Icons.person_outline_rounded,
+          child: ProfileHomeScreen(),
+        );
       default:
         return const SizedBox.shrink();
     }

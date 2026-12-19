@@ -301,15 +301,17 @@ class _CompanionPreview extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Text(seed.name, style: AppText.rowTitle),
-                    const SizedBox(height: 2),
-                    Text(
-                      seed.source,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppText.caption.copyWith(
-                        color: palette.textSecondary,
+                    if (seed.source.trim().isNotEmpty) ...<Widget>[
+                      const SizedBox(height: 2),
+                      Text(
+                        seed.source,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppText.caption.copyWith(
+                          color: palette.textSecondary,
+                        ),
                       ),
-                    ),
+                    ],
                     const SizedBox(height: AppSpacing.x2),
                     Wrap(
                       spacing: AppSpacing.x2,

@@ -10,7 +10,7 @@ import '../../core/ui/content_widgets.dart';
 import '../../core/ui/page_scaffold.dart';
 import '../../core/ui/settings_widgets.dart';
 import '../../core/ui/state_views.dart';
-import '../catalogue/data/mock_catalogue.dart';
+import '../catalogue/data/title_resolver.dart';
 import '../detail/title_detail_screen.dart';
 import 'data/mock_notifications.dart';
 
@@ -37,10 +37,10 @@ class NotificationsScreen extends StatelessWidget {
       if (social != null && !settings.isMyActivityNotificationEnabled(social)) {
         return false;
       }
-      if (!settings.profileKidsMode) return true;
+      if (settings.showsAdultContent) return true;
       final String? titleId = item.titleId;
       if (titleId == null) return true;
-      final CatalogueEntry? entry = MockCatalogue.entryFor(titleId);
+      final CatalogueEntry? entry = resolveCatalogueEntry(settings, titleId);
       return entry == null || !entry.title.adultRated;
     }).toList(growable: false);
     final List<String> visibleIds =
@@ -231,7 +231,7 @@ class _NotificationList extends StatelessWidget {
       case NotificationDestination.title:
         final String? titleId = item.titleId;
         final CatalogueEntry? entry =
-            titleId == null ? null : MockCatalogue.entryFor(titleId);
+            titleId == null ? null : resolveCatalogueEntry(settings, titleId);
         if (entry == null) {
           _deferred(
             context,

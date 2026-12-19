@@ -38,7 +38,7 @@ void main() {
       expect(hitori.isDefault, isFalse);
       expect(
           kCompanions.where((CompanionSeed seed) => seed.isDefault).length, 1);
-      expect(kCompanions.length, 146);
+      expect(kCompanions.length, 147);
     });
 
     test('library opens on Osage and every companion is selectable', () async {
@@ -54,7 +54,7 @@ void main() {
 
       library.select(hitori);
       expect(library.activeCompanion.id, 'hitori');
-      expect(library.unlockedCount, 146);
+      expect(library.unlockedCount, 147);
     });
   });
 

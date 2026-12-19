@@ -108,9 +108,11 @@ List<StreamingProvider> providersForType(ContentType type) =>
 List<CatalogueEntry> titlesForProvider(
   StreamingProvider provider, {
   bool kidsMode = false,
+  bool adultMode = false,
 }) {
   final List<CatalogueEntry> entries = MockCatalogue.visibleAll(
     kidsMode: kidsMode,
+    adultMode: adultMode,
   ).where((CatalogueEntry entry) {
     return provider.carries(entry.contentType) &&
         entry.title.providerIds.contains(provider.id);

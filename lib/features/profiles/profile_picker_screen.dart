@@ -13,14 +13,18 @@ import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/app_dialog.dart';
 import '../../core/ui/brand_mark.dart';
+import '../../core/ui/guest_avatar.dart';
+import '../auth/login_screen.dart';
+import '../auth/signup_screen.dart';
+import 'edit_profile_screen.dart';
 import 'rotating_background.dart';
 
 /// S37 — Who's watching (CR-02, CR-14, CR-16).
 ///
 /// The top half is the user's rotating picture set fading into pure black.
-/// One guest profile "You" and an Add tile sit under the title, with a gated
-/// Log in button directly below. Kids Mode is gone from this screen; it is a
-/// profile setting in Edit profile (S90).
+/// One guest profile "You" and an Add tile sit under the title, with a Log in
+/// pill directly below. Kids Mode is gone from this screen; it is a profile
+/// setting in Edit profile (S90).
 ///
 /// [returnToProfile] is true when the screen is pushed from the Profile tab's
 /// username pill. Selecting then pops back to that tab and keeps the profile
@@ -61,20 +65,6 @@ class ProfilePickerScreen extends StatelessWidget {
     );
   }
 
-  Future<void> _showGate(
-    BuildContext context, {
-    required String title,
-    required String message,
-  }) {
-    return showAppDialog(
-      context,
-      title: title,
-      message: message,
-      confirmLabel: 'OK',
-      cancelLabel: 'Close',
-    );
-  }
-
   void _notify(BuildContext context, String message) {
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
     messenger.hideCurrentSnackBar();
@@ -88,8 +78,8 @@ class ProfilePickerScreen extends StatelessWidget {
       final bool signOut = await showAppDialog(
         context,
         title: current.displayName,
-        message: '${current.email}\n\nSigned in with Google. Signing out '
-            'keeps the local profile on this device.',
+        message: '${current.email}\n\nSigned in. Signing out keeps the local '
+            'profile on this device.',
         confirmLabel: 'Sign out',
         cancelLabel: 'Close',
         destructive: true,
@@ -102,35 +92,56 @@ class ProfilePickerScreen extends StatelessWidget {
       }
       return;
     }
-    if (!auth.isAvailable) {
-      await _showGate(
-        context,
-        title: 'Not configured',
-        message: 'Google sign-in is not configured for this build yet. The '
-            'local guest profile keeps working without an account.',
-      );
-      return;
+    final MovexaAccount? account =
+        await Navigator.of(context).push<MovexaAccount>(
+      MaterialPageRoute<MovexaAccount>(
+        settings: const RouteSettings(name: 's44aLogin'),
+        builder: (_) => const LoginScreen(),
+      ),
+    );
+    if (account != null && context.mounted) {
+      _notify(context, 'Signed in as ${account.displayName}.');
     }
-    try {
-      final MovexaAccount account = await auth.signInWithGoogle();
-      if (context.mounted) {
-        _notify(context, 'Signed in as ${account.displayName}.');
-      }
-    } on MovexaAuthException catch (error) {
-      if (!context.mounted) return;
-      await _showGate(
-        context,
-        title: 'Sign-in failed',
-        message: error.message,
-      );
-    } catch (error) {
-      if (!context.mounted) return;
-      await _showGate(
-        context,
-        title: 'Sign-in failed',
-        message: 'Google sign-in failed: $error',
-      );
+  }
+
+  /// Guest mode allows only the single local profile. Adding or managing
+  /// profiles requires an account, so guests sign in first and the intended
+  /// action continues once an account is returned.
+  Future<bool> _requireAccount(BuildContext context) async {
+    if (MovexaAuth.instance.account.value != null) return true;
+    final MovexaAccount? account =
+        await Navigator.of(context).push<MovexaAccount>(
+      MaterialPageRoute<MovexaAccount>(
+        settings: const RouteSettings(name: 's44aLogin'),
+        builder: (_) => const LoginScreen(),
+      ),
+    );
+    if (account == null || !context.mounted) return false;
+    _notify(context, 'Signed in as ${account.displayName}.');
+    return true;
+  }
+
+  Future<void> _signup(BuildContext context) async {
+    if (!await _requireAccount(context) || !context.mounted) return;
+    final MovexaAccount? account =
+        await Navigator.of(context).push<MovexaAccount>(
+      MaterialPageRoute<MovexaAccount>(
+        builder: (_) => const SignupScreen(),
+      ),
+    );
+    if (account != null && context.mounted) {
+      _notify(context, 'Account created. Signed in as ${account.displayName}.');
     }
+  }
+
+  Future<void> _manageProfiles(BuildContext context) async {
+    if (!await _requireAccount(context) || !context.mounted) return;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: 's90EditProfile'),
+        builder: (_) => const EditProfileScreen(),
+      ),
+    );
   }
 
   @override
@@ -253,7 +264,6 @@ class ProfilePickerScreen extends StatelessWidget {
                             _ProfileTile(
                               key: const ValueKey<String>('profile-you'),
                               name: settings.profileName,
-                              initials: settings.profileInitials,
                               avatarPath: settings.profileAvatarPath,
                               size: AppSizes.profileAvatarLarge,
                               selected: settings.profileSelected,
@@ -266,13 +276,7 @@ class ProfilePickerScreen extends StatelessWidget {
                             _AddTile(
                               key: const ValueKey<String>('profile-add'),
                               size: AppSizes.profileAvatarLarge,
-                              onTap: () => _showGate(
-                                context,
-                                title: 'Profile limit reached',
-                                message: 'Local profiles have one slot in this '
-                                    'build. Additional profiles arrive with '
-                                    'accounts.',
-                              ),
+                              onTap: () => _signup(context),
                             ),
                           ],
                         ),
@@ -294,13 +298,7 @@ class ProfilePickerScreen extends StatelessWidget {
                   ),
                   child: OutlinedButton.icon(
                     key: const ValueKey<String>('profile-manage'),
-                    onPressed: () => _showGate(
-                      context,
-                      title: 'Profile management is a later phase',
-                      message: 'Profile editing, avatar choices and account '
-                          'ownership are part of the account phase. The local '
-                          'profile never leaves this device.',
-                    ),
+                    onPressed: () => _manageProfiles(context),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: Colors.white,
                       backgroundColor: Colors.white.withValues(alpha: 0.06),
@@ -357,7 +355,6 @@ class _LoginButton extends StatefulWidget {
 
 class _LoginButtonState extends State<_LoginButton> {
   bool _pressed = false;
-  bool _busy = false;
 
   void _setPressed(bool value) {
     if (!mounted || _pressed == value) return;
@@ -365,17 +362,7 @@ class _LoginButtonState extends State<_LoginButton> {
   }
 
   Future<void> _handleTap() async {
-    if (_busy) return;
-    // Only a real sign-in should show the spinner. Informational gates and the
-    // sign-out dialog must leave the pill showing its current state.
-    final bool signingIn = MovexaAuth.instance.isAvailable &&
-        MovexaAuth.instance.account.value == null;
-    if (signingIn) setState(() => _busy = true);
-    try {
-      await widget.onTap();
-    } finally {
-      if (signingIn && mounted) setState(() => _busy = false);
-    }
+    await widget.onTap();
   }
 
   @override
@@ -392,28 +379,18 @@ class _LoginButtonState extends State<_LoginButton> {
     final AppSettingsController settings = AppSettingsScope.of(context);
     final bool reduceMotion = settings.motionDisabled;
     final double sigma = 10 * settings.glassBlurScale;
-    final bool available = MovexaAuth.instance.isAvailable;
     final bool signedIn = account != null;
-    final String primary = _busy
-        ? 'Signing in…'
-        : signedIn
-            ? 'Signed in'
-            : 'Log in';
-    final String secondary = _busy
-        ? 'Google'
-        : signedIn
-            ? account.displayName
-            : available
-                ? 'Google'
-                : 'Not configured';
-    final String semantic = _busy
-        ? 'Signing in with Google.'
-        : signedIn
-            ? 'Signed in as ${account.displayName}. '
-                '${account.email}. Tap to sign out.'
-            : available
-                ? 'Log in with Google.'
-                : 'Log in. Not configured.';
+    final bool available = MovexaAuth.instance.isAvailable;
+    final String primary = signedIn ? 'Signed in' : 'Log in';
+    final String secondary = signedIn
+        ? account.displayName
+        : available
+            ? 'Google'
+            : 'Guest';
+    final String semantic = signedIn
+        ? 'Signed in as ${account.displayName}. '
+            '${account.email}. Tap to sign out.'
+        : 'Log in.';
 
     final Widget content = Container(
       constraints: const BoxConstraints(
@@ -423,21 +400,11 @@ class _LoginButtonState extends State<_LoginButton> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          if (_busy)
-            const SizedBox(
-              width: 16,
-              height: 16,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: Colors.white,
-              ),
-            )
-          else
-            Icon(
-              signedIn ? Icons.verified_user_outlined : Icons.login_rounded,
-              size: 18,
-              color: Colors.white,
-            ),
+          Icon(
+            signedIn ? Icons.verified_user_outlined : Icons.login_rounded,
+            size: 18,
+            color: Colors.white,
+          ),
           const SizedBox(width: 8),
           Text(
             primary,
@@ -491,7 +458,7 @@ class _LoginButtonState extends State<_LoginButton> {
       child: GestureDetector(
         key: const ValueKey<String>('profile-login'),
         behavior: HitTestBehavior.opaque,
-        onTap: _busy ? null : _handleTap,
+        onTap: _handleTap,
         onTapDown: (_) => _setPressed(true),
         onTapUp: (_) => _setPressed(false),
         onTapCancel: () => _setPressed(false),
@@ -524,7 +491,6 @@ class _ProfileTile extends StatelessWidget {
   const _ProfileTile({
     super.key,
     required this.name,
-    required this.initials,
     required this.avatarPath,
     required this.size,
     required this.onTap,
@@ -532,7 +498,6 @@ class _ProfileTile extends StatelessWidget {
   });
 
   final String name;
-  final String initials;
   final String? avatarPath;
   final double size;
   final VoidCallback onTap;
@@ -543,17 +508,11 @@ class _ProfileTile extends StatelessWidget {
     final File? avatar = avatarPath != null && File(avatarPath!).existsSync()
         ? File(avatarPath!)
         : null;
-    final String label = initials.trim().isEmpty ? 'Y' : initials;
-    final Widget fallback = Center(
-      child: Text(
-        label,
-        maxLines: 1,
-        style: AppText.rowTitle.copyWith(
-          fontSize: size * 0.34,
-          fontWeight: FontWeight.w600,
-          color: Colors.white.withValues(alpha: 0.94),
-        ),
-      ),
+    final int decodeWidth = (size * 3).round().clamp(96, 512).toInt();
+    final Widget fallback = GuestAvatarImage(
+      width: size,
+      height: size,
+      cacheWidth: decodeWidth,
     );
 
     return Material(
@@ -589,13 +548,19 @@ class _ProfileTile extends StatelessWidget {
                   child: avatar != null
                       ? Image.file(
                           avatar,
+                          width: size,
+                          height: size,
+                          cacheWidth: decodeWidth,
                           fit: BoxFit.cover,
                           errorBuilder: (
                             BuildContext context,
                             Object error,
                             StackTrace? stackTrace,
                           ) =>
-                              fallback,
+                              ColoredBox(
+                            color: AppColors.profileAvatarPlaceholder,
+                            child: fallback,
+                          ),
                         )
                       : ColoredBox(
                           color: AppColors.profileAvatarPlaceholder,

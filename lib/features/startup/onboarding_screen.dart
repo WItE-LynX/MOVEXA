@@ -8,7 +8,6 @@ import '../profiles/profile_picker_screen.dart';
 
 /// S02 - Onboarding, guest path only.
 ///
-/// Google sign-in is a Phase 6 surface and never calls a network service here.
 /// Finishing onboarding routes to the local profile gate.
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key});
@@ -38,8 +37,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     _Page(
       title: 'Start as a guest',
       body:
-          'Guests can browse, read and keep a local library. Sign-in and sync '
-          'arrive in later phases; nothing is uploaded now.',
+          'Guests can browse, read and keep a local library. You can sign in '
+          'when you are ready; nothing is uploaded now.',
       artIndex: 5,
     ),
   ];
@@ -62,28 +61,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     _controller.nextPage(
       duration: AppDurations.drawer,
       curve: AppCurves.drawer,
-    );
-  }
-
-  void _google() {
-    showDialog<void>(
-      context: context,
-      builder: (BuildContext dialogContext) {
-        return AlertDialog(
-          title: const Text('Google sign-in is a later phase'),
-          content: const Text(
-            'MOVEXA v1 starts as a guest. Account sign-in, secure credential '
-            'storage and guest-data merge arrive with the account phase. No '
-            'network request was made.',
-          ),
-          actions: <Widget>[
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('Continue as guest'),
-            ),
-          ],
-        );
-      },
     );
   }
 
@@ -194,16 +171,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           key: const ValueKey<String>('onboarding-continue'),
                           onPressed: _next,
                           child: Text(_last ? 'Get started' : 'Continue'),
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.x2),
-                      SizedBox(
-                        width: double.infinity,
-                        child: OutlinedButton.icon(
-                          key: const ValueKey<String>('onboarding-google'),
-                          onPressed: _google,
-                          icon: const Icon(Icons.account_circle_outlined),
-                          label: const Text('Sign in with Google'),
                         ),
                       ),
                       const SizedBox(height: AppSpacing.x3),

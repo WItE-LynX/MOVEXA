@@ -15,6 +15,7 @@ import 'core/diagnostics/release_frame_health.dart';
 import 'core/notifications/push_service.dart';
 import 'core/settings/app_settings.dart';
 import 'core/ui/fullscreen_landscape.dart';
+import 'features/catalogue/data/mock_library.dart';
 import 'features/metadata/data/anilist_client.dart';
 import 'features/metadata/data/anilist_provider.dart';
 import 'features/metadata/data/metadata_cache.dart';
@@ -41,6 +42,7 @@ Future<void> main() async {
     prefs,
     deviceRegion: TmdbConfig.regionFromLocale(Platform.localeName),
   );
+  MockLibrary.purgeLegacyDemoSeed(settings);
   // Firebase is optional: a missing or stale google-services.json leaves the
   // local guest profile and every offline feature working.
   await MovexaAuth.instance.initialize();

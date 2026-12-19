@@ -11,6 +11,7 @@ import 'core/services/launcher_icon.dart';
 import 'core/settings/app_settings.dart';
 import 'core/theme/app_theme.dart';
 import 'core/ui/app_messenger.dart';
+import 'core/update/update_center.dart';
 import 'features/companions/companion_overlay.dart';
 import 'features/sources/source_host.dart';
 import 'features/sources/source_language_harvester.dart';
@@ -62,6 +63,16 @@ class _MovexaAppState extends State<MovexaApp> with WidgetsBindingObserver {
       // themselves are only downloaded when the user installs one.
       unawaited(SourceLibrary(widget.settings).ensureOfficialMovexaRepo());
     }
+    // One silent GitHub release check per session; the popup only appears
+    // when a newer release (not skipped, not snoozed) is available.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final BuildContext? navigatorContext = _navigatorKey.currentContext;
+      if (navigatorContext == null) return;
+      unawaited(
+        UpdateCenter.maybeShowAtStartup(navigatorContext, widget.settings),
+      );
+    });
   }
 
   @override

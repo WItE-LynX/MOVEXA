@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../features/auth/account_screen.dart';
+import '../ui/guest_login_gate.dart';
+import '../../features/auth/login_screen.dart';
 import '../../features/home/home_screen.dart';
 import '../../features/profiles/edit_profile_screen.dart';
 import '../../features/profiles/profile_home_screen.dart';
@@ -95,7 +98,13 @@ class AppNavigator {
       case AppRoute.s05Search:
         return const SearchScreen();
       case AppRoute.s06MyList:
-        return const MyListScreen();
+        return const GuestAccountGate(
+          title: 'Log in to view My List',
+          message: 'Guest mode keeps one local profile on this device. Log in '
+              'to open your saved titles, history and custom lists.',
+          icon: Icons.bookmark_border_rounded,
+          child: MyListScreen(),
+        );
       case AppRoute.s07Downloads:
         return const DownloadsScreen();
       case AppRoute.s08History:
@@ -131,7 +140,17 @@ class AppNavigator {
       case AppRoute.s37ProfilePicker:
         return const ProfilePickerScreen();
       case AppRoute.s38ProfileHome:
-        return const ProfileHomeScreen();
+        return const GuestAccountGate(
+          title: 'Log in to view your profile',
+          message: 'Guest mode keeps one local profile on this device. Log in '
+              'to open your profile dashboard, stats and account details.',
+          icon: Icons.person_outline_rounded,
+          child: ProfileHomeScreen(),
+        );
+      case AppRoute.s44aLogin:
+        return const LoginScreen();
+      case AppRoute.s77Account:
+        return const AccountScreen();
       case AppRoute.s90EditProfile:
         return const EditProfileScreen();
       case AppRoute.s40Settings:

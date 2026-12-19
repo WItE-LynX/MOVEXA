@@ -10,6 +10,7 @@ import '../backup/local_transfer.dart';
 import '../content/content_type.dart';
 import '../content/rail_catalogue.dart';
 import '../library/library_models.dart';
+import '../library/title_snapshot.dart';
 import '../progress/progress_models.dart';
 import '../theme/app_theme.dart';
 
@@ -322,12 +323,14 @@ class AppSettingsController extends ChangeNotifier {
   String? _profileAvatarPath;
   String? _profileCoverPath;
   bool _profileKidsMode = false;
+  bool _profileAdultMode = false;
 
   /// The single v1 content-type holder. Persisted; Movies & Series is the
   /// default. Songs and Visuals are not part of this enum.
   ContentType _contentType = ContentType.movieTv;
 
   final Map<String, LibraryEntry> _library = <String, LibraryEntry>{};
+  final Map<String, TitleSnapshot> _titleSnapshots = <String, TitleSnapshot>{};
   final List<HistoryEntry> _history = <HistoryEntry>[];
   final List<ProgressEntry> _progress = <ProgressEntry>[];
   final List<DeletedLibraryEntry> _deleted = <DeletedLibraryEntry>[];
@@ -527,6 +530,8 @@ class AppSettingsController extends ChangeNotifier {
     _profileCoverPath = _prefs.getString('profile_prefs.coverPath');
     _profileKidsMode =
         _prefs.getBool('profile_prefs.kidsMode') ?? _profileKidsMode;
+    _profileAdultMode =
+        _prefs.getBool('profile_prefs.adultMode') ?? _profileAdultMode;
     _onboardingComplete =
         _prefs.getBool('onboarding_prefs.complete') ?? _onboardingComplete;
 
@@ -810,6 +815,7 @@ class AppSettingsController extends ChangeNotifier {
 
   void _readLibrary() {
     _library.clear();
+    _titleSnapshots.clear();
     _history.clear();
     _deleted.clear();
     _customLists.clear();
@@ -827,6 +833,13 @@ class AppSettingsController extends ChangeNotifier {
       if (json == null) continue;
       final LibraryEntry? entry = LibraryEntry.fromJson(json);
       if (entry != null) _library[entry.titleId] = entry;
+    }
+    for (final String raw
+        in _prefs.getStringList('library_prefs.titles') ?? const <String>[]) {
+      final Map<String, Object?>? json = _decodeJson(raw);
+      if (json == null) continue;
+      final TitleSnapshot? snapshot = TitleSnapshot.fromJson(json);
+      if (snapshot != null) _titleSnapshots[snapshot.id] = snapshot;
     }
     for (final String raw
         in _prefs.getStringList('library_prefs.history') ?? const <String>[]) {
@@ -1588,6 +1601,11 @@ class AppSettingsController extends ChangeNotifier {
   String? get profileAvatarPath => _profileAvatarPath;
   String? get profileCoverPath => _profileCoverPath;
   bool get profileKidsMode => _profileKidsMode;
+  bool get profileAdultMode => _profileAdultMode;
+
+  /// Adult-rated titles are visible only when Adult Mode is ON and Kids Mode
+  /// is OFF. Both flags default to off, so adult content is hidden by default.
+  bool get showsAdultContent => _profileAdultMode && !_profileKidsMode;
 
   /// Two-letter initials for the avatar fallback. “You” stays “Y”; a full
   /// name uses the first letter of its first two words.
@@ -1650,6 +1668,14 @@ class AppSettingsController extends ChangeNotifier {
     if (value == _profileKidsMode) return false;
     _profileKidsMode = value;
     _writeBool('profile_prefs.kidsMode', value);
+    notifyListeners();
+    return true;
+  }
+
+  bool setProfileAdultMode(bool value) {
+    if (value == _profileAdultMode) return false;
+    _profileAdultMode = value;
+    _writeBool('profile_prefs.adultMode', value);
     notifyListeners();
     return true;
   }
@@ -1759,6 +1785,60 @@ class AppSettingsController extends ChangeNotifier {
   // Local library
   // ---------------------------------------------------------------------------
   bool get librarySeeded => _librarySeeded;
+
+  bool get legacyDemoCleanupDone =>
+      _prefs.getBool('library_prefs.demoCleanupV1') ?? false;
+
+  void markLegacyDemoCleanupDone() {
+    _writeBool('library_prefs.demoCleanupV1', true);
+  }
+
+  /// Remembers a provider/source-backed title so saved rows can resolve after
+  /// a restart without falling back to seeded demo fixtures.
+  void rememberTitle(
+    String titleId,
+    ContentType contentType,
+    Map<String, Object?> title,
+  ) {
+    final TitleSnapshot snapshot = TitleSnapshot(
+      id: titleId,
+      contentType: contentType,
+      title: title,
+    );
+    final TitleSnapshot? existing = _titleSnapshots[titleId];
+    if (existing != null &&
+        jsonEncode(existing.toJson()) == jsonEncode(snapshot.toJson())) {
+      return;
+    }
+    _titleSnapshots[titleId] = snapshot;
+    _writeTitleSnapshots();
+  }
+
+  TitleSnapshot? titleSnapshot(String titleId) => _titleSnapshots[titleId];
+
+  /// Removes legacy demo-seeded rows from My List, History and the Recycle Bin.
+  /// Used once on upgrade; explicit test fixtures seed after load and are kept.
+  bool purgeLibraryEntries(Iterable<String> titleIds) {
+    final Set<String> ids = titleIds.toSet();
+    if (ids.isEmpty) return false;
+    bool changed = false;
+    for (final String id in ids) {
+      if (_library.remove(id) != null) changed = true;
+    }
+    final int historyBefore = _history.length;
+    _history.removeWhere((HistoryEntry entry) => ids.contains(entry.titleId));
+    if (_history.length != historyBefore) changed = true;
+    final int deletedBefore = _deleted.length;
+    _deleted.removeWhere(
+      (DeletedLibraryEntry entry) => ids.contains(entry.entry.titleId),
+    );
+    if (_deleted.length != deletedBefore) changed = true;
+    if (!changed) return false;
+    _writeLibrary();
+    _writeHistory();
+    notifyListeners();
+    return true;
+  }
 
   List<LibraryEntry> get libraryEntries {
     final List<LibraryEntry> entries = _library.values.toList()
@@ -2048,6 +2128,17 @@ class AppSettingsController extends ChangeNotifier {
       <String>[
         for (final DeletedLibraryEntry entry in _deleted)
           jsonEncode(entry.toJson()),
+      ],
+    );
+    _writeTitleSnapshots();
+  }
+
+  void _writeTitleSnapshots() {
+    _writeStringList(
+      'library_prefs.titles',
+      <String>[
+        for (final TitleSnapshot snapshot in _titleSnapshots.values)
+          jsonEncode(snapshot.toJson()),
       ],
     );
   }

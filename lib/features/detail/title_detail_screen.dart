@@ -20,8 +20,7 @@ import '../../core/ui/page_scaffold.dart';
 import '../../core/ui/poster_badges.dart';
 import '../../core/ui/press_scale.dart';
 import '../../core/ui/state_views.dart';
-import '../catalogue/data/mock_catalogue.dart';
-import '../catalogue/data/mock_library.dart';
+import '../catalogue/data/title_resolver.dart';
 import '../comments/comments_section.dart';
 import '../downloads/download_playback.dart';
 import '../downloads/download_service.dart';
@@ -55,7 +54,6 @@ import '../sources/source_widgets.dart';
 import '../sources/stream_quality_probe.dart';
 import '../sources/wrong_title_sheet.dart';
 import 'download_sheet.dart';
-import 'person_screen.dart';
 import 'season_mapping.dart';
 import 'title_hero_trailer.dart';
 import 'trailer_screen.dart';
@@ -206,10 +204,11 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
 
   Future<void> _loadBundle() async {
     setState(() => _bundleLoading = true);
-    final bool kidsMode =
-        AppSettingsScope.maybeOf(context)?.profileKidsMode ?? false;
+    final AppSettingsController? settings = AppSettingsScope.maybeOf(context);
+    final bool kidsMode = settings?.profileKidsMode ?? false;
+    final bool adultMode = settings?.showsAdultContent ?? false;
     final TitleMetadataBundle? bundle = await MetadataService.instance
-        .details(widget.entry.id, kidsMode: kidsMode);
+        .details(widget.entry.id, kidsMode: kidsMode, adultMode: adultMode);
     if (!mounted) return;
     setState(() {
       _bundle = bundle;
@@ -433,6 +432,7 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
   /// showing. Provider packs can hold several seasons, so the unit alone is
   /// ambiguous once a match spans more than one season.
   void _requestPlay(int unit, CatalogueEntry target, {int? season}) {
+    _rememberTitle();
     final SourceAutoResolveController? ready = _autoResolve;
     if (ready != null && ready.state.hasMatch) {
       unawaited(_playMatchedSource(unit, target, season: season));
@@ -819,6 +819,14 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
   ContentType get type => entry.contentType;
   bool get isReading => type.isReading;
 
+  /// Persists a local snapshot of this provider/source-backed title before the
+  /// viewer saves, plays or reads it, so My List, History and Continue rows can
+  /// resolve it after a restart without any seeded demo rows.
+  void _rememberTitle() {
+    final AppSettingsController? settings = AppSettingsScope.maybeOf(context);
+    settings?.rememberTitle(entry.id, entry.contentType, entry.title.toJson());
+  }
+
   /// The source shelf Auto Resolve searches for this title.
   SourceKind get _resolveKind => switch (type) {
         ContentType.manga => SourceKind.manga,
@@ -847,6 +855,7 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
   }
 
   void _openPrimary() {
+    _rememberTitle();
     final ProgressEntry? resume = widget.resumeProgress;
     if (type == ContentType.manga) {
       final SourceAutoResolveController? controller = _autoResolve;
@@ -914,6 +923,7 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
   }
 
   void _openMangaReader(SourceAutoMatch? match, ProgressEntry? resume) {
+    _rememberTitle();
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         settings: const RouteSettings(name: 's34MangaReader'),
@@ -930,6 +940,7 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
   void _openDownload() => _downloadUnit();
 
   void _downloadUnit([int? unit, int? season]) {
+    _rememberTitle();
     if (isReading) {
       Navigator.of(context).push(
         MaterialPageRoute<void>(
@@ -1017,6 +1028,17 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
           icon: Icons.lock_outline_rounded,
           title: 'Not available in Kids Mode',
           message: 'Turn off Kids Mode in Edit profile to see this title.',
+        ),
+      );
+    }
+    if (!settings.showsAdultContent && entry.title.adultRated) {
+      return AppPageScaffold(
+        key: const ValueKey<String>('detail-adult-blocked'),
+        title: entry.title.title,
+        body: const AppEmptyView(
+          icon: Icons.lock_outline_rounded,
+          title: 'Not available with Adult Mode off',
+          message: 'Turn on Adult Mode in Edit profile to see this title.',
         ),
       );
     }
@@ -1307,13 +1329,6 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
                     entry: entry,
                     bundle: _bundle,
                     progress: widget.resumeProgress,
-                    onPerson: (MockPerson person) {
-                      Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => PersonScreen(person: person),
-                        ),
-                      );
-                    },
                     onRelated: (CatalogueEntry related) {
                       Navigator.of(context).pushReplacement(
                         MaterialPageRoute<void>(
@@ -1685,7 +1700,6 @@ class _TabBody extends StatelessWidget {
     required this.entry,
     required this.bundle,
     required this.progress,
-    required this.onPerson,
     required this.onRelated,
     this.seasonLoader,
     this.franchiseLoader,
@@ -1698,7 +1712,6 @@ class _TabBody extends StatelessWidget {
   final CatalogueEntry entry;
   final TitleMetadataBundle? bundle;
   final ProgressEntry? progress;
-  final ValueChanged<MockPerson> onPerson;
   final ValueChanged<CatalogueEntry> onRelated;
   final Future<TmdbSeasonDetails?> Function(String id, int seasonNumber)?
       seasonLoader;
@@ -1727,10 +1740,9 @@ class _TabBody extends StatelessWidget {
       case 1:
         return CommentsSection(titleId: entry.id);
       case 2:
-        return _Cast(bundle: bundle, onPerson: onPerson);
+        return _Cast(bundle: bundle);
       case 3:
         return _Relations(
-          entry: entry,
           bundle: bundle,
           onRelated: onRelated,
         );
@@ -2122,9 +2134,15 @@ class _EpisodesState extends State<_Episodes> {
   }
 
   Future<void> _discoverFranchise(int generation) async {
+    final AppSettingsController? settings =
+        mounted ? AppSettingsScope.maybeRead(context) : null;
     final Future<TitleMetadataBundle?> Function(String id) loader =
         widget.franchiseLoader ??
-            (String id) => MetadataService.instance.details(id);
+            (String id) => MetadataService.instance.details(
+                  id,
+                  kidsMode: settings?.profileKidsMode ?? false,
+                  adultMode: settings?.showsAdultContent ?? false,
+                );
     while (mounted && generation == _franchiseGeneration) {
       final AniListMedia? current = widget.bundle?.media;
       if (current == null || widget.bundle?.tmdb != null) return;
@@ -2953,6 +2971,11 @@ class _EpisodesState extends State<_Episodes> {
     int unit, {
     int? season,
   }) async {
+    AppSettingsScope.maybeOf(context)?.rememberTitle(
+      entry.id,
+      entry.contentType,
+      entry.title.toJson(),
+    );
     if (entry.contentType.isReading) {
       Navigator.of(context).push(
         MaterialPageRoute<void>(
@@ -3360,10 +3383,9 @@ class _UnitThumb extends StatelessWidget {
 }
 
 class _Cast extends StatefulWidget {
-  const _Cast({required this.bundle, required this.onPerson});
+  const _Cast({required this.bundle});
 
   final TitleMetadataBundle? bundle;
-  final ValueChanged<MockPerson> onPerson;
 
   @override
   State<_Cast> createState() => _CastState();
@@ -3378,15 +3400,14 @@ class _CastState extends State<_Cast> {
     final List<AniListCharacter> cast =
         widget.bundle?.cast ?? const <AniListCharacter>[];
     if (cast.isEmpty) {
-      if (widget.bundle?.tmdb != null) {
-        return const AppEmptyView(
-          key: ValueKey<String>('detail-cast-empty'),
-          icon: Icons.people_outline_rounded,
-          title: 'Cast not available',
-          message: 'TMDB has not listed cast members for this title.',
-        );
-      }
-      return _localCast(context, palette);
+      return AppEmptyView(
+        key: const ValueKey<String>('detail-cast-empty'),
+        icon: Icons.people_outline_rounded,
+        title: 'Cast not available',
+        message: widget.bundle?.tmdb != null
+            ? 'TMDB has not listed cast members for this title.'
+            : 'The provider has not supplied cast data for this title.',
+      );
     }
     final List<String> languages = <String>{
       for (final AniListCharacter character in cast)
@@ -3557,77 +3578,14 @@ class _CastState extends State<_Cast> {
       ),
     );
   }
-
-  Widget _localCast(BuildContext context, AppPalette palette) {
-    if (MockLibrary.people.isEmpty) {
-      return const AppEmptyView(
-        key: ValueKey<String>('detail-cast-empty'),
-        icon: Icons.people_outline_rounded,
-        title: 'Cast not available',
-        message: 'The provider has not supplied cast data for this title.',
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Row(
-          children: <Widget>[
-            Expanded(
-              child: Text('Cast · local sample', style: AppText.railTitle),
-            ),
-            const _LocalBadge(),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.x2),
-        for (final MockPerson person in MockLibrary.people.take(3))
-          ListTile(
-            key: ValueKey<String>('detail-person-${person.id}'),
-            contentPadding: EdgeInsets.zero,
-            leading: CircleAvatar(
-              radius: 24,
-              backgroundColor: palette.surface2,
-              child: Text(
-                person.name.substring(0, 1),
-                style: AppText.listTitle,
-              ),
-            ),
-            title: Text(person.name, style: AppText.rowLabel),
-            subtitle: Text(person.role, style: AppText.listSubtitle),
-            trailing: Icon(
-              Icons.chevron_right_rounded,
-              color: palette.textTertiary,
-            ),
-            onTap: () => widget.onPerson(person),
-          ),
-      ],
-    );
-  }
-}
-
-class _LocalBadge extends StatelessWidget {
-  const _LocalBadge();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: AppColors.glassStrong,
-        borderRadius: BorderRadius.circular(AppRadius.pill),
-      ),
-      child: Text('Local sample', style: AppText.overline),
-    );
-  }
 }
 
 class _Relations extends StatelessWidget {
   const _Relations({
-    required this.entry,
     required this.bundle,
     required this.onRelated,
   });
 
-  final CatalogueEntry entry;
   final TitleMetadataBundle? bundle;
   final ValueChanged<CatalogueEntry> onRelated;
 
@@ -3721,61 +3679,11 @@ class _Relations extends StatelessWidget {
         ],
       );
     }
-    final bool kidsMode =
-        AppSettingsScope.maybeOf(context)?.profileKidsMode ?? false;
-    final List<CatalogueEntry> related = MockCatalogue.forType(
-      entry.contentType,
-      kidsMode: kidsMode,
-    )
-        .where((title) => title.id != entry.id)
-        .take(3)
-        .map(
-          (title) => CatalogueEntry(
-            contentType: entry.contentType,
-            title: title,
-          ),
-        )
-        .toList(growable: false);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Row(
-          children: <Widget>[
-            Expanded(
-              child: Text('Relations · local sample', style: AppText.railTitle),
-            ),
-            const _LocalBadge(),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.x2),
-        for (final CatalogueEntry relatedEntry in related)
-          ListTile(
-            key: ValueKey<String>('detail-related-${relatedEntry.id}'),
-            contentPadding: EdgeInsets.zero,
-            leading: ClipRRect(
-              borderRadius: BorderRadius.circular(AppRadius.small),
-              child: SizedBox(
-                width: 44,
-                height: 62,
-                child: Artwork(
-                  artIndex: relatedEntry.title.artIndex,
-                  seed: relatedEntry.title.title,
-                  glyphSize: 26,
-                  glyphOpacity: 0.18,
-                ),
-              ),
-            ),
-            title: Text(
-              relatedEntry.title.title,
-              style: AppText.rowLabel,
-            ),
-            subtitle: Text(
-              '${relatedEntry.title.year} · ${relatedEntry.title.type}',
-              style: AppText.listSubtitle,
-            ),
-            onTap: () => onRelated(relatedEntry),
-          ),
-      ],
+    return const AppEmptyView(
+      key: ValueKey<String>('detail-relations-empty'),
+      icon: Icons.hub_outlined,
+      title: 'No related titles',
+      message: 'No provider metadata lists related titles for this entry.',
     );
   }
 
@@ -3834,33 +3742,49 @@ class _Relations extends StatelessWidget {
             style: AppText.railTitle,
           ),
           const SizedBox(height: AppSpacing.x2),
-          _tmdbTitleRow(recommendations, 'detail-rec'),
+          _tmdbTitleRow(context, recommendations, 'detail-rec'),
         ],
         if (similar.isNotEmpty) ...<Widget>[
           const SizedBox(height: AppSpacing.x4),
           Text('Similar · ${similar.length}', style: AppText.railTitle),
           const SizedBox(height: AppSpacing.x2),
-          _tmdbTitleRow(similar, 'detail-similar'),
+          _tmdbTitleRow(context, similar, 'detail-similar'),
         ],
       ],
     );
   }
 
-  Widget _tmdbTitleRow(List<TmdbTitle> titles, String keyPrefix) {
+  Widget _tmdbTitleRow(
+    BuildContext context,
+    List<TmdbTitle> titles,
+    String keyPrefix,
+  ) {
+    final AppSettingsController? settings = AppSettingsScope.maybeOf(context);
+    final bool kidsMode = settings?.profileKidsMode ?? false;
+    final bool adultAllowed = settings?.showsAdultContent ?? false;
+    final List<(String, CatalogueEntry)> items = <(String, CatalogueEntry)>[];
+    for (final TmdbTitle title in titles) {
+      final MediaTitle mapped = mapTmdbTitle(title, kidsMode: kidsMode);
+      if (!adultAllowed && mapped.adultRated) continue;
+      items.add((
+        '$keyPrefix-${title.id}',
+        CatalogueEntry(
+          contentType: ContentType.movieTv,
+          title: mapped,
+        ),
+      ));
+    }
     return SizedBox(
       height: 214,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        itemCount: titles.length,
+        itemCount: items.length,
         separatorBuilder: (BuildContext context, int index) =>
             const SizedBox(width: AppSpacing.x3),
         itemBuilder: (BuildContext context, int index) {
-          final CatalogueEntry item = CatalogueEntry(
-            contentType: ContentType.movieTv,
-            title: mapTmdbTitle(titles[index], kidsMode: true),
-          );
+          final (String key, CatalogueEntry item) = items[index];
           return _TmdbRailCard(
-            key: ValueKey<String>('$keyPrefix-${titles[index].id}'),
+            key: ValueKey<String>(key),
             entry: item,
             label: 'More like this',
             compact: true,

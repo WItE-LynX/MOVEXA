@@ -152,6 +152,7 @@ void main() {
               host == 'anilist.co' ||
               host.endsWith('.anilist.co') ||
               host == 'api.themoviedb.org' ||
+              host == 'api.tmdb.org' ||
               host == 'image.tmdb.org' ||
               host == 'www.youtube-nocookie.com' ||
               host == 'www.youtube.com' ||
@@ -405,11 +406,20 @@ void main() {
         ],
       );
       expect(
-        feed.rows.every((HomeRow row) => row.items.length == 2),
+        feed.rows.every((HomeRow row) => row.items.length == 1),
         isTrue,
       );
-      final HomeFeed kids =
-          await provider.home(ContentType.anime, kidsMode: true);
+      final HomeFeed adult =
+          await provider.home(ContentType.anime, adultMode: true);
+      expect(
+        adult.rows.every((HomeRow row) => row.items.length == 2),
+        isTrue,
+      );
+      final HomeFeed kids = await provider.home(
+        ContentType.anime,
+        kidsMode: true,
+        adultMode: true,
+      );
       expect(kids.heroes.length, 5);
       expect(kids.rows.length, 9);
       expect(

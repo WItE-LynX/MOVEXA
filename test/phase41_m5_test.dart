@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:movexa/core/content/content_type.dart';
 import 'package:movexa/core/settings/app_settings.dart';
 import 'package:movexa/core/ui/shell_dock.dart';
+import 'package:movexa/features/catalogue/data/mock_library.dart';
 import 'package:movexa/features/library/my_list_screen.dart';
 import 'package:movexa/features/settings/appearance_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -93,6 +94,7 @@ void main() {
       (WidgetTester tester) async {
     usePhoneSize(tester);
     final AppSettingsController settings = await testSettings();
+    MockLibrary.ensureSeeded(settings);
     settings.setContentType(ContentType.movieTv);
     settings.setPerformanceMode(PerformanceMode.on);
 

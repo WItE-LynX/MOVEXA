@@ -90,7 +90,7 @@ class _TitleHeroTrailerState extends State<TitleHeroTrailer>
     }
     final AppSettingsController? settings = AppSettingsScope.maybeOf(context);
     final bool reduceMotion = settings?.reduceMotion ?? false;
-    final bool kidsBlocked = (settings?.profileKidsMode ?? false) &&
+    final bool kidsBlocked = !(settings?.showsAdultContent ?? false) &&
         (widget.entry.title.adultRated || widget.entry.title.providerAdult);
     final TrailerAutoplayPolicy policy =
         settings?.autoplayTrailers ?? TrailerAutoplayPolicy.always;

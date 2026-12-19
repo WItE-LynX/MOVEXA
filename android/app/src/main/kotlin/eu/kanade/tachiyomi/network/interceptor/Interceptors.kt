@@ -6,6 +6,7 @@ import com.lynxd.movexa.mihon.MihonRuntime
 import okhttp3.Interceptor
 import okhttp3.Request
 import okhttp3.Response
+import java.io.IOException
 
 /**
  * Contract interceptors required by Keiyoushi ext-lib 1.6.
@@ -54,9 +55,16 @@ class CloudflareUaInterceptor : Interceptor {
     }
 }
 
-/** Raised when a foreground Cloudflare solve fails; the UI can offer a browser. */
+/**
+ * Raised when a foreground Cloudflare solve fails; the UI can offer a browser.
+ *
+ * Extends [IOException] on purpose: OkHttp's async dispatcher only hands
+ * [IOException]s to `Callback.onFailure`. Any other `Throwable` is rethrown on
+ * the dispatcher thread and kills the process, which is exactly what happened
+ * when extensions called the client with `enqueue`/`await` and met a challenge.
+ */
 class CloudflareRequiredException(val url: String) :
-    Exception("Cloudflare challenge required for $url")
+    IOException("Cloudflare challenge required for $url")
 
 /**
  * Zangetsu-style headless solver: try for 12 seconds, then fail with

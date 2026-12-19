@@ -33,7 +33,11 @@ class TmdbProvider implements MetadataProvider, TitleArtworkProvider {
   bool get supportsMoviesAndSeries => true;
 
   @override
-  Future<HomeFeed> home(ContentType type, {bool kidsMode = false}) async {
+  Future<HomeFeed> home(
+    ContentType type, {
+    bool kidsMode = false,
+    bool adultMode = false,
+  }) async {
     if (type != ContentType.movieTv) {
       return const HomeFeed(
         mode: ContentType.movieTv,
@@ -41,6 +45,9 @@ class TmdbProvider implements MetadataProvider, TitleArtworkProvider {
         rows: <HomeRow>[],
       );
     }
+    // Adult Mode reveals adult-flagged titles only when Kids Mode is off.
+    // With Adult Mode off (the default) they stay hidden everywhere.
+    final bool adultAllowed = adultMode && !kidsMode;
     final Map<int, String> movieGenres = await _genreNames(isMovie: true);
     final Map<int, String> tvGenres = await _genreNames(isMovie: false);
     final Map<String, List<TmdbTitle>> railItems = <String, List<TmdbTitle>>{};
@@ -49,7 +56,11 @@ class TmdbProvider implements MetadataProvider, TitleArtworkProvider {
     if (kidsMode) {
       await _loadKidRails(railItems, railErrors);
     } else {
-      await _loadStandardRails(railItems, railErrors);
+      await _loadStandardRails(
+        railItems,
+        railErrors,
+        includeAdult: adultAllowed,
+      );
     }
 
     final List<HomeRow> rows = <HomeRow>[];
@@ -58,6 +69,7 @@ class TmdbProvider implements MetadataProvider, TitleArtworkProvider {
       final List<MediaTitle> mapped = <MediaTitle>[];
       final Set<String> seen = <String>{};
       for (final TmdbTitle title in raw) {
+        if (!adultAllowed && title.adult) continue;
         final MediaTitle media = mapTmdbTitle(
           title,
           genreNames: title.isMovie ? movieGenres : tvGenres,
@@ -109,8 +121,10 @@ class TmdbProvider implements MetadataProvider, TitleArtworkProvider {
     ContentType type = ContentType.movieTv,
     int page = 1,
     bool kidsMode = false,
+    bool adultMode = false,
     ContentFilters filters = const ContentFilters(),
   }) async {
+    final bool adultAllowed = adultMode && !kidsMode;
     final TmdbChipCriteria? criteria = tmdbChipCriteria(railId, chipId);
     if (criteria == null) {
       TmdbDiagnostics.rail(
@@ -137,12 +151,15 @@ class TmdbProvider implements MetadataProvider, TitleArtworkProvider {
       case 'nowPlaying':
       case 'trendingNow':
         if (useEndpoint) {
-          jobs.add(client.trending('all', page: page));
+          jobs.add(
+            client.trending('all', page: page, includeAdult: adultAllowed),
+          );
         } else {
           jobs.addAll(
             await _chipDiscover(
               criteria,
               kidsMode: kidsMode,
+              includeAdult: adultAllowed,
               page: page,
               sort: sort,
               filters: filters,
@@ -162,6 +179,7 @@ class TmdbProvider implements MetadataProvider, TitleArtworkProvider {
               },
               sort: 'primary_release_date.desc',
               page: page,
+              includeAdult: adultAllowed,
             ),
             client.discover(
               'tv',
@@ -172,6 +190,7 @@ class TmdbProvider implements MetadataProvider, TitleArtworkProvider {
               },
               sort: 'first_air_date.desc',
               page: page,
+              includeAdult: adultAllowed,
             ),
           ]);
         } else {
@@ -179,6 +198,7 @@ class TmdbProvider implements MetadataProvider, TitleArtworkProvider {
             await _chipDiscover(
               criteria,
               kidsMode: kidsMode,
+              includeAdult: adultAllowed,
               page: page,
               sort: sort,
               filters: filters,
@@ -194,13 +214,26 @@ class TmdbProvider implements MetadataProvider, TitleArtworkProvider {
         }
       case 'airingNow':
         if (useEndpoint) {
-          jobs.add(client.movieList('now_playing', page: page));
-          jobs.add(client.tvList('on_the_air', page: page));
+          jobs.add(
+            client.movieList(
+              'now_playing',
+              page: page,
+              includeAdult: adultAllowed,
+            ),
+          );
+          jobs.add(
+            client.tvList(
+              'on_the_air',
+              page: page,
+              includeAdult: adultAllowed,
+            ),
+          );
         } else {
           jobs.addAll(
             await _chipDiscover(
               criteria,
               kidsMode: kidsMode,
+              includeAdult: adultAllowed,
               page: page,
               sort: sort,
               filters: filters,
@@ -216,16 +249,31 @@ class TmdbProvider implements MetadataProvider, TitleArtworkProvider {
         }
       case 'trendingMovies':
         if (useEndpoint) {
-          jobs.add(client.trending('movie', page: page));
+          jobs.add(
+            client.trending('movie', page: page, includeAdult: adultAllowed),
+          );
         } else if (chipId == 'cinemas' && !kidsMode && !filters.isActive) {
-          jobs.add(client.movieList('now_playing', page: page));
+          jobs.add(
+            client.movieList(
+              'now_playing',
+              page: page,
+              includeAdult: adultAllowed,
+            ),
+          );
         } else if (chipId == 'top' && !kidsMode && !filters.isActive) {
-          jobs.add(client.movieList('top_rated', page: page));
+          jobs.add(
+            client.movieList(
+              'top_rated',
+              page: page,
+              includeAdult: adultAllowed,
+            ),
+          );
         } else {
           jobs.addAll(
             await _chipDiscover(
               criteria,
               kidsMode: kidsMode,
+              includeAdult: adultAllowed,
               page: page,
               sort: sort,
               filters: filters,
@@ -237,14 +285,23 @@ class TmdbProvider implements MetadataProvider, TitleArtworkProvider {
         }
       case 'trendingSeries':
         if (useEndpoint) {
-          jobs.add(client.trending('tv', page: page));
+          jobs.add(
+            client.trending('tv', page: page, includeAdult: adultAllowed),
+          );
         } else if (chipId == 'top' && !kidsMode && !filters.isActive) {
-          jobs.add(client.tvList('top_rated', page: page));
+          jobs.add(
+            client.tvList(
+              'top_rated',
+              page: page,
+              includeAdult: adultAllowed,
+            ),
+          );
         } else {
           jobs.addAll(
             await _chipDiscover(
               criteria,
               kidsMode: kidsMode,
+              includeAdult: adultAllowed,
               page: page,
               sort: sort,
               filters: filters,
@@ -256,13 +313,26 @@ class TmdbProvider implements MetadataProvider, TitleArtworkProvider {
         }
       case 'topRated':
         if (useEndpoint) {
-          jobs.add(client.movieList('top_rated', page: page));
-          jobs.add(client.tvList('top_rated', page: page));
+          jobs.add(
+            client.movieList(
+              'top_rated',
+              page: page,
+              includeAdult: adultAllowed,
+            ),
+          );
+          jobs.add(
+            client.tvList(
+              'top_rated',
+              page: page,
+              includeAdult: adultAllowed,
+            ),
+          );
         } else {
           jobs.addAll(
             await _chipDiscover(
               criteria,
               kidsMode: kidsMode,
+              includeAdult: adultAllowed,
               page: page,
               sort: sort,
               filters: filters,
@@ -272,7 +342,13 @@ class TmdbProvider implements MetadataProvider, TitleArtworkProvider {
         }
       case 'upcoming':
         if (useEndpoint) {
-          jobs.add(client.movieList('upcoming', page: page));
+          jobs.add(
+            client.movieList(
+              'upcoming',
+              page: page,
+              includeAdult: adultAllowed,
+            ),
+          );
           jobs.add(
             client.discover(
               'tv',
@@ -281,6 +357,7 @@ class TmdbProvider implements MetadataProvider, TitleArtworkProvider {
               },
               sort: 'first_air_date.asc',
               page: page,
+              includeAdult: adultAllowed,
             ),
           );
         } else {
@@ -288,6 +365,7 @@ class TmdbProvider implements MetadataProvider, TitleArtworkProvider {
             await _chipDiscover(
               criteria,
               kidsMode: kidsMode,
+              includeAdult: adultAllowed,
               page: page,
               sort: sort,
               filters: filters,
@@ -300,12 +378,20 @@ class TmdbProvider implements MetadataProvider, TitleArtworkProvider {
         }
       case 'recommended':
         if (useEndpoint) {
-          jobs.add(client.trending('all', window: 'week', page: page));
+          jobs.add(
+            client.trending(
+              'all',
+              window: 'week',
+              page: page,
+              includeAdult: adultAllowed,
+            ),
+          );
         } else {
           jobs.addAll(
             await _chipDiscover(
               criteria,
               kidsMode: kidsMode,
+              includeAdult: adultAllowed,
               page: page,
               sort: sort,
               filters: filters,
@@ -319,6 +405,7 @@ class TmdbProvider implements MetadataProvider, TitleArtworkProvider {
           await _chipDiscover(
             criteria,
             kidsMode: kidsMode,
+            includeAdult: adultAllowed,
             page: page,
             sort: 'AZ',
             filters: filters,
@@ -330,8 +417,11 @@ class TmdbProvider implements MetadataProvider, TitleArtworkProvider {
     }
     if (jobs.isEmpty) return const <MediaTitle>[];
     final List<TmdbPage> pages = await Future.wait(jobs);
-    final List<MediaTitle> mapped =
-        await _mapRailPages(pages, kidsMode: kidsMode);
+    final List<MediaTitle> mapped = await _mapRailPages(
+      pages,
+      kidsMode: kidsMode,
+      adultMode: adultMode,
+    );
     TmdbDiagnostics.rail(
       railId: railId,
       chipId: chipId,
@@ -352,6 +442,7 @@ class TmdbProvider implements MetadataProvider, TitleArtworkProvider {
   Future<List<Future<TmdbPage>>> _chipDiscover(
     TmdbChipCriteria criteria, {
     required bool kidsMode,
+    required bool includeAdult,
     required int page,
     required String sort,
     required ContentFilters filters,
@@ -396,6 +487,7 @@ class TmdbProvider implements MetadataProvider, TitleArtworkProvider {
           filters: query,
           sort: _sortFor(sort, isMovie: isMovie),
           page: page,
+          includeAdult: includeAdult,
         ),
       );
     }
@@ -421,7 +513,9 @@ class TmdbProvider implements MetadataProvider, TitleArtworkProvider {
   Future<List<MediaTitle>> _mapRailPages(
     List<TmdbPage> pages, {
     required bool kidsMode,
+    required bool adultMode,
   }) async {
+    final bool adultAllowed = adultMode && !kidsMode;
     final Map<int, String> movieGenres = await _genreNames(isMovie: true);
     final Map<int, String> tvGenres = await _genreNames(isMovie: false);
     final List<MediaTitle> out = <MediaTitle>[];
@@ -429,6 +523,7 @@ class TmdbProvider implements MetadataProvider, TitleArtworkProvider {
     for (final TmdbPage result in pages) {
       for (final TmdbTitle title in result.results) {
         if (!seen.add(tmdbId(title.mediaType, title.id))) continue;
+        if (!adultAllowed && title.adult) continue;
         final MediaTitle media = mapTmdbTitle(
           title,
           genreNames: title.isMovie ? movieGenres : tvGenres,
@@ -444,11 +539,13 @@ class TmdbProvider implements MetadataProvider, TitleArtworkProvider {
 
   Future<void> _loadStandardRails(
     Map<String, List<TmdbTitle>> out,
-    Map<String, String> errors,
-  ) async {
+    Map<String, String> errors, {
+    required bool includeAdult,
+  }) async {
     final List<Future<void>> jobs = <Future<void>>[
       _put(out, errors, 'nowPlaying', () async {
-        final TmdbPage page = await client.trending('all');
+        final TmdbPage page =
+            await client.trending('all', includeAdult: includeAdult);
         return page.results;
       }),
       _put(out, errors, 'recentlyReleased', () async {
@@ -463,6 +560,7 @@ class TmdbProvider implements MetadataProvider, TitleArtworkProvider {
               'vote_count.gte': '10',
             },
             sort: 'primary_release_date.desc',
+            includeAdult: includeAdult,
           ),
           client.discover(
             'tv',
@@ -472,27 +570,31 @@ class TmdbProvider implements MetadataProvider, TitleArtworkProvider {
               'vote_count.gte': '10',
             },
             sort: 'first_air_date.desc',
+            includeAdult: includeAdult,
           ),
         ]);
         return _merge(pages);
       }),
       _put(out, errors, 'airingNow', () async {
         final List<TmdbPage> pages = await Future.wait(<Future<TmdbPage>>[
-          client.tvList('on_the_air'),
-          client.movieList('now_playing'),
+          client.tvList('on_the_air', includeAdult: includeAdult),
+          client.movieList('now_playing', includeAdult: includeAdult),
         ]);
         return _merge(pages);
       }),
       _put(out, errors, 'trendingNow', () async {
-        final TmdbPage page = await client.trending('all');
+        final TmdbPage page =
+            await client.trending('all', includeAdult: includeAdult);
         return page.results;
       }),
       _put(out, errors, 'trendingMovies', () async {
-        final TmdbPage page = await client.trending('movie');
+        final TmdbPage page =
+            await client.trending('movie', includeAdult: includeAdult);
         return page.results;
       }),
       _put(out, errors, 'trendingSeries', () async {
-        final TmdbPage page = await client.trending('tv');
+        final TmdbPage page =
+            await client.trending('tv', includeAdult: includeAdult);
         return page.results;
       }),
       _put(out, errors, 'originalKdrama', () async {
@@ -507,6 +609,7 @@ class TmdbProvider implements MetadataProvider, TitleArtworkProvider {
           'tv',
           filters: filters,
           sort: 'original_name.asc',
+          includeAdult: includeAdult,
         );
         return page.results;
       }),
@@ -522,31 +625,37 @@ class TmdbProvider implements MetadataProvider, TitleArtworkProvider {
           'tv',
           filters: filters,
           sort: 'original_name.asc',
+          includeAdult: includeAdult,
         );
         return page.results;
       }),
       _put(out, errors, 'topRated', () async {
         final List<TmdbPage> pages = await Future.wait(<Future<TmdbPage>>[
-          client.movieList('top_rated'),
-          client.tvList('top_rated'),
+          client.movieList('top_rated', includeAdult: includeAdult),
+          client.tvList('top_rated', includeAdult: includeAdult),
         ]);
         return _merge(pages);
       }),
       _put(out, errors, 'upcoming', () async {
         final DateTime now = _clock();
         final List<TmdbPage> pages = await Future.wait(<Future<TmdbPage>>[
-          client.movieList('upcoming'),
+          client.movieList('upcoming', includeAdult: includeAdult),
           client.discover(
             'tv',
             filters: <String, String>{
               'first_air_date.gte': _date(now.add(const Duration(days: 1))),
             },
+            includeAdult: includeAdult,
           ),
         ]);
         return _merge(pages);
       }),
       _put(out, errors, 'recommended', () async {
-        final TmdbPage page = await client.trending('all', window: 'week');
+        final TmdbPage page = await client.trending(
+          'all',
+          window: 'week',
+          includeAdult: includeAdult,
+        );
         return page.results;
       }),
     ];
@@ -734,17 +843,24 @@ class TmdbProvider implements MetadataProvider, TitleArtworkProvider {
     required ContentType type,
     int page = 1,
     bool kidsMode = false,
+    bool adultMode = false,
   }) async {
     if (type != ContentType.movieTv) return const <MediaTitle>[];
+    final bool adultAllowed = adultMode && !kidsMode;
     final String trimmed = query.trim();
     if (trimmed.length < 2) return const <MediaTitle>[];
-    final TmdbPage result = await client.search(trimmed, page: page);
+    final TmdbPage result = await client.search(
+      trimmed,
+      page: page,
+      includeAdult: adultAllowed,
+    );
     final Map<int, String> movieGenres = await _genreNames(isMovie: true);
     final Map<int, String> tvGenres = await _genreNames(isMovie: false);
     final List<MediaTitle> out = <MediaTitle>[];
     final Set<String> seen = <String>{};
     for (final TmdbTitle title in result.results) {
       if (!seen.add(tmdbId(title.mediaType, title.id))) continue;
+      if (!adultAllowed && title.adult) continue;
       final MediaTitle media = mapTmdbTitle(
         title,
         genreNames: title.isMovie ? movieGenres : tvGenres,
@@ -788,6 +904,7 @@ class TmdbProvider implements MetadataProvider, TitleArtworkProvider {
     String sort = 'POPULARITY_DESC',
     int page = 1,
     bool kidsMode = false,
+    bool adultMode = false,
     List<String> formats = const <String>[],
     List<String> countries = const <String>[],
     List<String> originalLanguages = const <String>[],
@@ -799,6 +916,7 @@ class TmdbProvider implements MetadataProvider, TitleArtworkProvider {
     int? runtimeMax,
   }) async {
     if (type != ContentType.movieTv) return const <MediaTitle>[];
+    final bool adultAllowed = adultMode && !kidsMode;
     final ({bool movie, bool tv}) targets = _targets(format, formats);
     final List<Future<TmdbPage>> jobs = <Future<TmdbPage>>[];
     if (targets.movie) {
@@ -825,6 +943,7 @@ class TmdbProvider implements MetadataProvider, TitleArtworkProvider {
           ),
           sort: _sortFor(sort, isMovie: true),
           page: page,
+          includeAdult: adultAllowed,
         ),
       );
     }
@@ -852,6 +971,7 @@ class TmdbProvider implements MetadataProvider, TitleArtworkProvider {
           ),
           sort: _sortFor(sort, isMovie: false),
           page: page,
+          includeAdult: adultAllowed,
         ),
       );
     }
@@ -864,6 +984,7 @@ class TmdbProvider implements MetadataProvider, TitleArtworkProvider {
     for (final TmdbPage result in pages) {
       for (final TmdbTitle title in result.results) {
         if (!seen.add(tmdbId(title.mediaType, title.id))) continue;
+        if (!adultAllowed && title.adult) continue;
         final MediaTitle media = mapTmdbTitle(
           title,
           genreNames: title.isMovie ? movieGenres : tvGenres,
@@ -1043,6 +1164,7 @@ class TmdbProvider implements MetadataProvider, TitleArtworkProvider {
   Future<TitleMetadataBundle?> details(
     String id, {
     bool kidsMode = false,
+    bool adultMode = false,
   }) async {
     final ({String mediaType, int id})? parsed = parseTmdbId(id);
     if (parsed == null) return null;
@@ -1051,6 +1173,8 @@ class TmdbProvider implements MetadataProvider, TitleArtworkProvider {
       isMovie: parsed.mediaType == 'movie',
     );
     if (details.id == 0 || details.title.isEmpty) return null;
+    final bool adultAllowed = adultMode && !kidsMode;
+    if (!adultAllowed && details.adult) return null;
     if (kidsMode &&
         !isTmdbKidSafe(
           adult: details.adult,

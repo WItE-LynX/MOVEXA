@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/app_dialog.dart';
+import '../../core/ui/guest_avatar.dart';
 import '../../core/ui/page_scaffold.dart';
 import '../../core/ui/press_scale.dart';
 import 'profile_image_service.dart';
@@ -35,6 +36,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   String? _avatarPath;
   String? _coverPath;
   bool _kidsMode = false;
+  bool _adultMode = false;
   String? _initialAvatar;
   String? _initialCover;
 
@@ -49,6 +51,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     _avatarPath = settings.profileAvatarPath;
     _coverPath = settings.profileCoverPath;
     _kidsMode = settings.profileKidsMode;
+    _adultMode = settings.profileAdultMode;
     _initialAvatar = _avatarPath;
     _initialCover = _coverPath;
     _name.addListener(_onFieldChanged);
@@ -80,7 +83,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       _trimmedBio != _settings.profileBio ||
       _avatarPath != _settings.profileAvatarPath ||
       _coverPath != _settings.profileCoverPath ||
-      _kidsMode != _settings.profileKidsMode;
+      _kidsMode != _settings.profileKidsMode ||
+      _adultMode != _settings.profileAdultMode;
 
   bool get _canSave => _dirty && _nameValid && !_picking;
 
@@ -122,6 +126,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     settings.setProfileAvatarPath(_avatarPath);
     settings.setProfileCoverPath(_coverPath);
     settings.setProfileKidsMode(_kidsMode);
+    settings.setProfileAdultMode(_adultMode);
     if (oldAvatar != null && oldAvatar != _avatarPath) {
       await deleteProfileImage(oldAvatar);
     }
@@ -168,9 +173,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     await showAppDialog(
       context,
       title: 'Profile lock',
-      message: 'The PIN policy (length, retries and recovery) is not final, so '
-          'Profile lock is available in a later version. No PIN is stored in '
-          'this build.',
+      message: 'PIN length, retries and recovery still need a final PIN '
+          'policy, so profile lock is not enabled in this build. No PIN is '
+          'stored on this device.',
       confirmLabel: 'OK',
       cancelLabel: 'Close',
     );
@@ -217,7 +222,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                   Center(
                     child: _EditableAvatar(
                       path: _avatarPath,
-                      initials: _settings.profileInitials,
                     ),
                   ),
                   const SizedBox(height: AppSpacing.x2),
@@ -295,12 +299,27 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                       setState(() => _kidsMode = value);
                     },
                   ),
+                  SwitchListTile(
+                    key: const ValueKey<String>('edit-profile-adult'),
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Adult Mode'),
+                    subtitle: Text(
+                      _kidsMode
+                          ? 'Kids Mode hides adult titles even when this is on'
+                          : 'Show adult rated catalogue titles',
+                    ),
+                    value: _adultMode,
+                    onChanged: (bool value) {
+                      AppHaptics.selection(context);
+                      setState(() => _adultMode = value);
+                    },
+                  ),
                   ListTile(
                     key: const ValueKey<String>('edit-profile-lock'),
                     contentPadding: EdgeInsets.zero,
                     leading: const Icon(Icons.lock_outline_rounded),
                     title: const Text('Profile lock'),
-                    subtitle: const Text('Available in a later version'),
+                    subtitle: const Text('Not available in this build'),
                     trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: _showLockInfo,
                   ),
@@ -329,10 +348,9 @@ class _FieldLabel extends StatelessWidget {
 }
 
 class _EditableAvatar extends StatelessWidget {
-  const _EditableAvatar({required this.path, required this.initials});
+  const _EditableAvatar({required this.path});
 
   final String? path;
-  final String initials;
 
   @override
   Widget build(BuildContext context) {
@@ -358,8 +376,14 @@ class _EditableAvatar extends StatelessWidget {
           color: AppColors.profileAvatarPlaceholder,
           alignment: Alignment.center,
           child: path == null
-              ? _Initials(
-                  initials: initials, size: AppSizes.editProfileInitials)
+              ? GuestAvatarImage(
+                  width: AppSizes.editProfileAvatar,
+                  height: AppSizes.editProfileAvatar,
+                  cacheWidth: (AppSizes.editProfileAvatar * 3)
+                      .round()
+                      .clamp(96, 512)
+                      .toInt(),
+                )
               : Image.file(
                   File(path!),
                   width: AppSizes.editProfileAvatar,
@@ -371,30 +395,16 @@ class _EditableAvatar extends StatelessWidget {
                   fit: BoxFit.cover,
                   errorBuilder:
                       (BuildContext context, Object error, StackTrace? stack) =>
-                          _Initials(
-                              initials: initials,
-                              size: AppSizes.editProfileInitials),
+                          GuestAvatarImage(
+                    width: AppSizes.editProfileAvatar,
+                    height: AppSizes.editProfileAvatar,
+                    cacheWidth: (AppSizes.editProfileAvatar * 3)
+                        .round()
+                        .clamp(96, 512)
+                        .toInt(),
+                  ),
                 ),
         ),
-      ),
-    );
-  }
-}
-
-class _Initials extends StatelessWidget {
-  const _Initials({required this.initials, required this.size});
-
-  final String initials;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    return Text(
-      initials,
-      style: AppText.title.copyWith(
-        color: Colors.white,
-        fontSize: size,
-        fontWeight: FontWeight.w700,
       ),
     );
   }

@@ -48,13 +48,16 @@ class _GenresScreenState extends State<GenresScreen> {
   final Set<String> _usedGenreArt = <String>{};
   final List<String> _artQueue = <String>[];
   ContentType? _artType;
+  bool _artAdultMode = false;
   int _artInFlight = 0;
   bool _artPaletteRequested = false;
+  bool _adultMode = false;
 
   void _ensureGenreArt(ContentType type, List<String> genres) {
     if (!MetadataService.instance.canServe(type)) return;
-    if (_artType != type) {
+    if (_artType != type || _artAdultMode != _adultMode) {
       _artType = type;
+      _artAdultMode = _adultMode;
       _genreArt.clear();
       _genreArtRequested.clear();
       _usedGenreArt.clear();
@@ -63,7 +66,9 @@ class _GenresScreenState extends State<GenresScreen> {
     }
     if (!_artPaletteRequested) {
       _artPaletteRequested = true;
-      MetadataService.instance.browse(type: type, page: 1).then(
+      MetadataService.instance
+          .browse(type: type, page: 1, adultMode: _adultMode)
+          .then(
         (List<MediaTitle> titles) {
           if (!mounted) return;
           setState(() => _absorbArt(titles));
@@ -120,7 +125,12 @@ class _GenresScreenState extends State<GenresScreen> {
       _genreArtRequested.add(genre);
       _artInFlight++;
       MetadataService.instance
-          .browse(type: type, genres: <String>[genre], page: 1)
+          .browse(
+            type: type,
+            genres: <String>[genre],
+            page: 1,
+            adultMode: _adultMode,
+          )
           .then((List<MediaTitle> titles) {
         if (!mounted) return;
         setState(() => _absorbArt(titles, onlyGenre: genre));
@@ -186,6 +196,7 @@ class _GenresScreenState extends State<GenresScreen> {
     final AppPalette palette = AppPalette.of(context);
     final ContentType type = settings.contentType;
     final bool kidsMode = settings.profileKidsMode;
+    _adultMode = settings.showsAdultContent;
     if (_genreType != type) {
       _genreRequested = false;
       _networkGenres = const <String>[];
@@ -196,8 +207,10 @@ class _GenresScreenState extends State<GenresScreen> {
     // TMDB serves Movies & Series and AniList serves Anime, Manga and Novels.
     // Either way the live provider owns the genre vocabulary for its section.
     final bool remote = MetadataService.instance.canServe(type);
-    final List<CatalogueEntry> local =
-        MockCatalogue.visibleAll(kidsMode: kidsMode)
+    final List<CatalogueEntry> local = MockCatalogue.visibleAll(
+      kidsMode: kidsMode,
+      adultMode: _adultMode,
+    )
             .where((CatalogueEntry entry) => entry.contentType == type)
             .toList(growable: false);
     final List<CatalogueEntry> all = remote ? const <CatalogueEntry>[] : local;
@@ -340,6 +353,8 @@ class _GenresScreenState extends State<GenresScreen> {
                                   type,
                                   filters: _filters,
                                   remote: remote,
+                                  kidsMode: kidsMode,
+                                  adultMode: _adultMode,
                                 ),
                               ),
                             );

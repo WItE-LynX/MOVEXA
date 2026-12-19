@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -9,11 +10,11 @@ import '../../core/theme/app_theme.dart';
 import '../../core/ui/app_dialog.dart';
 import '../../core/ui/app_sheet.dart';
 import '../../core/ui/artwork.dart';
+import '../../core/ui/guest_avatar.dart';
 import '../../core/ui/press_scale.dart';
 import '../../core/ui/state_views.dart';
 import '../../core/ui/poster_badges.dart';
-import '../catalogue/data/mock_catalogue.dart';
-import '../catalogue/data/mock_library.dart';
+import '../catalogue/data/title_resolver.dart';
 import '../detail/title_detail_screen.dart';
 import 'list_dialogs.dart';
 import 'recycle_bin_screen.dart';
@@ -77,7 +78,6 @@ class _MyListScreenState extends State<MyListScreen>
   void didChangeDependencies() {
     super.didChangeDependencies();
     final AppSettingsController settings = AppSettingsScope.of(context);
-    MockLibrary.ensureSeeded(settings);
     if (!_initialised) {
       _initialised = true;
       _lastHomeType = settings.contentType;
@@ -141,9 +141,13 @@ class _MyListScreenState extends State<MyListScreen>
           continue;
         }
       }
-      final CatalogueEntry? entry = MockCatalogue.entryFor(saved.titleId);
+      final CatalogueEntry? entry = resolveCatalogueEntry(
+        settings,
+        saved.titleId,
+        contentType: saved.contentType,
+      );
       if (entry == null) continue;
-      if (settings.profileKidsMode && entry.title.adultRated) continue;
+      if (!settings.showsAdultContent && entry.title.adultRated) continue;
       if (needle.isNotEmpty &&
           !entry.title.title.toLowerCase().contains(needle)) {
         continue;
@@ -495,7 +499,7 @@ class _MyListScreenState extends State<MyListScreen>
                 _GlassHeader(
                   isTab: widget.isTab,
                   searching: _searching,
-                  initials: settings.profileInitials,
+                  avatarPath: settings.profileAvatarPath,
                   intensity: settings.glassIntensity,
                   onBack: widget.isTab
                       ? null
@@ -838,7 +842,7 @@ class _GlassHeader extends StatelessWidget {
   const _GlassHeader({
     required this.isTab,
     required this.searching,
-    required this.initials,
+    required this.avatarPath,
     required this.intensity,
     required this.onBack,
     required this.onSearch,
@@ -847,7 +851,7 @@ class _GlassHeader extends StatelessWidget {
 
   final bool isTab;
   final bool searching;
-  final String initials;
+  final String? avatarPath;
   final double intensity;
   final VoidCallback? onBack;
   final VoidCallback onSearch;
@@ -857,7 +861,17 @@ class _GlassHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
     final AppShapes shapes = AppShapes.of(context);
-    final bool hasInitials = initials.trim().isNotEmpty;
+    final File? avatar =
+        avatarPath != null && File(avatarPath!).existsSync()
+            ? File(avatarPath!)
+            : null;
+    const double avatarSize = AppSizes.listTopPillAvatar;
+    const int avatarDecode = 144;
+    final Widget fallback = GuestAvatarImage(
+      width: avatarSize,
+      height: avatarSize,
+      cacheWidth: avatarDecode,
+    );
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.pageInset,
@@ -904,8 +918,8 @@ class _GlassHeader extends StatelessWidget {
             ],
             Container(
               key: const ValueKey<String>('my-list-avatar'),
-              width: AppSizes.listTopPillAvatar,
-              height: AppSizes.listTopPillAvatar,
+              width: avatarSize,
+              height: avatarSize,
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
@@ -921,20 +935,24 @@ class _GlassHeader extends StatelessWidget {
                   color: Colors.white.withValues(alpha: 0.22),
                 ),
               ),
-              child: hasInitials
-                  ? Text(
-                      initials,
-                      style: AppText.chipLabel.copyWith(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.2,
-                      ),
-                    )
-                  : Icon(
-                      Icons.person_rounded,
-                      size: 22,
-                      color: Colors.white.withValues(alpha: 0.94),
-                    ),
+              child: ClipOval(
+                child: avatar != null
+                    ? Image.file(
+                        avatar,
+                        width: avatarSize,
+                        height: avatarSize,
+                        cacheWidth: avatarDecode,
+                        fit: BoxFit.cover,
+                        gaplessPlayback: true,
+                        errorBuilder: (
+                          BuildContext context,
+                          Object error,
+                          StackTrace? stackTrace,
+                        ) =>
+                            fallback,
+                      )
+                    : fallback,
+              ),
             ),
             const SizedBox(width: AppSpacing.x3),
             Expanded(

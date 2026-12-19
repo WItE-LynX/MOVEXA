@@ -28,7 +28,7 @@ class SettingsSectionLabel extends StatelessWidget {
       child: Row(
         children: <Widget>[
           if (icon != null) ...<Widget>[
-            Icon(icon, size: 15, color: palette.accent),
+            Icon(icon, size: 15, color: palette.textTertiary),
             const SizedBox(width: AppSpacing.x2),
           ],
           Flexible(
@@ -36,7 +36,7 @@ class SettingsSectionLabel extends StatelessWidget {
               label.toUpperCase(),
               overflow: TextOverflow.ellipsis,
               style: AppText.overline.copyWith(
-                color: palette.accent,
+                color: palette.textTertiary,
                 letterSpacing: 1.2,
               ),
             ),

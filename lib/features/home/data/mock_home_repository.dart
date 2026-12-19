@@ -19,13 +19,17 @@ class MockHomeRepository {
   final HomeScenario scenario;
   final Duration delay;
 
-  Future<HomeFeed> load(ContentMode mode, {bool kidsMode = false}) async {
+  Future<HomeFeed> load(
+    ContentMode mode, {
+    bool kidsMode = false,
+    bool adultMode = false,
+  }) async {
     if (delay > Duration.zero) {
       await Future<void>.delayed(delay);
     }
     switch (scenario) {
       case HomeScenario.success:
-        return _feedFor(mode, kidsMode: kidsMode);
+        return _feedFor(mode, kidsMode: kidsMode, adultMode: adultMode);
       case HomeScenario.empty:
         return HomeFeed(
           mode: mode,
@@ -37,9 +41,16 @@ class MockHomeRepository {
     }
   }
 
-  HomeFeed _feedFor(ContentMode mode, {required bool kidsMode}) {
-    final List<MediaTitle> titles =
-        MockCatalogue.forType(mode, kidsMode: kidsMode);
+  HomeFeed _feedFor(
+    ContentMode mode, {
+    required bool kidsMode,
+    required bool adultMode,
+  }) {
+    final List<MediaTitle> titles = MockCatalogue.forType(
+      mode,
+      kidsMode: kidsMode,
+      adultMode: adultMode,
+    );
     if (titles.isEmpty) {
       return HomeFeed(
         mode: mode,

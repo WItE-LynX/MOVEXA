@@ -144,6 +144,109 @@ class MediaTitle {
   /// so it must never turn another title's dub into this poster's badge.
   final List<String> searchAliases;
 
+  /// Persists a snapshot of provider/source-backed titles the viewer saved so
+  /// My List, History and Continue watching can resolve them offline after a
+  /// restart. Only user actions write snapshots; no fixture data is seeded.
+  Map<String, Object?> toJson() => <String, Object?>{
+        'id': id,
+        'title': title,
+        'tagline': tagline,
+        'synopsis': synopsis,
+        'type': type,
+        'year': year,
+        'rating': rating,
+        'genres': genres,
+        'artIndex': artIndex,
+        'episodes': episodes,
+        'status': status,
+        'audio': audio,
+        'subtitles': subtitles,
+        'source': source,
+        'artAsset': artAsset,
+        'logoAsset': logoAsset,
+        'adultRated': adultRated,
+        'origin': origin,
+        'releaseDate': releaseDate,
+        'dubLanguages': dubLanguages,
+        'subtitleLanguages': subtitleLanguages,
+        'translationLanguages': translationLanguages,
+        'providerIds': providerIds,
+        'kind': kind,
+        'colour': colour,
+        'demographic': demographic,
+        'region': region,
+        'posterUrl': posterUrl,
+        'bannerUrl': bannerUrl,
+        'trailerId': trailerId,
+        'providerAdult': providerAdult,
+        'tags': tags,
+        'durationMinutes': durationMinutes,
+        'inCinemas': inCinemas,
+        'newRelease': newRelease,
+        'originalLanguage': originalLanguage,
+        'alternativeTitles': alternativeTitles,
+        'searchAliases': searchAliases,
+      };
+
+  static MediaTitle? fromJson(Map<String, Object?> json) {
+    final Object? rawId = json['id'];
+    final Object? rawTitle = json['title'];
+    if (rawId is! String || rawId.isEmpty || rawTitle is! String) return null;
+    List<String> strings(Object? value) => value is List
+        ? value.whereType<String>().toList(growable: false)
+        : const <String>[];
+    String string(Object? value, [String fallback = '']) =>
+        value is String ? value : fallback;
+    String? nullableString(Object? value) =>
+        value is String && value.isNotEmpty ? value : null;
+    int integer(Object? value, [int fallback = 0]) =>
+        value is num ? value.toInt() : fallback;
+    double decimal(Object? value, [double fallback = 0]) =>
+        value is num ? value.toDouble() : fallback;
+    bool boolean(Object? value, [bool fallback = false]) =>
+        value is bool ? value : fallback;
+    return MediaTitle(
+      id: rawId,
+      title: rawTitle,
+      tagline: string(json['tagline']),
+      synopsis: string(json['synopsis']),
+      type: string(json['type'], 'TV'),
+      year: integer(json['year']),
+      rating: decimal(json['rating']),
+      genres: strings(json['genres']),
+      artIndex: integer(json['artIndex']),
+      episodes: integer(json['episodes'], 12),
+      status: string(json['status'], 'Ongoing'),
+      audio: string(json['audio'], 'Japanese'),
+      subtitles: string(json['subtitles'], 'English'),
+      source: string(json['source']),
+      artAsset: nullableString(json['artAsset']),
+      logoAsset: nullableString(json['logoAsset']),
+      adultRated: boolean(json['adultRated']),
+      origin: string(json['origin'], 'United States'),
+      releaseDate: string(json['releaseDate']),
+      dubLanguages: strings(json['dubLanguages']),
+      subtitleLanguages: strings(json['subtitleLanguages']),
+      translationLanguages: strings(json['translationLanguages']),
+      providerIds: strings(json['providerIds']),
+      kind: string(json['kind']),
+      colour: string(json['colour']),
+      demographic: string(json['demographic']),
+      region: string(json['region']),
+      posterUrl: nullableString(json['posterUrl']),
+      bannerUrl: nullableString(json['bannerUrl']),
+      trailerId: nullableString(json['trailerId']),
+      providerAdult: boolean(json['providerAdult']),
+      tags: strings(json['tags']),
+      durationMinutes: integer(json['durationMinutes']),
+      inCinemas: boolean(json['inCinemas']),
+      newRelease: boolean(json['newRelease']),
+      originalLanguage: string(json['originalLanguage']),
+      alternativeTitles: strings(json['alternativeTitles']),
+      searchAliases: strings(json['searchAliases']),
+    );
+  }
+
   bool get hasNetworkArtwork =>
       (posterUrl != null && posterUrl!.isNotEmpty) ||
       (bannerUrl != null && bannerUrl!.isNotEmpty);

@@ -271,11 +271,13 @@ class RotatingProfileBackgroundState extends State<RotatingProfileBackground>
                     builder: (BuildContext context, Widget? child) {
                       // A 14-second eased drift keeps the background alive
                       // without the old 4-second zoom that read as a sudden jolt.
+                      // Keep the drift subtle so the pair stays recognisably
+                      // in frame instead of zooming in aggressively.
                       final double t = Curves.easeInOut.transform(
                         _kenBurnsController.value,
                       );
                       return Transform.scale(
-                        scale: 1 + t * 0.065,
+                        scale: 1 + t * 0.04,
                         alignment: Alignment.center,
                         child: child,
                       );

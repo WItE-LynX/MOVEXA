@@ -95,6 +95,13 @@ class _SaveToListBodyState extends State<_SaveToListBody> {
       _busy = true;
       _saved = true;
     });
+    if (count > 0) {
+      settings.rememberTitle(
+        widget.entry.id,
+        widget.entry.contentType,
+        widget.entry.title.toJson(),
+      );
+    }
     settings.setMemberships(
       widget.entry.id,
       widget.entry.contentType,

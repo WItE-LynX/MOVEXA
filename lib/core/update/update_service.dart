@@ -80,6 +80,13 @@ class UpdateService {
     'https://codeberg.org/api/v1/repos/WItE-LynX/MOVEXA/releases/latest',
   ];
 
+  /// Full release list (newest first) used when beta updates are enabled so
+  /// pre-releases are considered too.
+  static const List<String> releasesUrls = <String>[
+    'https://api.github.com/repos/WItE-LynX/MOVEXA/releases?per_page=30',
+    'https://codeberg.org/api/v1/repos/WItE-LynX/MOVEXA/releases?limit=30',
+  ];
+
   static const MethodChannel _channel = MethodChannel(channelName);
 
   final HttpClient Function() _clientFactory;
@@ -90,18 +97,103 @@ class UpdateService {
   /// Query GitHub (then Codeberg) for the latest release. Returns an
   /// [UpdateInfo] only when it is newer than the installed build and carries a
   /// usable APK. Returns null on no update, no APK or any error.
-  Future<UpdateInfo?> checkForUpdate({List<String>? abis}) async {
+  ///
+  /// With [includePrerelease] true the full release list is checked and the
+  /// newest non-draft release wins, pre-release or not.
+  Future<UpdateInfo?> checkForUpdate({
+    List<String>? abis,
+    bool includePrerelease = false,
+  }) async {
     try {
+      final List<String> deviceAbisList = abis ?? await deviceAbis();
+      if (includePrerelease) {
+        final List<Map<String, dynamic>>? releases = await fetchReleasesList();
+        if (releases == null) return null;
+        return pickNewestRelease(
+          releases,
+          currentVersion: currentVersion,
+          abis: deviceAbisList,
+        );
+      }
       final Map<String, dynamic>? release = await fetchLatestRelease();
       if (release == null) return null;
       return parseRelease(
         release,
         currentVersion: currentVersion,
-        abis: abis ?? await deviceAbis(),
+        abis: deviceAbisList,
       );
     } catch (_) {
       return null;
     }
+  }
+
+  /// Picks the newest release newer than [currentVersion] from a release list,
+  /// allowing pre-releases. Drafts and rows without a matching APK are skipped.
+  static UpdateInfo? pickNewestRelease(
+    Iterable<dynamic> releases, {
+    required String currentVersion,
+    required List<String> abis,
+  }) {
+    UpdateInfo? best;
+    for (final dynamic raw in releases) {
+      final UpdateInfo? info = parseRelease(
+        raw,
+        currentVersion: currentVersion,
+        abis: abis,
+      );
+      if (info == null) continue;
+      if (best == null || compareVersions(info.version, best.version) > 0) {
+        best = info;
+      }
+    }
+    return best;
+  }
+
+  /// GET the release list (JSON array), trying each mirror in order.
+  @visibleForTesting
+  Future<List<Map<String, dynamic>>?> fetchReleasesList() async {
+    for (final String url in releasesUrls) {
+      HttpClient? client;
+      try {
+        client = _clientFactory()
+          ..connectionTimeout = const Duration(seconds: 10)
+          ..userAgent = 'MOVEXA/$currentVersion (Android updater)';
+        final HttpClientRequest request = await client
+            .getUrl(Uri.parse(url))
+            .timeout(const Duration(seconds: 12));
+        request.headers.set(
+          HttpHeaders.acceptHeader,
+          'application/vnd.github+json, application/json',
+        );
+        request.headers.set(HttpHeaders.cacheControlHeader, 'no-cache');
+        final HttpClientResponse response = await request
+            .close()
+            .timeout(const Duration(seconds: 12));
+        if (response.statusCode < 200 || response.statusCode >= 300) {
+          await response.drain<void>().catchError((_) {});
+          continue;
+        }
+        final String body = await response
+            .transform(utf8.decoder)
+            .join()
+            .timeout(const Duration(seconds: 12));
+        final Object? decoded = jsonDecode(body);
+        if (decoded is List) {
+          final List<Map<String, dynamic>> releases = <Map<String, dynamic>>[];
+          for (final Object? item in decoded) {
+            if (item is Map) {
+              releases.add(Map<String, dynamic>.from(item));
+            }
+          }
+          return releases;
+        }
+      } catch (_) {
+        // Try the next mirror.
+      } finally {
+        client?.close(force: true);
+      }
+    }
+    return null;
   }
 
   /// GET the latest release JSON, trying each mirror in order.
