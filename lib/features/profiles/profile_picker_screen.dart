@@ -13,7 +13,6 @@ import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/app_dialog.dart';
 import '../../core/ui/brand_mark.dart';
-import '../../core/ui/guest_avatar.dart';
 import '../auth/login_screen.dart';
 import '../auth/signup_screen.dart';
 import 'edit_profile_screen.dart';
@@ -264,6 +263,7 @@ class ProfilePickerScreen extends StatelessWidget {
                             _ProfileTile(
                               key: const ValueKey<String>('profile-you'),
                               name: settings.profileName,
+                              initials: settings.profileInitials,
                               avatarPath: settings.profileAvatarPath,
                               size: AppSizes.profileAvatarLarge,
                               selected: settings.profileSelected,
@@ -491,6 +491,7 @@ class _ProfileTile extends StatelessWidget {
   const _ProfileTile({
     super.key,
     required this.name,
+    required this.initials,
     required this.avatarPath,
     required this.size,
     required this.onTap,
@@ -498,6 +499,7 @@ class _ProfileTile extends StatelessWidget {
   });
 
   final String name;
+  final String initials;
   final String? avatarPath;
   final double size;
   final VoidCallback onTap;
@@ -508,11 +510,18 @@ class _ProfileTile extends StatelessWidget {
     final File? avatar = avatarPath != null && File(avatarPath!).existsSync()
         ? File(avatarPath!)
         : null;
+    final String label = initials.trim().isEmpty ? 'Y' : initials;
     final int decodeWidth = (size * 3).round().clamp(96, 512).toInt();
-    final Widget fallback = GuestAvatarImage(
-      width: size,
-      height: size,
-      cacheWidth: decodeWidth,
+    final Widget fallback = Center(
+      child: Text(
+        label,
+        maxLines: 1,
+        style: AppText.rowTitle.copyWith(
+          fontSize: size * 0.34,
+          fontWeight: FontWeight.w600,
+          color: Colors.white.withValues(alpha: 0.94),
+        ),
+      ),
     );
 
     return Material(
@@ -557,10 +566,7 @@ class _ProfileTile extends StatelessWidget {
                             Object error,
                             StackTrace? stackTrace,
                           ) =>
-                              ColoredBox(
-                            color: AppColors.profileAvatarPlaceholder,
-                            child: fallback,
-                          ),
+                              fallback,
                         )
                       : ColoredBox(
                           color: AppColors.profileAvatarPlaceholder,

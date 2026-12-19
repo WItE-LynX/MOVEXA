@@ -210,6 +210,9 @@ RemoteRepoDraft buildRemoteRepoFromMovexa(
         _text(entry['file']) ??
         _text(entry['path']) ??
         _text(entry['pluginUrl']);
+    // A provider row without any file URL can never be downloaded or run; it
+    // must not surface as a dead source in an added repository.
+    if (file == null) continue;
     String? id = _text(entry['id']) ?? _text(entry['internalName']);
     id ??= _fileNameStem(file);
     if (id == null) continue;

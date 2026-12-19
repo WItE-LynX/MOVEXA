@@ -13,7 +13,6 @@ import '../../core/share/share_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/app_dialog.dart';
 import '../../core/ui/brand_mark.dart';
-import '../../core/ui/guest_avatar.dart';
 import '../../core/ui/press_scale.dart';
 import 'profile_dance.dart';
 import 'profile_picker_screen.dart';
@@ -307,6 +306,7 @@ class _ProfileHomeScreenState extends State<ProfileHomeScreen>
                         children: <Widget>[
                           _ProfileAvatar(
                             size: avatarSize,
+                            initials: settings.profileInitials,
                             path: settings.profileAvatarPath,
                           ),
                           Positioned(
@@ -634,20 +634,25 @@ class _UsernamePill extends StatelessWidget {
 class _ProfileAvatar extends StatelessWidget {
   const _ProfileAvatar({
     required this.size,
+    required this.initials,
     required this.path,
   });
 
   final double size;
+  final String initials;
   final String? path;
+
+  Widget _initials() => Text(
+        initials,
+        style: AppText.largeTitle.copyWith(
+          color: Colors.white,
+          fontWeight: FontWeight.w700,
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
     final int decodeWidth = (size * 3).round().clamp(96, 512).toInt();
-    final Widget fallback = GuestAvatarImage(
-      width: size,
-      height: size,
-      cacheWidth: decodeWidth,
-    );
     return Container(
       width: size,
       height: size,
@@ -669,7 +674,7 @@ class _ProfileAvatar extends StatelessWidget {
           color: AppColors.profileAvatarPlaceholder,
           alignment: Alignment.center,
           child: path == null
-              ? fallback
+              ? _initials()
               : Image.file(
                   File(path!),
                   width: size,
@@ -678,7 +683,7 @@ class _ProfileAvatar extends StatelessWidget {
                   fit: BoxFit.cover,
                   errorBuilder:
                       (BuildContext context, Object error, StackTrace? stack) =>
-                          fallback,
+                          _initials(),
                 ),
         ),
       ),

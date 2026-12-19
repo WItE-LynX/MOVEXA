@@ -182,3 +182,41 @@ implementation lands; nothing here replaces the source code or the README.
 - Version bumped to `0.2.0+2` (`BuildInfo` `0.2.0 (2) | 2026-12-19 |
   public-release`); `About` and `Contributors` now derive the shown version
   from `BuildInfo` instead of hardcoded strings.
+
+## v0.2.1 — bug-fix batch (2026-12-19)
+
+Working tree release; `v0.2.0` stays available as the previous public release.
+
+- Launch splash animation always runs to completion: backgrounding the app
+  pauses the clock where it is and resuming continues the remaining sequence
+  instead of skipping it.
+- Guest mode drops the bundled guest avatar and restores the initials/person
+  fallback across the shell, My List, Profile and Edit Profile.
+- Poster language badges follow the selected language: an available selected
+  non-English language shows its uppercase tag, otherwise `DUB` when English
+  audio is available or `SUB` otherwise; English never shows an `ENGLISH`
+  badge, and unselected/original languages never badge. Manga/Novel titles
+  (CR-38) and TMDB titles (A6-D10) show no language badge.
+- Companions settle on a dock-cleared baseline so spawn, wander, throw and
+  drag all share the same floor and no longer slide down after launch.
+- Profile dance no longer freezes: retired frames are disposed after the frame
+  that still references them instead of immediately.
+- Faster startup and Home: boot-path platform reads run concurrently, auth and
+  low-RAM detection no longer block the first frame, TMDB home/rail/search/
+  discover calls fetch genre names and movie/TV pairs in parallel, and local
+  sample Home data no longer waits an artificial 500 ms.
+- Sources: Mihon and Aniyomi tokens stay on their own hosts and are never
+  forwarded to the CloudStream extension channel; Mihon reading-only
+  `links`/`pollLinks` return an empty completed result; MOVEXA manifest rows
+  without a provider URL are skipped; source add/persistence and host routing
+  are covered by tests.
+- Verification: `flutter analyze --no-pub` clean; `flutter test --no-pub`
+  864 tests passing (includes splash pause/resume, language badges, guest
+  avatar fallback, companion baseline, profile dance disposal, MOVEXA source
+  add/routing flows and update popup retry). On-device smoke (install APK,
+  launch animation, companion/profile dance, add and play a MOVEXA provider)
+  remains pending until an Android device or emulator is attached; none is
+  available in this environment.
+- Release: version bumped to `0.2.1+3` (`BuildInfo` `0.2.1 (3) | 2026-12-19 |
+  public-release`), tag `v0.2.1` pushed; the release workflow builds the signed
+  APKs and publishes the GitHub release.

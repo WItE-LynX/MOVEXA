@@ -710,7 +710,7 @@ void main() {
 
     test('original language proves only itself, never a chosen dub', () {
       const MediaTitle hindiOriginal = MediaTitle(
-        id: 'tmdb-movie-9001',
+        id: 'local-movie-9001',
         title: 'Hindi Original',
         tagline: '2026 · Movie',
         synopsis: '',
@@ -734,7 +734,7 @@ void main() {
       // Even a different dub list cannot turn an original Hindi title into a
       // DUB pill for the chosen Hindi audio.
       const MediaTitle hindiWithEnglishDub = MediaTitle(
-        id: 'tmdb-movie-9002',
+        id: 'local-movie-9002',
         title: 'Hindi Original',
         tagline: '2026 · Movie',
         synopsis: '',
@@ -764,10 +764,11 @@ void main() {
         'HINDI',
       );
 
-      // An English original is named as ENGLISH, never HINDI. Only a real
-      // source observation can add the chosen Hindi badge on top.
+      // An English original with a different chosen language is a DUB/SUB
+      // preference, never an ENGLISH badge. Only a real source observation can
+      // add the chosen Hindi badge on top.
       const MediaTitle englishOriginal = MediaTitle(
-        id: 'tmdb-movie-9003',
+        id: 'local-movie-9003',
         title: 'English Original',
         tagline: '2026 · Movie',
         synopsis: '',
@@ -780,11 +781,28 @@ void main() {
       );
       expect(
         posterLanguageBadge(englishOriginal, ContentType.movieTv, 'Hindi'),
-        'ENGLISH',
+        'DUB',
       );
       expect(
         posterLanguageBadge(englishOriginal, ContentType.movieTv, 'English'),
-        'ENGLISH',
+        'DUB',
+      );
+      // Selecting English never prints ENGLISH, even when English is missing.
+      const MediaTitle hindiOriginalOnly = MediaTitle(
+        id: 'local-movie-9004',
+        title: 'Hindi Only',
+        tagline: '2026 Movie',
+        synopsis: '',
+        type: 'Movie',
+        year: 2026,
+        rating: 8.1,
+        genres: <String>['Drama'],
+        artIndex: 1,
+        originalLanguage: 'Hindi',
+      );
+      expect(
+        posterLanguageBadge(hindiOriginalOnly, ContentType.movieTv, 'English'),
+        'SUB',
       );
       expect(
         posterLanguageBadge(
@@ -812,7 +830,44 @@ void main() {
       );
       expect(
         posterLanguageBadge(animeJapan, ContentType.anime, 'Hindi'),
-        'JAPANESE',
+        'SUB',
+      );
+      expect(
+        posterLanguageBadge(
+          animeJapan,
+          ContentType.anime,
+          'Hindi',
+          observedAudio: const <String>['hindi'],
+        ),
+        'HINDI',
+      );
+      // TMDB titles emit no audio badge at all, even when a source
+      // observation exists (A6-D10).
+      const MediaTitle tmdbTitle = MediaTitle(
+        id: 'tmdb-movie-9009',
+        title: 'TMDB Title',
+        tagline: '2026 � Movie',
+        synopsis: '',
+        type: 'Movie',
+        year: 2026,
+        rating: 8.1,
+        genres: <String>['Drama'],
+        artIndex: 1,
+        originalLanguage: 'English',
+        dubLanguages: <String>['Hindi'],
+      );
+      expect(
+        posterLanguageBadge(tmdbTitle, ContentType.movieTv, 'Hindi'),
+        isNull,
+      );
+      expect(
+        posterLanguageBadge(
+          tmdbTitle,
+          ContentType.movieTv,
+          'Hindi',
+          observedAudio: const <String>['hindi'],
+        ),
+        isNull,
       );
       // Reading types still never show an audio badge.
       expect(
@@ -857,7 +912,7 @@ void main() {
         (WidgetTester tester) async {
       usePhoneSize(tester);
       const MediaTitle title = MediaTitle(
-        id: 'tmdb-movie-9001',
+        id: 'local-movie-9001',
         title: 'Source Verified',
         tagline: '2026 · Movie',
         synopsis: '',

@@ -34,19 +34,32 @@ Future<void> main() async {
   if (kProfileMode) {
     FrameTimingRecorder.instance.start(refreshRate: refreshRate);
   }
-  await SystemChrome.setPreferredOrientations(
+  // Independent platform reads start together and never queue behind each
+  // other before the first Flutter frame.
+  final Future<void> orientation = SystemChrome.setPreferredOrientations(
     FullscreenLandscape.portraitOrientations,
   );
-  final SharedPreferences prefs = await SharedPreferences.getInstance();
+  final Future<SharedPreferences> prefsFuture =
+      SharedPreferences.getInstance();
+  final Future<bool> lowRamFuture = DeviceProfile.isLowRamDevice();
+  final SharedPreferences prefs = await prefsFuture;
   final AppSettingsController settings = AppSettingsController(
     prefs,
     deviceRegion: TmdbConfig.regionFromLocale(Platform.localeName),
   );
   MockLibrary.purgeLegacyDemoSeed(settings);
   // Firebase is optional: a missing or stale google-services.json leaves the
-  // local guest profile and every offline feature working.
-  await MovexaAuth.instance.initialize();
-  unawaited(MovexaPush.instance.initialize(settings: settings));
+  // local guest profile and every offline feature working. Auth restores the
+  // account through its ValueNotifier after the first frame, and FCM waits
+  // for that init so both never race Firebase.initializeApp.
+  unawaited(
+    MovexaAuth.instance.initialize().then((_) {
+      unawaited(MovexaPush.instance.initialize(settings: settings));
+    }),
+  );
+  // Low-RAM detection only flips Auto performance mode; apply it whenever the
+  // platform answers instead of holding the launch UI for it.
+  unawaited(lowRamFuture.then(settings.applyLowRamDevice));
   // TMDB is wired only when the compile-time read token is present. AniList
   // needs no token and is always wired for anime, manga and novels. The two
   // providers are kept separate so TMDB results never leak into the other
@@ -102,8 +115,6 @@ Future<void> main() async {
       refreshRate: refreshRate,
     );
   }
-  // Auto starts in the reduced mode on low-RAM devices in every build.
-  final bool lowRam = await DeviceProfile.isLowRamDevice();
-  settings.applyLowRamDevice(lowRam);
+  await orientation;
   runApp(MovexaApp(settings: settings));
 }

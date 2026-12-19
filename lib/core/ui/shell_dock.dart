@@ -7,7 +7,6 @@ import 'package:flutter/material.dart';
 import '../navigation/app_route.dart';
 import '../settings/app_settings.dart';
 import '../theme/app_theme.dart';
-import 'guest_avatar.dart';
 import 'press_scale.dart';
 
 /// The Phase 2.2 floating dock: a liquid-glass four-tab pill plus a separate
@@ -264,17 +263,17 @@ class _DockGlyph extends StatelessWidget {
 }
 
 /// The dock's Profile tab shows the picked profile picture instead of the
-/// generic person glyph. Falls back to the bundled guest avatar when no
-/// picture is stored or the file is gone.
+/// generic person glyph. Falls back to the glyph when no picture is stored or
+/// the file is gone.
 class _DockProfileGlyph extends StatelessWidget {
   const _DockProfileGlyph();
 
   @override
   Widget build(BuildContext context) {
-    const Widget fallback = GuestAvatarImage(
-      width: AppSizes.dockIcon,
-      height: AppSizes.dockIcon,
-      cacheWidth: 72,
+    const Widget fallback = Icon(
+      Icons.person_rounded,
+      size: 15,
+      color: AppColors.textPrimary,
     );
     final String? path = AppSettingsScope.maybeOf(context)?.profileAvatarPath;
     final File? avatar =

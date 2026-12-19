@@ -48,8 +48,12 @@ class TmdbProvider implements MetadataProvider, TitleArtworkProvider {
     // Adult Mode reveals adult-flagged titles only when Kids Mode is off.
     // With Adult Mode off (the default) they stay hidden everywhere.
     final bool adultAllowed = adultMode && !kidsMode;
-    final Map<int, String> movieGenres = await _genreNames(isMovie: true);
-    final Map<int, String> tvGenres = await _genreNames(isMovie: false);
+    // Start genre lookups alongside the rails instead of spending two
+    // sequential round trips before the first rail request goes out.
+    final Future<Map<int, String>> movieGenresFuture =
+        _genreNames(isMovie: true);
+    final Future<Map<int, String>> tvGenresFuture =
+        _genreNames(isMovie: false);
     final Map<String, List<TmdbTitle>> railItems = <String, List<TmdbTitle>>{};
     final Map<String, String> railErrors = <String, String>{};
 
@@ -62,6 +66,8 @@ class TmdbProvider implements MetadataProvider, TitleArtworkProvider {
         includeAdult: adultAllowed,
       );
     }
+    final Map<int, String> movieGenres = await movieGenresFuture;
+    final Map<int, String> tvGenres = await tvGenresFuture;
 
     final List<HomeRow> rows = <HomeRow>[];
     for (final RailDefinition rail in homeRailsFor(type)) {
@@ -516,8 +522,13 @@ class TmdbProvider implements MetadataProvider, TitleArtworkProvider {
     required bool adultMode,
   }) async {
     final bool adultAllowed = adultMode && !kidsMode;
-    final Map<int, String> movieGenres = await _genreNames(isMovie: true);
-    final Map<int, String> tvGenres = await _genreNames(isMovie: false);
+    final List<Map<int, String>> genreMaps =
+        await Future.wait(<Future<Map<int, String>>>[
+      _genreNames(isMovie: true),
+      _genreNames(isMovie: false),
+    ]);
+    final Map<int, String> movieGenres = genreMaps[0];
+    final Map<int, String> tvGenres = genreMaps[1];
     final List<MediaTitle> out = <MediaTitle>[];
     final Set<String> seen = <String>{};
     for (final TmdbPage result in pages) {
@@ -692,34 +703,27 @@ class TmdbProvider implements MetadataProvider, TitleArtworkProvider {
     final String tomorrow = _date(now.add(const Duration(days: 1)));
     final String monthAgo = _date(now.subtract(const Duration(days: 45)));
     await Future.wait(<Future<void>>[
-      _put(
-          out,
-          errors,
-          'nowPlaying',
-          () async => _merge(<TmdbPage>[
-                await client.discover(
-                  'movie',
-                  filters: _kidFilters(isMovie: true),
-                ),
-                await client.discover('tv',
-                    filters: _kidFilters(isMovie: false)),
-              ])),
-      _put(
-          out,
-          errors,
-          'recentlyReleased',
-          () async => _mergeLists(
-                <List<TmdbTitle>>[
-                  await movie(<String, String>{
-                    'release_date.gte': monthAgo,
-                    'release_date.lte': today,
-                  }, 'primary_release_date.desc'),
-                  await tv(<String, String>{
-                    'first_air_date.gte': monthAgo,
-                    'first_air_date.lte': today,
-                  }, 'first_air_date.desc'),
-                ],
-              )),
+      _put(out, errors, 'nowPlaying', () async {
+        final List<TmdbPage> pages = await Future.wait(<Future<TmdbPage>>[
+          client.discover('movie', filters: _kidFilters(isMovie: true)),
+          client.discover('tv', filters: _kidFilters(isMovie: false)),
+        ]);
+        return _merge(pages);
+      }),
+      _put(out, errors, 'recentlyReleased', () async {
+        final List<List<TmdbTitle>> lists =
+            await Future.wait(<Future<List<TmdbTitle>>>[
+          movie(<String, String>{
+            'release_date.gte': monthAgo,
+            'release_date.lte': today,
+          }, 'primary_release_date.desc'),
+          tv(<String, String>{
+            'first_air_date.gte': monthAgo,
+            'first_air_date.lte': today,
+          }, 'first_air_date.desc'),
+        ]);
+        return _mergeLists(lists);
+      }),
       _put(out, errors, 'airingNow', () async {
         final DateTime weekAgo = now.subtract(const Duration(days: 7));
         return tv(<String, String>{
@@ -727,56 +731,45 @@ class TmdbProvider implements MetadataProvider, TitleArtworkProvider {
           'air_date.lte': today,
         }, 'popularity.desc');
       }),
-      _put(
-          out,
-          errors,
-          'trendingNow',
-          () async => _merge(<TmdbPage>[
-                await client.discover(
-                  'movie',
-                  filters: _kidFilters(isMovie: true),
-                ),
-                await client.discover('tv',
-                    filters: _kidFilters(isMovie: false)),
-              ])),
+      _put(out, errors, 'trendingNow', () async {
+        final List<TmdbPage> pages = await Future.wait(<Future<TmdbPage>>[
+          client.discover('movie', filters: _kidFilters(isMovie: true)),
+          client.discover('tv', filters: _kidFilters(isMovie: false)),
+        ]);
+        return _merge(pages);
+      }),
       _put(out, errors, 'trendingMovies',
           () => movie(const <String, String>{}, 'popularity.desc')),
       _put(out, errors, 'trendingSeries',
           () => tv(const <String, String>{}, 'popularity.desc')),
-      _put(
-          out,
-          errors,
-          'topRated',
-          () async => _mergeLists(<List<TmdbTitle>>[
-                await movie(<String, String>{'vote_count.gte': '100'},
-                    'vote_average.desc'),
-                await tv(<String, String>{'vote_count.gte': '100'},
-                    'vote_average.desc'),
-              ])),
-      _put(
-          out,
-          errors,
-          'upcoming',
-          () async => _mergeLists(<List<TmdbTitle>>[
-                await movie(<String, String>{
-                  'primary_release_date.gte': today,
-                }, 'popularity.desc'),
-                await tv(<String, String>{
-                  'first_air_date.gte': tomorrow,
-                }, 'popularity.desc'),
-              ])),
-      _put(
-          out,
-          errors,
-          'recommended',
-          () async => _merge(<TmdbPage>[
-                await client.discover(
-                  'movie',
-                  filters: _kidFilters(isMovie: true),
-                ),
-                await client.discover('tv',
-                    filters: _kidFilters(isMovie: false)),
-              ])),
+      _put(out, errors, 'topRated', () async {
+        final List<List<TmdbTitle>> lists =
+            await Future.wait(<Future<List<TmdbTitle>>>[
+          movie(<String, String>{'vote_count.gte': '100'},
+              'vote_average.desc'),
+          tv(<String, String>{'vote_count.gte': '100'}, 'vote_average.desc'),
+        ]);
+        return _mergeLists(lists);
+      }),
+      _put(out, errors, 'upcoming', () async {
+        final List<List<TmdbTitle>> lists =
+            await Future.wait(<Future<List<TmdbTitle>>>[
+          movie(<String, String>{
+            'primary_release_date.gte': today,
+          }, 'popularity.desc'),
+          tv(<String, String>{
+            'first_air_date.gte': tomorrow,
+          }, 'popularity.desc'),
+        ]);
+        return _mergeLists(lists);
+      }),
+      _put(out, errors, 'recommended', () async {
+        final List<TmdbPage> pages = await Future.wait(<Future<TmdbPage>>[
+          client.discover('movie', filters: _kidFilters(isMovie: true)),
+          client.discover('tv', filters: _kidFilters(isMovie: false)),
+        ]);
+        return _merge(pages);
+      }),
     ]);
   }
 
@@ -849,13 +842,17 @@ class TmdbProvider implements MetadataProvider, TitleArtworkProvider {
     final bool adultAllowed = adultMode && !kidsMode;
     final String trimmed = query.trim();
     if (trimmed.length < 2) return const <MediaTitle>[];
+    final Future<Map<int, String>> movieGenresFuture =
+        _genreNames(isMovie: true);
+    final Future<Map<int, String>> tvGenresFuture =
+        _genreNames(isMovie: false);
     final TmdbPage result = await client.search(
       trimmed,
       page: page,
       includeAdult: adultAllowed,
     );
-    final Map<int, String> movieGenres = await _genreNames(isMovie: true);
-    final Map<int, String> tvGenres = await _genreNames(isMovie: false);
+    final Map<int, String> movieGenres = await movieGenresFuture;
+    final Map<int, String> tvGenres = await tvGenresFuture;
     final List<MediaTitle> out = <MediaTitle>[];
     final Set<String> seen = <String>{};
     for (final TmdbTitle title in result.results) {
@@ -976,9 +973,13 @@ class TmdbProvider implements MetadataProvider, TitleArtworkProvider {
       );
     }
     if (jobs.isEmpty) return const <MediaTitle>[];
+    final Future<Map<int, String>> movieGenresFuture =
+        _genreNames(isMovie: true);
+    final Future<Map<int, String>> tvGenresFuture =
+        _genreNames(isMovie: false);
     final List<TmdbPage> pages = await Future.wait(jobs);
-    final Map<int, String> movieGenres = await _genreNames(isMovie: true);
-    final Map<int, String> tvGenres = await _genreNames(isMovie: false);
+    final Map<int, String> movieGenres = await movieGenresFuture;
+    final Map<int, String> tvGenres = await tvGenresFuture;
     final List<MediaTitle> out = <MediaTitle>[];
     final Set<String> seen = <String>{};
     for (final TmdbPage result in pages) {
@@ -1256,11 +1257,14 @@ class TmdbProvider implements MetadataProvider, TitleArtworkProvider {
 
   @override
   Future<List<String>> genres() async {
-    final List<TmdbGenre> movie = await _genres(isMovie: true);
-    final List<TmdbGenre> tv = await _genres(isMovie: false);
+    final List<List<TmdbGenre>> both =
+        await Future.wait(<Future<List<TmdbGenre>>>[
+      _genres(isMovie: true),
+      _genres(isMovie: false),
+    ]);
     final Set<String> names = <String>{
-      for (final TmdbGenre genre in movie) genre.name,
-      for (final TmdbGenre genre in tv) genre.name,
+      for (final List<TmdbGenre> list in both)
+        for (final TmdbGenre genre in list) genre.name,
     };
     return names.toList(growable: false)..sort();
   }

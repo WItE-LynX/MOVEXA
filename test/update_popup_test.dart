@@ -423,9 +423,13 @@ void main() {
       service.installOk = true;
       await tester.tap(find.byKey(const ValueKey<String>('update-retry')));
       // Let the cached APK's real File.exists() check resolve, then rebuild.
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 20)),
-      );
+      // Poll in real time so a loaded full-suite run cannot lose the race.
+      for (int i = 0; i < 200 && service.installCalls < 2; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump();
+      }
       await tester.pumpAndSettle();
       expect(service.downloadCalls, 1);
       expect(service.installCalls, 2);

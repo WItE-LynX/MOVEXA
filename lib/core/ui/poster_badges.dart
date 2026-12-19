@@ -226,6 +226,10 @@ class _PosterLanguageBadgeState extends State<PosterLanguageBadge> {
 
   void _requestScan() {
     if (!widget.enabled) return;
+    if (!languageBadgesSupported(widget.type) ||
+        languageBadgesSuppressedFor(widget.mediaTitle)) {
+      return;
+    }
     final AppSettingsController? settings = AppSettingsScope.maybeRead(context);
     if (settings == null) return;
     _bindSettings(settings);
@@ -278,6 +282,12 @@ class _PosterLanguageBadgeState extends State<PosterLanguageBadge> {
   @override
   Widget build(BuildContext context) {
     if (!widget.enabled) return const SizedBox.shrink();
+    // Reading types never carry audio badges, and TMDB titles have no
+    // dub/subtitle data to badge (A6-D10). Skip the store listener entirely.
+    if (!languageBadgesSupported(widget.type) ||
+        languageBadgesSuppressedFor(widget.mediaTitle)) {
+      return const SizedBox.shrink();
+    }
     final AppSettingsController? scopeSettings =
         AppSettingsScope.maybeRead(context);
     if (!identical(scopeSettings, _settings)) {

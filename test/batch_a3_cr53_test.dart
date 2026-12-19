@@ -157,6 +157,57 @@ void main() {
     expect(find.byKey(const ValueKey<String>('profile-dance')), findsNothing);
   });
 
+  testWidgets('dance playback advances frames and holds the still when paused',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Center(child: ProfileDance(width: 200)),
+      ),
+    );
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+    });
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey<String>('profile-dance-frame-0')),
+      findsOneWidget,
+    );
+
+    // One second at 12 fps advances the 20 s loop to frame 12.
+    await tester.pump(const Duration(seconds: 1));
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+    });
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey<String>('profile-dance-frame-12')),
+      findsOneWidget,
+    );
+
+    // Pausing on reduce motion switches to the still frame and stays there:
+    // no late controller tick may overwrite it with a playback frame.
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Center(child: ProfileDance(width: 200, reduceMotion: true)),
+      ),
+    );
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+    });
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey<String>('profile-dance-frame-60')),
+      findsOneWidget,
+    );
+    for (int i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(
+      find.byKey(const ValueKey<String>('profile-dance-frame-60')),
+      findsOneWidget,
+    );
+  });
+
   test('profile dance setting persists', () async {
     final AppSettingsController settings = await testSettings();
     expect(settings.profileDanceEnabled, isFalse);

@@ -75,7 +75,7 @@ void main() {
 
       expect(draft.name, 'MOVEXA Providers');
       expect(draft.author, 'WItE-LynX');
-      expect(draft.sources, hasLength(4));
+      expect(draft.sources, hasLength(3));
 
       final RemoteSourceDraft ani = draft.sources[0];
       expect(ani.name, 'AniKoto');
@@ -178,7 +178,7 @@ void main() {
         'http://127.0.0.1:${server.port}/index.json',
       );
       expect(draft.name, 'MOVEXA Providers');
-      expect(draft.sources, hasLength(4));
+      expect(draft.sources, hasLength(3));
       expect(
         draft.sources.first.pluginUrl,
         'http://127.0.0.1:${server.port}/providers/anikoto.js',
@@ -240,6 +240,171 @@ void main() {
       expect(SourceHost.hostFor('/data/files/aniyomi/foo.apk'), 'aniyomi');
       expect(SourceHost.hostFor('/data/files/mihon/foo.apk'), 'mihon');
       expect(SourceHost.isMovexaPath('/data/files/mihon/foo.apk'), isFalse);
+    });
+
+    test('Mihon and Aniyomi tokens never reach the CloudStream channel',
+        () async {
+      // Reading-only Mihon has no video links and neither APK host exposes a
+      // CloudStream home feed. On the host OS those channel calls would throw
+      // MissingPluginException, so returning the inert result proves the
+      // tokens are not forwarded to ExtensionHost.
+      expect(
+        await SourceHost.homePage(provider: 'mihon:123', data: ''),
+        isNull,
+      );
+      expect(
+        await SourceHost.homePage(provider: 'aniyomi:456', data: ''),
+        isNull,
+      );
+
+      final ExtensionLinks mihonLinks = await SourceHost.links(
+        provider: 'mihon:123',
+        data: 'chapter-1',
+      );
+      expect(mihonLinks.links, isEmpty);
+      expect(mihonLinks.subtitles, isEmpty);
+      expect(mihonLinks.completed, isTrue);
+      expect(mihonLinks.done, isTrue);
+
+      final ExtensionLinks polled = await SourceHost.pollLinks(
+        provider: 'mihon:123',
+        data: 'chapter-1',
+      );
+      expect(polled.done, isTrue);
+      expect(polled.links, isEmpty);
+      await SourceHost.cancelLinks(provider: 'mihon:123', data: 'chapter-1');
+
+      expect(await SourceHost.resetData(provider: 'mihon:123'), isFalse);
+      expect(await SourceHost.resetData(provider: 'aniyomi:456'), isFalse);
+    });
+
+    test('install and load route by ecosystem without crossing hosts', () async {
+      if (Platform.isAndroid) return;
+      Matcher hostOnly(String hostLabel) => throwsA(
+            isA<UnsupportedError>().having(
+              (UnsupportedError error) => error.message,
+              'message',
+              contains(hostLabel),
+            ),
+          );
+
+      await expectLater(
+        SourceHost.install(
+          url: 'https://example.com/providers/anikoto.js',
+          ecosystemId: 'movexa',
+        ),
+        hostOnly('MOVEXA providers'),
+      );
+      await expectLater(
+        SourceHost.install(
+          url: 'https://example.com/providers/anikoto.js',
+        ),
+        hostOnly('MOVEXA providers'),
+      );
+      await expectLater(
+        SourceHost.install(
+          url: 'https://example.com/ext.apk',
+          ecosystemId: 'mihon',
+        ),
+        hostOnly('Mihon sources'),
+      );
+      await expectLater(
+        SourceHost.install(
+          url: 'https://example.com/ext.apk',
+          ecosystemId: 'aniyomi',
+        ),
+        hostOnly('Aniyomi sources'),
+      );
+      await expectLater(
+        SourceHost.install(url: 'https://example.com/plugin.cs3'),
+        hostOnly('Source extensions'),
+      );
+
+      await expectLater(
+        SourceHost.load('/data/files/movexa/providers/anikoto.js'),
+        hostOnly('MOVEXA providers'),
+      );
+      await expectLater(
+        SourceHost.load('/data/files/mihon/ext.apk'),
+        hostOnly('Mihon sources'),
+      );
+      await expectLater(
+        SourceHost.load('/data/files/aniyomi/ext.apk'),
+        hostOnly('Aniyomi sources'),
+      );
+      await expectLater(
+        SourceHost.load('/data/files/cloudstream/plugin.cs3'),
+        hostOnly('Source extensions'),
+      );
+    });
+  });
+
+  group('MOVEXA source add flow', () {
+    test('addRemoteRepo persists manifest sources and install bookkeeping',
+        () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final SourceLibrary library =
+          SourceLibrary(AppSettingsController(prefs));
+      final RemoteRepoDraft draft = buildRemoteRepoFromMovexa(
+        Uri.parse('https://example.com/index.json'),
+        _sampleManifest(),
+      );
+
+      final SourceRepo repo = library.addRemoteRepo(
+        'movexa',
+        url: 'https://example.com/index.json',
+        kind: SourceKind.streaming,
+        draft: draft,
+      );
+      expect(repo.isCustom, isTrue);
+      expect(repo.sources, hasLength(3));
+      expect(
+        repo.sources.map((SourceEntry source) => source.name).toList(),
+        <String>['AniKoto', 'HiAnime', '4K HDHub'],
+      );
+      expect(
+        repo.sources.every((SourceEntry source) => source.pluginUrl != null),
+        isTrue,
+      );
+
+      // A fresh library rehydrates the same repo from SharedPreferences.
+      final SourceLibrary reloaded =
+          SourceLibrary(AppSettingsController(prefs));
+      final SourceRepo restored = reloaded.customRepos('movexa').single;
+      expect(restored.url, 'https://example.com/index.json');
+      expect(restored.sources, hasLength(3));
+      final SourceEntry ani = restored.sources.first;
+      expect(ani.name, 'AniKoto');
+      expect(ani.internalName, 'anikoto');
+      expect(
+        ani.pluginUrl,
+        'https://example.com/providers/anikoto.js',
+      );
+      expect(ani.fileHash, startsWith('sha256-'));
+      expect(ani.domain, 'anikototv.to');
+      expect(reloaded.ecosystemForSource(ani)?.id, 'movexa');
+
+      // Installing records the native provider token/path and enables it.
+      expect(reloaded.sourceInstalled(ani), isFalse);
+      reloaded
+        ..recordExtensionInstall(
+          ani,
+          provider: 'movexa:anikoto',
+          path: '/data/user/0/com.lynxd.movexa/files/movexa/providers/'
+              'anikoto.js',
+        )
+        ..setSourceInstalled(ani, true);
+      expect(reloaded.sourceInstalled(ani), isTrue);
+      expect(reloaded.sourceEnabled(ani), isTrue);
+      expect(reloaded.repoInstalled(restored), isTrue);
+      expect(reloaded.extensionProvider(ani), 'movexa:anikoto');
+      expect(
+        reloaded.extensionPath(ani),
+        endsWith('/movexa/providers/anikoto.js'),
+      );
+      expect(reloaded.installedSources, hasLength(1));
+      expect(reloaded.installEpoch, greaterThan(0));
     });
   });
 
@@ -630,7 +795,7 @@ void main() {
       expect(repos.single.url, kMovexaOfficialRepoUrl);
       expect(repos.single.name, 'MOVEXA Providers');
       expect(repos.single.isCustom, isTrue);
-      expect(repos.single.sources, hasLength(4));
+      expect(repos.single.sources, hasLength(3));
       expect(repos.single.sources.first.name, 'AniKoto');
       expect(
         repos.single.sources.first.pluginUrl,

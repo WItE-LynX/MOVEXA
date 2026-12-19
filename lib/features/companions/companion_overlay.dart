@@ -529,7 +529,10 @@ class _CompanionStageState extends State<CompanionStage>
     final double left = 8;
     final double right = math.max(left, screen.width - size - 8);
     final double top = math.max(8, safe.top + 8);
-    final double bottom = math.max(top, screen.height - safe.bottom - size - 8);
+    // Reserve the dock floor for the whole roam box so spawn, wander targets,
+    // throw bounces and drag settling share one baseline above the dock.
+    final double bottom =
+        math.max(top, screen.height - safe.bottom - size - 88);
     return Rect.fromLTRB(left, top, right, bottom);
   }
 
@@ -539,11 +542,9 @@ class _CompanionStageState extends State<CompanionStage>
     final Size screen = MediaQuery.sizeOf(context);
     final Rect bounds = _boundsFor(screen);
     _x = (screen.width * 0.18).clamp(bounds.left, bounds.right);
-    // Spawn just above the dock so a still companion never swallows the first
-    // navigation tap after launch. Roaming still uses the full safe screen.
-    final double startY =
-        screen.height - MediaQuery.paddingOf(context).bottom - _spriteSize - 88;
-    _y = startY.clamp(bounds.top, bounds.bottom);
+    // Spawn on the same dock-cleared baseline used by wander targets and drag
+    // settling, so the companion never slides downward after launch.
+    _y = bounds.bottom;
     _targetX = _x;
     _targetY = _y;
     _velocityX = 0;

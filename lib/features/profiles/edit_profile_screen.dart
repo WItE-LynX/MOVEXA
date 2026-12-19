@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/app_dialog.dart';
-import '../../core/ui/guest_avatar.dart';
 import '../../core/ui/page_scaffold.dart';
 import '../../core/ui/press_scale.dart';
 import 'profile_image_service.dart';
@@ -222,6 +221,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                   Center(
                     child: _EditableAvatar(
                       path: _avatarPath,
+                      initials: _settings.profileInitials,
                     ),
                   ),
                   const SizedBox(height: AppSpacing.x2),
@@ -348,9 +348,10 @@ class _FieldLabel extends StatelessWidget {
 }
 
 class _EditableAvatar extends StatelessWidget {
-  const _EditableAvatar({required this.path});
+  const _EditableAvatar({required this.path, required this.initials});
 
   final String? path;
+  final String initials;
 
   @override
   Widget build(BuildContext context) {
@@ -376,14 +377,8 @@ class _EditableAvatar extends StatelessWidget {
           color: AppColors.profileAvatarPlaceholder,
           alignment: Alignment.center,
           child: path == null
-              ? GuestAvatarImage(
-                  width: AppSizes.editProfileAvatar,
-                  height: AppSizes.editProfileAvatar,
-                  cacheWidth: (AppSizes.editProfileAvatar * 3)
-                      .round()
-                      .clamp(96, 512)
-                      .toInt(),
-                )
+              ? _Initials(
+                  initials: initials, size: AppSizes.editProfileInitials)
               : Image.file(
                   File(path!),
                   width: AppSizes.editProfileAvatar,
@@ -395,16 +390,30 @@ class _EditableAvatar extends StatelessWidget {
                   fit: BoxFit.cover,
                   errorBuilder:
                       (BuildContext context, Object error, StackTrace? stack) =>
-                          GuestAvatarImage(
-                    width: AppSizes.editProfileAvatar,
-                    height: AppSizes.editProfileAvatar,
-                    cacheWidth: (AppSizes.editProfileAvatar * 3)
-                        .round()
-                        .clamp(96, 512)
-                        .toInt(),
-                  ),
+                          _Initials(
+                              initials: initials,
+                              size: AppSizes.editProfileInitials),
                 ),
         ),
+      ),
+    );
+  }
+}
+
+class _Initials extends StatelessWidget {
+  const _Initials({required this.initials, required this.size});
+
+  final String initials;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      initials,
+      style: AppText.title.copyWith(
+        color: Colors.white,
+        fontSize: size,
+        fontWeight: FontWeight.w700,
       ),
     );
   }

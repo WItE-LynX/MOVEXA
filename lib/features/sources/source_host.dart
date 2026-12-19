@@ -118,6 +118,12 @@ class SourceHost {
         silent: silent,
       );
     }
+    if (isAniyomiProvider(provider) || isMihonProvider(provider)) {
+      // Neither the Mihon reader host nor the Aniyomi video host exposes a
+      // CloudStream home-page feed. Never forward their tokens to the
+      // CloudStream extension channel.
+      return Future<ExtensionHomePage?>.value();
+    }
     return ExtensionHost.homePage(
       provider: provider,
       data: data,
@@ -189,6 +195,12 @@ class SourceHost {
         silent: silent,
       );
     }
+    if (isMihonProvider(provider)) {
+      // Mihon extensions are reading-only. They have no CloudStream `links`
+      // channel method, so an empty completed result keeps playback and
+      // download flows on their normal "no playable link" path.
+      return Future<ExtensionLinks>.value(_noVideoLinks);
+    }
     return ExtensionHost.links(
       provider: provider,
       data: data,
@@ -207,6 +219,9 @@ class SourceHost {
     if (isAniyomiProvider(provider)) {
       return AniyomiHost.pollLinks(provider: provider, data: data);
     }
+    if (isMihonProvider(provider)) {
+      return Future<ExtensionLinks>.value(_noVideoLinks);
+    }
     return ExtensionHost.pollLinks(provider: provider, data: data);
   }
 
@@ -220,8 +235,18 @@ class SourceHost {
     if (isAniyomiProvider(provider)) {
       return AniyomiHost.cancelLinks(provider: provider, data: data);
     }
+    if (isMihonProvider(provider)) {
+      return Future<void>.value();
+    }
     return ExtensionHost.cancelLinks(provider: provider, data: data);
   }
+
+  static const ExtensionLinks _noVideoLinks = ExtensionLinks(
+    links: <ExtensionLink>[],
+    subtitles: <ExtensionSubtitle>[],
+    completed: true,
+    done: true,
+  );
 
   /// Test seam: replaces the platform page fetch in widget tests.
   @visibleForTesting

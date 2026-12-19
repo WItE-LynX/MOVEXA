@@ -52,7 +52,7 @@ Future<SourceLibrary> _library({String language = 'Hindi'}) async {
   return library;
 }
 
-MediaTitle _title({String id = 'tmdb-movie-9001'}) {
+MediaTitle _title({String id = 'source-movie-9001'}) {
   return MediaTitle(
     id: id,
     title: 'Source Verified',
@@ -144,7 +144,7 @@ void main() {
   test('link names alone can verify the chosen language', () async {
     final SourceLibrary library = await _library(language: 'Tamil');
     final SourceCapabilityStore store = library.capabilities;
-    final MediaTitle title = _title(id: 'tmdb-tv-7001');
+    final MediaTitle title = _title(id: 'source-tv-7001');
 
     final SourceLanguageDetector detector = SourceLanguageDetector(
       library: library,
@@ -202,7 +202,7 @@ void main() {
       () async {
     final SourceLibrary library = await _library();
     final SourceCapabilityStore store = library.capabilities;
-    final MediaTitle title = _title(id: 'tmdb-movie-9002');
+    final MediaTitle title = _title(id: 'source-movie-9002');
     int searches = 0;
 
     final SourceLanguageDetector detector = SourceLanguageDetector(
@@ -264,7 +264,7 @@ void main() {
   test('the cooldown stops repeated source sweeps for the same poster',
       () async {
     final SourceLibrary library = await _library();
-    final MediaTitle title = _title(id: 'tmdb-movie-9003');
+    final MediaTitle title = _title(id: 'source-movie-9003');
     int searches = 0;
     final SourceLanguageDetector detector = SourceLanguageDetector(
       library: library,
@@ -309,7 +309,7 @@ void main() {
 
   test('a Hindi miss does not block a later Tamil sweep', () async {
     final SourceLibrary library = await _library();
-    final MediaTitle title = _title(id: 'tmdb-tv-7002');
+    final MediaTitle title = _title(id: 'source-tv-7002');
     int searches = 0;
     final SourceLanguageDetector detector = SourceLanguageDetector(
       library: library,
@@ -376,7 +376,7 @@ void main() {
   test('a MovieBox-style [Hindi] result alone proves the badge', () async {
     final SourceLibrary library = await _library();
     final SourceCapabilityStore store = library.capabilities;
-    final MediaTitle title = _title(id: 'tmdb-movie-9101');
+    final MediaTitle title = _title(id: 'source-movie-9101');
     int linkCalls = 0;
     int mediaCalls = 0;
 
@@ -436,7 +436,7 @@ void main() {
     final SourceLibrary library = await _library();
     final SourceCapabilityStore store = library.capabilities;
     final MediaTitle title = MediaTitle(
-      id: 'tmdb-tv-9102',
+      id: 'source-tv-9102',
       title: 'Demon Slayer: Kimetsu no Yaiba',
       tagline: '2026 · TV',
       synopsis: '',
@@ -658,7 +658,7 @@ void main() {
       () async {
     final SourceLibrary library = await _library();
     final SourceCapabilityStore store = library.capabilities;
-    final MediaTitle title = _title(id: 'tmdb-movie-9201');
+    final MediaTitle title = _title(id: 'source-movie-9201');
     final SourceEntry second = library.resolveSources.firstWhere(
         (SourceEntry source) =>
             source.name == 'Source B' && source.kind == SourceKind.streaming);
@@ -719,7 +719,7 @@ void main() {
   test('a movie is never proven by an S1-S5 tagged result', () async {
     final SourceLibrary library = await _library();
     final SourceCapabilityStore store = library.capabilities;
-    final MediaTitle title = _title(id: 'tmdb-movie-9301');
+    final MediaTitle title = _title(id: 'source-movie-9301');
     int mediaCalls = 0;
 
     final SourceLanguageDetector detector = SourceLanguageDetector(
@@ -775,7 +775,7 @@ void main() {
   test('a result with a different year is rejected', () async {
     final SourceLibrary library = await _library();
     final SourceCapabilityStore store = library.capabilities;
-    final MediaTitle title = _title(id: 'tmdb-movie-9302');
+    final MediaTitle title = _title(id: 'source-movie-9302');
     int mediaCalls = 0;
 
     final SourceLanguageDetector detector = SourceLanguageDetector(
@@ -821,7 +821,7 @@ void main() {
   test('a failed search is not cached as a language miss', () async {
     final SourceLibrary library = await _library();
     final SourceCapabilityStore store = library.capabilities;
-    final MediaTitle title = _title(id: 'tmdb-movie-9303');
+    final MediaTitle title = _title(id: 'source-movie-9303');
     int searches = 0;
     bool offline = true;
 
@@ -875,7 +875,7 @@ void main() {
   test('a timed-out detail load is not cached as a language miss', () async {
     final SourceLibrary library = await _library();
     final SourceCapabilityStore store = library.capabilities;
-    final MediaTitle title = _title(id: 'tmdb-movie-9304');
+    final MediaTitle title = _title(id: 'source-movie-9304');
     int searches = 0;
     bool slow = true;
 
@@ -929,7 +929,7 @@ void main() {
     final SourceLibrary library = await _library();
     final SourceCapabilityStore store = library.capabilities;
     final MediaTitle title = MediaTitle(
-      id: 'tmdb-tv-9305',
+      id: 'source-tv-9305',
       title: 'Steins;Gate',
       tagline: '2011 · TV',
       synopsis: '',
@@ -1020,20 +1020,20 @@ void main() {
       },
     );
 
-    await detector.scan(_title(id: 'tmdb-movie-9402'), ContentType.movieTv);
+    await detector.scan(_title(id: 'source-movie-9402'), ContentType.movieTv);
     final int afterFirst = searches;
     expect(afterFirst, greaterThan(0));
 
     // The session budget is spent; a background scan waits for the next build.
     await detector.scan(
-      _title(id: 'tmdb-movie-9403'),
+      _title(id: 'source-movie-9403'),
       ContentType.movieTv,
       visible: false,
     );
     expect(searches, afterFirst);
 
     // The same poster, now visible, must still be served immediately.
-    await detector.scan(_title(id: 'tmdb-movie-9403'), ContentType.movieTv);
+    await detector.scan(_title(id: 'source-movie-9403'), ContentType.movieTv);
     expect(searches, greaterThan(afterFirst));
   });
 }

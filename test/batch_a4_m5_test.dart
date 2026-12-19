@@ -311,6 +311,81 @@ void main() {
     });
   });
 
+  group('companion dock-cleared baseline', () {
+    testWidgets(
+        'spawn, roam, drag and settle never slide down toward the dock',
+        (WidgetTester tester) async {
+      usePhoneSize(tester);
+      final AppSettingsController settings = await testSettings();
+      final CompanionLibrary library = CompanionLibrary(settings: settings);
+      await tester.pumpWidget(
+        testApp(
+          CompanionStage(
+            library: library,
+            active: true,
+            motionEnabled: true,
+            settings: settings,
+          ),
+          settings,
+        ),
+      );
+      await tester.pump();
+      final Finder sprite =
+          find.byKey(const ValueKey<String>('companion-sprite'));
+      // 390x844 phone, zero padding in the test view: dock floor is 88 px.
+      const double floorBottom = 844 - 88;
+      final Rect spawn = tester.getRect(sprite);
+      expect(spawn.bottom, closeTo(floorBottom, 0.01));
+      final double spawnTop = spawn.top;
+
+      // Automatic wander (and flavour shuffles) must stay on or above the
+      // spawn baseline; only upward motion inside the roam box is allowed.
+      for (int i = 0; i < 150; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+        final Rect rect = tester.getRect(sprite);
+        expect(rect.bottom, lessThanOrEqualTo(floorBottom + 0.01));
+        expect(rect.top, lessThanOrEqualTo(spawnTop + 0.01));
+      }
+
+      // Drag down past the floor: the clamp stops on the shared baseline and
+      // releasing settles on it instead of drifting lower.
+      final TestGesture gesture =
+          await tester.startGesture(tester.getCenter(sprite));
+      await tester.pump(const Duration(milliseconds: 100));
+      await gesture.moveBy(const Offset(0, 40));
+      await tester.pump(const Duration(milliseconds: 100));
+      await gesture.moveBy(const Offset(0, 700));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.getRect(sprite).bottom, closeTo(floorBottom, 0.01));
+      await gesture.up();
+      for (int i = 0; i < 30; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(tester.getRect(sprite).bottom, closeTo(floorBottom, 0.01));
+      }
+
+      // Lift, then release: it lands inside the roam box, never below it.
+      final TestGesture lift =
+          await tester.startGesture(tester.getCenter(sprite));
+      await tester.pump(const Duration(milliseconds: 100));
+      await lift.moveBy(const Offset(0, -40));
+      await tester.pump(const Duration(milliseconds: 100));
+      await lift.moveBy(const Offset(0, -240));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.getRect(sprite).bottom, lessThan(floorBottom));
+      await lift.up();
+      for (int i = 0; i < 30; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(
+          tester.getRect(sprite).bottom,
+          lessThanOrEqualTo(floorBottom + 0.01),
+        );
+      }
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+  });
+
   group('CR-54d pooled vector effects', () {
     test('every effect kind spawns original vector particles', () {
       final CompanionEffectSystem effects =

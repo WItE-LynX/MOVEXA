@@ -13,7 +13,6 @@ import '../../core/services/service_gate.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/app_dialog.dart';
-import '../../core/ui/guest_avatar.dart';
 import '../../core/ui/page_scaffold.dart';
 import '../../core/ui/settings_widgets.dart';
 import '../../core/update/update_dialogs.dart';
@@ -870,10 +869,13 @@ class _ProfileAvatar extends StatelessWidget {
         path != null && path.isNotEmpty && File(path).existsSync()
             ? File(path)
             : null;
-    final Widget fallback = GuestAvatarImage(
-      width: 52,
-      height: 52,
-      cacheWidth: 156,
+    final Widget fallback = Text(
+      settings.profileInitials,
+      maxLines: 1,
+      style: AppText.rowTitle.copyWith(
+        color: palette.textPrimary,
+        fontWeight: FontWeight.w700,
+      ),
     );
     return Container(
       width: 52,

@@ -225,7 +225,7 @@ void main() {
 
     expect(
         posterLanguageBadge(anime, ContentType.anime, 'Japanese'), 'JAPANESE');
-    expect(posterLanguageBadge(anime, ContentType.anime, 'Hindi'), 'DUB');
+    expect(posterLanguageBadge(anime, ContentType.anime, 'Hindi'), 'SUB');
     // Content language is a badge preference, never a title suffix.
     expect(titleWithLanguage(anime, ContentType.anime, 'Japanese'), 'Fixture');
     expect(titleWithLanguage(anime, ContentType.anime, 'Hindi'), 'Fixture');

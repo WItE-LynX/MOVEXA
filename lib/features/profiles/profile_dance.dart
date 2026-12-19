@@ -48,6 +48,10 @@ class _ProfileDanceState extends State<ProfileDance>
   );
   final Map<int, ui.Image> _frames = <int, ui.Image>{};
   final Set<int> _loading = <int>{};
+  final Set<int> _wanted = <int>{};
+  final List<ui.Image> _retired = <ui.Image>[];
+  bool _disposeScheduled = false;
+  bool _disposed = false;
   int _frame = 0;
   bool _tickerMode = true;
   bool _resumed = true;
@@ -66,19 +70,18 @@ class _ProfileDanceState extends State<ProfileDance>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final bool next = TickerMode.valuesOf(context).enabled;
-    if (next != _tickerMode) {
-      _tickerMode = next;
-      _sync();
-    } else {
-      _sync();
-    }
+    _tickerMode = TickerMode.valuesOf(context).enabled;
+    _sync();
   }
 
   @override
   void didUpdateWidget(covariant ProfileDance oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _sync();
+    if (oldWidget.enabled != widget.enabled ||
+        oldWidget.reduceMotion != widget.reduceMotion ||
+        oldWidget.stillFrame != widget.stillFrame) {
+      _sync();
+    }
   }
 
   @override
@@ -92,6 +95,10 @@ class _ProfileDanceState extends State<ProfileDance>
 
   void _sync() {
     if (!mounted) return;
+    if (!widget.enabled) {
+      if (_controller.isAnimating) _controller.stop();
+      return;
+    }
     if (_shouldPlay) {
       if (!_controller.isAnimating) _controller.repeat();
     } else {
@@ -105,6 +112,7 @@ class _ProfileDanceState extends State<ProfileDance>
   }
 
   void _onTick() {
+    if (!mounted || !widget.enabled || !_shouldPlay) return;
     final int next = (_controller.value * profileDanceFrameCount)
             .floor()
             .clamp(0, profileDanceFrameCount - 1) %
@@ -119,9 +127,16 @@ class _ProfileDanceState extends State<ProfileDance>
     final int b = (a + 1) % profileDanceFrameCount;
     final int c = (a + 2) % profileDanceFrameCount;
     final Set<int> keep = <int>{a, b, c};
+    _wanted
+      ..clear()
+      ..addAll(keep);
     _frames.removeWhere((int key, ui.Image image) {
       if (keep.contains(key)) return false;
-      image.dispose();
+      // The old frame may still be referenced by the widget tree for the rest
+      // of this frame. Retire it and dispose only after the replacement has
+      // been built and painted, otherwise RawImage paints a disposed image
+      // and the dance freezes.
+      _retire(image);
       return true;
     });
     _ensure(a);
@@ -129,37 +144,69 @@ class _ProfileDanceState extends State<ProfileDance>
     _ensure(c);
   }
 
+  void _retire(ui.Image image) {
+    if (_disposed) {
+      image.dispose();
+      return;
+    }
+    _retired.add(image);
+    if (_disposeScheduled) return;
+    _disposeScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _disposeRetired());
+  }
+
+  void _disposeRetired() {
+    _disposeScheduled = false;
+    if (_retired.isEmpty) return;
+    final List<ui.Image> images = List<ui.Image>.of(_retired);
+    _retired.clear();
+    for (final ui.Image image in images) {
+      image.dispose();
+    }
+  }
+
   Future<void> _ensure(int index) async {
     if (_frames.containsKey(index) || _loading.contains(index)) return;
     _loading.add(index);
+    ui.Codec? codec;
     try {
       final ByteData data =
           await rootBundle.load(profileDanceFrameAsset(index));
-      final ui.Codec codec = await ui.instantiateImageCodec(
+      codec = await ui.instantiateImageCodec(
         data.buffer.asUint8List(),
       );
       final ui.FrameInfo info = await codec.getNextFrame();
       codec.dispose();
-      if (!mounted) {
+      codec = null;
+      if (!mounted ||
+          _disposed ||
+          !_wanted.contains(index) ||
+          _frames.containsKey(index)) {
         info.image.dispose();
         return;
       }
       _frames[index] = info.image;
       if (index == _frame) setState(() {});
-    } on Exception {
+    } catch (_) {
       // A missing frame leaves the transparent placeholder; the caption and
       // share action stay usable.
     } finally {
+      codec?.dispose();
       _loading.remove(index);
     }
   }
 
   @override
   void dispose() {
+    _disposed = true;
     WidgetsBinding.instance.removeObserver(this);
     _controller
       ..removeListener(_onTick)
       ..dispose();
+    for (final ui.Image image in _retired) {
+      image.dispose();
+    }
+    _retired.clear();
     for (final ui.Image image in _frames.values) {
       image.dispose();
     }

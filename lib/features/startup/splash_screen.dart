@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -20,9 +18,10 @@ import 'launch_mark.dart';
 /// mark for the kit hold.
 ///
 /// Every cold start then shows Who's watching, even when a profile was selected
-/// last time. Only a warm resume inside the same process skips the launch
-/// surfaces. Reduce motion replaces the sequence with a short fade of the final
-/// mark; the hold and route remain.
+/// last time. The animation always runs to completion before the boot gate:
+/// leaving and returning to the app pauses the clock and resumes the remaining
+/// animation instead of skipping it. Reduce motion replaces the sequence with
+/// a short fade of the final mark; the hold and route remain.
 class SplashScreen extends StatefulWidget {
   const SplashScreen({
     super.key,
@@ -47,9 +46,7 @@ class SplashScreen extends StatefulWidget {
 class _SplashScreenState extends State<SplashScreen>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final AnimationController _controller;
-  Timer? _timer;
   bool _routing = false;
-  bool _warmResumed = false;
   bool _started = false;
   bool _hapticFired = false;
   LaunchAnimationMode _mode = LaunchAnimationMode.full;
@@ -66,6 +63,13 @@ class _SplashScreenState extends State<SplashScreen>
       duration: widget.hold ?? AppDurations.launchFull,
     );
     _controller.addListener(_onTick);
+    _controller.addStatusListener(_onStatus);
+  }
+
+  void _onStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed) {
+      _runBootGate();
+    }
   }
 
   @override
@@ -81,7 +85,6 @@ class _SplashScreenState extends State<SplashScreen>
     _total = widget.hold ?? _durationFor(_mode, _reduceMotion);
     _controller.duration = _total;
     _controller.forward();
-    _timer = Timer(_total, _runBootGate);
   }
 
   static Duration _durationFor(
@@ -125,26 +128,29 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _timer?.cancel();
     _controller
       ..removeListener(_onTick)
+      ..removeStatusListener(_onStatus)
       ..dispose();
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.inactive) {
-      _warmResumed = true;
-      return;
-    }
-    if (state == AppLifecycleState.resumed && _warmResumed && !_routing) {
-      // A warm resume never replays the launch surfaces. The shell is already
-      // below this route once the cold start has completed.
-      _timer?.cancel();
-      _controller.value = 1;
-      _runBootGate();
+    switch (state) {
+      case AppLifecycleState.paused:
+      case AppLifecycleState.inactive:
+      case AppLifecycleState.hidden:
+        // Leaving the app must not swallow the launch animation. Stop the
+        // clock where it is so the resume continues from the same frame.
+        if (_controller.isAnimating) _controller.stop();
+      case AppLifecycleState.resumed:
+        // Resume the remaining stretch of the same sequence. forward() keeps
+        // the current value and scales the duration to what is left, so the
+        // animation still completes in full before the boot gate runs.
+        if (!_routing && !_controller.isCompleted) _controller.forward();
+      case AppLifecycleState.detached:
+        break;
     }
   }
 

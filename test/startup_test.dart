@@ -221,18 +221,45 @@ void main() {
     expect(find.byKey(const ValueKey<String>('splash-logo')), findsOneWidget);
   });
 
-  testWidgets('a warm resume skips the launch surfaces',
+  testWidgets('a pause resumes the remaining launch animation instead of skipping it',
       (WidgetTester tester) async {
     usePhoneSize(tester);
     final AppSettingsController settings = await testSettings();
     await tester.pumpWidget(
-      testApp(const SplashScreen(hold: Duration(seconds: 30)), settings),
+      testApp(const SplashScreen(hold: Duration(milliseconds: 2600)), settings),
     );
     await tester.pump();
-    expect(find.byType(ProfilePickerScreen), findsNothing);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(
+      find.byKey(const ValueKey<String>('launch-phase-arrival')),
+      findsOneWidget,
+    );
 
+    // Backgrounding the app must freeze the launch sequence, not shortcut it.
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(find.byType(ProfilePickerScreen), findsNothing);
+    expect(find.byKey(const ValueKey<String>('splash-screen')), findsOneWidget);
+
+    // The sequence continues from where it stopped: still mid-launch, no route.
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const ValueKey<String>('splash-screen')), findsOneWidget);
+    expect(find.byType(ProfilePickerScreen), findsNothing);
+    expect(
+      find.byKey(const ValueKey<String>('launch-phase-arrival')),
+      findsOneWidget,
+    );
+
+    // The full remaining animation still has to finish before routing.
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(
+      find.byKey(const ValueKey<String>('launch-phase-hold')),
+      findsOneWidget,
+    );
+    expect(find.byType(ProfilePickerScreen), findsNothing);
+
+    await tester.pump(const Duration(milliseconds: 1200));
     await pumpFrames(tester, frames: 30);
     expect(find.byType(ProfilePickerScreen), findsOneWidget);
     expect(find.byType(SplashScreen), findsNothing);

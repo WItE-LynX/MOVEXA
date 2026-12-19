@@ -1,4 +1,5 @@
 import '../../features/home/models/home_models.dart';
+import '../network/network_allowlist.dart';
 import 'content_type.dart';
 
 /// Batch A2 CR-38: language badges and the language facet exist only for Anime
@@ -8,6 +9,12 @@ import 'content_type.dart';
 /// page but never show them as badges or filters. Content language never
 /// changes the title text itself.
 bool languageBadgesSupported(ContentType type) => !type.isReading;
+
+/// A6-D10: TMDB has no dub/subtitle availability metadata, so a TMDB title
+/// never draws a DUB, SUB or language badge (the original language stays in
+/// Details only).
+bool languageBadgesSuppressedFor(MediaTitle title) =>
+    NetworkAllowlist.isTmdbId(title.id);
 
 bool languageAvailableFor(
   MediaTitle title,
@@ -32,6 +39,16 @@ List<String> languagesFor(MediaTitle title, ContentType type) {
   return title.dubLanguages;
 }
 
+/// Poster badge preference chain:
+/// 1. a selected non-English language confirmed by metadata or a source
+///    observation prints that selected language (`HINDI`);
+/// 2. otherwise English confirmed as audio (original, dub list or observation)
+///    prints `DUB`;
+/// 3. otherwise `SUB`.
+///
+/// The original or any other unselected language is never printed as a badge,
+/// and selecting English only ever produces `DUB` or `SUB`, never `ENGLISH`.
+/// Reading types and TMDB titles return null.
 String? posterLanguageBadge(
   MediaTitle title,
   ContentType type,
@@ -39,32 +56,31 @@ String? posterLanguageBadge(
   Iterable<String> observedAudio = const <String>[],
 }) {
   if (!languageBadgesSupported(type)) return null;
-  final String original = originalAudioLanguageFor(title, type);
+  if (languageBadgesSuppressedFor(title)) return null;
   final String chosen = chosenLanguage?.trim() ?? '';
+  final bool englishChosen = chosen.toLowerCase() == 'english';
   if (chosen.isNotEmpty &&
+      !englishChosen &&
       languageAvailableFor(
         title,
         type,
         chosen,
         observedAudio: observedAudio,
       )) {
-    // The chosen audio is the poster claim: true Hindi reads HINDI, a source
-    // observation reads the same way, and an English-only title stays DUB.
-    // When the chosen audio *is* the original audio, name that language so an
-    // English original is not mislabelled as a dub.
-    if (original.isNotEmpty && chosen.toLowerCase() == original.toLowerCase()) {
-      return original.toUpperCase();
-    }
-    return chosen.toLowerCase() == 'english' ? 'DUB' : chosen.toUpperCase();
+    return chosen.toUpperCase();
   }
-  if (title.dubLanguages.isNotEmpty || observedAudio.isNotEmpty) return 'DUB';
-  if (title.subtitleLanguages.isNotEmpty) return 'SUB';
-  // Every watching poster keeps a truthful badge even before a source scan.
-  // The original audio language is real metadata; it never pretends the chosen
-  // content language is available. A HINDI badge therefore still needs a
-  // metadata dub/source observation unless Hindi itself is the original audio.
-  if (original.isNotEmpty) return original.toUpperCase();
-  return null;
+  if (_englishAudioAvailable(title, type, observedAudio)) return 'DUB';
+  return 'SUB';
+}
+
+bool _englishAudioAvailable(
+  MediaTitle title,
+  ContentType type,
+  Iterable<String> observedAudio,
+) {
+  bool isEnglish(String value) => value.trim().toLowerCase() == 'english';
+  if (isEnglish(originalAudioLanguageFor(title, type))) return true;
+  return title.dubLanguages.any(isEnglish) || observedAudio.any(isEnglish);
 }
 
 /// The title's real original audio language, when the metadata layer names it

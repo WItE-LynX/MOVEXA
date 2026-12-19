@@ -13,7 +13,9 @@ enum HomeScenario { success, empty, failure }
 class MockHomeRepository {
   const MockHomeRepository({
     this.scenario = HomeScenario.success,
-    this.delay = const Duration(milliseconds: 500),
+    // Local sample data is built in memory; no artificial wait before Home
+    // paints it. Tests that exercise the loading state pass an explicit delay.
+    this.delay = Duration.zero,
   });
 
   final HomeScenario scenario;

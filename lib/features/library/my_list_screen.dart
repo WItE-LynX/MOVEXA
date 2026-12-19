@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -10,7 +9,6 @@ import '../../core/theme/app_theme.dart';
 import '../../core/ui/app_dialog.dart';
 import '../../core/ui/app_sheet.dart';
 import '../../core/ui/artwork.dart';
-import '../../core/ui/guest_avatar.dart';
 import '../../core/ui/press_scale.dart';
 import '../../core/ui/state_views.dart';
 import '../../core/ui/poster_badges.dart';
@@ -499,7 +497,7 @@ class _MyListScreenState extends State<MyListScreen>
                 _GlassHeader(
                   isTab: widget.isTab,
                   searching: _searching,
-                  avatarPath: settings.profileAvatarPath,
+                  initials: settings.profileInitials,
                   intensity: settings.glassIntensity,
                   onBack: widget.isTab
                       ? null
@@ -842,7 +840,7 @@ class _GlassHeader extends StatelessWidget {
   const _GlassHeader({
     required this.isTab,
     required this.searching,
-    required this.avatarPath,
+    required this.initials,
     required this.intensity,
     required this.onBack,
     required this.onSearch,
@@ -851,7 +849,7 @@ class _GlassHeader extends StatelessWidget {
 
   final bool isTab;
   final bool searching;
-  final String? avatarPath;
+  final String initials;
   final double intensity;
   final VoidCallback? onBack;
   final VoidCallback onSearch;
@@ -861,17 +859,7 @@ class _GlassHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
     final AppShapes shapes = AppShapes.of(context);
-    final File? avatar =
-        avatarPath != null && File(avatarPath!).existsSync()
-            ? File(avatarPath!)
-            : null;
-    const double avatarSize = AppSizes.listTopPillAvatar;
-    const int avatarDecode = 144;
-    final Widget fallback = GuestAvatarImage(
-      width: avatarSize,
-      height: avatarSize,
-      cacheWidth: avatarDecode,
-    );
+    final bool hasInitials = initials.trim().isNotEmpty;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.pageInset,
@@ -918,8 +906,8 @@ class _GlassHeader extends StatelessWidget {
             ],
             Container(
               key: const ValueKey<String>('my-list-avatar'),
-              width: avatarSize,
-              height: avatarSize,
+              width: AppSizes.listTopPillAvatar,
+              height: AppSizes.listTopPillAvatar,
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
@@ -935,24 +923,20 @@ class _GlassHeader extends StatelessWidget {
                   color: Colors.white.withValues(alpha: 0.22),
                 ),
               ),
-              child: ClipOval(
-                child: avatar != null
-                    ? Image.file(
-                        avatar,
-                        width: avatarSize,
-                        height: avatarSize,
-                        cacheWidth: avatarDecode,
-                        fit: BoxFit.cover,
-                        gaplessPlayback: true,
-                        errorBuilder: (
-                          BuildContext context,
-                          Object error,
-                          StackTrace? stackTrace,
-                        ) =>
-                            fallback,
-                      )
-                    : fallback,
-              ),
+              child: hasInitials
+                  ? Text(
+                      initials,
+                      style: AppText.chipLabel.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.2,
+                      ),
+                    )
+                  : Icon(
+                      Icons.person_rounded,
+                      size: 22,
+                      color: Colors.white.withValues(alpha: 0.94),
+                    ),
             ),
             const SizedBox(width: AppSpacing.x3),
             Expanded(

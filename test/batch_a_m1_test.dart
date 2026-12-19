@@ -6,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:movexa/core/app_strings.dart';
 import 'package:movexa/core/settings/app_settings.dart';
 import 'package:movexa/core/theme/app_theme.dart';
-import 'package:movexa/core/ui/guest_avatar.dart';
 import 'package:movexa/features/profiles/profile_backgrounds.dart';
 import 'package:movexa/features/profiles/profile_picker_screen.dart';
 import 'package:movexa/features/startup/launch_mark.dart';
@@ -125,7 +124,7 @@ void main() {
       expect(find.byIcon(Icons.login_rounded), findsOneWidget);
     });
 
-    testWidgets('uses the saved name and guest avatar on a cold start',
+    testWidgets('uses the saved name and initials on a cold start',
         (WidgetTester tester) async {
       usePhoneSize(tester);
       final AppSettingsController settings = await testSettings(
@@ -138,11 +137,15 @@ void main() {
       expect(settings.profileName, 'Ava Stone');
       expect(settings.profileInitials, 'AS');
       expect(find.text('Ava Stone'), findsOneWidget);
-      expect(find.byType(GuestAvatarImage), findsOneWidget);
+      expect(find.text('AS'), findsOneWidget);
+      expect(
+        find.image(const AssetImage('assets/branding/guest_avatar.png')),
+        findsNothing,
+      );
       expect(find.text('You'), findsNothing);
     });
 
-    testWidgets('a missing avatar file falls back to the guest avatar',
+    testWidgets('a missing avatar file falls back to initials',
         (WidgetTester tester) async {
       usePhoneSize(tester);
       final AppSettingsController settings = await testSettings(
@@ -155,7 +158,11 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 800));
 
-      expect(find.byType(GuestAvatarImage), findsOneWidget);
+      expect(find.text('AS'), findsOneWidget);
+      expect(
+        find.image(const AssetImage('assets/branding/guest_avatar.png')),
+        findsNothing,
+      );
       expect(tester.takeException(), isNull);
     });
 
