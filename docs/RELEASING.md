@@ -62,7 +62,7 @@ base64 -w0 android/app/google-services.json  # paste into GOOGLE_SERVICES_JSON_B
    for the device ABI.
 
 Latest public release is
-[`v0.2.0`](https://github.com/WItE-LynX/MOVEXA/releases/tag/v0.2.0)
+[`v0.2.1`](https://github.com/WItE-LynX/MOVEXA/releases/tag/v0.2.1)
 (2026-12-19); the first release was
 [`v0.1.0`](https://github.com/WItE-LynX/MOVEXA/releases/tag/v0.1.0)
 (2026-12-18). Asset checksums and signer details are recorded in

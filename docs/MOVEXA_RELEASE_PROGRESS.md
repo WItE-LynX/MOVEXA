@@ -183,9 +183,27 @@ implementation lands; nothing here replaces the source code or the README.
   public-release`); `About` and `Contributors` now derive the shown version
   from `BuildInfo` instead of hardcoded strings.
 
-## v0.2.1 — bug-fix batch (2026-12-19)
+## Public release v0.2.1 — bug-fix batch (2026-12-19)
 
-Working tree release; `v0.2.0` stays available as the previous public release.
+- Release: <https://github.com/WItE-LynX/MOVEXA/releases/tag/v0.2.1>
+  (published 2026-12-19; workflow run
+  [#50477680149](https://github.com/WItE-LynX/MOVEXA/actions/runs/50477680149);
+  annotated tag `v0.2.1` → commit `304df1a`; not a prerelease).
+- CI assets (SHA-256 from the release `SHA256SUMS.txt`, cross-checked against
+  the GitHub asset digests):
+  - `MOVEXA-v0.2.1-arm64-v8a.apk` (128,880,394 bytes):
+    `ffb2f602f0d5943b3b07c7895ef8bb60f84f24dc7bf4425f3a1b66b27e27f444`
+  - `MOVEXA-v0.2.1-armeabi-v7a.apk` (124,390,160 bytes):
+    `2b25b6465623acfe0071afb215edf4c719ddb5580b1ce74e8090b8a97c3b697c`
+  - `MOVEXA-v0.2.1-universal.apk` (212,541,277 bytes):
+    `99eaf927e55dded2a616bc325fe23256c5443073cadca45d0fdca2cf3ddfb08b`
+- Signing certificate: `CN=movexa`, SHA-256
+  `03:A6:9D:3B:C5:CF:C7:8E:CC:5B:97:3D:51:ED:EA:A7:5A:85:B7:28:17:D0:3E:FD:E2:5A:09:86:83:62:12:E5`
+  (all three APKs verified in CI with `apksigner`).
+- Codeberg mirror job: cleanly skipped (secrets not configured).
+- CI note: the first attempt failed on transient Maven Central `429 Too Many
+  Requests` while resolving Gradle plugins; rerunning the failed jobs
+  succeeded.
 
 - Launch splash animation always runs to completion: backgrounding the app
   pauses the clock where it is and resuming continues the remaining sequence
@@ -217,6 +235,5 @@ Working tree release; `v0.2.0` stays available as the previous public release.
   launch animation, companion/profile dance, add and play a MOVEXA provider)
   remains pending until an Android device or emulator is attached; none is
   available in this environment.
-- Release: version bumped to `0.2.1+3` (`BuildInfo` `0.2.1 (3) | 2026-12-19 |
-  public-release`), tag `v0.2.1` pushed; the release workflow builds the signed
-  APKs and publishes the GitHub release.
+- Version bumped to `0.2.1+3` (`BuildInfo` `0.2.1 (3) | 2026-12-19 |
+  public-release`); committed as `304df1a`, annotated tag `v0.2.1` pushed.
