@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Guide — MOVEXA</title>
+  <meta name="description" content="Everything you need to know about MOVEXA: installing it, adding sources, tracking your library, playback and troubleshooting.">
+  <meta name="theme-color" content="#0b0a10">
+  <link rel="icon" type="image/png" href="../assets/logo.png">
+  <link rel="apple-touch-icon" href="../assets/logo.png">
+  <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../">
+      <img src="../assets/logo.png" alt="">
+      MOVEXA
+    </a>
+    <nav class="nav" aria-label="Main">
+      <a href="../#features">Features</a>
+      <a href="../#sources">Sources</a>
+      <a href="../#download">Download</a>
+      <a href="./">Guide</a>
+      <a href="https://github.com/WItE-LynX/MOVEXA" rel="noopener">GitHub</a>
+      <a class="nav-cta" href="https://github.com/WItE-LynX/MOVEXA/releases" rel="noopener">Releases</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+  <section class="guide-hero">
+    <div class="wrap">
+      <div class="kicker">Guide</div>
+      <h1>Everything you need to know</h1>
+      <p>Installing MOVEXA, adding sources, keeping your library in order, and fixing playback when it sulks.</p>
+      <div class="guide-toc">
+        <a href="#getting-started">01 Getting started</a>
+        <a href="#sources">02 Sources</a>
+        <a href="#library">03 Library &amp; tracking</a>
+        <a href="#playback">04 Playback &amp; reader</a>
+        <a href="#faq">05 FAQ</a>
+      </div>
+    </div>
+  </section>
+
+  <div class="wrap">
+
+    <section id="getting-started" class="guide-section">
+      <h2><span class="num">01</span> Getting started</h2>
+
+      <h3>Which APK should I download?</h3>
+      <ul>
+        <li><code>arm64-v8a</code> — modern 64-bit phones. <strong>Start here.</strong></li>
+        <li><code>armeabi-v7a</code> — older 32-bit phones.</li>
+        <li><code>universal</code> — one file that works on every device, but larger.</li>
+      </ul>
+      <p>Check the <a href="https://github.com/WItE-LynX/MOVEXA/releases" rel="noopener">GitHub Releases</a> page for published builds.</p>
+
+      <h3>Installing</h3>
+      <ol class="steps">
+        <li>Download the APK for your device.</li>
+        <li>Open it. Android may ask you to allow installs from your browser or file manager — that is normal for sideloaded apps.</li>
+        <li>Allow it for that app and the install continues.</li>
+        <li>Open MOVEXA and pick or create a local profile.</li>
+      </ol>
+      <p>MOVEXA requires Android 7.0 or newer. It is distributed through GitHub Releases and its Codeberg mirror only — there is no Play Store listing.</p>
+
+      <h3>Is it safe and open?</h3>
+      <p>Yes. MOVEXA is free software under GPL-3.0. The complete source code is on <a href="https://github.com/WItE-LynX/MOVEXA" rel="noopener">GitHub</a>, and every released APK matches a source tag in the repository.</p>
+
+      <h3>Updates</h3>
+      <p>Go to <strong>Settings → Check for updates</strong>. MOVEXA checks GitHub Releases for a newer version and falls back to the Codeberg mirror if GitHub is unreachable. You can also install a newer APK over the top — your data stays.</p>
+    </section>
+
+    <section id="sources" class="guide-section">
+      <h2><span class="num">02</span> Sources</h2>
+
+      <h3>Why is the app empty?</h3>
+      <p>Because MOVEXA ships with <strong>no sources at all — on purpose</strong>. It is a player, tracker and manager, not a content library. You choose what to add.</p>
+      <p>MOVEXA does not host, provide, distribute or maintain streaming content or extensions.</p>
+
+      <h3>What is a repository?</h3>
+      <p>A repository is a link to a list of sources (an <code>index.json</code>, <code>repo.json</code> or similar manifest). Adding a repository shows the sources it contains; installing a source downloads it to your device.</p>
+
+      <h3>Adding sources</h3>
+      <ol class="steps">
+        <li>Open <strong>Settings → Sources</strong>.</li>
+        <li>Pick an ecosystem: <strong>MOVEXA</strong>, CloudStream, Aniyomi, Mihon, LNReader, Stremio or Mangayomi.</li>
+        <li>Tap <strong>Add repository</strong> (or <strong>Add MOVEXA repo</strong>) and paste the repository URL.</li>
+        <li>The repository appears with its source list. Tap <strong>Install</strong> next to the sources you want.</li>
+      </ol>
+
+      <h3>Official MOVEXA providers</h3>
+      <p>MOVEXA maintains its own JavaScript sources in a separate repository:
+        <a href="https://github.com/WItE-LynX/movexa-providers" rel="noopener">WItE-LynX/movexa-providers</a>.
+        Paste its manifest URL into <strong>Add MOVEXA repo</strong>:</p>
+      <pre><code>https://raw.githubusercontent.com/WItE-LynX/movexa-providers/main/index.json</code></pre>
+      <p>Do not paste the URL of a single provider file — the manifest URL ends in <code>index.json</code>.</p>
+
+      <h3>Other ecosystems</h3>
+      <p>If you already use CloudStream, Aniyomi, Mihon or LNReader repositories, you can add those same repository links here. Each ecosystem keeps its own list, and nothing is shared between them behind your back.</p>
+
+      <p class="note">Third-party repositories and extensions belong to their creators. You are responsible for the sources you add and how you use them.</p>
+    </section>
+
+    <section id="library" class="guide-section">
+      <h2><span class="num">03</span> Library &amp; tracking</h2>
+
+      <h3>My List and history</h3>
+      <p>Add titles to <strong>My List</strong> to keep them handy. MOVEXA records watch and read progress, plus a history of what you opened.</p>
+
+      <h3>Profiles &amp; Kids Mode</h3>
+      <p>Settings → Profile lets you create local profiles. Each profile has its own lists, history and limits. Kids Mode keeps a profile limited to appropriate content.</p>
+
+      <h3>Privacy Centre</h3>
+      <p>Settings → Privacy Centre shows what is stored on this device, lets you turn on incognito (pausing history while it is on) and clear local data when you want.</p>
+
+      <h3>Backup &amp; restore</h3>
+      <p>Use the backup screen to export a local backup of your library, lists and history, and restore it later or on another device. Keep backup files somewhere safe — they are not encrypted for you.</p>
+    </section>
+
+    <section id="playback" class="guide-section">
+      <h2><span class="num">04</span> Playback &amp; reader</h2>
+      <p class="note">Playback, downloads and reading only work with sources you install yourself. MOVEXA does not host or provide any content.</p>
+
+      <h3>Playing a title</h3>
+      <ol class="steps">
+        <li>Open a title, pick an episode and choose a source.</li>
+        <li>MOVEXA resolves the links through the installed source and hands the chosen link to its built-in player.</li>
+        <li>If a link is slow, keeps buffering or is dead, go back and try another link or source for the same episode.</li>
+      </ol>
+
+      <h3>Subtitles</h3>
+      <p>Subtitle tracks provided by the source appear in the player. Open the player's subtitle menu to switch tracks, or choose <strong>Subtitle style</strong> to adjust size, colour, outline, background and position. If the source has no usable track, the player can also look for subtitles through OpenSubtitles when it is configured.</p>
+
+      <h3>Downloads</h3>
+      <ol class="steps">
+        <li>Tap the download icon on an episode and choose the link or quality you want.</li>
+        <li>Follow progress and play or manage saved items from <strong>Downloads</strong> (open <strong>Schedule &amp; lists</strong> from the home screen).</li>
+        <li>Change the storage folder and download options in <strong>Settings → Playback &amp; downloads → Download location</strong>.</li>
+      </ol>
+      <p>Manga chapters can be saved for offline reading with the download icon in the reader; manage them from the manga title's chapter downloads.</p>
+
+      <h3>Manga reader</h3>
+      <ol class="steps">
+        <li>Open a manga title and choose a chapter.</li>
+        <li>Read it in the built-in reader.</li>
+        <li>Fine-tune fit, theme and tap zones in <strong>Settings → Playback &amp; downloads → Reader settings</strong>.</li>
+      </ol>
+
+      <h3>Something won't play?</h3>
+      <ul>
+        <li>Try a different source link for the same episode.</li>
+        <li>Check the source is still installed and enabled under Settings → Sources.</li>
+        <li>If a site asks for a Cloudflare check, MOVEXA opens a browser view — finish the check once and it is remembered.</li>
+        <li>Update the source repository, or the app from Settings → Check for updates.</li>
+        <li>Some titles simply have no working source until a repository updates its scraper.</li>
+      </ul>
+    </section>
+
+    <section id="faq" class="guide-section">
+      <h2><span class="num">05</span> FAQ</h2>
+      <div class="faq">
+        <details open>
+          <summary>The app is empty — where are the sources?</summary>
+          <div class="body">
+            <p>MOVEXA ships with no sources on purpose. Open <strong>Settings → Sources</strong>, pick an ecosystem and add a repository. See <a href="#sources">Sources</a> above.</p>
+          </div>
+        </details>
+        <details>
+          <summary>Which APK should I download?</summary>
+          <div class="body">
+            <p>Nearly every modern phone wants <code>arm64-v8a</code>. If it will not install, use the <code>universal</code> build.</p>
+          </div>
+        </details>
+        <details>
+          <summary>Is MOVEXA free? Is it open source?</summary>
+          <div class="body">
+            <p>Yes — the whole app is free software under GPL-3.0, and every release is built from the public source on GitHub.</p>
+          </div>
+        </details>
+        <details>
+          <summary>How do I update?</summary>
+          <div class="body">
+            <p>Use <strong>Settings → Check for updates</strong>. It checks GitHub Releases and falls back to the Codeberg mirror. You can also install a newer APK over the top.</p>
+          </div>
+        </details>
+        <details>
+          <summary>Do I need an account?</summary>
+          <div class="body">
+            <p>No. MOVEXA works locally with profiles. Signing in is optional.</p>
+          </div>
+        </details>
+        <details>
+          <summary>What data is stored?</summary>
+          <div class="body">
+            <p>Your profiles, library, lists, history, settings and downloads are stored on this device. Open <strong>Settings → Privacy Centre</strong> to see details and clear local data.</p>
+          </div>
+        </details>
+        <details>
+          <summary>Why does a browser window open when I press play?</summary>
+          <div class="body">
+            <p>Some sites sit behind a Cloudflare check. The app opens a real browser view so the check can complete — after that it is remembered.</p>
+          </div>
+        </details>
+        <details>
+          <summary>How do I report a bug?</summary>
+          <div class="body">
+            <p>Open an <a href="https://github.com/WItE-LynX/MOVEXA/issues" rel="noopener">issue on GitHub</a> with your app version, device model and steps to reproduce.</p>
+          </div>
+        </details>
+      </div>
+    </section>
+
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div>
+      <strong style="color: var(--text);">MOVEXA</strong> — Your Gateway to Endless Fantasies
+      <div class="footer-note">Free and open source under GPL-3.0. MOVEXA is a tracking and management tool — it does not host or stream any content. Sources are repositories you add yourself.</div>
+      <div class="disclaimer-line">MOVEXA is not affiliated with any streaming service. This product uses the TMDb API but is not endorsed or certified by TMDb.</div>
+    </div>
+    <div class="links">
+      <a href="https://github.com/WItE-LynX/MOVEXA" rel="noopener">GitHub</a>
+      <a href="https://github.com/WItE-LynX/MOVEXA/releases" rel="noopener">Releases</a>
+      <a href="https://github.com/WItE-LynX/MOVEXA/issues" rel="noopener">Issues</a>
+      <a href="https://github.com/WItE-LynX/MOVEXA/blob/main/LICENSE" rel="noopener">License</a>
+      <a href="../">Home</a>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>

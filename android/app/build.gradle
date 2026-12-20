@@ -1,0 +1,217 @@
+import java.io.FileInputStream
+import java.util.Properties
+
+plugins {
+    id "com.android.application"
+    id "kotlin-android"
+    id "dev.flutter.flutter-gradle-plugin"
+    id "com.google.gms.google-services"
+}
+
+def localProperties = new Properties()
+def localPropertiesFile = rootProject.file("local.properties")
+if (localPropertiesFile.exists()) {
+    localPropertiesFile.withReader("UTF-8") { reader ->
+        localProperties.load(reader)
+    }
+}
+
+def flutterVersionCode = localProperties.getProperty("flutter.versionCode")
+if (flutterVersionCode == null) {
+    flutterVersionCode = "1"
+}
+
+def flutterVersionName = localProperties.getProperty("flutter.versionName")
+if (flutterVersionName == null) {
+    flutterVersionName = "0.1.0"
+}
+
+// Release signing is read from android/key.properties. The real file is
+// intentionally not committed. See android/key.properties.example.
+//
+// A missing or incomplete file makes release builds fail with a clear message.
+// Pass -PallowDebugSigning=true to keep the old debug-key fallback for a
+// non-shipping build. Debug and profile builds are not affected.
+def keystoreProperties = new Properties()
+def keystorePropertiesFile = rootProject.file("key.properties")
+def allowDebugSigning = project.hasProperty("allowDebugSigning") &&
+    project.property("allowDebugSigning").toString().equalsIgnoreCase("true")
+def releaseStoreFile = null
+def releaseSigningProblem = null
+
+if (keystorePropertiesFile.exists()) {
+    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+
+    def requiredSigningKeys = [
+        "storeFile",
+        "storePassword",
+        "keyAlias",
+        "keyPassword",
+    ]
+    def missingSigningKeys = requiredSigningKeys.findAll { key ->
+        def value = keystoreProperties.getProperty(key)
+        return value == null ||
+            value.trim().isEmpty() ||
+            value.trim() == "REPLACE_ME"
+    }
+    if (!missingSigningKeys.isEmpty()) {
+        releaseSigningProblem =
+            "android/key.properties is missing required keys: " +
+            missingSigningKeys.join(", ")
+    } else {
+        // key.properties is a Java properties file. Backslashes are escape
+        // characters there, so use forward slashes in storeFile.
+        def configuredStoreFile = keystoreProperties
+            .getProperty("storeFile")
+            .trim()
+            .replace("\\", "/")
+        releaseStoreFile = file(configuredStoreFile)
+        if (!releaseStoreFile.isFile()) {
+            releaseSigningProblem =
+                "android/key.properties storeFile does not point to an " +
+                "existing file. Use forward slashes and a path relative to " +
+                "android/app/ or an absolute path."
+        }
+    }
+} else {
+    releaseSigningProblem =
+        "android/key.properties was not found. Release builds need it for " +
+        "signing. See android/key.properties.example."
+}
+
+def releaseSigningReady =
+    keystorePropertiesFile.exists() && releaseSigningProblem == null
+
+android {
+    namespace "com.lynxd.movexa"
+    compileSdk 36
+    ndkVersion "28.2.13676358"
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+
+    defaultConfig {
+        applicationId "com.lynxd.movexa"
+        minSdk 24
+        targetSdk 36
+        versionCode flutterVersionCode.toInteger()
+        versionName flutterVersionName
+    }
+
+    signingConfigs {
+        release {
+            if (releaseSigningReady) {
+                storeFile releaseStoreFile
+                storePassword keystoreProperties.getProperty("storePassword")
+                keyAlias keystoreProperties.getProperty("keyAlias")
+                keyPassword keystoreProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            if (releaseSigningReady) {
+                signingConfig signingConfigs.release
+            } else if (allowDebugSigning) {
+                signingConfig signingConfigs.debug
+            }
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+        }
+    }
+
+    packaging {
+        resources {
+            excludes += [
+                "META-INF/versions/9/OSGI-INF/MANIFEST.MF",
+                "META-INF/versions/**/OSGI-INF/MANIFEST.MF",
+            ]
+        }
+    }
+}
+
+if (!releaseSigningReady) {
+    gradle.taskGraph.whenReady { taskGraph ->
+        def releaseTask = taskGraph.allTasks.find { task ->
+            task.name.contains("Release")
+        }
+        if (releaseTask != null) {
+            if (allowDebugSigning) {
+                logger.warn(
+                    "WARNING: release signing is not configured (" +
+                    releaseSigningProblem + "). Using the debug key because " +
+                    "-PallowDebugSigning=true was supplied. Do not ship this APK."
+                )
+            } else {
+                throw new GradleException(
+                    "Release signing is not configured: " +
+                    releaseSigningProblem +
+                    " Create android/key.properties (see " +
+                    "android/key.properties.example) or run with " +
+                    "-PallowDebugSigning=true to use the debug key for a " +
+                    "non-shipping build."
+                )
+            }
+        }
+    }
+}
+
+flutter {
+    source "../.."
+}
+
+dependencies {
+    // AppCompat + Material are required at runtime because CloudStream plugins
+    // cast the Context they are loaded with to AppCompatActivity and show
+    // Material dialogs/settings fragments on it.
+    implementation("androidx.appcompat:appcompat:1.7.0")
+    implementation("com.google.android.material:material:1.12.0")
+    // CloudStream 3 extension API (GPL-3.0). The JVM variant is used because
+    // the Android AAR currently requires compileSdk 37; the JVM jar carries the
+    // same common API classes and runs on Android's ART runtime.
+    implementation("com.github.recloudstream.cloudstream:library-jvm:master-SNAPSHOT")
+    // Jackson is on the runtime classpath transitively (CloudStream's settings
+    // mapper), but with runtime scope only — compileOnly exposes it so our
+    // DataStore shim can use the same mapper without packaging a duplicate.
+    compileOnly("com.fasterxml.jackson.module:jackson-module-kotlin:2.13.1")
+    // CloudStream's app module ships Gson for plugins; the library POM does not
+    // declare it, so plugins that link against Gson need it supplied here too.
+    implementation("com.google.code.gson:gson:2.11.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
+    // Aniyomi ext-lib v14 still exposes RxJava 1 Observables on AnimeSource;
+    // extensions call asObservable()/subscribe() and the app must link them.
+    implementation("io.reactivex:rxjava:1.3.8")
+    implementation("com.squareup.okhttp3:okhttp-dnsoverhttps:5.3.2")
+    implementation("com.github.Blatzar:NiceHttp:0.4.18")
+    // Mihon extension APKs are compiled against these libraries but bundle
+    // none of them; the in-process DexClassLoader host supplies them.
+    implementation("org.jsoup:jsoup:1.18.3")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
+    // Some extensions decode JSON straight from Okio buffers.
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json-okio:1.9.0")
+    // Manga Plus uses protobuf instead of JSON.
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-protobuf:1.9.0")
+    // ext-lib 1.6 sources construct CompressionInterceptor(Brotli, Gzip, Zstd)
+    // on their per-source client, and type-check against BrotliInterceptor.
+    implementation("com.squareup.okhttp3:okhttp-brotli:5.3.2")
+    implementation("com.squareup.okhttp3:okhttp-zstd:5.3.2")
+    // Configurable Mihon sources build a real PreferenceScreen.
+    implementation("androidx.preference:preference:1.2.1")
+    // Extensions resolve shared services (Json, ProtoBuf, Application) through
+    // Injekt; its FullTypeReference API is reflection-based, so use the real
+    // 1.16.1 library rather than a hand-written shim.
+    implementation("uy.kohesive.injekt:injekt-core:1.16.1")
+    // On-device TensorFlow Lite runtime for the bundled XLSR manga upscaler.
+    implementation("org.tensorflow:tensorflow-lite:2.16.1")
+}

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- AppCompat parents are required because MainActivity is an
+         AppCompatActivity (CloudStream plugins cast their load context to it).
+         The window background keeps the same black launch look as before. -->
+    <style name="LaunchTheme" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@drawable/launch_background</item>
+    </style>
+    <style name="NormalTheme" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@color/launch_bg</item>
+    </style>
+    <!-- Hosts a CloudStream plugin's own Material BottomSheet/Compose settings. -->
+    <style name="Theme.MovexaPluginSettings" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+    <!-- Hosts a Mihon extension's androidx.preference screen. -->
+    <style name="Theme.MovexaSourceSettings" parent="Theme.AppCompat.DayNight.DarkActionBar">
+        <item name="android:windowBackground">@color/launch_bg</item>
+        <item name="colorPrimary">#1A1A1F</item>
+        <item name="colorPrimaryDark">#000000</item>
+        <item name="colorAccent">#9B6DFF</item>
+        <item name="preferenceTheme">@style/PreferenceThemeOverlay</item>
+    </style>
+    <!-- Visible WebView for a source's Cloudflare challenge or sign-in page. -->
+    <style name="Theme.MovexaSourceWeb" parent="Theme.AppCompat.DayNight.DarkActionBar">
+        <item name="android:windowBackground">@color/launch_bg</item>
+        <item name="colorPrimary">#1A1A1F</item>
+        <item name="colorPrimaryDark">#000000</item>
+        <item name="colorAccent">#9B6DFF</item>
+    </style>
+</resources>

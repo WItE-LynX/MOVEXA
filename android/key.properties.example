@@ -1,0 +1,13 @@
+# Copy this file to android/key.properties and fill in your own values.
+# NEVER commit android/key.properties, *.jks, *.keystore, *.p12 or env/dev.json.
+#
+# The release build reads this file from android/key.properties.
+# storeFile is resolved relative to android/app/ unless it is absolute.
+# Use forward slashes. Backslashes are escape characters in a properties file.
+# Example: storeFile=C:/keys/movexa-release.jks
+#
+# keyAlias is "movexa" for the current release keystore.
+storeFile=REPLACE_ME
+storePassword=REPLACE_ME
+keyAlias=REPLACE_ME
+keyPassword=REPLACE_ME

@@ -1,0 +1,4 @@
+# Copy this file to android/local.properties and set the real local paths.
+# android/local.properties is ignored by Git.
+flutter.sdk=REPLACE_ME
+sdk.dir=REPLACE_ME
