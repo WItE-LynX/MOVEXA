@@ -1,11 +1,17 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:movexa/core/settings/app_settings.dart';
 import 'package:movexa/features/settings/metadata_settings_screen.dart';
 import 'package:movexa/features/settings/settings_screen.dart';
 import 'package:movexa/features/sources/ecosystem_sources_screen.dart';
+import 'package:movexa/features/sources/extension_host.dart';
 import 'package:movexa/features/sources/providers_hub_screen.dart';
+import 'package:movexa/features/sources/source_browse_screen.dart';
 import 'package:movexa/features/sources/source_health_screen.dart';
+import 'package:movexa/features/sources/source_host.dart';
 import 'package:movexa/features/sources/source_library.dart';
 import 'package:movexa/features/sources/source_models.dart';
 import 'package:movexa/features/sources/source_network.dart';
@@ -24,18 +30,24 @@ const RemoteRepoDraft _fakeRepo = RemoteRepoDraft(
       language: 'en',
       version: 'v1.0.0',
       description: 'Local preview · no remote code',
+      pluginUrl: 'https://example.com/sources/sample-1.js',
+      internalName: 'sample-1',
     ),
     RemoteSourceDraft(
       name: 'Sample Streaming Source 2',
       language: 'en',
       version: 'v1.0.0',
       description: 'Local preview · no remote code',
+      pluginUrl: 'https://example.com/sources/sample-2.js',
+      internalName: 'sample-2',
     ),
     RemoteSourceDraft(
       name: 'Sample Streaming Source 3',
       language: 'en',
       version: 'v1.0.0',
       description: 'Local preview · no remote code',
+      pluginUrl: 'https://example.com/sources/sample-3.js',
+      internalName: 'sample-3',
     ),
   ],
 );
@@ -47,6 +59,12 @@ void main() {
 
   tearDown(() {
     SourceRepoFetcher.loader = fetchRemoteRepo;
+    debugRepoBytesLoader = null;
+    SourceHost.debugSupported = null;
+    SourceHost.debugInstaller = null;
+    SourceHost.debugManifestInstaller = null;
+    SourceHost.debugUninstaller = null;
+    SourceHost.debugPagesLoader = null;
   });
 
   testWidgets('Settings opens Source settings and saves updates and region',
@@ -116,6 +134,38 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('Installed sources open the browser when no path is recorded',
+      (WidgetTester tester) async {
+    usePhoneSize(tester);
+    final AppSettingsController settings = await testSettings();
+    final SourceLibrary library = SourceLibrary(settings);
+    final SourceRepo repo = library.addRemoteRepo(
+      'mangayomi',
+      url: 'https://example.com/index.json',
+      kind: SourceKind.streaming,
+      draft: _fakeRepo,
+    );
+    final SourceEntry source = repo.sources.first;
+    // Older installs marked sources installed without downloading the plugin,
+    // so there is no recorded extension path yet.
+    library.setSourceInstalled(source, true);
+    expect(source.preview, isFalse);
+    expect(library.extensionPath(source) ?? '', isEmpty);
+
+    await tester.pumpWidget(testApp(const SourcesScreen(), settings));
+    await tester.pumpAndSettle();
+    final Finder row =
+        find.byKey(ValueKey<String>('sources-installed-${source.id}'));
+    await tester.ensureVisible(row);
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SourceBrowseScreen), findsOneWidget);
+    expect(find.text('Source preferences'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('Providers hub starts empty and the add-repo flow fills it',
       (WidgetTester tester) async {
     usePhoneSize(tester);
@@ -169,9 +219,26 @@ void main() {
     expect(
         settings.getPref<String>('sources.custom.mangayomi', ''), isNotEmpty);
 
+    final List<String> installedUrls = <String>[];
+    SourceHost.debugSupported = true;
+    SourceHost.debugInstaller = ({
+      required String url,
+      String? sha256,
+      String? name,
+      String? ecosystemId,
+    }) async {
+      installedUrls.add(url);
+      return const <ExtensionProvider>[
+        ExtensionProvider(
+          name: 'mg:test:0:1:1',
+          pluginPath: '/data/mangayomi/sources/sample-1.source',
+        ),
+      ];
+    };
     await tester.ensureVisible(find.text('Install').first);
     await tester.tap(find.text('Install').first);
     await tester.pumpAndSettle();
+    expect(installedUrls, <String>['https://example.com/sources/sample-1.js']);
     expect(find.textContaining('1 of 3 installed'), findsOneWidget);
 
     await tester.tap(
@@ -797,5 +864,237 @@ void main() {
     expect(find.text('Manga Source 30'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  group('legacy repository mirrors', () {
+    const String keiyoushiUrl =
+        'https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.json';
+    const String yuzonoAnimeUrl =
+        'https://raw.githubusercontent.com/yuzono/anime-repo/repo/index.min.json';
+
+    Uint8List utf8Bytes(Object payload) =>
+        Uint8List.fromList(utf8.encode(jsonEncode(payload)));
+
+    final List<Map<String, Object?>> yuzonoRetiredMin = <Map<String, Object?>>[
+      <String, Object?>{
+        'name': 'Outdated App',
+        'pkg': 'eu.kanade.tachiyomi.extension.all.keiyoushi',
+        'apk': 'tachiyomi-all.keiyoushi-v1.4.1.apk',
+        'lang': 'all',
+        'version': '1.4.1',
+        'sources': <Object?>[
+          <String, Object?>{
+            'name': 'Outdated App',
+            'lang': 'all',
+            'id': '1',
+            'baseUrl': 'https://keiyoushi.github.io',
+          },
+        ],
+      },
+      <String, Object?>{
+        'name': 'Update to Mihon 0.20.1+',
+        'pkg': 'eu.kanade.tachiyomi.extension.all.mihon',
+        'apk': 'tachiyomi-all.mihon-v1.4.1.apk',
+        'lang': 'all',
+        'version': '1.4.1',
+        'sources': <Object?>[
+          <String, Object?>{
+            'name': 'Update to Mihon 0.20.1+',
+            'lang': 'all',
+            'id': '1',
+            'baseUrl': 'https://mihon.app',
+          },
+        ],
+      },
+    ];
+
+    final Map<String, Object?> yuzonoRetiredJson = <String, Object?>{
+      'name': 'Yūzōnō',
+      'extensionList': <String, Object?>{
+        'extensions': <Object?>[
+          <String, Object?>{
+            'name': 'Please migrate to Keiyoushi',
+            'packageName': 'eu.kanade.tachiyomi.extension.all.keiyoushi',
+            'resources': <String, Object?>{
+              'apkUrl': 'https://github.com/keiyoushi/extensions/',
+            },
+            'versionName': '1.6.1',
+            'sources': <Object?>[
+              <String, Object?>{
+                'id': '0',
+                'name': 'Please migrate to Keiyoushi',
+                'language': 'all',
+                'homeUrl': 'https://keiyoushi.github.io',
+              },
+            ],
+          },
+        ],
+      },
+    };
+
+    final Map<String, Object?> keiyoushiJson = <String, Object?>{
+      'name': 'Keiyoushi',
+      'extensionList': <String, Object?>{
+        'extensions': <Object?>[
+          <String, Object?>{
+            'name': 'MangaDex',
+            'packageName': 'eu.kanade.tachiyomi.extension.all.mangadex',
+            'resources': <String, Object?>{
+              'apkUrl': 'https://example.com/tachiyomi-all.mangadex.apk',
+            },
+            'versionName': '1.6.7',
+            'sources': <Object?>[
+              <String, Object?>{
+                'name': 'MangaDex',
+                'language': 'en',
+                'homeUrl': 'https://mangadex.org',
+              },
+            ],
+          },
+        ],
+      },
+    };
+
+    test('all three retired Yuzono manga indexes resolve to Keiyoushi', () async {
+      final List<String> requested = <String>[];
+      debugRepoBytesLoader = (Uri uri) async {
+        requested.add(uri.toString());
+        if (uri.toString() == keiyoushiUrl) {
+          return utf8Bytes(keiyoushiJson);
+        }
+        final String path = uri.path.toLowerCase();
+        if (path.endsWith('/index.json')) {
+          return utf8Bytes(yuzonoRetiredJson);
+        }
+        if (path.endsWith('/index.min.json')) {
+          return utf8Bytes(yuzonoRetiredMin);
+        }
+        throw const RemoteRepoException(
+          'Repository returned HTTP 404.',
+          statusCode: 404,
+        );
+      };
+
+      for (final String url in <String>[
+        'https://github.com/yuzono/manga-repo/raw/repo/index.pb',
+        'https://raw.githubusercontent.com/yuzono/manga-repo/repo/index.json',
+        'https://raw.githubusercontent.com/yuzono/manga-repo/repo/index.min.json',
+      ]) {
+        final RemoteRepoDraft draft = await fetchRemoteRepo(url);
+        expect(draft.name, 'Yuzono (Keiyoushi)', reason: url);
+        expect(draft.author, 'Keiyoushi', reason: url);
+        expect(draft.sources, hasLength(1), reason: url);
+        expect(draft.sources.single.name, 'MangaDex', reason: url);
+        expect(
+          draft.sources.single.pluginUrl,
+          'https://example.com/tachiyomi-all.mangadex.apk',
+          reason: url,
+        );
+      }
+      expect(requested, contains(keiyoushiUrl));
+    });
+
+    test('retired minima detection covers the Update to Mihon row', () {
+      expect(
+        () => buildRemoteRepoFromPlugins(
+          Uri.parse('https://example.com/repo/index.min.json'),
+          yuzonoRetiredMin,
+        ),
+        throwsA(
+          isA<RemoteRepoException>().having(
+            (RemoteRepoException error) => error.message,
+            'message',
+            contains('retired upstream'),
+          ),
+        ),
+      );
+      expect(
+        () => buildRemoteRepoFromPlugins(
+          Uri.parse('https://example.com/repo/index.min.json'),
+          <Object?>[yuzonoRetiredMin.last],
+        ),
+        throwsA(
+          isA<RemoteRepoException>().having(
+            (RemoteRepoException error) => error.message,
+            'message',
+            contains('retired upstream'),
+          ),
+        ),
+      );
+    });
+
+    test('a live Yuzono manga payload is still preferred over the mirror',
+        () async {
+      final List<String> requested = <String>[];
+      debugRepoBytesLoader = (Uri uri) async {
+        requested.add(uri.toString());
+        if (uri.toString() == keiyoushiUrl) {
+          return utf8Bytes(keiyoushiJson);
+        }
+        return utf8Bytes(<Object?>[
+          <String, Object?>{
+            'name': 'Live Manga Source',
+            'pkg': 'eu.kanade.tachiyomi.extension.en.live',
+            'apk': 'tachiyomi-en.live-v1.0.apk',
+            'lang': 'en',
+            'version': '1.0',
+            'sources': <Object?>[
+              <String, Object?>{
+                'name': 'Live Manga Source',
+                'lang': 'en',
+                'id': '1',
+                'baseUrl': 'https://live.example',
+              },
+            ],
+          },
+        ]);
+      };
+      final RemoteRepoDraft draft = await fetchRemoteRepo(
+        'https://raw.githubusercontent.com/yuzono/manga-repo/repo/index.min.json',
+      );
+      expect(draft.sources.single.name, 'Live Manga Source');
+      expect(requested, isNot(contains(keiyoushiUrl)));
+    });
+
+    test('Kohi-den URL serves the Yuzono anime mirror directly', () async {
+      final List<String> requested = <String>[];
+      debugRepoBytesLoader = (Uri uri) async {
+        requested.add(uri.toString());
+        if (uri.toString() == yuzonoAnimeUrl) {
+          return utf8Bytes(<Object?>[
+            <String, Object?>{
+              'name': 'Aniyomi: AnimeOnsen',
+              'pkg': 'eu.kanade.tachiyomi.animeextension.all.animeonsen',
+              'apk': 'aniyomi-all.animeonsen-v16.12.apk',
+              'lang': 'all',
+              'version': '16.12',
+              'sources': <Object?>[
+                <String, Object?>{
+                  'name': 'AnimeOnsen',
+                  'lang': 'all',
+                  'id': '1',
+                  'baseUrl': 'https://www.animeonsen.xyz',
+                },
+              ],
+            },
+          ]);
+        }
+        throw StateError('unexpected request: $uri');
+      };
+
+      final RemoteRepoDraft draft = await fetchRemoteRepo(
+        'https://kohiden.xyz/Kohi-den/extensions/raw/branch/main/index.min.json',
+      );
+      expect(requested, <String>[yuzonoAnimeUrl]);
+      expect(draft.name, 'Kohi-den (Yuzono)');
+      expect(draft.author, 'Yuzono');
+      expect(draft.sources.single.name, 'Aniyomi: AnimeOnsen');
+      expect(draft.sources.single.kind, SourceKind.streaming);
+      expect(
+        draft.sources.single.pluginUrl,
+        'https://raw.githubusercontent.com/yuzono/anime-repo/repo/apk/'
+        'aniyomi-all.animeonsen-v16.12.apk',
+      );
+    });
   });
 }

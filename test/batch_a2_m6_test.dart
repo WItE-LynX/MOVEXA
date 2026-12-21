@@ -19,14 +19,19 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('CR-42 seed and assets', () {
-    test('Sassy and Xeia are seeded with Sassy as the default', () {
-      expect(kCompanions.length, 2);
+    test('Sassy, Xeia and LynX are seeded with Sassy as the default', () {
+      expect(kCompanions.length, 3);
       final CompanionSeed sassy =
           kCompanions.firstWhere((CompanionSeed seed) => seed.id == 'sassy');
       final CompanionSeed xeia =
           kCompanions.firstWhere((CompanionSeed seed) => seed.id == 'xeia');
+      final CompanionSeed lynx =
+          kCompanions.firstWhere((CompanionSeed seed) => seed.id == 'lynx');
       expect(sassy.isDefault, isTrue);
       expect(xeia.isDefault, isFalse);
+      expect(lynx.isDefault, isFalse);
+      expect(lynx.name, 'LynX');
+      expect(lynx.frameCount, 30);
       expect(
         kCompanions.where((CompanionSeed seed) => seed.isDefault).length,
         1,
@@ -62,7 +67,7 @@ void main() {
       expect(library.defaultCompanion.id, 'sassy');
       expect(library.visible, isTrue);
       expect(library.isUnlocked(xeia), isTrue);
-      expect(library.unlockedCount, 2);
+      expect(library.unlockedCount, 3);
 
       library.select(xeia);
       expect(library.storedActive.id, 'xeia');
@@ -241,7 +246,7 @@ void main() {
     await tester.pumpWidget(testApp(const SenpaiScreen(), settings));
     await tester.pumpAndSettle();
 
-    expect(find.text('2 companions'), findsOneWidget);
+    expect(find.text('3 companions'), findsOneWidget);
     expect(find.byKey(const ValueKey<String>('companion-card-sassy')),
         findsOneWidget);
     expect(find.text('Default'), findsOneWidget);

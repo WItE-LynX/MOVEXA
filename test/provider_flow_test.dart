@@ -289,7 +289,14 @@ void main() {
           url: 'https://example.com/plugins/AllNovel.js',
           ecosystemId: 'lnreader',
         ),
-        hostOnly('Source extensions'),
+        hostOnly('LNReader novel sources'),
+      );
+      await expectLater(
+        SourceHost.install(
+          url: 'https://example.com/plugins/source.js',
+          ecosystemId: 'mangayomi',
+        ),
+        hostOnly('Mangayomi sources'),
       );
       await expectLater(
         SourceHost.install(
@@ -973,7 +980,7 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
-    testWidgets('LNReader install stays metadata only without downloading',
+    testWidgets('LNReader install downloads the matched plugin URL',
         (WidgetTester tester) async {
       usePhoneSize(tester);
       final AppSettingsController settings = await testSettings();
@@ -997,6 +1004,7 @@ void main() {
         kind: SourceKind.novel,
         draft: draft,
       );
+      final List<_InstallCall> installs = <_InstallCall>[];
       SourceRepoFetcher.loader = (String url) async => draft;
       SourceHost.debugSupported = true;
       SourceHost.debugInstaller = ({
@@ -1005,7 +1013,20 @@ void main() {
         String? name,
         String? ecosystemId,
       }) async {
-        fail('LNReader metadata-only rows must not call the installer');
+        installs.add(
+          _InstallCall(
+            url: url,
+            sha256: sha256,
+            name: name,
+            ecosystemId: ecosystemId,
+          ),
+        );
+        return const <ExtensionProvider>[
+          ExtensionProvider(
+            name: 'lnr:allnovel',
+            pluginPath: '/data/lnreader/plugins/allnovel.js',
+          ),
+        ];
       };
 
       await tester.pumpWidget(
@@ -1025,10 +1046,18 @@ void main() {
       await tester.tap(installButton);
       await tester.pumpAndSettle();
 
+      expect(installs, hasLength(1));
+      expect(installs.single.url, 'https://example.com/plugins/AllNovel.js');
+      expect(installs.single.name, 'allnovel');
+      expect(installs.single.ecosystemId, 'lnreader');
       expect(library.sourceInstalled(source), isTrue);
-      expect(library.extensionPath(source), isNull);
       expect(
-        find.text('Installed AllNovel · metadata only'),
+        library.extensionPath(source),
+        '/data/lnreader/plugins/allnovel.js',
+      );
+      expect(library.extensionProvider(source), 'lnr:allnovel');
+      expect(
+        find.text('Installed AllNovel · LNReader novel source ready'),
         findsOneWidget,
       );
 

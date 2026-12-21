@@ -13,6 +13,7 @@ import 'companion_behavior.dart';
 import 'companion_blink.dart';
 import 'companion_effects.dart';
 import 'companion_physics.dart';
+import 'data/companion_catalogue.dart';
 import 'data/companion_library.dart';
 import 'data/companion_models.dart';
 
@@ -146,6 +147,7 @@ class _CompanionLayerState extends State<_CompanionLayer>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     widget.tracker.addListener(_refresh);
+    CompanionCatalogue.instance.addListener(_refresh);
   }
 
   @override
@@ -170,6 +172,7 @@ class _CompanionLayerState extends State<_CompanionLayer>
   void dispose() {
     _settings?.removeListener(_onSettingsChanged);
     widget.tracker.removeListener(_refresh);
+    CompanionCatalogue.instance.removeListener(_refresh);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -387,6 +390,7 @@ class _CompanionStageState extends State<CompanionStage>
   Timer? _holdTimer;
   Timer? _panelFadeTimer;
   String _lastPrecacheKey = '';
+  CompanionSeed? _shownSeed;
   String _pose = 'idle';
   int _frameIndex = 0;
   double _clipSeconds = 0;
@@ -431,6 +435,7 @@ class _CompanionStageState extends State<CompanionStage>
   @override
   void initState() {
     super.initState();
+    _shownSeed = _seed;
     _behavior = CompanionBehavior(
       idleBehaviour: widget.library.idleBehaviour,
       reactionsEnabled: widget.library.reactions,
@@ -462,8 +467,13 @@ class _CompanionStageState extends State<CompanionStage>
     super.didUpdateWidget(oldWidget);
     _behavior.idleBehaviour = widget.library.idleBehaviour;
     _behavior.reactionsEnabled = widget.library.reactions;
+    // Compare against the seed this state last drew rather than
+    // oldWidget.library: the old library shares the same settings controller,
+    // so it would already resolve the newly selected companion.
+    final CompanionSeed seed = _seed;
     final bool companionChanged =
-        oldWidget.library.activeCompanion.id != _seed.id;
+        _shownSeed != null && !identical(_shownSeed, seed);
+    _shownSeed = seed;
     if (companionChanged || oldWidget.library.size != widget.library.size) {
       _behavior.reset();
       _blink.reset();
@@ -586,11 +596,7 @@ class _CompanionStageState extends State<CompanionStage>
         if (!mounted || _lastPrecacheKey != key) return;
         try {
           await precacheImage(
-            ResizeImage(
-              AssetImage(seed.frameAsset(frame)),
-              width: decodePx,
-              height: decodePx,
-            ),
+            seed.frameImage(frame, decodePx: decodePx),
             context,
           );
         } catch (error, stack) {
@@ -599,7 +605,7 @@ class _CompanionStageState extends State<CompanionStage>
               exception: error,
               stack: stack,
               library: 'MOVEXA companion',
-              context: ErrorDescription('precache ${seed.frameAsset(frame)}'),
+              context: ErrorDescription('precache ${seed.frameSource(frame)}'),
             ),
           );
         }
@@ -622,12 +628,20 @@ class _CompanionStageState extends State<CompanionStage>
     final double dt = (elapsed - _lastElapsed).inMicroseconds /
         Duration.microsecondsPerSecond;
     _lastElapsed = elapsed;
-    _accumulator += dt;
+    if (dt <= 0) return;
     final double frameTime = 1 / _fpsCap;
+    _accumulator += dt;
     if (_accumulator < frameTime) return;
-    final double step = math.min(_accumulator, frameTime * 2);
-    _accumulator = 0;
-    _update(step);
+    // Fixed-step updates with the remainder carried over. Resetting the
+    // accumulator to zero lost a few microseconds on 90/120 Hz displays, so
+    // updates fell on irregular 4-5 vsync intervals and the sprite looked
+    // choppy. A long stall (resume, heavy jank) drops the backlog instead of
+    // replaying it all at once.
+    if (_accumulator > frameTime * 4) _accumulator = frameTime;
+    while (_accumulator >= frameTime) {
+      _accumulator -= frameTime;
+      _update(frameTime);
+    }
   }
 
   void _update(double dt) {
@@ -1122,13 +1136,11 @@ class _CompanionStageState extends State<CompanionStage>
                 child: Stack(
                   clipBehavior: Clip.none,
                   children: <Widget>[
-                    Image.asset(
-                      seed.frameAsset(frame),
+                    Image(
+                      image: seed.frameImage(frame, decodePx: decodePx.round()),
                       width: size,
                       height: size,
                       fit: BoxFit.contain,
-                      cacheWidth: decodePx.round(),
-                      cacheHeight: decodePx.round(),
                       gaplessPlayback: true,
                       filterQuality: FilterQuality.medium,
                       semanticLabel:

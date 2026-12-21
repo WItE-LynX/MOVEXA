@@ -1,4 +1,10 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+
+/// File name used for one sprite frame inside a companion package.
+String companionFrameFileName(int frame) =>
+    'frame${frame.toString().padLeft(2, '0')}.png';
 
 /// One named clip from a supplied companion package.
 ///
@@ -68,6 +74,7 @@ class CompanionSeed {
     this.frameRects = const <int, CompanionRect>{},
     this.skin = 0xFFFDEAE4,
     this.lash = 0xFF5A3542,
+    this.importedDirectory,
   });
 
   final String id;
@@ -100,6 +107,12 @@ class CompanionSeed {
   final int skin;
   final int lash;
 
+  /// App-private folder holding an imported companion's frames. Built-in
+  /// companions keep this null and load their frames from the asset bundle.
+  final String? importedDirectory;
+
+  bool get isImported => importedDirectory != null;
+
   Color get accentColor => Color(accent);
   Color get skinColor => Color(skin);
   Color get lashColor => Color(lash);
@@ -127,9 +140,38 @@ class CompanionSeed {
   bool get canBlink => eyes.isNotEmpty;
 
   String frameAsset(int frame) =>
-      'assets/companions/$id/frame${frame.toString().padLeft(2, '0')}.png';
+      'assets/companions/$id/${companionFrameFileName(frame)}';
 
   String get previewAsset => frameAsset(previewFrame);
+
+  /// Runtime image source: bundled assets for built-ins, app-private files for
+  /// imported companions. [decodePx] bounds the decoded square like the old
+  /// `cacheWidth`/`cacheHeight` pair.
+  ImageProvider<Object> frameImage(int frame, {int? decodePx}) {
+    final ImageProvider<Object> base = isImported
+        ? FileImage(
+            File(
+              '$importedDirectory${Platform.pathSeparator}frames'
+              '${Platform.pathSeparator}${companionFrameFileName(frame)}',
+            ),
+          )
+        : AssetImage(frameAsset(frame));
+    if (decodePx == null || decodePx <= 0) return base;
+    return ResizeImage(
+      base,
+      width: decodePx,
+      height: decodePx,
+      policy: ResizeImagePolicy.fit,
+    );
+  }
+
+  ImageProvider<Object> previewImage({int? decodePx}) =>
+      frameImage(previewFrame, decodePx: decodePx);
+
+  /// Human-readable frame source used in error reporting.
+  String frameSource(int frame) => isImported
+      ? '$id/frames/${companionFrameFileName(frame)}'
+      : frameAsset(frame);
 
   /// Every distinct frame used by any clip, in ascending order.
   List<int> get usedFrames {

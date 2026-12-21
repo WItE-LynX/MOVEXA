@@ -38,7 +38,7 @@ void main() {
       expect(xeia.isDefault, isFalse);
       expect(
           kCompanions.where((CompanionSeed seed) => seed.isDefault).length, 1);
-      expect(kCompanions.length, 2);
+      expect(kCompanions.length, 3);
     });
 
     test('library opens on Sassy and every companion is selectable', () async {
@@ -54,7 +54,7 @@ void main() {
 
       library.select(xeia);
       expect(library.activeCompanion.id, 'xeia');
-      expect(library.unlockedCount, 2);
+      expect(library.unlockedCount, 3);
     });
   });
 
@@ -348,7 +348,9 @@ void main() {
       }
 
       // Drag down past the floor: the clamp stops on the shared baseline and
-      // releasing settles on it instead of drifting lower.
+      // releasing settles on it instead of drifting lower. Once landed, normal
+      // roaming may carry it upward inside the roam box, but never below the
+      // baseline.
       final TestGesture gesture =
           await tester.startGesture(tester.getCenter(sprite));
       await tester.pump(const Duration(milliseconds: 100));
@@ -360,7 +362,10 @@ void main() {
       await gesture.up();
       for (int i = 0; i < 30; i++) {
         await tester.pump(const Duration(milliseconds: 100));
-        expect(tester.getRect(sprite).bottom, closeTo(floorBottom, 0.01));
+        expect(
+          tester.getRect(sprite).bottom,
+          lessThanOrEqualTo(floorBottom + 0.01),
+        );
       }
 
       // Lift, then release: it lands inside the roam box, never below it.

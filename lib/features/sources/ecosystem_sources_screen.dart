@@ -188,7 +188,8 @@ class _EcosystemSourcesScreenState extends State<EcosystemSourcesScreen> {
       title: title,
       message: _ecosystem.repoDialogMessage ??
           'Paste a repository URL. Its source list is fetched for this '
-              'device; extension files are not downloaded or executed.',
+              'device; extension files are only downloaded when you install '
+              'a source.',
       hint: _ecosystem.repoHint,
       initialValue: _ecosystem.officialRepoUrl,
       showDisclaimer: !seen,
@@ -341,12 +342,18 @@ class _EcosystemSourcesScreenState extends State<EcosystemSourcesScreen> {
 
   /// Ecosystems whose rows advertise a downloadable file that a host runs.
   bool get _isExecutableEcosystem =>
-      _isExtensionApk || widget.ecosystemId == 'cloudstream' || _isMovexa;
+      _isExtensionApk ||
+      widget.ecosystemId == 'cloudstream' ||
+      widget.ecosystemId == 'lnreader' ||
+      widget.ecosystemId == 'mangayomi' ||
+      _isMovexa;
 
   Future<void> _install(SourceEntry source) async {
     final bool executableEcosystem = _isExecutableEcosystem;
     String? pluginUrl = source.pluginUrl;
     String? fileHash = source.fileHash;
+    Map<String, dynamic>? manifest = source.manifest;
+    SourceKind kind = source.kind;
     String? lookupError;
     if (executableEcosystem && !source.preview) {
       _toast('Looking up ${source.name} in its repository…');
@@ -362,6 +369,8 @@ class _EcosystemSourcesScreenState extends State<EcosystemSourcesScreen> {
         // Use the checksum that belongs to the URL just fetched; the stored
         // source entry may come from an older manifest revision.
         fileHash = draft.fileHash;
+        manifest = draft.manifest ?? manifest;
+        kind = draft.kind ?? kind;
       }
     }
     if (!mounted) return;
@@ -393,10 +402,7 @@ class _EcosystemSourcesScreenState extends State<EcosystemSourcesScreen> {
       _toast(
         source.preview
             ? 'Installed ${source.name} · local preview'
-            : switch (widget.ecosystemId) {
-                'lnreader' => 'Installed ${source.name} · metadata only',
-                _ => 'Installed ${source.name}',
-              },
+            : 'Installed ${source.name}',
       );
       return;
     }
@@ -407,6 +413,8 @@ class _EcosystemSourcesScreenState extends State<EcosystemSourcesScreen> {
         sha256: fileHash,
         name: source.internalName ?? source.name,
         ecosystemId: widget.ecosystemId,
+        manifest: manifest,
+        kind: kind,
       );
       if (!mounted) return;
       if (providers.isEmpty) {
@@ -429,8 +437,13 @@ class _EcosystemSourcesScreenState extends State<EcosystemSourcesScreen> {
                 ? 'Installed ${source.name} · Aniyomi source ready'
                 : _isMovexa
                     ? 'Installed ${source.name} · JavaScript provider ready'
-                    : 'Installed ${source.name} · ${providers.length} provider'
-                        '${providers.length == 1 ? '' : 's'}',
+                    : widget.ecosystemId == 'lnreader'
+                        ? 'Installed ${source.name} · LNReader novel source ready'
+                        : widget.ecosystemId == 'mangayomi'
+                            ? 'Installed ${source.name} · Mangayomi source ready'
+                            : 'Installed ${source.name} · '
+                                '${providers.length} provider'
+                                '${providers.length == 1 ? '' : 's'}',
       );
     } catch (error) {
       if (!mounted) return;
@@ -479,6 +492,7 @@ class _EcosystemSourcesScreenState extends State<EcosystemSourcesScreen> {
     RemoteSourceDraft? byName;
     final String wantedUrl = source.pluginUrl ?? '';
     final String? wantedId = source.internalName;
+    final String? wantedManifestId = source.manifest?['id']?.toString();
     for (final RemoteSourceDraft candidate in draft.sources) {
       if ((candidate.pluginUrl ?? '').isEmpty) continue;
       // URL first: it survives renamed rows, internal names and revisions.
@@ -489,6 +503,17 @@ class _EcosystemSourcesScreenState extends State<EcosystemSourcesScreen> {
           wantedId.isNotEmpty &&
           candidate.internalName != null &&
           candidate.internalName!.toLowerCase() == wantedId.toLowerCase()) {
+        return candidate;
+      }
+      // Persisted rows from older builds may not have kept internalName, but
+      // the manifest id (LNReader plugin id / Mangayomi numeric source id) is
+      // stable across repository revisions.
+      final String? candidateManifestId =
+          candidate.manifest?['id']?.toString();
+      if (wantedManifestId != null &&
+          wantedManifestId.isNotEmpty &&
+          candidateManifestId == wantedManifestId &&
+          (candidate.kind == null || candidate.kind == source.kind)) {
         return candidate;
       }
       if (candidate.name.toLowerCase() == source.name.toLowerCase()) {
@@ -592,10 +617,10 @@ class _EcosystemSourcesScreenState extends State<EcosystemSourcesScreen> {
                     _RepoInfoLine(label: 'URL', value: repo.url!),
                   const SizedBox(height: AppSpacing.x3),
                   Text(
-                    _ecosystem.id == 'movexa'
-                        ? 'Only repository metadata is fetched here. Provider '
-                            'JavaScript files are downloaded when you install '
-                            'a source and run locally in a sandboxed runtime.'
+                    _isExecutableEcosystem
+                        ? 'Repository source lists are fetched from this URL. '
+                            'Extension code is downloaded only when you '
+                            'install a source and runs locally on this device.'
                         : 'This build stores repository URLs locally. It does '
                             'not fetch repository contents or execute remote '
                             'code.',
@@ -762,8 +787,8 @@ class _EcosystemSourcesScreenState extends State<EcosystemSourcesScreen> {
                                 'once to finish its download.'
                             : _ecosystem.id == 'lnreader'
                                 ? 'Repository metadata is fetched to list sources. '
-                                    'LNReader JavaScript is not executed in this '
-                                    'build; novels use MOVEXA\'s built-in reader.'
+                                    'Installed LNReader plugins run in a bundled '
+                                    'JavaScript runtime and feed MOVEXA\'s reader.'
                                 : 'Repository metadata is fetched to list sources.',
             textAlign: TextAlign.center,
             style: AppText.caption.copyWith(

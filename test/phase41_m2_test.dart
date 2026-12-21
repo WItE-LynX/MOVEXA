@@ -333,8 +333,16 @@ void main() {
       find.byKey(const ValueKey<String>('poster-title-static-bloom')),
       findsNothing,
     );
+    // Home rows rotate their visible window every few days; at least one safe
+    // poster must still be shown while the adult title stays hidden.
     expect(
-      find.byKey(const ValueKey<String>('poster-title-astra-vale')),
+      find.byWidgetPredicate(
+        (Widget widget) =>
+            widget.key is ValueKey<String> &&
+            (widget.key! as ValueKey<String>)
+                .value
+                .startsWith('poster-title-'),
+      ),
       findsWidgets,
     );
 

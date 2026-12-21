@@ -70,7 +70,8 @@ class CompanionBehavior {
   };
 
   /// Poses that end on their own. `sit` and `sleep` are handled separately so
-  /// the automatic idle cycle can keep them until the next interaction.
+  /// the automatic idle cycle can sit first and then nap for a while before
+  /// waking up on its own.
   static const Set<String> reactionPoses = <String>{
     'smile',
     'joy',
@@ -205,7 +206,15 @@ class CompanionBehavior {
       if (_poseAge >= 20) _setPose('sleep');
       return;
     }
-    if (pose == 'sleep') return;
+    if (pose == 'sleep') {
+      // An automatic nap ends on its own so the companion resumes roaming
+      // instead of staying on the held sleep frame forever. Manual and
+      // "watch together" sleeps hold until dismissed.
+      if (_manualPose.isEmpty && _poseAge >= actionDurations['sleep']!) {
+        _enterIdle();
+      }
+      return;
+    }
     if (moving) return;
 
     _idleAge += dt;

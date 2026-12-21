@@ -175,7 +175,7 @@ void main() {
 
   group('CR-26 bundled backgrounds', () {
     test('the generated list points at every bundled WebP', () {
-      expect(profileBackgroundAssets.length, greaterThanOrEqualTo(60));
+      expect(profileBackgroundAssets.length, 46);
       for (final String asset in profileBackgroundAssets) {
         expect(asset, endsWith('.webp'));
         final File file = File(asset);

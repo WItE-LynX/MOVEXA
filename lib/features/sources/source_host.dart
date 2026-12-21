@@ -2,18 +2,23 @@ import 'package:flutter/foundation.dart';
 
 import 'aniyomi_host.dart';
 import 'extension_host.dart';
+import 'lnreader_host.dart';
+import 'mangayomi_host.dart';
 import 'mihon_host.dart';
 import 'movexa_host.dart';
+import 'source_models.dart';
 
 /// Routes source calls to the host that can execute the installed file.
 ///
 /// CloudStream `.cs3` plugins go through [ExtensionHost]; Mihon and Aniyomi
 /// `.apk` extensions go through [MihonHost] and [AniyomiHost]; MOVEXA `.js`
-/// providers go through [MovexaHost]. The provider token returned by each host
-/// starts with `mihon:`, `aniyomi:` or `movexa:`, which keeps routing
-/// unambiguous after a saved match is restored in a later process. Installed
-/// files also encode their host directory, so a cold start can reload the
-/// right engine before a provider token exists.
+/// providers go through [MovexaHost]; LNReader novel plugins go through
+/// [LnReaderHost]; Mangayomi sources go through [MangayomiHost]. The provider
+/// token returned by each host starts with `mihon:`, `aniyomi:`, `movexa:`,
+/// `lnr:` or `mg:`, which keeps routing unambiguous after a saved match is
+/// restored in a later process. Installed files also encode their host
+/// directory, so a cold start can reload the right engine before a provider
+/// token exists.
 typedef SourceInstaller = Future<List<ExtensionProvider>> Function({
   required String url,
   String? sha256,
@@ -21,11 +26,25 @@ typedef SourceInstaller = Future<List<ExtensionProvider>> Function({
   String? ecosystemId,
 });
 
+/// Manifest-aware installer seam for runtimes that need the repository row.
+typedef SourceManifestInstaller = Future<List<ExtensionProvider>> Function({
+  required String url,
+  String? sha256,
+  String? name,
+  String? ecosystemId,
+  Map<String, dynamic>? manifest,
+  SourceKind? kind,
+});
+
 class SourceHost {
   const SourceHost._();
 
   static bool get supported =>
-      debugSupported ?? (ExtensionHost.supported || MovexaHost.supported);
+      debugSupported ??
+      (ExtensionHost.supported ||
+          MovexaHost.supported ||
+          LnReaderHost.supported ||
+          MangayomiHost.supported);
 
   /// Test seam: overrides host availability on non-Android test runners.
   @visibleForTesting
@@ -34,6 +53,11 @@ class SourceHost {
   /// Test seam: replaces the platform install channel in widget tests.
   @visibleForTesting
   static SourceInstaller? debugInstaller;
+
+  /// Test seam: manifest-aware install override; takes precedence over
+  /// [debugInstaller] when both are set.
+  @visibleForTesting
+  static SourceManifestInstaller? debugManifestInstaller;
 
   /// Test seam: replaces the platform uninstall channel in tests.
   @visibleForTesting
@@ -50,6 +74,11 @@ class SourceHost {
 
   static bool isMovexaPath(String path) => MovexaHost.isMovexaPath(path);
 
+  static bool isLnReaderPath(String path) => LnReaderHost.isLnReaderPath(path);
+
+  static bool isMangayomiPath(String path) =>
+      MangayomiHost.isMangayomiPath(path);
+
   static bool isAniyomiProvider(String provider) {
     return provider.startsWith('aniyomi:');
   }
@@ -60,6 +89,24 @@ class SourceHost {
 
   static bool isMovexaProvider(String provider) {
     return MovexaHost.isMovexaProvider(provider);
+  }
+
+  static bool isLnReaderProvider(String provider) =>
+      LnReaderHost.isLnReaderProvider(provider);
+
+  static bool isMangayomiProvider(String provider) =>
+      MangayomiHost.isMangayomiProvider(provider);
+
+  static bool _looksLikeMangayomiManifest(Map<String, dynamic>? manifest) {
+    if (manifest == null) return false;
+    return manifest['sourceCodeUrl'] is String &&
+        manifest['itemType'] is num &&
+        manifest['id'] != null;
+  }
+
+  static bool _looksLikeLnReaderManifest(Map<String, dynamic>? manifest) {
+    if (manifest == null) return false;
+    return manifest['site'] is String && manifest['url'] is String;
   }
 
   static bool _isMovexaInstall(String url, String? ecosystemId) {
@@ -76,15 +123,29 @@ class SourceHost {
   /// Downloads and loads an extension binary for [ecosystemId].
   ///
   /// MOVEXA `.js` providers use [MovexaHost]; `mihon` and `aniyomi` use their
-  /// APK hosts; everything else is a CloudStream `.cs3` plugin. Callers that
-  /// already know the ecosystem should prefer this over choosing a host
-  /// themselves.
+  /// APK hosts; `lnreader` plugins use [LnReaderHost]; `mangayomi` sources use
+  /// [MangayomiHost] and need their repository [manifest] row; everything else
+  /// is a CloudStream `.cs3` plugin. Callers that already know the ecosystem
+  /// should prefer this over choosing a host themselves.
   static Future<List<ExtensionProvider>> install({
     required String url,
     String? sha256,
     String? name,
     String? ecosystemId,
+    Map<String, dynamic>? manifest,
+    SourceKind? kind,
   }) {
+    final SourceManifestInstaller? manifestOverride = debugManifestInstaller;
+    if (manifestOverride != null) {
+      return manifestOverride(
+        url: url,
+        sha256: sha256,
+        name: name,
+        ecosystemId: ecosystemId,
+        manifest: manifest,
+        kind: kind,
+      );
+    }
     final SourceInstaller? override = debugInstaller;
     if (override != null) {
       return override(
@@ -94,8 +155,28 @@ class SourceHost {
         ecosystemId: ecosystemId,
       );
     }
-    if (_isMovexaInstall(url, ecosystemId)) {
-      return MovexaHost.instance.install(url: url, sha256: sha256, name: name);
+    if (ecosystemId == 'lnreader' ||
+        (ecosystemId == null && _looksLikeLnReaderManifest(manifest))) {
+      final Map<String, dynamic>? row = manifest;
+      return LnReaderHost.instance.install(
+        url: url,
+        sha256: sha256,
+        name: _text(row?['name']) ?? name,
+        pluginId: _text(row?['id']) ?? name,
+        site: _text(row?['site']),
+        lang: _text(row?['lang']),
+        version: _text(row?['version']),
+        iconUrl: _text(row?['iconUrl']),
+        manifestName: _text(row?['name']),
+      );
+    }
+    if (ecosystemId == 'mangayomi' ||
+        (ecosystemId == null && _looksLikeMangayomiManifest(manifest))) {
+      return MangayomiHost.instance.install(
+        url: url,
+        name: name,
+        manifest: manifest,
+      );
     }
     if (ecosystemId == 'aniyomi') {
       return AniyomiHost.install(url: url, sha256: sha256, name: name);
@@ -103,10 +184,19 @@ class SourceHost {
     if (ecosystemId == 'mihon') {
       return MihonHost.install(url: url, sha256: sha256, name: name);
     }
+    if (_isMovexaInstall(url, ecosystemId)) {
+      return MovexaHost.instance.install(url: url, sha256: sha256, name: name);
+    }
     return ExtensionHost.install(url: url, sha256: sha256, name: name);
   }
 
   static Future<List<ExtensionProvider>> load(String path) {
+    if (isMangayomiPath(path)) {
+      return MangayomiHost.instance.load(path);
+    }
+    if (isLnReaderPath(path)) {
+      return LnReaderHost.instance.load(path);
+    }
     if (isMovexaPath(path)) {
       return MovexaHost.instance.load(path);
     }
@@ -123,6 +213,12 @@ class SourceHost {
     required String provider,
     required String query,
   }) {
+    if (isMangayomiProvider(provider)) {
+      return MangayomiHost.instance.search(provider: provider, query: query);
+    }
+    if (isLnReaderProvider(provider)) {
+      return LnReaderHost.instance.search(provider: provider, query: query);
+    }
     if (isMovexaProvider(provider)) {
       return MovexaHost.instance.search(provider: provider, query: query);
     }
@@ -142,6 +238,22 @@ class SourceHost {
     int page = 1,
     bool silent = true,
   }) {
+    if (isMangayomiProvider(provider)) {
+      return MangayomiHost.instance.homePage(
+        provider: provider,
+        data: data,
+        page: page,
+        silent: silent,
+      );
+    }
+    if (isLnReaderProvider(provider)) {
+      return LnReaderHost.instance.homePage(
+        provider: provider,
+        data: data,
+        page: page,
+        silent: silent,
+      );
+    }
     if (isMovexaProvider(provider)) {
       return MovexaHost.instance.homePage(
         provider: provider,
@@ -170,6 +282,22 @@ class SourceHost {
     String? name,
     bool silent = false,
   }) {
+    if (isMangayomiProvider(provider)) {
+      return MangayomiHost.instance.loadMedia(
+        provider: provider,
+        url: url,
+        name: name,
+        silent: silent,
+      );
+    }
+    if (isLnReaderProvider(provider)) {
+      return LnReaderHost.instance.loadMedia(
+        provider: provider,
+        url: url,
+        name: name,
+        silent: silent,
+      );
+    }
     if (isMovexaProvider(provider)) {
       return MovexaHost.instance.loadMedia(
         provider: provider,
@@ -204,13 +332,30 @@ class SourceHost {
   /// Resolves the playable links for one episode/chapter.
   ///
   /// CloudStream can stream links in over several polls; Aniyomi and MOVEXA
-  /// return one finished list. Both expose the same `done` flag to the UI.
+  /// return one finished list. Mangayomi returns one finished list too. Both
+  /// expose the same `done` flag to the UI.
   static Future<ExtensionLinks> links({
     required String provider,
     required String data,
     bool fast = false,
     bool silent = false,
   }) {
+    if (isMangayomiProvider(provider)) {
+      return MangayomiHost.instance.links(
+        provider: provider,
+        data: data,
+        fast: fast,
+        silent: silent,
+      );
+    }
+    if (isLnReaderProvider(provider)) {
+      return LnReaderHost.instance.links(
+        provider: provider,
+        data: data,
+        fast: fast,
+        silent: silent,
+      );
+    }
     if (isMovexaProvider(provider)) {
       return MovexaHost.instance.links(
         provider: provider,
@@ -245,6 +390,12 @@ class SourceHost {
     required String provider,
     required String data,
   }) {
+    if (isMangayomiProvider(provider)) {
+      return MangayomiHost.instance.pollLinks(provider: provider, data: data);
+    }
+    if (isLnReaderProvider(provider)) {
+      return LnReaderHost.instance.links(provider: provider, data: data);
+    }
     if (isMovexaProvider(provider)) {
       return MovexaHost.instance.pollLinks(provider: provider, data: data);
     }
@@ -261,6 +412,12 @@ class SourceHost {
     required String provider,
     required String data,
   }) {
+    if (isMangayomiProvider(provider)) {
+      return Future<void>.value();
+    }
+    if (isLnReaderProvider(provider)) {
+      return Future<void>.value();
+    }
     if (isMovexaProvider(provider)) {
       return MovexaHost.instance.cancelLinks(provider: provider, data: data);
     }
@@ -296,14 +453,48 @@ class SourceHost {
       required String data,
     })? loader = debugPagesLoader;
     if (loader != null) return loader(provider: provider, data: data);
+    if (isMangayomiProvider(provider)) {
+      return MangayomiHost.instance.pages(provider: provider, data: data);
+    }
+    if (isLnReaderProvider(provider)) {
+      return LnReaderHost.instance.pages(provider: provider, data: data);
+    }
     if (isMihonProvider(provider)) {
       return MihonHost.pages(provider: provider, data: data);
     }
     return Future<List<SourcePage>>.value(const <SourcePage>[]);
   }
 
+  /// Fetches one novel chapter's HTML for reading sources.
+  ///
+  /// LNReader plugins expose `parseChapter`; Mangayomi novel sources expose
+  /// `getHtmlContent`. [data] is the chapter `data`/`url` from [loadMedia].
+  static Future<String> chapterHtml({
+    required String provider,
+    required String data,
+  }) {
+    if (isLnReaderProvider(provider)) {
+      return LnReaderHost.instance.chapterHtml(
+        provider: provider,
+        data: data,
+      );
+    }
+    if (isMangayomiProvider(provider)) {
+      return MangayomiHost.instance.chapterHtml(
+        provider: provider,
+        data: data,
+      );
+    }
+    return Future<String>.error(
+      UnsupportedError('This source does not provide chapter text.'),
+    );
+  }
+
   /// True when the installed extension exposes its own settings screen.
   static Future<bool> hasSettings({required String provider}) {
+    if (isMangayomiProvider(provider) || isLnReaderProvider(provider)) {
+      return Future<bool>.value(false);
+    }
     if (isMovexaProvider(provider)) {
       return MovexaHost.instance.hasSettings(provider: provider);
     }
@@ -325,6 +516,9 @@ class SourceHost {
     required String provider,
     String? title,
   }) {
+    if (isMangayomiProvider(provider) || isLnReaderProvider(provider)) {
+      return Future<bool>.value(false);
+    }
     if (isMovexaProvider(provider)) {
       return MovexaHost.instance.openSettings(provider: provider, title: title);
     }
@@ -339,6 +533,12 @@ class SourceHost {
 
   /// The site URL used for the Cloudflare and sign-in WebViews.
   static Future<String?> sourceUrl(String provider) {
+    if (isMangayomiProvider(provider)) {
+      return MangayomiHost.instance.sourceUrl(provider);
+    }
+    if (isLnReaderProvider(provider)) {
+      return LnReaderHost.instance.sourceUrl(provider);
+    }
     if (isMovexaProvider(provider)) {
       return MovexaHost.instance.sourceUrl(provider);
     }
@@ -352,6 +552,12 @@ class SourceHost {
   }
 
   static Future<String?> sourceName(String provider) {
+    if (isMangayomiProvider(provider)) {
+      return MangayomiHost.instance.sourceName(provider);
+    }
+    if (isLnReaderProvider(provider)) {
+      return LnReaderHost.instance.sourceName(provider);
+    }
     if (isMovexaProvider(provider)) {
       return MovexaHost.instance.sourceName(provider);
     }
@@ -366,6 +572,9 @@ class SourceHost {
 
   /// Clears provider-scoped state (settings/cookies/cached links).
   static Future<bool> resetData({required String provider}) {
+    if (isMangayomiProvider(provider) || isLnReaderProvider(provider)) {
+      return Future<bool>.value(false);
+    }
     if (isMovexaProvider(provider)) {
       return MovexaHost.instance.resetData(provider: provider);
     }
@@ -393,6 +602,12 @@ class SourceHost {
   static Future<void> uninstall(String path) {
     final Future<void> Function(String path)? override = debugUninstaller;
     if (override != null) return override(path);
+    if (isMangayomiPath(path)) {
+      return MangayomiHost.instance.uninstall(path);
+    }
+    if (isLnReaderPath(path)) {
+      return LnReaderHost.instance.uninstall(path);
+    }
     if (isMovexaPath(path)) {
       return MovexaHost.instance.uninstall(path);
     }
@@ -408,6 +623,13 @@ class SourceHost {
   /// Debug-only capability probe used by tests.
   @visibleForTesting
   static String hostFor(String providerOrPath) {
+    if (isMangayomiProvider(providerOrPath) ||
+        isMangayomiPath(providerOrPath)) {
+      return 'mangayomi';
+    }
+    if (isLnReaderProvider(providerOrPath) || isLnReaderPath(providerOrPath)) {
+      return 'lnreader';
+    }
     if (isMovexaProvider(providerOrPath) || isMovexaPath(providerOrPath)) {
       return 'movexa';
     }
@@ -419,4 +641,9 @@ class SourceHost {
     }
     return 'cloudstream';
   }
+}
+
+String? _text(Object? value) {
+  if (value is String && value.trim().isNotEmpty) return value.trim();
+  return null;
 }

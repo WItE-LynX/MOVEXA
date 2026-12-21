@@ -95,10 +95,10 @@ class LocalVideoPlayerScreen extends StatefulWidget {
   final String? preferredAudioLanguage;
 
   @override
-  State<LocalVideoPlayerScreen> createState() => _LocalVideoPlayerScreenState();
+  State<LocalVideoPlayerScreen> createState() => LocalVideoPlayerScreenState();
 }
 
-class _LocalVideoPlayerScreenState extends State<LocalVideoPlayerScreen> {
+class LocalVideoPlayerScreenState extends State<LocalVideoPlayerScreen> {
   Player? _player;
   VideoController? _videoController;
   final List<StreamSubscription<dynamic>> _subscriptions =
@@ -106,7 +106,9 @@ class _LocalVideoPlayerScreenState extends State<LocalVideoPlayerScreen> {
   Completer<void>? _loadWaiter;
   int _openToken = 0;
   Timer? _hideTimer;
+  Timer? _unlockTimer;
   Timer? _hudTimer;
+  bool _unlockVisible = false;
   Timer? _batteryTimer;
   Timer? _sleepTimer;
   Timer? _exitTimer;
@@ -259,6 +261,7 @@ class _LocalVideoPlayerScreenState extends State<LocalVideoPlayerScreen> {
   void initState() {
     super.initState();
     _locked = false;
+    _unlockVisible = false;
     _currentEpisode = widget.currentEpisode;
     unawaited(_loadStoredSubtitles());
     unawaited(_loadBattery());
@@ -305,6 +308,24 @@ class _LocalVideoPlayerScreenState extends State<LocalVideoPlayerScreen> {
         _openFile(widget.filePath!);
       }
     });
+  }
+
+  /// Test hook: shows the playback chrome over a stub source without opening
+  /// a real media_kit player. Used to verify lock/gesture gating in tests.
+  @visibleForTesting
+  void debugShowPlayerChrome(Player player) {
+    _episodeSources = const <PlaybackSource>[
+      PlaybackSource(url: 'preview://local', name: 'Preview'),
+    ];
+    _episodeTitle = 'Preview';
+    _player = player;
+    _loading = false;
+    _error = null;
+    _controls = true;
+    _locked = false;
+    _unlockVisible = false;
+    setState(() {});
+    _scheduleHide();
   }
 
   Future<void> _prepareOrientation() async {
@@ -1319,6 +1340,76 @@ class _LocalVideoPlayerScreenState extends State<LocalVideoPlayerScreen> {
       if (player == null || !player.state.playing) return;
       setState(() => _controls = false);
     });
+  }
+
+  /// A tap toggles the visible overlay: the first tap shows the controls (or
+  /// the unlock button while locked) and starts the auto-hide countdown; the
+  /// next tap hides them immediately instead of waiting for the timer.
+  void _handleSurfaceTap() {
+    if (_locked) {
+      if (_unlockVisible) {
+        _hideUnlockNow();
+      } else {
+        _showUnlockButton();
+      }
+      return;
+    }
+    if (_controls) {
+      _hideControlsNow();
+    } else {
+      _showControls();
+    }
+  }
+
+  void _hideControlsNow() {
+    _hideTimer?.cancel();
+    if (!mounted || !_controls) return;
+    setState(() => _controls = false);
+  }
+
+  void _hideUnlockNow() {
+    _unlockTimer?.cancel();
+    if (!mounted || !_unlockVisible) return;
+    setState(() => _unlockVisible = false);
+  }
+
+  void _lockControls() {
+    setState(() {
+      _locked = true;
+      _controls = false;
+      _unlockVisible = true;
+    });
+    _hideTimer?.cancel();
+    _scheduleUnlockHide();
+  }
+
+  /// While locked, tapping the picture briefly surfaces the unlock button.
+  void _showUnlockButton() {
+    if (!mounted || !_locked) return;
+    if (!_unlockVisible) {
+      setState(() => _unlockVisible = true);
+    }
+    _scheduleUnlockHide();
+  }
+
+  void _scheduleUnlockHide() {
+    _unlockTimer?.cancel();
+    final Duration? hide = PlayerSettings.controlsHide(_settings);
+    if (hide == null) return;
+    _unlockTimer = Timer(hide, () {
+      if (!mounted || !_locked) return;
+      setState(() => _unlockVisible = false);
+    });
+  }
+
+  void _unlockControls() {
+    _unlockTimer?.cancel();
+    setState(() {
+      _locked = false;
+      _unlockVisible = false;
+      _controls = true;
+    });
+    _scheduleHide();
   }
 
   void _showHud(String text) {
@@ -2926,7 +3017,7 @@ class _LocalVideoPlayerScreenState extends State<LocalVideoPlayerScreen> {
     );
   }
 
-  bool get _hasEpisodes => widget.episodes.length > 1;
+  bool get _hasEpisodes => widget.episodes.isNotEmpty;
 
   Future<void> _openEpisodesPanel() async {
     if (!_hasEpisodes) return;
@@ -3341,6 +3432,7 @@ class _LocalVideoPlayerScreenState extends State<LocalVideoPlayerScreen> {
     _disposed = true;
     _saveProgress(finalSave: true);
     _hideTimer?.cancel();
+    _unlockTimer?.cancel();
     _hudTimer?.cancel();
     _batteryTimer?.cancel();
     _sleepTimer?.cancel();
@@ -3438,7 +3530,7 @@ class _LocalVideoPlayerScreenState extends State<LocalVideoPlayerScreen> {
             Positioned.fill(
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
-                onTap: _locked ? null : _showControls,
+                onTap: _handleSurfaceTap,
                 onDoubleTapDown: _onDoubleTap,
                 onDoubleTap: () {},
                 onLongPressStart: (_) => _startLongPress(),
@@ -3451,7 +3543,7 @@ class _LocalVideoPlayerScreenState extends State<LocalVideoPlayerScreen> {
               ),
             ),
             _subtitle(),
-            if (infoVisible)
+            if (infoVisible && !_locked)
               Positioned(
                 left: AppSpacing.x3,
                 top: MediaQuery.paddingOf(context).top +
@@ -3571,7 +3663,7 @@ class _LocalVideoPlayerScreenState extends State<LocalVideoPlayerScreen> {
                 },
               ),
             ),
-            if (_nextPending)
+            if (_nextPending && !_locked)
               Positioned(
                 left: AppSpacing.x4,
                 right: AppSpacing.x4,
@@ -3605,16 +3697,6 @@ class _LocalVideoPlayerScreenState extends State<LocalVideoPlayerScreen> {
                 showEpisodes: _hasEpisodes,
                 onEpisodes: () => unawaited(_openEpisodesPanel()),
               ),
-              if (PlayerSettings.lockControls(_settings))
-                PlayerLockOverlay(
-                  onLock: () {
-                    setState(() {
-                      _locked = true;
-                      _controls = false;
-                    });
-                    _hideTimer?.cancel();
-                  },
-                ),
               _BottomBar(
                 valueListenable: _uiValue,
                 showRemaining: PlayerSettings.showRemaining(_settings),
@@ -3633,24 +3715,14 @@ class _LocalVideoPlayerScreenState extends State<LocalVideoPlayerScreen> {
                 activeFor: _controlActive,
                 showSeekButtons: PlayerSettings.seekButtons(_settings),
               ),
+              // Kept last so the bottom bar's full-width gradient (which is
+              // hit-testable) cannot swallow taps on the left-middle lock on
+              // short landscape screens.
+              if (PlayerSettings.lockControls(_settings))
+                PlayerLockOverlay(onLock: _lockControls),
             ],
-            if (_locked)
-              Positioned(
-                right: AppSpacing.x4,
-                top: MediaQuery.paddingOf(context).top + AppSpacing.x4,
-                child: IconButton.filledTonal(
-                  key: const ValueKey<String>('player-unlock'),
-                  tooltip: 'Unlock controls',
-                  onPressed: () {
-                    setState(() {
-                      _locked = false;
-                      _controls = true;
-                    });
-                    _scheduleHide();
-                  },
-                  icon: const Icon(Icons.lock_outline_rounded),
-                ),
-              ),
+            if (_locked && _unlockVisible)
+              PlayerUnlockOverlay(onUnlock: _unlockControls),
           ],
         ),
       ),
@@ -4704,15 +4776,19 @@ class _EpisodeRow extends StatelessWidget {
                     children: <Widget>[
                       Row(
                         children: <Widget>[
-                          Text(
-                            'Episode ${episode.number}',
-                            style: TextStyle(
-                              color: current
-                                  ? AppColors.accent
-                                  : Colors.white.withValues(alpha: 0.5),
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 0.2,
+                          Flexible(
+                            child: Text(
+                              'Episode ${episode.number}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: current
+                                    ? AppColors.accent
+                                    : Colors.white.withValues(alpha: 0.5),
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.2,
+                              ),
                             ),
                           ),
                           if (current) ...<Widget>[

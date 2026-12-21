@@ -6,6 +6,6 @@ class BuildInfo {
   const BuildInfo._();
 
   static const String phase = 'Public source';
-  static const String version = '0.1.0 (5)';
-  static const String stamp = '2026-12-20 | public-source';
+  static const String version = '0.2.4 (4008)';
+  static const String stamp = '2026-12-22 | v0.2.4 public-source';
 }

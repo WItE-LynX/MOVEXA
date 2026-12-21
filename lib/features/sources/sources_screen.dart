@@ -133,7 +133,13 @@ class _SourcesScreenState extends State<SourcesScreen> {
 
   void _openSource(SourceEntry source) {
     final String? path = _library.extensionPath(source);
-    if (path != null && path.isNotEmpty) {
+    // Installed executable extensions always open the source browser, even if
+    // the recorded plugin path is missing (older builds marked a source
+    // installed without downloading its file). The browser self-heals by
+    // downloading the plugin from the repository on open. Only local preview
+    // placeholders, which have no extension binary, fall through to the
+    // preferences sheet.
+    if ((path != null && path.isNotEmpty) || !source.preview) {
       Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) => SourceBrowseScreen(source: source),

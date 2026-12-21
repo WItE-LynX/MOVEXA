@@ -15,6 +15,7 @@ import 'core/diagnostics/release_frame_health.dart';
 import 'core/notifications/push_service.dart';
 import 'core/settings/app_settings.dart';
 import 'core/ui/fullscreen_landscape.dart';
+import 'features/companions/data/companion_catalogue.dart';
 import 'features/catalogue/data/mock_library.dart';
 import 'features/metadata/data/anilist_client.dart';
 import 'features/metadata/data/anilist_provider.dart';
@@ -114,6 +115,11 @@ Future<void> main() async {
     ReleaseFrameHealthMonitor(settings: settings).start(
       refreshRate: refreshRate,
     );
+  }
+  try {
+    await CompanionCatalogue.instance.initialize();
+  } catch (error) {
+    debugPrint('MOVEXA skipped imported companion scan: $error');
   }
   await orientation;
   runApp(MovexaApp(settings: settings));

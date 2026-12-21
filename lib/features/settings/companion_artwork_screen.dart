@@ -4,6 +4,7 @@ import '../../core/navigation/app_navigator.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/settings_widgets.dart';
+import '../companions/data/companion_catalogue.dart';
 import '../companions/data/companion_library.dart';
 import '../companions/data/companion_models.dart';
 import '../senpai/senpai_screen.dart';
@@ -21,7 +22,10 @@ class CompanionArtworkScreen extends StatelessWidget {
     final AppSettingsController settings = AppSettingsScope.of(context);
     final AppPalette palette = AppPalette.of(context);
     return AnimatedBuilder(
-      animation: settings,
+      animation: Listenable.merge(<Listenable>[
+        settings,
+        CompanionCatalogue.instance,
+      ]),
       builder: (BuildContext context, Widget? _) {
         final CompanionLibrary library = CompanionLibrary(settings: settings);
         final CompanionSeed active = library.activeCompanion;
@@ -37,8 +41,9 @@ class CompanionArtworkScreen extends StatelessWidget {
               'return on and decorative artwork returns off.',
           children: <Widget>[
             const InfoBanner(
-              message: 'Sassy and Xeia are included. Sassy is the '
-                  'default and opens the gallery first. All art stays on the '
+              message: 'Sassy, Xeia and LynX are included. Sassy is the '
+                  'default and opens the gallery first. You can add your own '
+                  'companion ZIP from the gallery. All art stays on the '
                   'device.',
             ),
             const SettingsSectionLabel('Companion', icon: Icons.auto_awesome),
@@ -275,10 +280,9 @@ class _CompanionPreview extends StatelessWidget {
                 height: 84,
                 child: Opacity(
                   opacity: visible ? 1 : 0.42,
-                  child: Image.asset(
-                    seed.previewAsset,
+                  child: Image(
+                    image: seed.previewImage(decodePx: 252),
                     fit: BoxFit.contain,
-                    cacheWidth: 252,
                     filterQuality: FilterQuality.medium,
                     semanticLabel: seed.name,
                     errorBuilder: (
@@ -328,7 +332,11 @@ class _CompanionPreview extends StatelessWidget {
                             borderRadius: BorderRadius.circular(AppRadius.pill),
                           ),
                           child: Text(
-                            seed.isDefault ? 'Default' : 'Included',
+                            seed.isDefault
+                                ? 'Default'
+                                : seed.isImported
+                                    ? 'Imported'
+                                    : 'Included',
                             style: AppText.caption.copyWith(
                               color: palette.accent,
                             ),

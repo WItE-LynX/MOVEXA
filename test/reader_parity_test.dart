@@ -632,6 +632,118 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
   });
+
+  testWidgets('novel scroll appends the next chapter without an end button',
+      (WidgetTester tester) async {
+    usePhoneSize(tester);
+    final AppSettingsController settings = await testSettings();
+    final CatalogueEntry entry = MockCatalogue.entryFor('ashes-of-aether')!;
+    expect(entry.title.episodes, greaterThan(1));
+
+    await tester.pumpWidget(
+      testApp(NovelReaderScreen(entry: entry), settings),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey<String>('novel-section-1')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('novel-section-2')),
+      findsNothing,
+    );
+
+    final Finder scroll = find.byKey(const ValueKey<String>('novel-scroll'));
+    await tester.drag(scroll, const Offset(0, -2000));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey<String>('novel-section-2')),
+      findsOneWidget,
+    );
+    expect(find.text('CHAPTER 2'), findsOneWidget);
+    expect(settings.progressEntries.first.chapter, 2);
+    expect(find.textContaining('Next chapter'), findsNothing);
+    expect(find.textContaining('Load next'), findsNothing);
+
+    // The scroll keeps appending further chapters inline, one per hit.
+    await tester.drag(scroll, const Offset(0, -2000));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey<String>('novel-section-3')),
+      findsOneWidget,
+    );
+    expect(settings.progressEntries.first.chapter, 3);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('novel paged mode advances to the next chapter inline',
+      (WidgetTester tester) async {
+    usePhoneSize(tester);
+    final AppSettingsController settings = await testSettings();
+    settings.setPrefString('reader.novel.scrollMode', 'Paged');
+    final CatalogueEntry entry = MockCatalogue.entryFor('ashes-of-aether')!;
+
+    await tester.pumpWidget(
+      testApp(NovelReaderScreen(entry: entry), settings),
+    );
+    await tester.pumpAndSettle();
+    final Finder paged = find.byKey(const ValueKey<String>('novel-paged'));
+    expect(paged, findsOneWidget);
+    expect(find.text('CHAPTER 1'), findsOneWidget);
+
+    // Seven paragraphs per chapter, three per page: three swipes reach the
+    // trailing page, which loads chapter 2 inline instead of showing a button.
+    await tester.drag(paged, const Offset(-400, 0));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey<String>('novel-page-1')), findsOneWidget);
+    await tester.drag(paged, const Offset(-400, 0));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey<String>('novel-page-2')), findsOneWidget);
+    expect(find.text('CHAPTER 2'), findsNothing);
+    expect(find.textContaining('Next chapter'), findsNothing);
+
+    await tester.drag(paged, const Offset(-400, 0));
+    await tester.pumpAndSettle();
+
+    expect(find.text('CHAPTER 2'), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('novel-page-0')), findsOneWidget);
+    expect(settings.progressEntries.first.chapter, 2);
+    expect(find.textContaining('Next chapter'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('manga sample long strip appends the next chapter while scrolling',
+      (WidgetTester tester) async {
+    usePhoneSize(tester);
+    final AppSettingsController settings = await testSettings();
+    final CatalogueEntry entry = MockCatalogue.entryFor('ink-and-iron')!;
+    expect(entry.title.episodes, greaterThan(1));
+
+    await tester.pumpWidget(
+      testApp(MangaReaderScreen(entry: entry), settings),
+    );
+    await tester.pumpAndSettle();
+    final Finder list = find.byKey(const ValueKey<String>('manga-long-strip'));
+    expect(list, findsOneWidget);
+    expect(settings.progressEntries.first.chapter, 1);
+
+    // Scroll past the first chapter's pages into the inline next chapter.
+    for (int i = 0; i < 4; i++) {
+      await tester.drag(list, const Offset(0, -2000));
+      await tester.pumpAndSettle();
+    }
+    expect(settings.progressEntries.first.chapter, 2);
+    expect(find.textContaining('Next chapter'), findsNothing);
+    expect(find.textContaining('Loading Chapter'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
 }
 
 List<MethodCall> _recordSystemChrome(WidgetTester tester) {

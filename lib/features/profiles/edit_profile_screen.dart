@@ -15,12 +15,21 @@ import 'profile_image_service.dart';
 /// lock. Save is enabled only when something changed. Pictures come from the
 /// system photo picker, are resized/re-encoded by [pickAndStoreProfileImage]
 /// and stay inside app storage. Nothing is uploaded.
+///
+/// With [creating] true the same form creates an additional local profile
+/// (signed-in users can add as many as they like).
 class EditProfileScreen extends StatefulWidget {
-  const EditProfileScreen(
-      {super.key, this.imagePicker = pickAndStoreProfileImage});
+  const EditProfileScreen({
+    super.key,
+    this.imagePicker = pickAndStoreProfileImage,
+    this.creating = false,
+  });
 
   /// Injected in tests so the picker never touches a platform channel.
   final ProfileImagePicker imagePicker;
+
+  /// When true the form starts blank and saves a brand-new profile.
+  final bool creating;
 
   @override
   State<EditProfileScreen> createState() => _EditProfileScreenState();
@@ -45,12 +54,21 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     if (_initialised) return;
     _initialised = true;
     final AppSettingsController settings = AppSettingsScope.of(context);
-    _name.text = settings.profileName;
-    _bio.text = settings.profileBio;
-    _avatarPath = settings.profileAvatarPath;
-    _coverPath = settings.profileCoverPath;
-    _kidsMode = settings.profileKidsMode;
-    _adultMode = settings.profileAdultMode;
+    if (widget.creating) {
+      _name.text = '';
+      _bio.text = '';
+      _avatarPath = null;
+      _coverPath = null;
+      _kidsMode = false;
+      _adultMode = false;
+    } else {
+      _name.text = settings.profileName;
+      _bio.text = settings.profileBio;
+      _avatarPath = settings.profileAvatarPath;
+      _coverPath = settings.profileCoverPath;
+      _kidsMode = settings.profileKidsMode;
+      _adultMode = settings.profileAdultMode;
+    }
     _initialAvatar = _avatarPath;
     _initialCover = _coverPath;
     _name.addListener(_onFieldChanged);
@@ -77,15 +95,27 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
   bool get _nameValid => _trimmedName.isNotEmpty && _trimmedName.length <= 24;
 
-  bool get _dirty =>
-      _trimmedName != _settings.profileName ||
-      _trimmedBio != _settings.profileBio ||
-      _avatarPath != _settings.profileAvatarPath ||
-      _coverPath != _settings.profileCoverPath ||
-      _kidsMode != _settings.profileKidsMode ||
-      _adultMode != _settings.profileAdultMode;
+  bool get _dirty => widget.creating
+      ? _trimmedName.isNotEmpty ||
+          _trimmedBio.isNotEmpty ||
+          _avatarPath != null ||
+          _coverPath != null ||
+          _kidsMode ||
+          _adultMode
+      : _trimmedName != _settings.profileName ||
+          _trimmedBio != _settings.profileBio ||
+          _avatarPath != _settings.profileAvatarPath ||
+          _coverPath != _settings.profileCoverPath ||
+          _kidsMode != _settings.profileKidsMode ||
+          _adultMode != _settings.profileAdultMode;
 
-  bool get _canSave => _dirty && _nameValid && !_picking;
+  bool get _canSave => widget.creating
+      ? _nameValid && !_picking
+      : _dirty && _nameValid && !_picking;
+
+  String get _avatarInitials => widget.creating
+      ? AppSettingsController.initialsFor(_trimmedName)
+      : _settings.profileInitials;
 
   Future<void> _pick(ProfileImageKind kind) async {
     if (_picking) return;
@@ -118,6 +148,25 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   Future<void> _save() async {
     if (!_canSave) return;
     final AppSettingsController settings = _settings;
+    if (widget.creating) {
+      final LocalProfile? created = settings.addProfile(
+        name: _trimmedName,
+        bio: _trimmedBio,
+        avatarPath: _avatarPath,
+        coverPath: _coverPath,
+        kidsMode: _kidsMode,
+        adultMode: _adultMode,
+      );
+      if (created == null || !mounted) return;
+      AppHaptics.light(context);
+      final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(
+        SnackBar(content: Text('${created.name} profile created')),
+      );
+      Navigator.of(context).pop();
+      return;
+    }
     final String? oldAvatar = settings.profileAvatarPath;
     final String? oldCover = settings.profileCoverPath;
     settings.setProfileName(_trimmedName);
@@ -189,7 +238,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       },
       child: AppPageScaffold(
         key: const ValueKey<String>('edit-profile-screen'),
-        title: 'Edit profile',
+        title: widget.creating ? 'Add profile' : 'Edit profile',
         leading: IconButton(
           key: const ValueKey<String>('edit-profile-back'),
           tooltip: 'Back',
@@ -221,7 +270,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                   Center(
                     child: _EditableAvatar(
                       path: _avatarPath,
-                      initials: _settings.profileInitials,
+                      initials: _avatarInitials,
                     ),
                   ),
                   const SizedBox(height: AppSpacing.x2),

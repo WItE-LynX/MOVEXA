@@ -80,9 +80,9 @@ the app under **Settings > Contributors > Licences**.
 - **App icon, launch art, app-face previews and avatars** (`assets/branding/`,
   `assets/icons/`): supplied for MOVEXA by the project owner.
 - **Companion sprite frames** (`assets/companions/sassy/`,
-  `assets/companions/xeia/`): original companion artwork supplied for MOVEXA
-  by the project owner. These two packs are distributed as part of the
-  GPL-3.0 project.
+  `assets/companions/xeia/`, `assets/companions/lynx/`): original companion
+  artwork supplied for MOVEXA by the project owner. These three packs are
+  distributed as part of the GPL-3.0 project.
 - **Profile backgrounds, profile dance frames and streaming/provider logos**
   (`assets/backgrounds/`, `assets/dance/`, `assets/streaming_logos/`,
   `assets/providers/`): supplied by the project owner. Provider and service

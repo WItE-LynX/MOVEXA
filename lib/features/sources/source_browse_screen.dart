@@ -97,21 +97,44 @@ class _SourceBrowseScreenState extends State<SourceBrowseScreen> {
       }
       if (providers.isEmpty) {
         String? url = _source.pluginUrl;
-        if (url == null || url.isEmpty) {
-          // Repositories added before pluginUrl was persisted can be refreshed
-          // lazily so old installs keep working.
+        String? sha256 = _source.fileHash;
+        Map<String, dynamic>? manifest = _source.manifest;
+        SourceKind kind = _source.kind;
+        final bool needsManifest = manifest == null &&
+            (_ecosystemId == 'lnreader' || _ecosystemId == 'mangayomi');
+        if (url == null || url.isEmpty || needsManifest) {
+          // Repositories added before pluginUrl/manifest were persisted can be
+          // refreshed lazily so old installs keep working.
           final SourceRepo? repo = _library.repoById(_source.repoId);
           final String? repoUrl = repo?.url;
           if (repoUrl != null && repoUrl.isNotEmpty) {
             final RemoteRepoDraft draft = await SourceRepoFetcher.load(repoUrl);
+            RemoteSourceDraft? match;
             for (final RemoteSourceDraft candidate in draft.sources) {
+              final String? storedId = _source.manifest?['id']?.toString();
+              final String? candidateId = candidate.manifest?['id']?.toString();
               final bool matches = candidate.name == _source.name ||
                   (_source.internalName != null &&
-                      candidate.internalName == _source.internalName);
+                      candidate.internalName?.toLowerCase() ==
+                          _source.internalName!.toLowerCase()) ||
+                  (url != null &&
+                      url.isNotEmpty &&
+                      candidate.pluginUrl == url) ||
+                  (storedId != null &&
+                      storedId.isNotEmpty &&
+                      candidateId == storedId &&
+                      (candidate.kind == null ||
+                          candidate.kind == _source.kind));
               if (matches) {
-                url = candidate.pluginUrl;
+                match = candidate;
                 break;
               }
+            }
+            if (match != null) {
+              url = match.pluginUrl ?? url;
+              sha256 = match.fileHash ?? sha256;
+              manifest = match.manifest ?? manifest;
+              kind = match.kind ?? kind;
             }
           }
         }
@@ -123,9 +146,11 @@ class _SourceBrowseScreenState extends State<SourceBrowseScreen> {
         }
         providers = await SourceHost.install(
           url: url,
-          sha256: _source.fileHash,
+          sha256: sha256,
           name: _source.internalName ?? _source.name,
           ecosystemId: _ecosystemId,
+          manifest: manifest,
+          kind: kind,
         );
       }
       if (!mounted) return;
@@ -245,6 +270,11 @@ class _SourceBrowseScreenState extends State<SourceBrowseScreen> {
   Future<void> _resetSource() async {
     final String? provider = _provider;
     if (provider == null) return;
+    if (SourceHost.isLnReaderProvider(provider) ||
+        SourceHost.isMangayomiProvider(provider)) {
+      _toast('This source keeps no local settings to reset.');
+      return;
+    }
     final bool? confirmed = await showDialog<bool>(
       context: context,
       builder: (BuildContext context) => AlertDialog(
@@ -404,7 +434,11 @@ class _SourceBrowseScreenState extends State<SourceBrowseScreen> {
               : 's34MangaReader',
         ),
         builder: (_) => _source.kind == SourceKind.novel
-            ? NovelReaderScreen(entry: entry, chapter: index + 1)
+            ? NovelReaderScreen(
+                entry: entry,
+                chapter: index + 1,
+                sourceMatch: match,
+              )
             : MangaReaderScreen(
                 entry: entry,
                 chapter: index + 1,

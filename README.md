@@ -50,9 +50,8 @@ that belongs to you.
 
 ## Builds
 
-Binary builds are not published at the moment. When releases are published, they
-will appear on the [GitHub Releases](https://github.com/WItE-LynX/MOVEXA/releases)
-page.
+Signed binary builds are published on the
+[GitHub Releases](https://github.com/WItE-LynX/MOVEXA/releases) page.
 
 To build MOVEXA from source, follow [BUILDING.md](BUILDING.md).
 

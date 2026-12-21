@@ -48,9 +48,14 @@ class HomeScreen extends StatefulWidget {
     super.key,
     this.repository = const MockHomeRepository(),
     this.onDockCollapsedChanged,
+    this.clock,
   });
 
   final MockHomeRepository repository;
+
+  /// Optional clock injection for tests that verify the periodic Home row
+  /// rotation across days.
+  final DateTime Function()? clock;
 
   /// CR-07: the shell collapses the glass pill once the Home feed scrolls
   /// past the hero. The shell owns the animation; Home only reports the state.
@@ -834,7 +839,7 @@ class HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _railRow(HomeRow row, AppSettingsController settings) {
-    final DateTime now = DateTime.now();
+    final DateTime now = widget.clock?.call() ?? DateTime.now();
     final List<MediaTitle> railTitles = <MediaTitle>[
       for (final HomeRowItem item in row.items) item.title,
     ];
@@ -919,6 +924,20 @@ class HomeScreenState extends State<HomeScreen> {
               )
               .toList(growable: false);
     }
+    // Every row and every chip rotates its visible window every few days.
+    // The pool is already limited to the rail/chip's own predicate, so a
+    // Classic row only cycles classics and a Trending chip stays trending.
+    final RailDefinition? rotationRail = railById(_activeType, row.id);
+    final List<MediaTitle> rotatedTitles = rotateHomeRailTitles(
+      <MediaTitle>[for (final HomeRowItem item in items) item.title],
+      seed: '${remote ? 'live' : 'local'}:${_activeType.name}:${row.id}:'
+          '${selected.id}:${chipKey.endsWith(':library') ? 'library' : 'rail'}',
+      sort: rotationRail?.sort ?? RailSort.featured,
+      now: now,
+    );
+    items = <HomeRowItem>[
+      for (final MediaTitle title in rotatedTitles) HomeRowItem(title),
+    ];
     final String? chipError = remote ? _remoteChipErrors[chipKey] : null;
     final String? rowError =
         remote && selected.id == 'all' && row.status == HomeRowStatus.error

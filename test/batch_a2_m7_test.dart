@@ -19,7 +19,7 @@ void main() {
     test('defaults match the shipped local player', () async {
       final AppSettingsController settings = await testSettings();
       expect(PlayerSettings.orientation(settings), 'Landscape');
-      expect(PlayerSettings.lockControls(settings), isFalse);
+      expect(PlayerSettings.lockControls(settings), isTrue);
       expect(PlayerSettings.gestures(settings), isTrue);
       expect(PlayerSettings.seekSeconds(settings), 10);
       expect(PlayerSettings.defaultSpeed(settings), 1);

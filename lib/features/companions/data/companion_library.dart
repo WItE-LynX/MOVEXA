@@ -1,4 +1,5 @@
 import '../../../core/settings/app_settings.dart';
+import 'companion_catalogue.dart';
 import 'companion_models.dart';
 import 'companion_seed.dart';
 
@@ -68,8 +69,9 @@ enum CompanionIdleBehaviour {
 
 /// Companion preferences and the supplied shelf.
 ///
-/// Sassy and Xeia are included. Sassy is the default and opens the gallery
-/// first; no lock, price or ledger exists.
+/// Sassy, Xeia and LynX are included, and user-imported companions from
+/// [CompanionCatalogue] join them after import. Sassy is the default and opens
+/// the gallery first; no lock, price or ledger exists.
 class CompanionLibrary {
   CompanionLibrary({required this.settings});
 
@@ -87,11 +89,17 @@ class CompanionLibrary {
   final AppSettingsController settings;
 
   /// Default first so the gallery opens on Sassy; the rest keep the supplied
-  /// order.
+  /// order, followed by imported companions in package order.
   List<CompanionSeed> get companions => <CompanionSeed>[
         defaultCompanion,
         for (final CompanionSeed seed in kCompanions)
           if (!seed.isDefault) seed,
+        for (final CompanionSeed seed in CompanionCatalogue.instance.imported)
+          if (!seed.isDefault &&
+              !kCompanions.any(
+                (CompanionSeed builtIn) => builtIn.id == seed.id,
+              ))
+            seed,
       ];
 
   CompanionSeed get defaultCompanion =>
@@ -101,11 +109,11 @@ class CompanionLibrary {
   /// necessarily the first seed in the supplied catalogue.
   CompanionSeed get firstCompanion => defaultCompanion;
 
-  int get count => kCompanions.length;
+  int get count => companions.length;
 
   CompanionSeed? byId(String? id) {
     if (id == null) return null;
-    for (final CompanionSeed seed in kCompanions) {
+    for (final CompanionSeed seed in companions) {
       if (seed.id == id) return seed;
     }
     return null;
@@ -115,7 +123,7 @@ class CompanionLibrary {
   /// older call sites keep one clear visibility check.
   bool isUnlocked(CompanionSeed seed) => true;
 
-  int get unlockedCount => kCompanions.length;
+  int get unlockedCount => companions.length;
 
   CompanionSeed get storedActive =>
       byId(settings.getPref<String>(activeKey, firstCompanion.id)) ??

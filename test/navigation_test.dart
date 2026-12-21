@@ -215,7 +215,18 @@ void main() {
       find.byKey(const ValueKey<String>('home-top-bar')),
       findsOneWidget,
     );
-    expect(find.text('Astra Vale'), findsWidgets);
+    // Home rows rotate their visible window every few days, so any loaded
+    // poster card proves the mock feed resolved (not only today's first pick).
+    expect(
+      find.byWidgetPredicate(
+        (Widget widget) =>
+            widget.key is ValueKey<String> &&
+            (widget.key! as ValueKey<String>)
+                .value
+                .startsWith('poster-title-'),
+      ),
+      findsWidgets,
+    );
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();

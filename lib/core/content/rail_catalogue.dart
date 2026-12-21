@@ -1245,6 +1245,100 @@ List<MediaTitle> sortRailTitles(List<MediaTitle> titles, RailSort sort) {
   return sorted;
 }
 
+/// How many days a Home row or chip keeps its hand-picked titles before the
+/// selection rotates to the next set. Matches the "every 2–3 days" rhythm the
+/// sample feed promises, so Home does not reshuffle on every launch.
+const int kHomeRotationDays = 3;
+
+/// Titles one Home row/chip shows per rotation period. Kept small enough that
+/// each new period visibly brings fresh posters to the front.
+const int kHomeRotationLimit = 14;
+
+/// Only the top slice of a sorted rail pool is rotated, so a "Top Rated" or
+/// "Latest" row never drifts down to the bottom of its own ranking.
+const int kHomeRotationPoolCap = 42;
+
+/// Local-calendar period index for Home rotation (0 = first 3 days from the
+/// epoch). Uses UTC midnight of the local date so DST shifts never skip or
+/// repeat a day inside a period.
+int homeRotationPeriod(DateTime now) {
+  final int day = DateTime.utc(now.year, now.month, now.day)
+          .millisecondsSinceEpoch ~/
+      Duration.millisecondsPerDay;
+  return day ~/ kHomeRotationDays;
+}
+
+int _homeRotationHash(String seed) {
+  int hash = 0x811c9dc5;
+  for (final int unit in seed.codeUnits) {
+    hash ^= unit;
+    hash = (hash * 0x01000193) & 0x7fffffff;
+  }
+  return hash;
+}
+
+int _homeRotationGcd(int a, int b) {
+  while (b != 0) {
+    final int next = a % b;
+    a = b;
+    b = next;
+  }
+  return a;
+}
+
+/// Rotates the visible window of a Home rail/chip once per [kHomeRotationDays]
+/// without ever leaving the rail's own pool.
+///
+/// [pool] must already be filtered to the rail and selected chip's nature and
+/// sorted by [sort] (as [railTitlesFor] does). Every period the window starts
+/// at a new position (the stride is coprime with the pool length, so successive
+/// periods never repeat the same selection) and is shown at most [limit] titles
+/// in the rail's natural order. Small pools cycle their order so the row still
+/// refreshes; bigger pools rotate through the top [poolCap] ranked titles.
+List<MediaTitle> rotateHomeRailTitles(
+  Iterable<MediaTitle> pool, {
+  required String seed,
+  RailSort sort = RailSort.featured,
+  DateTime? now,
+  int limit = kHomeRotationLimit,
+  int poolCap = kHomeRotationPoolCap,
+}) {
+  final List<MediaTitle> all = List<MediaTitle>.of(pool);
+  if (all.isEmpty || limit <= 0) return const <MediaTitle>[];
+  final bool naturalOrderOnly =
+      sort == RailSort.featured || sort == RailSort.alphabetical;
+  final List<MediaTitle> base =
+      naturalOrderOnly || poolCap <= 0 || all.length <= poolCap
+          ? all
+          : all.sublist(0, poolCap);
+  if (base.length <= 1) {
+    return List<MediaTitle>.unmodifiable(base.take(limit));
+  }
+  final int n = base.length;
+  final int hash = _homeRotationHash(seed);
+  final int period = homeRotationPeriod(now ?? DateTime.now());
+  // Start the leap at a full window so consecutive periods show fresh posters
+  // instead of sliding one title at a time, then nudge to a coprime stride so
+  // the windows visit every position of the pool before repeating.
+  int stride = limit < n ? limit : 1;
+  while (stride < n && _homeRotationGcd(stride, n) != 1) {
+    stride++;
+  }
+  if (stride >= n || _homeRotationGcd(stride, n) != 1) stride = 1;
+  final int offset = ((hash % n) + period * stride) % n;
+  if (n <= limit) {
+    // Whole pool fits: cycle the order so the leading posters still change.
+    return List<MediaTitle>.unmodifiable(<MediaTitle>[
+      for (int i = 0; i < n; i++) base[(offset + i) % n],
+    ]);
+  }
+  final List<MediaTitle> window = <MediaTitle>[
+    for (int i = 0; i < limit; i++) base[(offset + i) % n],
+  ];
+  // Keep the rail's own ordering inside the rotated window (rating, date...).
+  return List<MediaTitle>.unmodifiable(sortRailTitles(window, sort));
+}
+
 /// CR-40 compatibility: the old type-wide chips remain for callers that have
 /// no rail context. Home and See All use the rail-specific chips above.
 class RailSegment {

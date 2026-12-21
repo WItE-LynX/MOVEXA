@@ -268,6 +268,82 @@ enum MyActivityNotification {
   final String description;
 }
 
+/// One local profile on this device. Profiles share the library and history
+/// but keep their own name, bio, pictures, Kids Mode and Adult Mode flags.
+class LocalProfile {
+  const LocalProfile({
+    required this.id,
+    required this.name,
+    this.bio = '',
+    this.avatarPath,
+    this.coverPath,
+    this.kidsMode = false,
+    this.adultMode = false,
+  });
+
+  final String id;
+  final String name;
+  final String bio;
+  final String? avatarPath;
+  final String? coverPath;
+  final bool kidsMode;
+  final bool adultMode;
+
+  LocalProfile copyWith({
+    String? name,
+    String? bio,
+    String? avatarPath,
+    String? coverPath,
+    bool clearAvatar = false,
+    bool clearCover = false,
+    bool? kidsMode,
+    bool? adultMode,
+  }) {
+    return LocalProfile(
+      id: id,
+      name: name ?? this.name,
+      bio: bio ?? this.bio,
+      avatarPath: clearAvatar ? null : (avatarPath ?? this.avatarPath),
+      coverPath: clearCover ? null : (coverPath ?? this.coverPath),
+      kidsMode: kidsMode ?? this.kidsMode,
+      adultMode: adultMode ?? this.adultMode,
+    );
+  }
+
+  Map<String, Object?> toJson() => <String, Object?>{
+        'id': id,
+        'name': name,
+        'bio': bio,
+        'avatarPath': avatarPath,
+        'coverPath': coverPath,
+        'kidsMode': kidsMode,
+        'adultMode': adultMode,
+      };
+
+  static LocalProfile? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final Object? rawId = raw['id'];
+    final Object? rawName = raw['name'];
+    if (rawId is! String || rawId.trim().isEmpty) return null;
+    String name = rawName is String ? rawName.trim() : '';
+    if (name.isEmpty || name.length > 24) name = 'Profile';
+    final String bioRaw = raw['bio'] is String ? raw['bio'] as String : '';
+    final String? avatar =
+        raw['avatarPath'] is String ? raw['avatarPath'] as String : null;
+    final String? cover =
+        raw['coverPath'] is String ? raw['coverPath'] as String : null;
+    return LocalProfile(
+      id: rawId.trim(),
+      name: name,
+      bio: bioRaw.length > 160 ? bioRaw.substring(0, 160) : bioRaw,
+      avatarPath: avatar == null || avatar.isEmpty ? null : avatar,
+      coverPath: cover == null || cover.isEmpty ? null : cover,
+      kidsMode: raw['kidsMode'] == true,
+      adultMode: raw['adultMode'] == true,
+    );
+  }
+}
+
 /// Local, persisted Phase 1 settings.
 ///
 /// Keys use the pref-box-style prefixes from the handoff. No value leaves the
@@ -316,14 +392,17 @@ class AppSettingsController extends ChangeNotifier {
   bool _profileSelected = false;
   bool _onboardingComplete = false;
 
-  /// Phase 4.1 local profile (CR-18). One profile in v1; the keys are already
-  /// namespaced so the later multi-profile flow can add an id suffix.
+  /// Local profiles (CR-18). The active profile's fields are mirrored in the
+  /// legacy single-profile keys below so existing readers and stored installs
+  /// keep working. The full list lives under `profile_prefs.profiles`.
   String _profileName = 'You';
   String _profileBio = '';
   String? _profileAvatarPath;
   String? _profileCoverPath;
   bool _profileKidsMode = false;
   bool _profileAdultMode = false;
+  final List<LocalProfile> _profiles = <LocalProfile>[];
+  String _activeProfileId = 'you';
 
   /// The single v1 content-type holder. Persisted; Movies & Series is the
   /// default. Songs and Visuals are not part of this enum.
@@ -532,6 +611,7 @@ class AppSettingsController extends ChangeNotifier {
         _prefs.getBool('profile_prefs.kidsMode') ?? _profileKidsMode;
     _profileAdultMode =
         _prefs.getBool('profile_prefs.adultMode') ?? _profileAdultMode;
+    _readProfiles();
     _onboardingComplete =
         _prefs.getBool('onboarding_prefs.complete') ?? _onboardingComplete;
 
@@ -1602,6 +1682,11 @@ class AppSettingsController extends ChangeNotifier {
   String? get profileCoverPath => _profileCoverPath;
   bool get profileKidsMode => _profileKidsMode;
   bool get profileAdultMode => _profileAdultMode;
+  /// Id of the active row in [profiles].
+  String get activeLocalProfileId => _activeProfileId;
+
+  /// All saved local profiles, in creation order. Never empty.
+  List<LocalProfile> get profiles => List<LocalProfile>.unmodifiable(_profiles);
 
   /// Adult-rated titles are visible only when Adult Mode is ON and Kids Mode
   /// is OFF. Both flags default to off, so adult content is hidden by default.
@@ -1609,8 +1694,10 @@ class AppSettingsController extends ChangeNotifier {
 
   /// Two-letter initials for the avatar fallback. “You” stays “Y”; a full
   /// name uses the first letter of its first two words.
-  String get profileInitials {
-    final List<String> words = _profileName
+  String get profileInitials => initialsFor(_profileName);
+
+  static String initialsFor(String name) {
+    final List<String> words = name
         .trim()
         .split(RegExp(r'\s+'))
         .where((String word) => word.isNotEmpty)
@@ -1622,11 +1709,176 @@ class AppSettingsController extends ChangeNotifier {
     return (words[0].substring(0, 1) + words[1].substring(0, 1)).toUpperCase();
   }
 
+  /// Restores the persisted profile list (or migrates the single legacy
+  /// profile on first launch after the update) and mirrors the active profile
+  /// into the legacy fields.
+  void _readProfiles() {
+    final List<LocalProfile> loaded = <LocalProfile>[];
+    final String? raw = _prefs.getString('profile_prefs.profiles');
+    if (raw != null && raw.trim().isNotEmpty) {
+      try {
+        final Object? decoded = jsonDecode(raw);
+        if (decoded is List) {
+          final Set<String> seen = <String>{};
+          for (final Object? item in decoded) {
+            final LocalProfile? profile = LocalProfile.fromJson(item);
+            if (profile == null || !seen.add(profile.id)) continue;
+            loaded.add(profile);
+          }
+        }
+      } catch (_) {
+        // Fall back to the legacy single-profile keys below.
+      }
+    }
+    if (loaded.isEmpty) {
+      final String name = _profileName.trim().isEmpty ||
+              _profileName.trim().length > 24
+          ? 'You'
+          : _profileName.trim();
+      loaded.add(
+        LocalProfile(
+          id: 'you',
+          name: name,
+          bio: _profileBio,
+          avatarPath: _profileAvatarPath,
+          coverPath: _profileCoverPath,
+          kidsMode: _profileKidsMode,
+          adultMode: _profileAdultMode,
+        ),
+      );
+    }
+    _profiles
+      ..clear()
+      ..addAll(loaded);
+    final String? storedActive = _prefs.getString('profile_prefs.activeId');
+    _activeProfileId = storedActive != null &&
+            _profiles.any((LocalProfile p) => p.id == storedActive)
+        ? storedActive
+        : _profiles.first.id;
+    _applyActiveProfileFields();
+  }
+
+  LocalProfile get _activeProfile {
+    return _profiles.firstWhere(
+      (LocalProfile profile) => profile.id == _activeProfileId,
+      orElse: () => _profiles.first,
+    );
+  }
+
+  void _applyActiveProfileFields() {
+    final LocalProfile active = _activeProfile;
+    _activeProfileId = active.id;
+    _profileName = active.name;
+    _profileBio = active.bio;
+    _profileAvatarPath = active.avatarPath;
+    _profileCoverPath = active.coverPath;
+    _profileKidsMode = active.kidsMode;
+    _profileAdultMode = active.adultMode;
+  }
+
+  void _storeActiveProfileFields() {
+    final int index = _profiles.indexWhere(
+      (LocalProfile profile) => profile.id == _activeProfileId,
+    );
+    if (index < 0) return;
+    final LocalProfile previous = _profiles[index];
+    _profiles[index] = LocalProfile(
+      id: previous.id,
+      name: _profileName,
+      bio: _profileBio,
+      avatarPath: _profileAvatarPath,
+      coverPath: _profileCoverPath,
+      kidsMode: _profileKidsMode,
+      adultMode: _profileAdultMode,
+    );
+  }
+
+  void _persistProfiles() {
+    _writeString(
+      'profile_prefs.profiles',
+      jsonEncode(
+        _profiles.map((LocalProfile profile) => profile.toJson()).toList(),
+      ),
+    );
+    _writeString('profile_prefs.activeId', _activeProfileId);
+  }
+
+  void _syncLegacyProfileKeys() {
+    _writeString('profile_prefs.name', _profileName);
+    _writeString('profile_prefs.bio', _profileBio);
+    if (_profileAvatarPath == null) {
+      _prefs.remove('profile_prefs.avatarPath');
+    } else {
+      _writeString('profile_prefs.avatarPath', _profileAvatarPath!);
+    }
+    if (_profileCoverPath == null) {
+      _prefs.remove('profile_prefs.coverPath');
+    } else {
+      _writeString('profile_prefs.coverPath', _profileCoverPath!);
+    }
+    _writeBool('profile_prefs.kidsMode', _profileKidsMode);
+    _writeBool('profile_prefs.adultMode', _profileAdultMode);
+  }
+
+  /// Creates another local profile and makes it active. Returns null when the
+  /// name is empty or longer than 24 characters.
+  LocalProfile? addProfile({
+    required String name,
+    String bio = '',
+    String? avatarPath,
+    String? coverPath,
+    bool kidsMode = false,
+    bool adultMode = false,
+  }) {
+    final String trimmedName = name.trim();
+    if (trimmedName.isEmpty || trimmedName.length > 24) return null;
+    final String trimmedBio =
+        bio.trim().length > 160 ? bio.trim().substring(0, 160) : bio.trim();
+    int suffix = _profiles.length + 1;
+    String id = 'p$suffix';
+    while (_profiles.any((LocalProfile profile) => profile.id == id)) {
+      suffix += 1;
+      id = 'p$suffix';
+    }
+    final LocalProfile created = LocalProfile(
+      id: id,
+      name: trimmedName,
+      bio: trimmedBio,
+      avatarPath: avatarPath,
+      coverPath: coverPath,
+      kidsMode: kidsMode,
+      adultMode: adultMode,
+    );
+    _profiles.add(created);
+    _activeProfileId = created.id;
+    _applyActiveProfileFields();
+    _syncLegacyProfileKeys();
+    _persistProfiles();
+    notifyListeners();
+    return created;
+  }
+
+  /// Switches the active profile. The picker then enters the app as normal.
+  bool selectProfileById(String id) {
+    if (!_profiles.any((LocalProfile profile) => profile.id == id)) {
+      return false;
+    }
+    if (_activeProfileId == id) return true;
+    _activeProfileId = id;
+    _applyActiveProfileFields();
+    _syncLegacyProfileKeys();
+    _persistProfiles();
+    notifyListeners();
+    return true;
+  }
+
   bool setProfileName(String value) {
     final String next = value.trim();
     if (next.isEmpty || next.length > 24 || next == _profileName) return false;
     _profileName = next;
-    _writeString('profile_prefs.name', next);
+    _storeActiveProfileFields();
+    _syncLegacyProfileKeys();
+    _persistProfiles();
     notifyListeners();
     return true;
   }
@@ -1635,7 +1887,9 @@ class AppSettingsController extends ChangeNotifier {
     final String next = value.trim();
     if (next.length > 160 || next == _profileBio) return false;
     _profileBio = next;
-    _writeString('profile_prefs.bio', next);
+    _storeActiveProfileFields();
+    _syncLegacyProfileKeys();
+    _persistProfiles();
     notifyListeners();
     return true;
   }
@@ -1643,11 +1897,9 @@ class AppSettingsController extends ChangeNotifier {
   bool setProfileAvatarPath(String? value) {
     if (value == _profileAvatarPath) return false;
     _profileAvatarPath = value;
-    if (value == null) {
-      _prefs.remove('profile_prefs.avatarPath');
-    } else {
-      _writeString('profile_prefs.avatarPath', value);
-    }
+    _storeActiveProfileFields();
+    _syncLegacyProfileKeys();
+    _persistProfiles();
     notifyListeners();
     return true;
   }
@@ -1655,11 +1907,9 @@ class AppSettingsController extends ChangeNotifier {
   bool setProfileCoverPath(String? value) {
     if (value == _profileCoverPath) return false;
     _profileCoverPath = value;
-    if (value == null) {
-      _prefs.remove('profile_prefs.coverPath');
-    } else {
-      _writeString('profile_prefs.coverPath', value);
-    }
+    _storeActiveProfileFields();
+    _syncLegacyProfileKeys();
+    _persistProfiles();
     notifyListeners();
     return true;
   }
@@ -1667,7 +1917,9 @@ class AppSettingsController extends ChangeNotifier {
   bool setProfileKidsMode(bool value) {
     if (value == _profileKidsMode) return false;
     _profileKidsMode = value;
-    _writeBool('profile_prefs.kidsMode', value);
+    _storeActiveProfileFields();
+    _syncLegacyProfileKeys();
+    _persistProfiles();
     notifyListeners();
     return true;
   }
@@ -1675,7 +1927,9 @@ class AppSettingsController extends ChangeNotifier {
   bool setProfileAdultMode(bool value) {
     if (value == _profileAdultMode) return false;
     _profileAdultMode = value;
-    _writeBool('profile_prefs.adultMode', value);
+    _storeActiveProfileFields();
+    _syncLegacyProfileKeys();
+    _persistProfiles();
     notifyListeners();
     return true;
   }

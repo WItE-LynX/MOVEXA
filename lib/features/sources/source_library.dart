@@ -537,10 +537,19 @@ class SourceLibrary {
           latestVersion: item['latestVersion'] as String?,
           plays: (item['plays'] as num?)?.toInt() ?? 0,
           preview: item['preview'] == true,
+          manifest: _manifestFromJson(item['manifest']),
         ),
       );
     }
     return sources;
+  }
+
+  Map<String, dynamic>? _manifestFromJson(Object? raw) {
+    if (raw is! Map) return null;
+    return <String, dynamic>{
+      for (final MapEntry<Object?, Object?> entry in raw.entries)
+        '${entry.key}': entry.value,
+    };
   }
 
   SourceKind _kindFromName(String? value) {
@@ -710,7 +719,7 @@ class SourceLibrary {
       language: draft.language,
       version: draft.version,
       repoId: repoId,
-      kind: kind,
+      kind: draft.kind ?? kind,
       description: draft.description,
       domain: draft.domain,
       iconUrl: draft.iconUrl,
@@ -719,6 +728,7 @@ class SourceLibrary {
       internalName: draft.internalName,
       nsfw: draft.nsfw,
       preview: false,
+      manifest: draft.manifest,
     );
   }
 
@@ -822,6 +832,7 @@ class SourceLibrary {
       if (source.fileHash != null) 'fileHash': source.fileHash,
       if (source.internalName != null) 'internalName': source.internalName,
       if (source.latestVersion != null) 'latestVersion': source.latestVersion,
+      if (source.manifest != null) 'manifest': source.manifest,
     };
   }
 }

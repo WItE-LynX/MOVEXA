@@ -91,6 +91,7 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
   String? _stripNextError;
   int _stripNextGeneration = 0;
   bool _stripNextCheckScheduled = false;
+  bool _chapterAdvancing = false;
   final Map<String, String> _enhancedPages = <String, String>{};
   final Set<String> _enhanceRequested = <String>{};
   final Set<String> _enhanceFailed = <String>{};
@@ -114,10 +115,24 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
     return MockReader.mangaPageCount;
   }
 
-  bool get _continuousStrip =>
-      widget.sourceMatch != null && _stripEntries.isNotEmpty;
+  bool get _continuousStrip => _stripEntries.isNotEmpty;
 
   int get _stripItemCount => _continuousStrip ? _stripEntries.length : _pageCount;
+
+  /// Builds the sample long-strip pages for the current chapter when there is
+  /// no installed source. Further chapters are appended lazily while scrolling.
+  void _ensureSampleStrip() {
+    if (widget.sourceMatch != null || _stripEntries.isNotEmpty) return;
+    _appendSampleStripChapter(_chapter);
+    _stripTailChapter = _chapter;
+  }
+
+  void _appendSampleStripChapter(int chapter) {
+    _stripChapterStart[chapter] = _stripEntries.length;
+    for (int i = 0; i < MockReader.mangaPageCount; i++) {
+      _stripEntries.add(_StripEntry(chapter: chapter, pageIndex: i));
+    }
+  }
 
   /// Global strip index of the current chapter/page, used so appended
   /// chapters keep stable list indices and existing measurements.
@@ -125,7 +140,8 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
     if (_continuousStrip) {
       final int? start = _stripChapterStart[_chapter];
       if (start != null) {
-        final int count = _stripChapterPages[_chapter]?.length ?? 0;
+        final int count = _stripChapterPages[_chapter]?.length ??
+            (widget.sourceMatch == null ? MockReader.mangaPageCount : 0);
         final int local = _page.clamp(0, count > 0 ? count - 1 : 0).toInt();
         return (start + local).clamp(0, _stripEntries.length - 1).toInt();
       }
@@ -144,12 +160,19 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
   }
 
   void _maybeLoadNextStripChapter({bool retry = false}) {
-    if (!mounted || !_isStrip || widget.sourceMatch == null) return;
+    if (!mounted || !_isStrip) return;
     if (_stripLoadingNext) return;
     if (_stripNextError != null && !retry) return;
     final int? tail = _stripTailChapter;
     if (tail == null || tail >= _chapterCount) return;
     final int next = tail + 1;
+    if (widget.sourceMatch == null) {
+      setState(() {
+        _appendSampleStripChapter(next);
+        _stripTailChapter = next;
+      });
+      return;
+    }
     final ExtensionEpisode? episode = _sourceEpisode(chapter: next);
     final SourceAutoMatch? match = widget.sourceMatch;
     if (episode == null || match == null) return;
@@ -698,6 +721,7 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
       _stripTailChapter = null;
       _stripLoadingNext = false;
       _stripNextError = null;
+      _chapterAdvancing = false;
     });
     _stripSettleToken++;
     _stripProgrammatic = false;
@@ -1183,6 +1207,7 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
     // used to crop the bottom of tall pages until the reader zoomed out.
     final String bgScale =
         settings.getPref<String>('reader.manga.imageScale', 'Fit screen');
+    if (strip) _ensureSampleStrip();
     final int pageCount = _pageCount;
     _scheduleEnhancements();
     final bool spread = doublePageLandscape &&
@@ -1275,10 +1300,10 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
       _ => BoxFit.fitWidth,
     };
 
-    Widget illustrationFor(int index) {
+    Widget illustrationFor(int index, {int? chapter}) {
       return _MangaPage(
         page: index,
-        chapter: _chapter,
+        chapter: chapter ?? _chapter,
         ink: const Color(0xFF17131F),
       );
     }
@@ -1291,8 +1316,15 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
       return result;
     }
 
-    Widget pageAt(int index, {bool? stripPage, SourcePage? source}) {
+    Widget pageAt(
+      int index, {
+      bool? stripPage,
+      SourcePage? source,
+      int? chapter,
+      int? localPage,
+    }) {
       final bool stripMode = stripPage ?? false;
+      final int pageChapter = chapter ?? _chapter;
       final SourcePage? sourcePage = source ??
           (_sourcePages.isNotEmpty && index < _sourcePages.length
               ? _sourcePages[index]
@@ -1306,7 +1338,10 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
         page = SizedBox(
           width: 400,
           height: 600,
-          child: illustrationFor(index),
+          child: illustrationFor(
+            localPage ?? index,
+            chapter: pageChapter,
+          ),
         );
       }
       page = applyFilters(page);
@@ -1400,6 +1435,18 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
                             vertical ? Axis.vertical : Axis.horizontal,
                         itemCount: unitCount + 1,
                         onPageChanged: (int unit) {
+                          if (unit >= unitCount) {
+                            if (_chapter < _chapterCount &&
+                                !_chapterAdvancing) {
+                              _chapterAdvancing = true;
+                              WidgetsBinding.instance.addPostFrameCallback((_) {
+                                if (!mounted) return;
+                                _chapterAdvancing = false;
+                                _nextChapter();
+                              });
+                            }
+                            return;
+                          }
                           final int page = (spread ? unit * 2 : unit)
                               .clamp(0, pageCount)
                               .toInt();
@@ -1412,10 +1459,25 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
                         },
                         itemBuilder: (BuildContext context, int index) {
                           if (index == unitCount) {
+                            if (_chapter < _chapterCount) {
+                              return const ColoredBox(
+                                color: Color(0xFFF7F4EC),
+                                child: Center(
+                                  child: SizedBox(
+                                    width: 28,
+                                    height: 28,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }
                             return _EndCard(
                               chapter: _chapter,
                               ink: const Color(0xFF17131F),
-                              onNext: _nextChapter,
+                              message:
+                                  'You have reached the latest chapter.',
                             );
                           }
                           if (!spread) return pageAt(index);
@@ -1584,18 +1646,13 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
 
   Widget _buildStripTail(BuildContext context) {
     if (widget.sourceMatch == null || _stripEntries.isEmpty) {
-      return _EndCard(
-        chapter: _chapter,
-        ink: const Color(0xFF17131F),
-        onNext: _nextChapter,
-      );
+      return const SizedBox.shrink();
     }
     final int? tail = _stripTailChapter;
     if (tail != null && tail >= _chapterCount) {
       return _EndCard(
         chapter: _chapter,
         ink: const Color(0xFF17131F),
-        onNext: null,
         message: 'You have reached the latest chapter.',
       );
     }
@@ -1656,8 +1713,13 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
   Widget _buildLongStrip({
     required BoxConstraints constraints,
     required int pageCount,
-    required Widget Function(int, {bool? stripPage, SourcePage? source})
-        pageAt,
+    required Widget Function(
+      int, {
+      bool? stripPage,
+      SourcePage? source,
+      int? chapter,
+      int? localPage,
+    }) pageAt,
     required bool stripGaps,
     required double horizontalPadding,
     required Color surface,
@@ -1762,6 +1824,8 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
                           index,
                           stripPage: true,
                           source: entry.page,
+                          chapter: entry.chapter,
+                          localPage: entry.pageIndex,
                         ),
                       ),
                     ),
@@ -1794,12 +1858,12 @@ class _StripEntry {
   const _StripEntry({
     required this.chapter,
     required this.pageIndex,
-    required this.page,
+    this.page,
   });
 
   final int chapter;
   final int pageIndex;
-  final SourcePage page;
+  final SourcePage? page;
 }
 
 /// Reports a long-strip item's laid-out height after layout so page navigation
@@ -2089,13 +2153,11 @@ class _EndCard extends StatelessWidget {
   const _EndCard({
     required this.chapter,
     required this.ink,
-    required this.onNext,
     this.message = 'Progress is saved locally. The next chapter is a local sample.',
   });
 
   final int chapter;
   final Color ink;
-  final VoidCallback? onNext;
   final String message;
 
   @override
@@ -2120,15 +2182,6 @@ class _EndCard extends StatelessWidget {
                   color: ink.withValues(alpha: 0.70),
                 ),
               ),
-              if (onNext != null) ...<Widget>[
-                const SizedBox(height: AppSpacing.x5),
-                FilledButton.icon(
-                  key: const ValueKey<String>('manga-next-chapter'),
-                  onPressed: onNext,
-                  icon: const Icon(Icons.arrow_forward_rounded),
-                  label: const Text('Next chapter'),
-                ),
-              ],
             ],
           ),
         ),

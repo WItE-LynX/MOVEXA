@@ -1,6 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
+import 'source_models.dart' show SourceKind;
 
 /// A source entry read from a remote repository manifest.
 ///
@@ -18,6 +23,8 @@ class RemoteSourceDraft {
     this.fileHash,
     this.internalName,
     this.nsfw = false,
+    this.kind,
+    this.manifest,
   });
 
   final String name;
@@ -35,6 +42,16 @@ class RemoteSourceDraft {
   final String? fileHash;
   final String? internalName;
   final bool nsfw;
+
+  /// Content shelf this specific row serves, when the repository declares it
+  /// (Mangayomi `itemType`, LNReader novel plugins, Mihon/Aniyomi rows). Null
+  /// falls back to the ecosystem's selected kind.
+  final SourceKind? kind;
+
+  /// Normalized manifest row for runtimes that need the full metadata at
+  /// install/load time (Mangayomi sources and LNReader plugins). Persisted on
+  /// the [SourceEntry] so a cold start can rebuild the runtime source.
+  final Map<String, dynamic>? manifest;
 }
 
 /// Repository name plus every source its manifest lists.
@@ -52,15 +69,82 @@ class RemoteRepoDraft {
 
 /// A user-facing failure while reading a repository manifest.
 class RemoteRepoException implements Exception {
-  const RemoteRepoException(this.message);
+  const RemoteRepoException(this.message, {this.statusCode});
 
   final String message;
+
+  /// HTTP status when the manifest request itself was rejected; lets
+  /// [fetchRemoteRepo] fall back to a sibling index file only on 404/410.
+  final int? statusCode;
 
   @override
   String toString() => message;
 }
 
+/// A retired repository that only publishes a "migrate elsewhere" row.
+class _RetiredRepoException extends RemoteRepoException {
+  const _RetiredRepoException(super.message);
+}
+
+/// Live replacement for a retired or permanently unreachable repository.
+class _LegacyMirror {
+  const _LegacyMirror({
+    required this.mirror,
+    required this.name,
+    required this.author,
+    this.direct = false,
+  });
+
+  final Uri mirror;
+  final String name;
+  final String author;
+
+  /// Skips the primary request when the host is known to be shut down.
+  final bool direct;
+}
+
+const String _yuzonoAnimeRepoUrl =
+    'https://raw.githubusercontent.com/yuzono/anime-repo/repo/index.min.json';
+const String _keiyoushiRepoUrl =
+    'https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.json';
+
+/// Maps legacy repository URLs whose upstream is gone or retired to the live
+/// repository that replaced it.
+///
+/// * Kohi-den (`kohiden.xyz`) shut down and points its users at Yuzono Anime.
+/// * Yuzono's manga repo now only ships an "Outdated App / migrate to
+///   Keiyoushi" placeholder, so its index URL serves Keiyoushi instead.
+_LegacyMirror? _legacyMirrorFor(Uri uri) {
+  final String host = uri.host.toLowerCase();
+  final String path = uri.path.toLowerCase();
+  final bool github =
+      host == 'raw.githubusercontent.com' || host == 'github.com';
+  final bool kohiDen = host == 'kohiden.xyz' ||
+      host.endsWith('.kohiden.xyz') ||
+      (github && path.startsWith('/kohi-den/'));
+  if (kohiDen) {
+    return _LegacyMirror(
+      mirror: Uri.parse(_yuzonoAnimeRepoUrl),
+      name: 'Kohi-den (Yuzono)',
+      author: 'Yuzono',
+      direct: host != 'github.com' && host != 'raw.githubusercontent.com',
+    );
+  }
+  if (github && path.startsWith('/yuzono/manga-repo/')) {
+    return _LegacyMirror(
+      mirror: Uri.parse(_keiyoushiRepoUrl),
+      name: 'Yuzono (Keiyoushi)',
+      author: 'Keiyoushi',
+    );
+  }
+  return null;
+}
+
 typedef RemoteRepoLoader = Future<RemoteRepoDraft> Function(String url);
+
+/// Test seam: supplies repository manifest bytes without touching the network.
+@visibleForTesting
+Future<Uint8List> Function(Uri uri)? debugRepoBytesLoader;
 
 /// Swappable entry point so widget tests never touch the network.
 class SourceRepoFetcher {
@@ -81,8 +165,78 @@ class SourceRepoFetcher {
 ///   JavaScript provider entries.
 Future<RemoteRepoDraft> fetchRemoteRepo(String url) async {
   final Uri uri = _validatedUri(url);
-  final Object? decoded = _decode(await _get(uri), uri);
-  return _repoFromPayload(uri, decoded);
+  final _LegacyMirror? legacy = _legacyMirrorFor(uri);
+  if (legacy == null) return _fetchManifest(uri);
+  if (legacy.direct) return _mirrorDraft(legacy);
+  try {
+    return await _fetchManifest(uri);
+  } on RemoteRepoException {
+    // The upstream repo moved, retired into a migration placeholder, or no
+    // longer answers at all: serve its published replacement instead.
+    return _mirrorDraft(legacy);
+  }
+}
+
+Future<RemoteRepoDraft> _mirrorDraft(_LegacyMirror legacy) async {
+  final RemoteRepoDraft mirrored = await _fetchManifest(legacy.mirror);
+  return RemoteRepoDraft(
+    name: legacy.name,
+    author: legacy.author,
+    sources: mirrored.sources,
+  );
+}
+
+Future<RemoteRepoDraft> _fetchManifest(Uri uri) async {
+  final List<Uri> candidates = _manifestCandidates(uri);
+  RemoteRepoException? firstError;
+  for (int index = 0; index < candidates.length; index++) {
+    final Uri candidate = candidates[index];
+    try {
+      final Uint8List bytes = await _getBytes(candidate);
+      final Object? decoded = _decodeBytes(bytes, candidate);
+      return await _repoFromPayload(candidate, decoded);
+    } on RemoteRepoException catch (error) {
+      firstError ??= error;
+      // Only a missing file falls back to a sibling index name. A manifest
+      // that exists but is malformed is a real answer and is reported as-is.
+      if (error.statusCode == 404 &&
+          index + 1 < candidates.length) {
+        continue;
+      }
+      rethrow;
+    }
+  }
+  throw firstError ??
+      const RemoteRepoException('The repository could not be read.');
+}
+
+/// Sibling manifest names to try when the requested index file is missing.
+///
+/// Repositories rotate between `index.pb` (gzipped protobuf), `index.json`
+/// and `index.min.json`; a removed generation frequently returns HTTP 404
+/// while a sibling still serves the same repository.
+List<Uri> _manifestCandidates(Uri uri) {
+  final String path = uri.path;
+  final String lower = path.toLowerCase();
+  final int slash = path.lastIndexOf('/');
+  final String dir = slash >= 0 ? path.substring(0, slash + 1) : '';
+  final String file = slash >= 0 ? path.substring(slash + 1) : path;
+  final String lowerFile = file.toLowerCase();
+  final List<String> siblings;
+  if (lowerFile == 'index.min.json') {
+    siblings = const <String>['index.pb', 'index.json'];
+  } else if (lowerFile == 'index.json') {
+    siblings = const <String>['index.pb', 'index.min.json'];
+  } else if (lowerFile == 'index.pb') {
+    siblings = const <String>['index.json', 'index.min.json'];
+  } else {
+    return <Uri>[uri];
+  }
+  if (lower.isEmpty) return <Uri>[uri];
+  return <Uri>[
+    uri,
+    for (final String name in siblings) uri.replace(path: '$dir$name'),
+  ];
 }
 
 Future<RemoteRepoDraft> _repoFromPayload(Uri uri, Object? decoded) async {
@@ -132,7 +286,10 @@ class _PluginListResult {
 
 Future<_PluginListResult> _fetchPluginList(Uri uri) async {
   try {
-    return _PluginListResult(uri, payload: _decode(await _get(uri), uri));
+    return _PluginListResult(
+      uri,
+      payload: _decodeBytes(await _getBytes(uri), uri),
+    );
   } on RemoteRepoException catch (error) {
     return _PluginListResult(uri, error: error);
   } catch (_) {
@@ -423,8 +580,12 @@ RemoteRepoDraft buildRemoteRepoFromPlugins(
   String? author,
 }) {
   final List<RemoteSourceDraft> sources = <RemoteSourceDraft>[];
-  for (final Object? raw in payload) {
-    if (raw is! Map) continue;
+  for (final Object? rawEntry in payload) {
+    if (rawEntry is! Map) continue;
+    final Map<String, Object?> raw = <String, Object?>{
+      for (final MapEntry<Object?, Object?> entry in rawEntry.entries)
+        '${entry.key}': entry.value,
+    };
     final Object? status = raw['status'];
     if (status is num && status == 0) continue;
     final String? sourceName = _text(raw['name']) ?? _text(raw['internalName']);
@@ -442,6 +603,63 @@ RemoteRepoDraft buildRemoteRepoFromPlugins(
     // generation used `pkg`. Accept both so older custom repos keep working.
     final String? packageName = _text(raw['packageName']) ?? _text(raw['pkg']);
     final String? contentWarning = _text(raw['contentWarning']);
+    final String? rawIcon = _text(raw['iconUrl']) ??
+        _text(raw['icon']) ??
+        _text(raw['logo']) ??
+        resourceIcon;
+
+    // Mangayomi rows (`itemType`, `sourceCodeLanguage`, `sourceCodeUrl`)
+    // carry the full manifest the Mangayomi runtime needs to install/load.
+    if (_isMangayomiRow(raw)) {
+      final int itemType = raw['itemType'] as int;
+      final String? rawCodeUrl = _text(raw['sourceCodeUrl']);
+      final String? codeUrl = _absoluteUrl(uri, rawCodeUrl);
+      if (codeUrl == null || codeUrl.isEmpty) continue;
+      final String? baseUrl = _text(raw['baseUrl']);
+      final String? iconUrl = _absoluteUrl(uri, rawIcon);
+      final Map<String, dynamic> manifest = _jsonSafeMap(raw)
+        ..['sourceCodeUrl'] = codeUrl
+        ..['iconUrl'] = iconUrl ?? ''
+        ..['apiUrl'] = _text(raw['apiUrl']) ?? ''
+        ..['_repository'] = uri.toString();
+      final String language = _text(raw['lang']) ?? 'all';
+      final String? notes = _text(raw['notes']);
+      sources.add(
+        RemoteSourceDraft(
+          name: sourceName,
+          language: language,
+          version: _versionLabel(raw['version']),
+          description: notes ??
+              switch (itemType) {
+                0 => 'Manga',
+                1 => 'Anime',
+                _ => 'Novel',
+              },
+          domain: _hostOf(baseUrl),
+          iconUrl: iconUrl,
+          pluginUrl: codeUrl,
+          internalName: '${raw['id']}',
+          nsfw: raw['isNsfw'] == true,
+          kind: switch (itemType) {
+            0 => SourceKind.manga,
+            1 => SourceKind.streaming,
+            _ => SourceKind.novel,
+          },
+          manifest: manifest,
+        ),
+      );
+      continue;
+    }
+
+    // LNReader plugin rows are CommonJS novel plugins: `{id, name, site,
+    // lang, version, url (plugin JS), iconUrl}`.
+    final bool lnreaderRow = site != null &&
+        _text(raw['id']) != null &&
+        _text(raw['url']) != null &&
+        raw['internalName'] == null &&
+        raw['tvTypes'] == null &&
+        raw['pkg'] == null &&
+        raw['packageName'] == null;
     final String? sourceUrl = _pluginUrl(
       uri,
       raw,
@@ -449,13 +667,7 @@ RemoteRepoDraft buildRemoteRepoFromPlugins(
       resourceApkUrl: apkUrl,
       resourceJarUrl: jarUrl,
     );
-    final String? iconUrl = _absoluteUrl(
-      uri,
-      _text(raw['iconUrl']) ??
-          _text(raw['icon']) ??
-          _text(raw['logo']) ??
-          resourceIcon,
-    );
+    final String? iconUrl = _absoluteUrl(uri, rawIcon);
     final String language = _text(raw['language']) ??
         _text(raw['lang']) ??
         _preferredLanguage(sourceLanguages);
@@ -478,6 +690,27 @@ RemoteRepoDraft buildRemoteRepoFromPlugins(
     final String? domain = _hostOf(site) ??
         (sourceUrls.isEmpty ? null : _hostOf(sourceUrls.first)) ??
         _hostOf(sourceUrl);
+    // Mihon/Aniyomi APK rows say which shelf they belong to even when the
+    // repository is browsed from a mixed ecosystem.
+    final bool apkRow = resources is Map ||
+        raw['apk'] != null ||
+        raw['pkg'] != null ||
+        raw['packageName'] != null;
+    final bool aniyomiRow = apkRow &&
+        ((_text(raw['apk'])?.toLowerCase().startsWith('aniyomi-') ?? false) ||
+            (packageName?.contains('.animeextension.') ?? false));
+    final SourceKind? rowKind = lnreaderRow
+        ? SourceKind.novel
+        : apkRow
+            ? (aniyomiRow ? SourceKind.streaming : SourceKind.manga)
+            : null;
+    final Map<String, dynamic>? manifest = lnreaderRow
+        ? (_jsonSafeMap(raw)
+          ..['url'] = sourceUrl ?? ''
+          ..['iconUrl'] = iconUrl ?? ''
+          ..['site'] = site
+          ..['_repository'] = uri.toString())
+        : null;
     author ??= _firstAuthor(raw['authors']) ?? _text(raw['author']);
     sources.add(
       RemoteSourceDraft(
@@ -489,14 +722,29 @@ RemoteRepoDraft buildRemoteRepoFromPlugins(
         iconUrl: iconUrl,
         pluginUrl: sourceUrl,
         fileHash: _text(raw['fileHash']) ?? _text(raw['hash']),
-        internalName: _text(raw['internalName']) ?? packageName,
-        nsfw: raw['nsfw'] == true || contentWarning == 'CONTENT_WARNING_NSFW',
+        internalName: lnreaderRow
+            ? _text(raw['id'])
+            : (_text(raw['internalName']) ?? packageName),
+        nsfw: raw['nsfw'] == true ||
+            raw['nsfw'] == 1 ||
+            contentWarning == 'CONTENT_WARNING_NSFW',
+        kind: rowKind,
+        manifest: manifest,
       ),
     );
   }
   if (sources.isEmpty) {
     throw const RemoteRepoException(
       'The repository did not list any usable sources.',
+    );
+  }
+  if (sources.every(
+    (RemoteSourceDraft source) => _isRetiredPlaceholder(source.name),
+  )) {
+    throw const _RetiredRepoException(
+      'This repository was retired upstream and now only shows a migration '
+      'notice. Add the Keiyoushi manga repository instead: '
+      'https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.json',
     );
   }
   final String repoName =
@@ -550,17 +798,224 @@ bool _looksLikeStremioManifest(Map<String, dynamic> manifest) {
       (manifest['resources'] != null || manifest['catalogs'] != null);
 }
 
-Object? _decode(String body, Uri uri) {
+Object? _decodeBytes(Uint8List raw, Uri uri) {
+  List<int> bytes = raw;
+  if (bytes.length >= 2 && bytes[0] == 0x1f && bytes[1] == 0x8b) {
+    try {
+      bytes = gzip.decode(bytes);
+    } catch (_) {
+      throw RemoteRepoException(
+        '${_hostLabel(uri)} returned a damaged compressed index.',
+      );
+    }
+  }
+  int start = 0;
+  if (bytes.length >= 3 &&
+      bytes[0] == 0xEF &&
+      bytes[1] == 0xBB &&
+      bytes[2] == 0xBF) {
+    start = 3;
+  }
+  while (start < bytes.length &&
+      (bytes[start] == 0x20 ||
+          bytes[start] == 0x0A ||
+          bytes[start] == 0x0D ||
+          bytes[start] == 0x09)) {
+    start += 1;
+  }
+  final int first = start < bytes.length ? bytes[start] : -1;
+  if (first == 0x7B || first == 0x5B) {
+    try {
+      final String body = utf8.decode(
+        bytes.sublist(start),
+        allowMalformed: true,
+      );
+      return jsonDecode(body);
+    } catch (_) {
+      throw RemoteRepoException(
+        '${_hostLabel(uri)} did not return valid JSON.',
+      );
+    }
+  }
+  // Mihon/Tachiyomi `index.pb`: gzipped protobuf whose `extensionList` rows
+  // mirror the JSON index (`name`, `packageName`, `resources`, `sources`).
   try {
-    return jsonDecode(body);
+    return _parseMihonProtobuf(Uint8List.fromList(bytes));
   } catch (_) {
     throw RemoteRepoException(
-      '${_hostLabel(uri)} did not return valid JSON.',
+      '${_hostLabel(uri)} did not return a supported repository index.',
     );
   }
 }
 
-Future<String> _get(Uri uri) async {
+/// Minimal protobuf wire reader used for Mihon `index.pb` manifests.
+class _PbField {
+  const _PbField(this.field, this.wire, {this.varint, this.bytes});
+
+  final int field;
+  final int wire;
+  final int? varint;
+  final Uint8List? bytes;
+}
+
+List<_PbField> _pbFields(Uint8List data) {
+  final List<_PbField> out = <_PbField>[];
+  int offset = 0;
+  int readVarint() {
+    int result = 0;
+    int shift = 0;
+    while (true) {
+      if (offset >= data.length || shift > 63) {
+        throw const FormatException('bad varint');
+      }
+      final int byte = data[offset++];
+      result |= (byte & 0x7f) << shift;
+      if (byte & 0x80 == 0) return result;
+      shift += 7;
+    }
+  }
+
+  while (offset < data.length) {
+    final int tag = readVarint();
+    final int field = tag >> 3;
+    final int wire = tag & 7;
+    if (field == 0) throw const FormatException('bad field');
+    switch (wire) {
+      case 0:
+        out.add(_PbField(field, wire, varint: readVarint()));
+      case 1:
+        if (offset + 8 > data.length) {
+          throw const FormatException('bad fixed64');
+        }
+        offset += 8;
+      case 2:
+        final int length = readVarint();
+        if (offset + length > data.length) {
+          throw const FormatException('bad length');
+        }
+        out.add(
+          _PbField(
+            field,
+            wire,
+            bytes: Uint8List.sublistView(data, offset, offset + length),
+          ),
+        );
+        offset += length;
+      case 5:
+        if (offset + 4 > data.length) {
+          throw const FormatException('bad fixed32');
+        }
+        offset += 4;
+      default:
+        throw const FormatException('bad wire type');
+    }
+  }
+  return out;
+}
+
+String _pbString(Uint8List bytes) => utf8.decode(bytes, allowMalformed: true);
+
+Map<String, dynamic> _parseMihonProtobuf(Uint8List bytes) {
+  String? name;
+  final List<Object?> extensions = <Object?>[];
+  for (final _PbField field in _pbFields(bytes)) {
+    if (field.wire != 2 || field.bytes == null) continue;
+    if (field.field == 1) {
+      name = _pbString(field.bytes!);
+    } else if (field.field == 101) {
+      for (final _PbField inner in _pbFields(field.bytes!)) {
+        if (inner.wire != 2 || inner.field != 1 || inner.bytes == null) {
+          continue;
+        }
+        final Map<String, dynamic>? row = _mihonExtensionFromPb(inner.bytes!);
+        if (row != null) extensions.add(row);
+      }
+    }
+  }
+  if (extensions.isEmpty) {
+    throw const FormatException('No extensions in protobuf index');
+  }
+  return <String, dynamic>{
+    if (name != null && name.isNotEmpty) 'name': name,
+    'extensionList': <String, dynamic>{'extensions': extensions},
+  };
+}
+
+Map<String, dynamic>? _mihonExtensionFromPb(Uint8List bytes) {
+  String? name;
+  String? packageName;
+  String? versionName;
+  String? apkUrl;
+  String? jarUrl;
+  String? iconUrl;
+  final List<Map<String, dynamic>> sources = <Map<String, dynamic>>[];
+  for (final _PbField field in _pbFields(bytes)) {
+    if (field.wire != 2 || field.bytes == null) continue;
+    switch (field.field) {
+      case 1:
+        name = _pbString(field.bytes!);
+      case 2:
+        packageName = _pbString(field.bytes!);
+      case 3:
+        for (final _PbField res in _pbFields(field.bytes!)) {
+          if (res.wire != 2 || res.bytes == null) continue;
+          switch (res.field) {
+            case 1:
+              apkUrl = _pbString(res.bytes!);
+            case 2:
+              iconUrl = _pbString(res.bytes!);
+            case 501:
+              jarUrl = _pbString(res.bytes!);
+          }
+        }
+      case 6:
+        versionName = _pbString(field.bytes!);
+      case 8:
+        String? sourceName;
+        String? language;
+        String? homeUrl;
+        for (final _PbField src in _pbFields(field.bytes!)) {
+          if (src.wire != 2 || src.bytes == null) continue;
+          switch (src.field) {
+            case 2:
+              sourceName = _pbString(src.bytes!);
+            case 3:
+              language = _pbString(src.bytes!);
+            case 4:
+              homeUrl = _pbString(src.bytes!);
+          }
+        }
+        if (sourceName != null || homeUrl != null) {
+          sources.add(<String, dynamic>{
+            if (sourceName != null) 'name': sourceName,
+            if (language != null) 'language': language,
+            if (homeUrl != null) 'homeUrl': homeUrl,
+          });
+        }
+    }
+  }
+  if (name == null ||
+      packageName == null ||
+      name.isEmpty ||
+      packageName.isEmpty) {
+    return null;
+  }
+  return <String, dynamic>{
+    'name': name,
+    'packageName': packageName,
+    if (versionName != null) 'versionName': versionName,
+    'resources': <String, dynamic>{
+      if (apkUrl != null) 'apkUrl': apkUrl,
+      if (jarUrl != null) 'jarUrl': jarUrl,
+      if (iconUrl != null) 'iconUrl': iconUrl,
+    },
+    'sources': sources,
+  };
+}
+
+Future<Uint8List> _getBytes(Uri uri) async {
+  final Future<Uint8List> Function(Uri uri)? override = debugRepoBytesLoader;
+  if (override != null) return override(uri);
   final HttpClient client = HttpClient()
     ..connectionTimeout = const Duration(seconds: 15)
     ..userAgent = 'MOVEXA/0.1 (Android source metadata)';
@@ -569,24 +1024,32 @@ Future<String> _get(Uri uri) async {
         await client.getUrl(uri).timeout(const Duration(seconds: 20));
     request.headers.set(
       HttpHeaders.acceptHeader,
-      'application/json,text/plain,*/*',
+      'application/json,application/x-protobuf,application/octet-stream,'
+      'text/plain,*/*',
     );
     final HttpClientResponse response =
         await request.close().timeout(const Duration(seconds: 20));
     if (response.statusCode < 200 || response.statusCode >= 300) {
+      await response.drain<void>().catchError((Object _) {});
+      if (response.statusCode == 404 || response.statusCode == 410) {
+        throw RemoteRepoException(
+          'Repository returned HTTP ${response.statusCode}.',
+          statusCode: response.statusCode,
+        );
+      }
       throw RemoteRepoException(
         'Repository returned HTTP ${response.statusCode}.',
       );
     }
-    const int limit = 8 * 1024 * 1024;
-    final List<int> bytes = <int>[];
+    const int limit = 16 * 1024 * 1024;
+    final BytesBuilder builder = BytesBuilder(copy: false);
     await for (final List<int> chunk in response) {
-      bytes.addAll(chunk);
-      if (bytes.length > limit) {
+      builder.add(chunk);
+      if (builder.length > limit) {
         throw const RemoteRepoException('Repository manifest is too large.');
       }
     }
-    return utf8.decode(bytes, allowMalformed: true);
+    return builder.takeBytes();
   } on RemoteRepoException {
     rethrow;
   } on SocketException {
@@ -596,6 +1059,10 @@ Future<String> _get(Uri uri) async {
   } on HandshakeException {
     throw const RemoteRepoException(
       'The repository has an invalid HTTPS certificate.',
+    );
+  } on TlsException {
+    throw const RemoteRepoException(
+      'Could not open a secure connection to the repository.',
     );
   } on TimeoutException {
     throw const RemoteRepoException(
@@ -630,6 +1097,40 @@ String? _text(Object? value) {
   }
   if (value is num) return value.toString();
   return null;
+}
+
+bool _isMangayomiRow(Map<String, Object?> raw) {
+  final Object? itemType = raw['itemType'];
+  return itemType is int &&
+      itemType >= 0 &&
+      itemType <= 2 &&
+      raw['id'] is int &&
+      raw['sourceCodeLanguage'] is int &&
+      _text(raw['sourceCodeUrl']) != null &&
+      _text(raw['baseUrl']) != null;
+}
+
+/// Converts a decoded JSON map to a `Map<String, dynamic>` containing only
+/// JSON-encodable values so it can be persisted with the source entry.
+Map<String, dynamic> _jsonSafeMap(Map<String, Object?> raw) {
+  final Map<String, dynamic> result = <String, dynamic>{};
+  raw.forEach((String key, Object? value) {
+    try {
+      jsonEncode(value);
+      result[key] = value;
+    } catch (_) {
+      // Drop values that cannot round-trip through SharedPreferences JSON.
+    }
+  });
+  return result;
+}
+
+bool _isRetiredPlaceholder(String name) {
+  final String lower = name.trim().toLowerCase();
+  return lower == 'outdated app' ||
+      lower.contains('migrate to keiyoushi') ||
+      lower == 'please migrate' ||
+      lower.startsWith('update to mihon');
 }
 
 /// Resolves the extension binary advertised by one repository row.

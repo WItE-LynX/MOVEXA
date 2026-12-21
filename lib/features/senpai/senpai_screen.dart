@@ -1,28 +1,109 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/ui/page_scaffold.dart';
+import '../companions/data/companion_catalogue.dart';
+import '../companions/data/companion_import.dart';
 import '../companions/data/companion_library.dart';
 import '../companions/data/companion_models.dart';
 
+/// Opens the system file picker for one companion ZIP and returns its bytes.
+typedef CompanionZipPicker = Future<Uint8List?> Function();
+
+/// Opens the system file picker for loose companion files (a JSON manifest
+/// and/or PNG frames, or even a ZIP) and returns their bytes by file name.
+typedef CompanionFilesPicker = Future<Map<String, Uint8List>?> Function();
+
+/// Default picker used by the gallery: one `.zip` via the system file picker.
+Future<Uint8List?> pickCompanionZip() async {
+  final PlatformFile? file = await FilePicker.pickFile(
+    dialogTitle: 'Choose companion ZIP',
+    type: FileType.custom,
+    allowedExtensions: <String>['zip'],
+  );
+  if (file == null) return null;
+  return file.readAsBytes();
+}
+
+/// Default no-ZIP picker: JSON metadata and/or PNG frames (or a ZIP) chosen
+/// directly from a folder without archiving them first.
+Future<Map<String, Uint8List>?> pickCompanionFiles() async {
+  final List<PlatformFile> files = await FilePicker.pickFiles(
+    dialogTitle: 'Choose companion JSON and PNG frames',
+    type: FileType.custom,
+    allowedExtensions: <String>['json', 'png', 'zip'],
+  );
+  if (files.isEmpty) return null;
+  final Map<String, Uint8List> result = <String, Uint8List>{};
+  for (final PlatformFile file in files) {
+    result[file.name] = await file.readAsBytes();
+  }
+  return result;
+}
+
 /// S88 — Senpai companion gallery (CR-42, CR-71).
 ///
-/// The shelf follows the supplied companion library. Sassy and Xeia are
-/// included; Sassy is the default and opens the shelf first. All art stays on
-/// the device.
+/// The shelf follows the supplied companion library: Sassy, Xeia and LynX are
+/// included, Sassy is the default and opens the shelf first, and user ZIP
+/// packages can be added from here. All art stays on the device.
 class SenpaiScreen extends StatefulWidget {
-  const SenpaiScreen({super.key});
+  const SenpaiScreen({
+    super.key,
+    this.pickZip = pickCompanionZip,
+    this.pickFiles = pickCompanionFiles,
+  });
+
+  /// Test hook; production uses the system file picker.
+  final CompanionZipPicker pickZip;
+
+  /// Test hook for no-ZIP import; production uses the system file picker.
+  final CompanionFilesPicker pickFiles;
 
   @override
   State<SenpaiScreen> createState() => _SenpaiScreenState();
 }
 
 class _SenpaiScreenState extends State<SenpaiScreen> {
+  bool _importing = false;
+
   void _showMessage(BuildContext context, String message) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _pickAndImport(
+    AppSettingsController settings, {
+    required bool fromZip,
+  }) async {
+    if (_importing) return;
+    setState(() => _importing = true);
+    try {
+      final CompanionSeed? seed;
+      if (fromZip) {
+        final Uint8List? bytes = await widget.pickZip();
+        if (bytes == null || !mounted) return;
+        seed = await CompanionCatalogue.instance.importZip(bytes);
+      } else {
+        final Map<String, Uint8List>? files = await widget.pickFiles();
+        if (files == null || files.isEmpty || !mounted) return;
+        seed = await CompanionCatalogue.instance.importFiles(files);
+      }
+      if (!mounted) return;
+      CompanionLibrary(settings: settings).select(seed);
+      _showMessage(context, '${seed.name} imported and summoned.');
+    } on CompanionImportException catch (error) {
+      if (mounted) _showMessage(context, 'Import failed: ${error.message}');
+    } catch (error) {
+      if (mounted) _showMessage(context, 'Import failed: $error');
+    } finally {
+      if (mounted) setState(() => _importing = false);
+    }
   }
 
   void _summon(CompanionLibrary library, CompanionSeed seed) {
@@ -42,7 +123,10 @@ class _SenpaiScreenState extends State<SenpaiScreen> {
     final CompanionLibrary library = CompanionLibrary(settings: settings);
 
     return AnimatedBuilder(
-      animation: settings,
+      animation: Listenable.merge(<Listenable>[
+        settings,
+        CompanionCatalogue.instance,
+      ]),
       builder: (BuildContext context, Widget? _) {
         return AppPageScaffold(
           key: const ValueKey<String>('senpai-screen'),
@@ -86,11 +170,54 @@ class _SenpaiScreenState extends State<SenpaiScreen> {
                       ),
                       const SizedBox(height: AppSpacing.x1),
                       Text(
-                        'Sassy and Xeia are included. Sassy is the '
-                        'default. All art stays on the device.',
+                        'Sassy, Xeia and LynX are included. Sassy is the '
+                        'default. Add your own companion pack as a ZIP, or '
+                        'pick its JSON and PNG frames directly without a '
+                        'ZIP. All art stays on the device.',
                         style: AppText.caption.copyWith(
                           color: palette.textSecondary,
                         ),
+                      ),
+                      const SizedBox(height: AppSpacing.x3),
+                      Wrap(
+                        spacing: AppSpacing.x2,
+                        runSpacing: AppSpacing.x2,
+                        children: <Widget>[
+                          OutlinedButton.icon(
+                            key: const ValueKey<String>(
+                              'companion-add-button',
+                            ),
+                            onPressed: _importing
+                                ? null
+                                : () => unawaited(
+                                      _pickAndImport(settings, fromZip: true),
+                                    ),
+                            icon: _importing
+                                ? const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Icon(Icons.add_rounded),
+                            label: Text(
+                              _importing ? 'Importing...' : 'Add companion',
+                            ),
+                          ),
+                          OutlinedButton.icon(
+                            key: const ValueKey<String>(
+                              'companion-add-files-button',
+                            ),
+                            onPressed: _importing
+                                ? null
+                                : () => unawaited(
+                                      _pickAndImport(settings, fromZip: false),
+                                    ),
+                            icon: const Icon(Icons.folder_open_rounded),
+                            label: const Text('Add files (no ZIP)'),
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -258,7 +385,11 @@ class _CompanionCard extends StatelessWidget {
                   top: AppSpacing.x2,
                   left: AppSpacing.x2,
                   child: _StatePill(
-                    label: seed.isDefault ? 'Default' : 'Included',
+                    label: seed.isDefault
+                        ? 'Default'
+                        : seed.isImported
+                            ? 'Imported'
+                            : 'Included',
                     accent: seed.isDefault,
                   ),
                 ),
@@ -323,12 +454,13 @@ class _Preview extends StatelessWidget {
     return Center(
       child: Opacity(
         opacity: dimmed ? 0.42 : 1,
-        child: Image.asset(
-          seed.previewAsset,
+        child: Image(
+          image: seed.previewImage(
+            decodePx: (size * MediaQuery.devicePixelRatioOf(context)).round(),
+          ),
           width: size,
           height: size,
           fit: BoxFit.contain,
-          cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).round(),
           filterQuality: FilterQuality.medium,
           errorBuilder:
               (BuildContext context, Object error, StackTrace? stack) {

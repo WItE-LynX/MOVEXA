@@ -110,7 +110,7 @@ class PlayerSettingsScreen extends StatelessWidget {
                 icon: Icons.lock_outline_rounded,
                 title: 'Lock controls',
                 subtitle: 'Show a lock button over the player',
-                value: flag('player.lock', false),
+                value: flag('player.lock', true),
                 onChanged: (bool value) =>
                     settings.setPrefBool('player.lock', value),
               ),

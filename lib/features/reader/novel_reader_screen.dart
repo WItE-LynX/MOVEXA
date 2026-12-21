@@ -8,22 +8,35 @@ import '../../core/theme/app_theme.dart';
 import '../../core/ui/fullscreen_landscape.dart';
 import '../catalogue/data/mock_catalogue.dart';
 import '../catalogue/data/mock_library.dart';
+import '../sources/extension_host.dart';
+import '../sources/source_auto_resolve.dart';
+import '../sources/source_host.dart';
+import 'chapter_html.dart';
 import 'reader_chrome.dart';
 import 'reader_settings_sheet.dart';
 
 /// S35 - Novel reader.
 ///
 /// Local sample text, live font/size/spacing/theme changes and saved chapter
-/// progress. CR-43 wires every novel preference exposed in Settings.
+/// progress. When [sourceMatch] carries real chapters from an installed
+/// LNReader or Mangayomi source, each chapter's text is fetched on demand;
+/// otherwise the built-in sample text is shown. CR-43 wires every novel
+/// preference exposed in Settings.
 class NovelReaderScreen extends StatefulWidget {
   const NovelReaderScreen({
     super.key,
     required this.entry,
     this.chapter = 1,
+    this.sourceMatch,
   });
 
   final CatalogueEntry entry;
   final int chapter;
+
+  /// When set, chapters and text come from the matched novel source. Without
+  /// it the built-in sample reader keeps working (tests, previews and titles
+  /// that have no installed source).
+  final SourceAutoMatch? sourceMatch;
 
   @override
   State<NovelReaderScreen> createState() => _NovelReaderScreenState();
@@ -44,10 +57,132 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
   Timer? _autoTimer;
   AppSettingsController? _settings;
 
+  /// Chapter text cache keyed by the reader's 1-based chapter number. Only
+  /// used when [_hasSourceChapters] is true.
+  final Map<int, List<String>> _sourceCache = <int, List<String>>{};
+  List<String>? _sourceParagraphs;
+  bool _sourceLoading = false;
+  String? _sourceError;
+  int _sourceGeneration = 0;
+
+  /// Chapters currently laid out in scroll mode. The reader appends the next
+  /// chapter inline as the user approaches the end so no tap/button is needed.
+  final List<int> _scrollChapters = <int>[];
+  int? _scrollLoadingChapter;
+  String? _scrollNextError;
+  int _scrollAppendGeneration = 0;
+  bool _scrollSampleAppendScheduled = false;
+
+  List<ExtensionEpisode> get _sourceEpisodes {
+    final ExtensionMedia? media = widget.sourceMatch?.media;
+    return media?.episodes ?? const <ExtensionEpisode>[];
+  }
+
+  bool get _hasSourceChapters =>
+      widget.sourceMatch != null && _sourceEpisodes.isNotEmpty;
+
   @override
   void initState() {
     super.initState();
+    _scrollChapters.add(_chapter);
     WidgetsBinding.instance.addPostFrameCallback((_) => _save(0));
+    if (_hasSourceChapters) {
+      _sourceLoading = true;
+      unawaited(_loadSourceChapter(initial: true));
+    }
+  }
+
+  Future<void> _loadSourceChapter({bool initial = false, bool force = false}) async {
+    final SourceAutoMatch? match = widget.sourceMatch;
+    if (match == null || !_hasSourceChapters) return;
+    final int chapter = _chapter;
+    final int generation = ++_sourceGeneration;
+    final List<String>? cached = force ? null : _sourceCache[chapter];
+    if (cached != null) {
+      if (!initial && mounted) {
+        setState(() {
+          _sourceLoading = false;
+          _sourceError = null;
+          _sourceParagraphs = cached;
+          _pageIndex = 0;
+        });
+      } else {
+        _sourceLoading = false;
+        _sourceError = null;
+        _sourceParagraphs = cached;
+        _pageIndex = 0;
+      }
+      return;
+    }
+    if (!initial && mounted) {
+      setState(() {
+        _sourceLoading = true;
+        _sourceError = null;
+        _sourceParagraphs = null;
+        _pageIndex = 0;
+      });
+    }
+    final List<ExtensionEpisode> episodes = _sourceEpisodes;
+    final int index = (chapter - 1).clamp(0, episodes.length - 1).toInt();
+    final ExtensionEpisode episode = episodes[index];
+    try {
+      final String html = await SourceHost.chapterHtml(
+        provider: match.provider,
+        data: episode.data,
+      );
+      final List<String> paragraphs = htmlToChapterParagraphs(html);
+      _sourceCache[chapter] = paragraphs;
+      if (!mounted || generation != _sourceGeneration) return;
+      setState(() {
+        _sourceLoading = false;
+        _sourceError = null;
+        _sourceParagraphs = paragraphs;
+        _pageIndex = 0;
+      });
+      if (_paged.hasClients) _paged.jumpToPage(0);
+      if (_scroll.hasClients) _scroll.jumpTo(0);
+    } catch (error) {
+      if (!mounted || generation != _sourceGeneration) return;
+      setState(() {
+        _sourceLoading = false;
+        _sourceError = _cleanError(error);
+        _sourceParagraphs = null;
+      });
+    }
+  }
+
+  String _cleanError(Object error) {
+    final String text = error
+        .toString()
+        .replaceFirst(RegExp(r'^(Exception|StateError|FormatException):\s*'), '')
+        .trim();
+    return text.isEmpty ? 'The source did not return any text.' : text;
+  }
+
+  List<String> _sampleParagraphsFor(int chapter) => <String>[
+        for (int index = 0; index < 7; index++)
+          MockReader.novelParagraphs[
+              (index + chapter - 1) % MockReader.novelParagraphs.length],
+      ];
+
+  List<String> _paragraphsFor(int chapter) {
+    if (_hasSourceChapters) {
+      return _sourceCache[chapter] ?? const <String>[];
+    }
+    return _sampleParagraphsFor(chapter);
+  }
+
+  /// Paragraphs currently shown. Real chapters use the fetched text (empty
+  /// while loading or failed, so the body renders its loading/error card);
+  /// samples keep the built-in rotated text.
+  List<String> _paragraphs() {
+    if (_hasSourceChapters) return _sourceParagraphs ?? const <String>[];
+    return _sampleParagraphsFor(_chapter);
+  }
+
+  int _pageCountFor(List<String> paragraphs) {
+    if (paragraphs.isEmpty) return 1;
+    return (paragraphs.length / _paragraphsPerPage).ceil();
   }
 
   @override
@@ -102,8 +237,10 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
     super.dispose();
   }
 
-  int get _totalChapters =>
-      widget.entry.title.episodes <= 0 ? 1 : widget.entry.title.episodes;
+  int get _totalChapters {
+    if (_hasSourceChapters) return _sourceEpisodes.length;
+    return widget.entry.title.episodes <= 0 ? 1 : widget.entry.title.episodes;
+  }
 
   bool get _pagedMode =>
       _settings?.getPref<String>('reader.novel.scrollMode', 'Scroll') ==
@@ -146,7 +283,7 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
   void _seek(double fraction) {
     final double value = fraction.clamp(0.0, 1.0);
     if (_pagedMode) {
-      final int pages = (7 / _paragraphsPerPage).ceil();
+      final int pages = _pageCountFor(_paragraphs());
       final int target =
           (value * (pages - 1)).round().clamp(0, pages - 1).toInt();
       if (_paged.hasClients) _paged.jumpToPage(target);
@@ -162,11 +299,11 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
 
   void _turn(bool forward) {
     if (_pagedMode) {
-      final int pages = (7 / _paragraphsPerPage).ceil();
+      final int pages = _pageCountFor(_paragraphs());
       final int target = forward ? _pageIndex + 1 : _pageIndex - 1;
       if (target < 0) return;
       if (target >= pages) {
-        _nextChapter();
+        if (forward) _nextChapter();
         return;
       }
       _paged.animateToPage(
@@ -204,27 +341,102 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
     );
   }
 
-  void _nextChapter() {
+  void _resetScrollFlow(int chapter) {
+    _scrollAppendGeneration++;
+    _scrollSampleAppendScheduled = false;
+    _scrollChapters
+      ..clear()
+      ..add(chapter);
+    _scrollLoadingChapter = null;
+    _scrollNextError = null;
+  }
+
+  void _goToChapter(int chapter) {
     setState(() {
-      _chapter += 1;
+      _chapter = chapter;
       _savedEnd = false;
       _pageIndex = 0;
+      _sourceParagraphs = null;
+      _sourceError = null;
+      _sourceLoading = false;
+      _resetScrollFlow(chapter);
     });
     if (_paged.hasClients) _paged.jumpToPage(0);
     if (_scroll.hasClients) _scroll.jumpTo(0);
     _save(0);
+    if (_hasSourceChapters) unawaited(_loadSourceChapter());
+  }
+
+  void _nextChapter() {
+    if (_hasSourceChapters && _chapter >= _totalChapters) return;
+    _goToChapter(_chapter + 1);
   }
 
   void _previousChapter() {
     if (_chapter <= 1) return;
+    _goToChapter(_chapter - 1);
+  }
+
+  void _maybeAppendNextScrollChapter() {
+    if (!mounted || _pagedMode || _scrollLoadingChapter != null ||
+        _scrollNextError != null) {
+      return;
+    }
+    final int last =
+        _scrollChapters.isEmpty ? _chapter : _scrollChapters.last;
+    final int next = last + 1;
+    if (next > _totalChapters) return;
+    if (!_hasSourceChapters) {
+      if (_scrollSampleAppendScheduled) return;
+      _scrollSampleAppendScheduled = true;
+      setState(() {
+        _scrollChapters.add(next);
+        _chapter = next;
+        _savedEnd = false;
+      });
+      // Several scroll notifications can arrive before the appended section
+      // is laid out; only one sample chapter is appended per frame.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _scrollSampleAppendScheduled = false;
+      });
+      _save(0);
+      return;
+    }
+    final int generation = ++_scrollAppendGeneration;
+    final SourceAutoMatch? match = widget.sourceMatch;
+    final List<ExtensionEpisode> episodes = _sourceEpisodes;
+    if (match == null || episodes.isEmpty) return;
+    final int index = (next - 1).clamp(0, episodes.length - 1).toInt();
+    final ExtensionEpisode episode = episodes[index];
     setState(() {
-      _chapter -= 1;
-      _savedEnd = false;
-      _pageIndex = 0;
+      _scrollLoadingChapter = next;
+      _scrollNextError = null;
     });
-    if (_paged.hasClients) _paged.jumpToPage(0);
-    if (_scroll.hasClients) _scroll.jumpTo(0);
-    _save(0);
+    unawaited(() async {
+      try {
+        final String html = await SourceHost.chapterHtml(
+          provider: match.provider,
+          data: episode.data,
+        );
+        final List<String> paragraphs = htmlToChapterParagraphs(html);
+        _sourceCache[next] = paragraphs;
+        if (!mounted || generation != _scrollAppendGeneration) return;
+        setState(() {
+          _scrollChapters.add(next);
+          _chapter = next;
+          _savedEnd = false;
+          _scrollLoadingChapter = null;
+          _scrollNextError = null;
+        });
+        _save(0);
+      } catch (error) {
+        if (!mounted || generation != _scrollAppendGeneration) return;
+        setState(() {
+          _scrollLoadingChapter = null;
+          _scrollNextError = _cleanError(error);
+        });
+      }
+    }());
   }
 
   Future<void> _openSettings([ReaderSettingsTab? tab]) {
@@ -251,22 +463,30 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
       chapterCount: _totalChapters,
       currentChapter: _chapter,
       labelFor: _chapterTitle,
+      subtitleFor: _hasSourceChapters ? _chapterSubtitle : null,
       onSelect: (int chapter) {
-        setState(() {
-          _chapter = chapter;
-          _savedEnd = false;
-          _pageIndex = 0;
-        });
-        if (_paged.hasClients) _paged.jumpToPage(0);
-        if (_scroll.hasClients) _scroll.jumpTo(0);
-        _save(0);
+        if (chapter == _chapter) return;
+        _goToChapter(chapter);
       },
     );
   }
 
   String _chapterTitle(int chapter) {
+    if (_hasSourceChapters) {
+      final List<ExtensionEpisode> episodes = _sourceEpisodes;
+      final int index = (chapter - 1).clamp(0, episodes.length - 1).toInt();
+      final String name = episodes[index].name.trim();
+      return name.isEmpty ? 'Chapter $chapter' : name;
+    }
     return MockReader
         .chapterTitles[(chapter - 1) % MockReader.chapterTitles.length];
+  }
+
+  String _chapterSubtitle(int chapter) {
+    final List<ExtensionEpisode> episodes = _sourceEpisodes;
+    if (chapter < 1 || chapter > episodes.length) return '';
+    final String description = episodes[chapter - 1].description?.trim() ?? '';
+    return description;
   }
 
   static final RegExp _rtlCharacters = RegExp(
@@ -280,11 +500,7 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
     );
     if (preference == 'Right to left') return TextDirection.rtl;
     if (preference == 'Left to right') return TextDirection.ltr;
-    final String text = <String>[
-      for (int index = 0; index < 7; index++)
-        MockReader.novelParagraphs[
-            (index + _chapter - 1) % MockReader.novelParagraphs.length],
-    ].join(' ');
+    final String text = _paragraphs().take(7).join(' ');
     return _rtlCharacters.hasMatch(text)
         ? TextDirection.rtl
         : TextDirection.ltr;
@@ -343,6 +559,8 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
         settings.getPref<bool>('reader.novel.fullscreen', true);
     final TextDirection direction = _textDirection(settings);
     final bool paged = _pagedMode;
+    final List<String> paragraphs = _paragraphs();
+    final int pagedPages = _pageCountFor(paragraphs);
 
     return FullscreenLandscape(
       key: ValueKey<String>('novel-fullscreen-$orientation-$fullscreen'),
@@ -365,6 +583,8 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
                           margins,
                           fontSize,
                           direction,
+                          paragraphs,
+                          pagedPages,
                         )
                       : _scrollBody(
                           settings,
@@ -372,6 +592,7 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
                           margins,
                           fontSize,
                           direction,
+                          paragraphs,
                         ),
                 ),
               ),
@@ -386,7 +607,7 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
                 bottom: _NovelBottom(
                   scroll: _scroll,
                   paged: _paged,
-                  pagedPages: (7 / _paragraphsPerPage).ceil(),
+                  pagedPages: pagedPages,
                   pagedPage: _pageIndex,
                   pagedMode: _pagedMode,
                   onSeek: _seek,
@@ -419,16 +640,24 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
     double margins,
     double fontSize,
     TextDirection direction,
+    List<String> paragraphs,
   ) {
+    final List<int> sections = _scrollChapters.isEmpty
+        ? <int>[_chapter]
+        : List<int>.of(_scrollChapters);
     return NotificationListener<ScrollNotification>(
       onNotification: (ScrollNotification notification) {
-        if (notification.metrics.maxScrollExtent <= 0) return false;
-        final double value =
-            notification.metrics.pixels / notification.metrics.maxScrollExtent;
-        if (value > 0.92 && !_savedEnd) {
-          _savedEnd = true;
-          _save(0.95);
+        if (notification.depth != 0) return false;
+        if (notification.metrics.axis != Axis.vertical) return false;
+        final ScrollMetrics metrics = notification.metrics;
+        if (metrics.maxScrollExtent > 0) {
+          final double value = metrics.pixels / metrics.maxScrollExtent;
+          if (value > 0.92 && !_savedEnd) {
+            _savedEnd = true;
+            _save(0.95);
+          }
         }
+        if (metrics.extentAfter < 600) _maybeAppendNextScrollChapter();
         return false;
       },
       child: SingleChildScrollView(
@@ -445,7 +674,81 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
             constraints: const BoxConstraints(
               maxWidth: AppSizes.readerMaxWidth,
             ),
-            child: _chapterColumn(settings, ink, fontSize, direction),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                for (int i = 0; i < sections.length; i++)
+                  KeyedSubtree(
+                    key: ValueKey<String>('novel-section-${sections[i]}'),
+                    child: Padding(
+                      padding: EdgeInsets.only(
+                        bottom: i == sections.length - 1
+                            ? 0
+                            : AppSpacing.x8,
+                      ),
+                      child: _chapterColumn(
+                        settings,
+                        ink,
+                        fontSize,
+                        direction,
+                        chapter: sections[i],
+                        paragraphs: _paragraphsFor(sections[i]),
+                      ),
+                    ),
+                  ),
+                if (_scrollLoadingChapter != null)
+                  Padding(
+                    key: const ValueKey<String>('novel-next-loading'),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: AppSpacing.x4,
+                    ),
+                    child: Row(
+                      children: <Widget>[
+                        const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                        const SizedBox(width: AppSpacing.x3),
+                        Text(
+                          'Chapter $_scrollLoadingChapter',
+                          style: AppText.caption.copyWith(
+                            color: ink.withValues(alpha: 0.60),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                if (_scrollNextError != null)
+                  Padding(
+                    key: const ValueKey<String>('novel-next-error'),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: AppSpacing.x3,
+                    ),
+                    child: Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: Text(
+                            'Could not load Chapter '
+                            '${(_scrollChapters.isEmpty ? _chapter : _scrollChapters.last) + 1}: '
+                            '$_scrollNextError',
+                            style: AppText.caption.copyWith(
+                              color: ink.withValues(alpha: 0.65),
+                            ),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () {
+                            setState(() => _scrollNextError = null);
+                            _maybeAppendNextScrollChapter();
+                          },
+                          child: const Text('Retry'),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -458,13 +761,21 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
     double margins,
     double fontSize,
     TextDirection direction,
+    List<String> paragraphs,
+    int pages,
   ) {
-    final int pages = (7 / _paragraphsPerPage).ceil();
+    final bool sourcePending = _hasSourceChapters &&
+        (_sourceLoading || _sourceError != null || paragraphs.isEmpty);
+    final bool canAdvance = _chapter < _totalChapters;
     return PageView.builder(
       key: const ValueKey<String>('novel-paged'),
       controller: _paged,
-      itemCount: pages,
+      itemCount: pages + (canAdvance ? 1 : 0),
       onPageChanged: (int page) {
+        if (page >= pages) {
+          _nextChapter();
+          return;
+        }
         setState(() => _pageIndex = page);
         if (page == pages - 1 && !_savedEnd) {
           _savedEnd = true;
@@ -472,9 +783,21 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
         }
       },
       itemBuilder: (BuildContext context, int page) {
+        if (page >= pages) {
+          return const Center(
+            child: SizedBox(
+              width: 24,
+              height: 24,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          );
+        }
         final int start = page * _paragraphsPerPage;
-        final int end = (start + _paragraphsPerPage).clamp(0, 7);
+        final int end = (start + _paragraphsPerPage)
+            .clamp(0, paragraphs.length)
+            .toInt();
         final Widget content = SingleChildScrollView(
+          key: ValueKey<String>('novel-page-$page'),
           padding: EdgeInsets.fromLTRB(
             margins,
             AppSpacing.x8,
@@ -505,15 +828,16 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
                     ),
                     const SizedBox(height: AppSpacing.x5),
                   ],
-                  for (int index = start; index < end; index++)
-                    _paragraph(
-                      settings,
-                      ink,
-                      MockReader.novelParagraphs[
-                          index % MockReader.novelParagraphs.length],
-                      direction,
-                    ).build(fontSize),
-                  if (page == pages - 1) _endCard(ink),
+                  if (sourcePending)
+                    ..._sourceStatusWidgets(settings, ink, fontSize, direction)
+                  else
+                    for (int index = start; index < end; index++)
+                      _paragraph(
+                        settings,
+                        ink,
+                        paragraphs[index],
+                        direction,
+                      ).build(fontSize),
                 ],
               ),
             ),
@@ -570,13 +894,19 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
     AppSettingsController settings,
     Color ink,
     double fontSize,
-    TextDirection direction,
-  ) {
+    TextDirection direction, {
+    required int chapter,
+    required List<String> paragraphs,
+  }) {
+    final bool sourceMissing =
+        _hasSourceChapters && !_sourceCache.containsKey(chapter);
+    final bool sourcePending = sourceMissing ||
+        (_hasSourceChapters && paragraphs.isEmpty);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         Text(
-          'CHAPTER $_chapter',
+          'CHAPTER $chapter',
           textDirection: direction,
           style: AppText.readerChapter.copyWith(
             color: ink.withValues(alpha: 0.60),
@@ -584,58 +914,115 @@ class _NovelReaderScreenState extends State<NovelReaderScreen> {
         ),
         const SizedBox(height: AppSpacing.x2),
         Text(
-          _chapterTitle(_chapter),
+          _chapterTitle(chapter),
           textDirection: direction,
           style: _bodyStyle(settings, ink, heading: true),
         ),
         const SizedBox(height: AppSpacing.x5),
-        for (int index = 0; index < 7; index++)
-          _paragraph(
-            settings,
-            ink,
-            MockReader.novelParagraphs[
-                (index + _chapter - 1) % MockReader.novelParagraphs.length],
-            direction,
-          ).build(fontSize),
-        const SizedBox(height: AppSpacing.x4),
-        _endCard(ink),
+        if (sourcePending)
+          ..._sourceStatusWidgets(settings, ink, fontSize, direction)
+        else
+          for (final String paragraph in paragraphs)
+            _paragraph(settings, ink, paragraph, direction).build(fontSize),
       ],
     );
   }
 
-  Widget _endCard(Color ink) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(AppSpacing.x4),
-      decoration: BoxDecoration(
-        color: ink.withValues(alpha: 0.06),
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(color: ink.withValues(alpha: 0.16)),
-      ),
-      child: Column(
-        children: <Widget>[
-          Text(
-            'End of Chapter $_chapter',
-            style: AppText.title.copyWith(color: ink),
-          ),
-          const SizedBox(height: AppSpacing.x2),
-          Text(
-            'Progress is saved locally. The next chapter is a local sample.',
-            textAlign: TextAlign.center,
-            style: AppText.body.copyWith(
-              color: ink.withValues(alpha: 0.70),
+  /// Loading, error and empty states shared by scroll and paged modes.
+  List<Widget> _sourceStatusWidgets(
+    AppSettingsController settings,
+    Color ink,
+    double fontSize,
+    TextDirection direction,
+  ) {
+    if (_sourceLoading) {
+      return <Widget>[
+        Padding(
+          key: const ValueKey<String>('novel-chapter-loading'),
+          padding: const EdgeInsets.symmetric(vertical: AppSpacing.x8),
+          child: Center(
+            child: Column(
+              children: <Widget>[
+                SizedBox(
+                  width: 28,
+                  height: 28,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.5,
+                    color: ink.withValues(alpha: 0.8),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.x3),
+                Text(
+                  'Loading chapter from '
+                  '${widget.sourceMatch?.source.name ?? 'source'}…',
+                  textAlign: TextAlign.center,
+                  style: AppText.body.copyWith(
+                    color: ink.withValues(alpha: 0.70),
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: AppSpacing.x4),
-          FilledButton.icon(
-            key: const ValueKey<String>('novel-next-chapter'),
-            onPressed: _nextChapter,
-            icon: const Icon(Icons.arrow_forward_rounded),
-            label: const Text('Next chapter'),
+        ),
+      ];
+    }
+    if (_sourceError != null) {
+      return <Widget>[
+        Container(
+          key: const ValueKey<String>('novel-chapter-error'),
+          width: double.infinity,
+          padding: const EdgeInsets.all(AppSpacing.x4),
+          decoration: BoxDecoration(
+            color: ink.withValues(alpha: 0.06),
+            borderRadius: BorderRadius.circular(AppRadius.card),
+            border: Border.all(color: ink.withValues(alpha: 0.16)),
           ),
-        ],
+          child: Column(
+            children: <Widget>[
+              Icon(
+                Icons.cloud_off_rounded,
+                color: ink.withValues(alpha: 0.70),
+                size: 28,
+              ),
+              const SizedBox(height: AppSpacing.x2),
+              Text(
+                'Could not load this chapter',
+                style: AppText.title.copyWith(color: ink),
+              ),
+              const SizedBox(height: AppSpacing.x1),
+              Text(
+                _sourceError!,
+                textAlign: TextAlign.center,
+                style: AppText.body.copyWith(
+                  color: ink.withValues(alpha: 0.70),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.x3),
+              FilledButton.icon(
+                key: const ValueKey<String>('novel-chapter-retry'),
+                onPressed: () =>
+                    unawaited(_loadSourceChapter(force: true)),
+                icon: const Icon(Icons.refresh_rounded),
+                label: const Text('Retry'),
+              ),
+            ],
+          ),
+        ),
+      ];
+    }
+    return <Widget>[
+      Padding(
+        key: const ValueKey<String>('novel-chapter-empty'),
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.x6),
+        child: Text(
+          _hasSourceChapters
+              ? 'This chapter came back without readable text.'
+              : 'This chapter has no text.',
+          textDirection: direction,
+          style: _bodyStyle(settings, ink),
+        ),
       ),
-    );
+    ];
   }
 }
 

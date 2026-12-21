@@ -32,8 +32,10 @@ class PlayerSettings {
   static String orientation(AppSettingsController settings) =>
       settings.getPref<String>('player.orientation', 'Landscape');
 
+  /// The lock button rides with the auto-hiding controls and is enabled by
+  /// default; users can still turn it off from Player settings.
   static bool lockControls(AppSettingsController settings) =>
-      settings.getPref<bool>('player.lock', false);
+      settings.getPref<bool>('player.lock', true);
 
   static bool gestures(AppSettingsController settings) =>
       settings.getPref<bool>('player.gestures', true);

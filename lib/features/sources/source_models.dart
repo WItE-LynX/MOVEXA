@@ -30,6 +30,7 @@ class SourceEntry {
     this.latestVersion,
     this.plays = 0,
     this.preview = false,
+    this.manifest,
   });
 
   final String id;
@@ -57,6 +58,10 @@ class SourceEntry {
   /// True for the local sample sources created when the user adds a repository.
   /// They never execute remote code.
   final bool preview;
+
+  /// Normalized repository manifest row for runtimes that need the complete
+  /// metadata at install/load time (Mangayomi sources, LNReader plugins).
+  final Map<String, dynamic>? manifest;
 
   String get kindLabel {
     switch (kind) {
@@ -208,6 +213,11 @@ const SourceEcosystem _mangayomi = SourceEcosystem(
   supportsKinds: true,
   showLanguageButton: true,
   addRepoLabel: 'Add repository',
+  repoDialogMessage:
+      'Paste a Mangayomi repository index URL (for example anime_index.json, '
+      'index.json or novel_index.json). Its source list is fetched; extension '
+      'code is downloaded and run locally when you install a source.',
+  repoHint: 'index.json URL',
   searchHint: 'Search sources',
 );
 
@@ -258,8 +268,9 @@ const SourceEcosystem _aniyomi = SourceEcosystem(
   addRepoLabel: 'Add Aniyomi repo',
   repoDialogTitle: 'Add Aniyomi repo',
   repoDialogMessage:
-      'Paste the repository index URL (for example index.min.json). Its '
-      'source list is fetched; extension files are not executed.',
+      'Paste the repository index URL (for example index.min.json or '
+      'index.pb). Its source list is fetched; extension files are downloaded '
+      'and run locally when you install a source.',
   repoHint: 'Repo base URL',
   searchHint: 'Search extensions',
   officialRepoUrl:
@@ -280,9 +291,9 @@ const SourceEcosystem _mihon = SourceEcosystem(
   addRepoLabel: 'Add Mihon repo',
   repoDialogTitle: 'Add Mihon repo',
   repoDialogMessage:
-      'Paste a Mihon repository index.json URL (for example the Keiyoushi '
-      'repo). Its extension list is fetched to browse and install sources; '
-      'extension APKs are not executed or read for chapters.',
+      'Paste a Mihon repository index URL (for example the Keiyoushi '
+      'repo index.pb or index.json). Its extension list is fetched; extension '
+      'APKs are downloaded and run locally when you install a source.',
   repoHint: 'index.json URL',
   searchHint: 'Search extensions',
   defaultKind: SourceKind.manga,
@@ -305,8 +316,8 @@ const SourceEcosystem _lnReader = SourceEcosystem(
   repoDialogTitle: 'Add LNReader repo',
   repoDialogMessage:
       'Paste an LNReader plugins.min.json URL. Its novel source list is fetched '
-      'to browse and install sources; plugin JavaScript is not executed or read '
-      'for chapters.',
+      'to browse and install sources; plugin JavaScript is downloaded and run '
+      'locally when you install a source.',
   repoHint: 'plugins.min.json URL',
   searchHint: 'Search novel sources',
   sourceNoun: 'novel source',

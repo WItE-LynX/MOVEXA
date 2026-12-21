@@ -14,7 +14,6 @@ import '../../core/theme/app_theme.dart';
 import '../../core/ui/app_dialog.dart';
 import '../../core/ui/brand_mark.dart';
 import '../auth/login_screen.dart';
-import '../auth/signup_screen.dart';
 import 'edit_profile_screen.dart';
 import 'rotating_background.dart';
 
@@ -37,8 +36,11 @@ class ProfilePickerScreen extends StatelessWidget {
 
   final bool returnToProfile;
 
-  Future<void> _enterApp(BuildContext context) async {
+  Future<void> _enterApp(BuildContext context, {String? profileId}) async {
     final AppSettingsController settings = AppSettingsScope.of(context);
+    if (profileId != null) {
+      settings.selectProfileById(profileId);
+    }
     settings.selectProfile();
     final String startup =
         settings.getPref<String>('app.startupType', 'Remember last');
@@ -120,17 +122,17 @@ class ProfilePickerScreen extends StatelessWidget {
     return true;
   }
 
-  Future<void> _signup(BuildContext context) async {
+  /// Guests sign in once before creating a profile. Once an account is
+  /// signed in, every Add tap opens the profile editor directly — no repeated
+  /// login or signup prompt.
+  Future<void> _addProfile(BuildContext context) async {
     if (!await _requireAccount(context) || !context.mounted) return;
-    final MovexaAccount? account =
-        await Navigator.of(context).push<MovexaAccount>(
-      MaterialPageRoute<MovexaAccount>(
-        builder: (_) => const SignupScreen(),
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: 's90AddProfile'),
+        builder: (_) => const EditProfileScreen(creating: true),
       ),
     );
-    if (account != null && context.mounted) {
-      _notify(context, 'Account created. Signed in as ${account.displayName}.');
-    }
   }
 
   Future<void> _manageProfiles(BuildContext context) async {
@@ -256,27 +258,39 @@ class ProfilePickerScreen extends StatelessWidget {
                           style: AppText.tagline,
                         ),
                         const SizedBox(height: AppSpacing.x8),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                        Wrap(
+                          key: const ValueKey<String>(
+                            'profile-picker-profiles',
+                          ),
+                          alignment: WrapAlignment.center,
+                          crossAxisAlignment: WrapCrossAlignment.start,
+                          spacing: AppSizes.profileTileGap,
+                          runSpacing: AppSpacing.x4,
                           children: <Widget>[
-                            _ProfileTile(
-                              key: const ValueKey<String>('profile-you'),
-                              name: settings.profileName,
-                              initials: settings.profileInitials,
-                              avatarPath: settings.profileAvatarPath,
-                              size: AppSizes.profileAvatarLarge,
-                              selected: settings.profileSelected,
-                              onTap: () => _enterApp(context),
-                            ),
-                            const SizedBox(
-                              key: ValueKey<String>('profile-tile-gap'),
-                              width: AppSizes.profileTileGap,
-                            ),
+                            for (final LocalProfile profile
+                                in settings.profiles) ...<Widget>[
+                              _ProfileTile(
+                                key: ValueKey<String>(
+                                  'profile-${profile.id}',
+                                ),
+                                name: profile.name,
+                                initials: AppSettingsController.initialsFor(
+                                  profile.name,
+                                ),
+                                avatarPath: profile.avatarPath,
+                                size: AppSizes.profileAvatarLarge,
+                                selected: profile.id ==
+                                    settings.activeLocalProfileId,
+                                onTap: () => _enterApp(
+                                  context,
+                                  profileId: profile.id,
+                                ),
+                              ),
+                            ],
                             _AddTile(
                               key: const ValueKey<String>('profile-add'),
                               size: AppSizes.profileAvatarLarge,
-                              onTap: () => _signup(context),
+                              onTap: () => _addProfile(context),
                             ),
                           ],
                         ),

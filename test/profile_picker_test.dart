@@ -80,6 +80,69 @@ void main() {
     await tester.pump();
   });
 
+  testWidgets('signed-in users add multiple profiles without logging in again',
+      (WidgetTester tester) async {
+    usePhoneSize(tester);
+    final AppSettingsController settings = await testSettings();
+    MovexaAuth.instance.account.value = const MovexaAccount(
+      uid: 'uid-2',
+      displayName: 'Ravi',
+      email: 'ravi@example.com',
+    );
+    await tester.pumpWidget(testApp(const ProfilePickerScreen(), settings));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 800));
+
+    for (final String name in <String>['Ravi', 'Mira']) {
+      await tester.ensureVisible(
+        find.byKey(const ValueKey<String>('profile-add')),
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey<String>('profile-add')));
+      await pumpSettled(tester);
+      expect(
+        find.byKey(const ValueKey<String>('login-screen')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('edit-profile-screen')),
+        findsOneWidget,
+      );
+      expect(find.text('Add profile'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('edit-profile-name')),
+        name,
+      );
+      await tester.pump();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('edit-profile-save')),
+      );
+      await pumpSettled(tester);
+      expect(
+        find.byKey(const ValueKey<String>('profile-picker-screen')),
+        findsOneWidget,
+      );
+    }
+
+    expect(
+      settings.profiles.map((LocalProfile profile) => profile.name).toList(),
+      <String>['You', 'Ravi', 'Mira'],
+    );
+    expect(find.text('Ravi'), findsWidgets);
+    expect(find.text('Mira'), findsOneWidget);
+
+    // Tapping a profile tile switches to that profile and enters the shell.
+    final LocalProfile ravi = settings.profiles[1];
+    await tester.tap(find.byKey(ValueKey<String>('profile-${ravi.id}')));
+    await pumpSettled(tester);
+    expect(find.byType(RootShell), findsOneWidget);
+    expect(settings.activeLocalProfileId, ravi.id);
+    expect(settings.profileName, 'Ravi');
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
   testWidgets('S37 opens login, signup and profile editing screens',
       (WidgetTester tester) async {
     usePhoneSize(tester);

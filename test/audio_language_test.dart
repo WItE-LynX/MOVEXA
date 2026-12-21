@@ -203,8 +203,11 @@ void main() {
   });
 
   group('player lock control', () {
-    test('lock preference defaults off and persists when enabled', () async {
+    test('lock preference is on by default and persists when disabled',
+        () async {
       final AppSettingsController settings = await testSettings();
+      expect(PlayerSettings.lockControls(settings), isTrue);
+      settings.setPrefBool('player.lock', false);
       expect(PlayerSettings.lockControls(settings), isFalse);
       settings.setPrefBool('player.lock', true);
       expect(PlayerSettings.lockControls(settings), isTrue);
@@ -239,7 +242,7 @@ void main() {
       expect(taps, 1);
     });
 
-    testWidgets('locking is opt-in while the player has no source',
+    testWidgets('no lock button appears while the player has no source',
         (WidgetTester tester) async {
       usePhoneSize(tester);
       final AppSettingsController settings = await testSettings();

@@ -297,8 +297,10 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
                   'ecosystem and tap each installed manga source once to '
                   'download its extension file. Until then Read opens the '
                   'built-in sample reader.'
-              : 'Novel extension code is metadata-only in this build, so Read '
-                  'opens the built-in reader.')
+              : 'No runnable novel source yet. In Sources, open the LNReader '
+                  'or Mangayomi ecosystem, install a novel source and tap it '
+                  'once to download its code. Until then Read opens the '
+                  'built-in sample reader.')
           : null,
     );
     if (!mounted || picked == null) return;
@@ -604,12 +606,24 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
         return true;
       }
       final ExtensionMedia? media = _autoResolve?.state.match?.media;
-      final List<PlayerEpisode> episodes = media == null
-          ? const <PlayerEpisode>[]
-          : _playerEpisodes(media, target, season: season);
       final int current = media == null
           ? unit
           : (_playerEpisodeNumber(media, unit, season: season) ?? unit);
+      final List<PlayerEpisode> resolvedEpisodes = media == null
+          ? const <PlayerEpisode>[]
+          : _playerEpisodes(media, target, season: season);
+      // The player's Videos panel must stay reachable for single videos too
+      // (movies, or packs without a parsed episode list): fall back to a row
+      // for the video that is playing right now.
+      final List<PlayerEpisode> episodes = resolvedEpisodes.isNotEmpty
+          ? resolvedEpisodes
+          : <PlayerEpisode>[
+              PlayerEpisode(
+                number: current,
+                name: playback.title,
+                posterUrl: target.title.posterUrl,
+              ),
+            ];
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
           settings: const RouteSettings(name: 's31Player'),
@@ -872,15 +886,14 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
       return;
     }
     if (type == ContentType.novel) {
-      Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          settings: const RouteSettings(name: 's35NovelReader'),
-          builder: (_) => NovelReaderScreen(
-            entry: entry,
-            chapter: resume?.chapter ?? 1,
-          ),
-        ),
-      );
+      final SourceAutoResolveController? controller = _autoResolve;
+      // Like manga, Read is an explicit request for real chapters and may wait
+      // for the on-open sweep instead of silently opening sample text.
+      if (controller != null && controller.state.match == null) {
+        unawaited(_openNovelAfterResolve(controller, resume));
+        return;
+      }
+      _openNovelReader(controller?.state.match, resume);
       return;
     }
     _requestPlay(_resumeUnit(resume), entry, season: _anilistSeason);
@@ -933,6 +946,46 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
           entry: entry,
           chapter: resume?.chapter ?? 1,
           initialPage: resume?.page ?? 0,
+          sourceMatch: match,
+        ),
+      ),
+    );
+  }
+
+  /// Novel counterpart of [_openMangaAfterResolve]. Waits for the sweep so a
+  /// matched LNReader/Mangayomi source can supply real chapter text.
+  Future<void> _openNovelAfterResolve(
+    SourceAutoResolveController controller,
+    ProgressEntry? resume,
+  ) async {
+    if (_sourceOpening) return;
+    setState(() => _sourceOpening = true);
+    _snack('Searching installed sources for this novel…');
+    try {
+      await controller.run();
+    } finally {
+      if (mounted) setState(() => _sourceOpening = false);
+    }
+    if (!mounted) return;
+    final SourceAutoMatch? match = controller.state.match;
+    if (match == null) {
+      _snack(
+        controller.state.candidates == 0
+            ? 'No runnable novel source is installed. Opening the sample reader.'
+            : 'No installed novel source matched. Opening the sample reader.',
+      );
+    }
+    _openNovelReader(match, resume);
+  }
+
+  void _openNovelReader(SourceAutoMatch? match, ProgressEntry? resume) {
+    _rememberTitle();
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: 's35NovelReader'),
+        builder: (_) => NovelReaderScreen(
+          entry: entry,
+          chapter: resume?.chapter ?? 1,
           sourceMatch: match,
         ),
       ),
@@ -3066,7 +3119,11 @@ class _EpisodesState extends State<_Episodes> {
                   chapter: unit,
                   sourceMatch: widget.readerMatch,
                 )
-              : NovelReaderScreen(entry: entry, chapter: unit),
+              : NovelReaderScreen(
+                  entry: entry,
+                  chapter: unit,
+                  sourceMatch: widget.readerMatch,
+                ),
         ),
       );
       return;
