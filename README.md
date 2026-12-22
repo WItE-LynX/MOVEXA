@@ -8,19 +8,20 @@
 
 ### A modern, open-source tracker & manager for anime, movies, series, manga & light novels — on Android
 
-[![Stars](https://img.shields.io/github/stars/WItE-LynX/MOVEXA?style=for-the-badge&label=Stars&color=9B6DFF&labelColor=1a1a2e)](https://github.com/WItE-LynX/MOVEXA/stargazers)
-[![License](https://img.shields.io/badge/License-GPL--3.0-9B6DFF?style=for-the-badge&labelColor=1a1a2e)](LICENSE)
+[![Stars](https://img.shields.io/github/stars/WItE-LynX/MOVEXA?style=for-the-badge&label=Stars&color=38BDF8&labelColor=0B0D14)](https://github.com/WItE-LynX/MOVEXA/stargazers)
+[![License](https://img.shields.io/badge/License-GPL--3.0-38BDF8?style=for-the-badge&labelColor=0B0D14)](LICENSE)
 [![Flutter](https://img.shields.io/badge/Built%20with-Flutter-02569B?style=for-the-badge&logo=flutter&logoColor=white)](https://flutter.dev)
 [![Dart](https://img.shields.io/badge/Dart-0175C2?style=for-the-badge&logo=dart&logoColor=white)](https://dart.dev)
+[![WItE-LynX](https://img.shields.io/badge/By-WItE--LynX-38BDF8?style=for-the-badge&logo=github&logoColor=white&labelColor=0B0D14)](https://github.com/WItE-LynX)
 
 <br/>
 
 <a href="https://github.com/WItE-LynX/MOVEXA/issues">
-  <img src="https://img.shields.io/badge/REPORT_AN_ISSUE-9B6DFF?style=for-the-badge&logo=github&logoColor=white&labelColor=1a1a2e" alt="Report an issue" height="42"/>
+  <img src="https://img.shields.io/badge/REPORT_AN_ISSUE-38BDF8?style=for-the-badge&logo=github&logoColor=white&labelColor=0B0D14" alt="Report an issue" height="42"/>
 </a>
 &nbsp;
 <a href="https://wite-lynx.github.io/MOVEXA/">
-  <img src="https://img.shields.io/badge/WEBSITE-9B6DFF?style=for-the-badge&logo=googlechrome&logoColor=white&labelColor=1a1a2e" alt="Website" height="42"/>
+  <img src="https://img.shields.io/badge/WEBSITE-38BDF8?style=for-the-badge&logo=googlechrome&logoColor=white&labelColor=0B0D14" alt="Website" height="42"/>
 </a>
 
 </div>
@@ -178,5 +179,9 @@ _Made with ❤️ for anime, movie & manga fans._
 [⭐ Star the repository](https://github.com/WItE-LynX/MOVEXA)
 &nbsp;&nbsp;•&nbsp;&nbsp;
 [🐛 Report an issue](https://github.com/WItE-LynX/MOVEXA/issues)
+
+<br/>
+
+<sub>Part of the <a href="https://github.com/WItE-LynX"><b>WItE-LynX</b></a> constellation · white Iberian lynx · quiet commits, loud worlds.</sub>
 
 </div>
