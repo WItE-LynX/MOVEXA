@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'companion_import.dart';
@@ -89,6 +90,40 @@ class CompanionCatalogue extends ChangeNotifier {
         parseCompanionFiles(files, fallbackName: fallbackName),
       );
 
+  /// Deletes one imported companion and its stored frames. Returns false when
+  /// no imported companion with [id] exists.
+  Future<bool> remove(String id) async {
+    if (!RegExp(r'^[a-z0-9][a-z0-9_-]{0,63}$').hasMatch(id)) return false;
+    final bool known = _imported.any((CompanionSeed seed) => seed.id == id);
+    final Directory root;
+    try {
+      root = await _rootDirectory();
+    } catch (_) {
+      throw const CompanionImportException(
+        'Could not access companion storage on this device.',
+      );
+    }
+    final Directory target =
+        Directory('${root.path}${Platform.pathSeparator}$id');
+    bool deleted = false;
+    if (target.existsSync()) {
+      try {
+        target.deleteSync(recursive: true);
+        deleted = true;
+      } catch (error) {
+        throw CompanionImportException('Could not delete companion: $error');
+      }
+    }
+    if (!known && !deleted) return false;
+    _imported = List<CompanionSeed>.unmodifiable(
+      _imported.where((CompanionSeed seed) => seed.id != id),
+    );
+    _revision++;
+    _evictCompanionImages();
+    notifyListeners();
+    return true;
+  }
+
   Future<CompanionSeed> _storePackage(CompanionPackage package) async {
     final Directory root;
     try {
@@ -110,8 +145,7 @@ class CompanionCatalogue extends ChangeNotifier {
 
     try {
       root.createSync(recursive: true);
-      final Directory frames =
-          Directory('${temp.path}${separator}frames');
+      final Directory frames = Directory('${temp.path}${separator}frames');
       frames.createSync(recursive: true);
       File('${temp.path}$separator$id.json').writeAsBytesSync(
         package.jsonBytes,
@@ -154,8 +188,24 @@ class CompanionCatalogue extends ChangeNotifier {
     final CompanionSeed seed = package.toSeed(
       importedDirectory: target.path,
     );
+    // Re-importing or replacing a pack reuses the same frame paths, so decoded
+    // previews of the previous import would otherwise stay in the image cache.
+    _evictCompanionImages();
     _upsert(seed);
     return seed;
+  }
+
+  /// Drops decoded companion art so replaced or deleted packs never keep
+  /// showing stale frames. Importing and deleting are rare, so clearing the
+  /// shared cache is cheap and covers every preview size.
+  void _evictCompanionImages() {
+    try {
+      final ImageCache cache = PaintingBinding.instance.imageCache;
+      cache.clear();
+      cache.clearLiveImages();
+    } catch (_) {
+      // No Flutter binding (pure Dart tests): nothing has been cached.
+    }
   }
 
   void _upsert(CompanionSeed seed) {

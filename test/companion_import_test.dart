@@ -28,6 +28,15 @@ final Uint8List _png = base64Decode(
   '+A8AAQUBAScY42YAAAAASUVORK5CYII=',
 );
 
+/// The same PNG bytes with only the IHDR width/height patched, which is all
+/// the importer reads when it lays out synthesized frames.
+Uint8List _pngSized(int width, int height) {
+  final Uint8List bytes = Uint8List.fromList(_png);
+  ByteData.sublistView(bytes).setUint32(16, width);
+  ByteData.sublistView(bytes).setUint32(20, height);
+  return bytes;
+}
+
 Map<String, dynamic> _companionJson({
   String id = 'nova',
   String name = 'Nova',
@@ -52,8 +61,7 @@ Map<String, dynamic> _companionJson({
       'art': '${art}_frames',
       'canvas': 144,
       'rects': <String, dynamic>{
-        for (final int frame in frames)
-          '$frame': <int>[10, 5, 80, 120],
+        for (final int frame in frames) '$frame': <int>[10, 5, 80, 120],
       },
       'clips': <String, dynamic>{
         'idle': <String, dynamic>{
@@ -100,8 +108,8 @@ Uint8List _nestedZip({
 }) {
   final String package = folder.isEmpty ? id : folder;
   final String prefix = package.isEmpty ? '' : '$package/';
-  final Map<String, dynamic> json = metadata ??
-      _companionJson(id: id, name: name, art: art, frames: frames);
+  final Map<String, dynamic> json =
+      metadata ?? _companionJson(id: id, name: name, art: art, frames: frames);
   final Map<String, List<int>> entries = <String, List<int>>{
     '$prefix${jsonFileName ?? '$id.json'}':
         utf8.encode(jsonText ?? jsonEncode(json)),
@@ -129,6 +137,65 @@ Uint8List _flatZip({
     for (final int frame in frames)
       '$id/frame${frame.toString().padLeft(2, '0')}.png': _png,
   });
+}
+
+String _shimejiActionsXml({required bool japanese}) {
+  if (japanese) {
+    return '\uFEFF<?xml version="1.0" encoding="UTF-8" ?>\n'
+        '<マスコット xmlns="http://www.group-finity.com/Mascot">\n'
+        '  <動作リスト>\n'
+        '    <動作 名前="立つ" 種類="静止"><アニメーション>'
+        '<ポーズ 画像="/shime1.png" 基準座標="64,128" 長さ="250" />'
+        '</アニメーション></動作>\n'
+        '    <動作 名前="歩く" 種類="移動"><アニメーション>'
+        '<ポーズ 画像="/shime1.png" 長さ="6" />'
+        '<ポーズ 画像="/shime2.png" 長さ="6" />'
+        '<ポーズ 画像="/shime1.png" 長さ="6" />'
+        '<ポーズ 画像="/shime3.png" 長さ="6" />'
+        '</アニメーション></動作>\n'
+        '    <動作 名前="座る" 種類="静止"><アニメーション>'
+        '<ポーズ 画像="/shime11.png" 長さ="250" />'
+        '</アニメーション></動作>\n'
+        '    <動作 名前="寝そべる" 種類="静止"><アニメーション>'
+        '<ポーズ 画像="/shime21.png" 長さ="250" />'
+        '</アニメーション></動作>\n'
+        '  </動作リスト>\n'
+        '</マスコット>\n';
+  }
+  return '<?xml version="1.0" encoding="UTF-8" ?>\n'
+      '<Mascot xmlns="http://www.group-finity.com/Mascot">\n'
+      '  <ActionList>\n'
+      '    <Action Name="Stand" Type="Stay"><Animation>'
+      '<Pose Image="/shime1.png" ImageAnchor="64,128" Duration="250" />'
+      '</Animation></Action>\n'
+      '    <Action Name="Walk" Type="Move"><Animation>'
+      '<Pose Image="/shime1.png" Duration="6" />'
+      '<Pose Image="/shime2.png" Duration="6" />'
+      '<Pose Image="/shime1.png" Duration="6" />'
+      '<Pose Image="/shime3.png" Duration="6" />'
+      '</Animation></Action>\n'
+      '    <Action Name="Sit" Type="Stay"><Animation>'
+      '<Pose Image="/shime11.png" Duration="250" />'
+      '</Animation></Action>\n'
+      '    <Action Name="Sprawl" Type="Stay"><Animation>'
+      '<Pose Image="/shime21.png" Duration="250" />'
+      '</Animation></Action>\n'
+      '    <Action Name="Creep" Type="Move"><Animation>'
+      '<Pose Image="/shime20.png" Duration="28" />'
+      '<Pose Image="/shime20.png" Duration="4" />'
+      '<Pose Image="/shime21.png" Duration="4" />'
+      '</Animation></Action>\n'
+      '    <Action Name="Pinched" Type="Embedded"><Animation>'
+      '<Pose Image="/shime9.png" Duration="5" />'
+      '</Animation></Action>\n'
+      '    <Action Name="Falling" Type="Embedded"><Animation>'
+      '<Pose Image="/shime4.png" Duration="250" />'
+      '</Animation></Action>\n'
+      '    <Action Name="Jumping" Type="Embedded"><Animation>'
+      '<Pose Image="/shime22.png" Duration="250" />'
+      '</Animation></Action>\n'
+      '  </ActionList>\n'
+      '</Mascot>\n';
 }
 
 Matcher _importError(Pattern message) {
@@ -247,10 +314,11 @@ void main() {
             'assets/backgrounds/profile/profile_${(index + 1).toString().padLeft(2, '0')}.webp';
         expect(profileBackgroundAssets[index], expected);
       }
-      final List<FileSystemEntity> files = Directory('assets/backgrounds/profile')
-          .listSync()
-          .whereType<File>()
-          .toList();
+      final List<FileSystemEntity> files =
+          Directory('assets/backgrounds/profile')
+              .listSync()
+              .whereType<File>()
+              .toList();
       expect(files.length, 46);
       for (final String asset in profileBackgroundAssets) {
         final File file = File(asset);
@@ -543,6 +611,7 @@ void main() {
         '__MACOSX/._frame01.png': _png,
         'my_pack/frames/frame01.png': _png,
         'my_pack/frames/frame02.png': _png,
+        'my_pack/icon.png': _png,
         'my_pack/notes.txt': utf8.encode('frames only'),
       });
       final CompanionSeed seed =
@@ -576,6 +645,151 @@ void main() {
         'my_pack',
       );
       expect(CompanionCatalogue.instance.imported.single.frameCount, 2);
+    });
+
+    test('imports a Japanese Shimeji pack ZIP with its action clips', () async {
+      await CompanionCatalogue.instance.initialize(root: root);
+      final Uint8List zip = _zip(<String, List<int>>{
+        'Dazai/conf/Actions.xml':
+            utf8.encode(_shimejiActionsXml(japanese: true)),
+        'Dazai/conf/Behavior.xml': utf8.encode(
+          '<マスコット><行動リスト /></マスコット>',
+        ),
+        'Dazai/img/shime1.png': _png,
+        'Dazai/img/shime2.png': _png,
+        'Dazai/img/shime3.png': _png,
+        'Dazai/img/shime11.png': _png,
+        'Dazai/img/shime21.png': _png,
+        'Dazai/img/icon.png': _png,
+        'Dazai/Shimeji.exe': <int>[1, 2, 3],
+      });
+      final CompanionSeed seed =
+          await CompanionCatalogue.instance.importZip(zip);
+      expect(seed.id, 'dazai');
+      expect(seed.name, 'Dazai');
+      expect(seed.source, 'Shimeji pack');
+      expect(seed.previewFrame, 1);
+      expect(seed.usedFrames, <int>[1, 2, 3, 11, 21]);
+      expect(seed.clip('idle').frames, <int>[1]);
+      expect(seed.clip('walk_side').frames, <int>[1, 2, 1, 3]);
+      expect(seed.clip('walk_front').frames, <int>[1, 2, 1, 3]);
+      expect(seed.clip('sit').frames, <int>[11]);
+      expect(seed.clip('sleep').frames, <int>[21]);
+      expect(seed.frameRect(1), isNotNull);
+      expect(
+        File('${seed.importedDirectory}${Platform.pathSeparator}frames'
+                '${Platform.pathSeparator}frame01.png')
+            .existsSync(),
+        isTrue,
+      );
+      // The 16x16 pack icon is not imported as a sprite frame.
+      expect(
+        File('${seed.importedDirectory}${Platform.pathSeparator}frames'
+                '${Platform.pathSeparator}frame04.png')
+            .existsSync(),
+        isFalse,
+      );
+      CompanionCatalogue.instance.resetForTesting();
+      await CompanionCatalogue.instance.initialize(root: root);
+      final CompanionSeed reloaded =
+          CompanionCatalogue.instance.imported.single;
+      expect(reloaded.id, 'dazai');
+      expect(reloaded.clip('walk_side').frames, <int>[1, 2, 1, 3]);
+      expect(reloaded.clip('sleep').frames, <int>[21]);
+    });
+
+    test('imports an English Shimeji pack nested under img/Shimeji', () async {
+      await CompanionCatalogue.instance.initialize(root: root);
+      final Uint8List zip = _zip(<String, List<int>>{
+        'Miku alt ver/conf/actions.xml':
+            utf8.encode(_shimejiActionsXml(japanese: false)),
+        'Miku alt ver/img/Shimeji/shime1.png': _png,
+        'Miku alt ver/img/Shimeji/shime2.png': _png,
+        'Miku alt ver/img/Shimeji/shime3.png': _png,
+        'Miku alt ver/img/Shimeji/shime4.png': _png,
+        'Miku alt ver/img/Shimeji/shime9.png': _png,
+        'Miku alt ver/img/Shimeji/shime11.png': _png,
+        'Miku alt ver/img/Shimeji/shime20.png': _png,
+        'Miku alt ver/img/Shimeji/shime21.png': _png,
+        'Miku alt ver/img/Shimeji/shime22.png': _png,
+        'Miku alt ver/img/icon.png': _png,
+      });
+      final CompanionSeed seed =
+          await CompanionCatalogue.instance.importZip(zip);
+      expect(seed.id, 'miku-alt-ver');
+      expect(seed.name, 'Miku alt ver');
+      expect(seed.clip('idle').frames, <int>[1]);
+      expect(seed.clip('walk_side').frames, <int>[1, 2, 1, 3]);
+      expect(seed.clip('sit').frames, <int>[11]);
+      expect(seed.clip('sleep').frames, <int>[21]);
+      expect(seed.clip('crawl').frames, <int>[20, 21]);
+      expect(seed.clip('drag').frames, <int>[9]);
+      expect(seed.clip('fall').frames, <int>[4]);
+      expect(seed.clip('panic').frames, <int>[22]);
+    });
+
+    test('holds the squarest Pinched pose for stretched Shimeji frames',
+        () async {
+      await CompanionCatalogue.instance.initialize(root: root);
+      const String xml = '<マスコット><動作リスト>'
+          '<動作 名前="立つ"><アニメーション>'
+          '<ポーズ 画像="/shime1.png" /></アニメーション></動作>'
+          '<動作 名前="つままれる"><アニメーション>'
+          '<ポーズ 画像="/shime9.png" /><ポーズ 画像="/shime7.png" />'
+          '<ポーズ 画像="/shime8.png" /></アニメーション></動作>'
+          '</動作リスト></マスコット>';
+      final Uint8List zip = _zip(<String, List<int>>{
+        'Miku alt ver/conf/動作.xml': utf8.encode(xml),
+        'Miku alt ver/img/shime1.png': _pngSized(128, 128),
+        'Miku alt ver/img/shime7.png': _pngSized(128, 128),
+        'Miku alt ver/img/shime8.png': _pngSized(128, 128),
+        // Stretched drag frame like the real Miku pack.
+        'Miku alt ver/img/shime9.png': _pngSized(170, 128),
+      });
+      final CompanionSeed seed =
+          await CompanionCatalogue.instance.importZip(zip);
+      expect(seed.clip('drag').frames, <int>[7]);
+      expect(
+        File('${seed.importedDirectory}${Platform.pathSeparator}frames'
+                '${Platform.pathSeparator}frame09.png')
+            .existsSync(),
+        isTrue,
+      );
+    });
+
+    test('imports loose Shimeji XML and PNG files without a ZIP', () async {
+      await CompanionCatalogue.instance.initialize(root: root);
+      final CompanionSeed seed =
+          await CompanionCatalogue.instance.importFiles(<String, Uint8List>{
+        'Actions.xml': utf8.encode(_shimejiActionsXml(japanese: false)),
+        'shime1.png': _png,
+        'shime2.png': _png,
+        'shime3.png': _png,
+        'shime11.png': _png,
+        'shime21.png': _png,
+        'shime20.png': _png,
+        'shime9.png': _png,
+        'shime4.png': _png,
+        'shime22.png': _png,
+      });
+      expect(seed.id, 'shimeji');
+      expect(seed.name, 'Shimeji');
+      expect(seed.source, 'Shimeji pack');
+      expect(seed.clip('walk_side').frames, <int>[1, 2, 1, 3]);
+    });
+
+    test('removing an imported companion deletes its stored files', () async {
+      await CompanionCatalogue.instance.initialize(root: root);
+      final CompanionSeed seed = await CompanionCatalogue.instance.importZip(
+        _nestedZip(id: 'nova', name: 'Nova'),
+      );
+      final Directory stored = Directory(seed.importedDirectory!);
+      expect(stored.existsSync(), isTrue);
+      expect(await CompanionCatalogue.instance.remove('nova'), isTrue);
+      expect(CompanionCatalogue.instance.imported, isEmpty);
+      expect(stored.existsSync(), isFalse);
+      expect(await CompanionCatalogue.instance.remove('nova'), isFalse);
+      expect(await CompanionCatalogue.instance.remove('../escape'), isFalse);
     });
 
     test('imports loose JSON and PNG files without a ZIP', () async {
@@ -815,6 +1029,109 @@ void main() {
         '',
       );
       expect(find.text('3 companions'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('imported companion card deletes after confirmation', (
+      WidgetTester tester,
+    ) async {
+      usePhoneSize(tester);
+      await CompanionCatalogue.instance.initialize(root: root);
+      final AppSettingsController settings = await testSettings();
+      await CompanionCatalogue.instance.importZip(
+        _nestedZip(id: 'nova', name: 'Nova'),
+      );
+      settings.setPrefString(CompanionLibrary.activeKey, 'nova');
+      await tester.pumpWidget(
+        testApp(SenpaiScreen(pickZip: () async => null), settings),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey<String>('companion-delete-sassy')),
+        findsNothing,
+      );
+      final Finder deleteButton =
+          find.byKey(const ValueKey<String>('companion-delete-nova'));
+      await scrollUntilFound(
+        tester,
+        deleteButton,
+        const ValueKey<String>('senpai-screen'),
+      );
+      expect(deleteButton, findsOneWidget);
+
+      await tester.tap(deleteButton);
+      await tester.pumpAndSettle();
+      expect(find.text('Delete Nova?'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(CompanionCatalogue.instance.imported.length, 1);
+
+      await tester.tap(deleteButton);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('companion-delete-confirm')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(CompanionCatalogue.instance.imported, isEmpty);
+      expect(find.text('Nova deleted.'), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('companion-card-nova')),
+          findsNothing);
+      expect(
+        settings.getPref<String>(CompanionLibrary.activeKey, ''),
+        'sassy',
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('Add companion imports a Shimeji ZIP and can delete it', (
+      WidgetTester tester,
+    ) async {
+      usePhoneSize(tester);
+      await CompanionCatalogue.instance.initialize(root: root);
+      final AppSettingsController settings = await testSettings();
+      final Uint8List zip = _zip(<String, List<int>>{
+        'Dazai/conf/Actions.xml':
+            utf8.encode(_shimejiActionsXml(japanese: true)),
+        'Dazai/img/shime1.png': _png,
+        'Dazai/img/shime2.png': _png,
+        'Dazai/img/shime3.png': _png,
+        'Dazai/img/shime11.png': _png,
+        'Dazai/img/shime21.png': _png,
+      });
+      await tester.pumpWidget(
+        testApp(SenpaiScreen(pickZip: () async => zip), settings),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('companion-add-button')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Dazai imported and summoned.'), findsOneWidget);
+      expect(
+        settings.getPref<String>(CompanionLibrary.activeKey, ''),
+        'dazai',
+      );
+      expect(find.text('4 companions'), findsOneWidget);
+      final Finder deleteButton =
+          find.byKey(const ValueKey<String>('companion-delete-dazai'));
+      await scrollUntilFound(
+        tester,
+        deleteButton,
+        const ValueKey<String>('senpai-screen'),
+      );
+      await tester.tap(deleteButton);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('companion-delete-confirm')),
+      );
+      await tester.pumpAndSettle();
+      expect(CompanionCatalogue.instance.imported, isEmpty);
+      expect(
+        settings.getPref<String>(CompanionLibrary.activeKey, ''),
+        'sassy',
+      );
       await tester.pumpWidget(const SizedBox.shrink());
     });
 

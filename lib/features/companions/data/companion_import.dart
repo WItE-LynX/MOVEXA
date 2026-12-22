@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:archive/archive.dart';
 import 'package:flutter/foundation.dart';
+import 'package:xml/xml.dart';
 
 import 'companion_models.dart';
 import 'companion_seed.dart';
@@ -269,10 +270,8 @@ CompanionMetadata parseCompanionMetadata(Uint8List jsonBytes) {
     art = segments.join('/');
   }
 
-  final Map<String, CompanionClip> clips =
-      _parseClips(frameAnim['clips']);
-  final Map<int, CompanionRect> frameRects =
-      _parseRects(frameAnim['rects']);
+  final Map<String, CompanionClip> clips = _parseClips(frameAnim['clips']);
+  final Map<int, CompanionRect> frameRects = _parseRects(frameAnim['rects']);
 
   int previewFrame = _minimumClipFrame(clips);
   final Object? rawPreview = map['preview_frame'];
@@ -298,10 +297,8 @@ CompanionMetadata parseCompanionMetadata(Uint8List jsonBytes) {
     }
   }
 
-  final Map<String, String> poseLabels =
-      _parsePoseLabels(map['pose_labels']);
-  final Map<int, List<CompanionEye>> eyes =
-      _parseEyes(frameAnim['eyes']);
+  final Map<String, String> poseLabels = _parsePoseLabels(map['pose_labels']);
+  final Map<int, List<CompanionEye>> eyes = _parseEyes(frameAnim['eyes']);
 
   int skin = 0xFFFDEAE4;
   final int lash = 0xFF5A3542;
@@ -769,15 +766,26 @@ CompanionPackage _synthesizeCompanionPackage(
   Map<String, Uint8List> files, {
   String? fallbackName,
 }) {
-  final List<String> pngPaths = files.keys
+  final CompanionPackage? shimeji = _synthesizeShimejiPackage(
+    files,
+    fallbackName: fallbackName,
+  );
+  if (shimeji != null) return shimeji;
+
+  final List<String> allPngPaths = files.keys
       .where((String path) => path.toLowerCase().endsWith('.png'))
-      .toList()
-    ..sort((String a, String b) {
-      final int depthA = '/'.allMatches(a).length;
-      final int depthB = '/'.allMatches(b).length;
-      if (depthA != depthB) return depthA.compareTo(depthB);
-      return a.compareTo(b);
-    });
+      .toList();
+  final List<String> withoutIcons = allPngPaths
+      .where((String path) => path.split('/').last.toLowerCase() != 'icon.png')
+      .toList();
+  final List<String> pngPaths =
+      (withoutIcons.isNotEmpty ? withoutIcons : allPngPaths).toList()
+        ..sort((String a, String b) {
+          final int depthA = '/'.allMatches(a).length;
+          final int depthB = '/'.allMatches(b).length;
+          if (depthA != depthB) return depthA.compareTo(depthB);
+          return a.compareTo(b);
+        });
   final Map<int, Uint8List> frames = <int, Uint8List>{};
   final Map<int, String> frameSources = <int, String>{};
   for (final String path in pngPaths) {
@@ -824,8 +832,7 @@ CompanionPackage _synthesizeCompanionPackage(
   };
   String? folderCandidate;
   for (final int frame in numbers) {
-    final List<String> segments = frameSources[frame]!.split('/')
-      ..removeLast();
+    final List<String> segments = frameSources[frame]!.split('/')..removeLast();
     for (final String segment in segments) {
       if (segment.isEmpty || genericFolders.contains(segment.toLowerCase())) {
         continue;
@@ -902,6 +909,374 @@ CompanionPackage _synthesizeCompanionPackage(
   );
 }
 
+class _ShimejiPose {
+  const _ShimejiPose(this.image);
+
+  final String image;
+}
+
+class _ShimejiAction {
+  _ShimejiAction(this.name);
+
+  final String name;
+  final List<_ShimejiPose> poses = <_ShimejiPose>[];
+}
+
+int _shimejiXmlScore(String path) {
+  final String lower = path.toLowerCase();
+  final String base = lower.split('/').last;
+  int score = 0;
+  if (base == 'actions.xml' || base == '動作.xml') {
+    score -= 10;
+  } else if (base.contains('action') || base.contains('動作')) {
+    score -= 5;
+  }
+  if (lower.contains('conf/') || lower.startsWith('conf/')) score -= 3;
+  score += '/'.allMatches(lower).length;
+  return score;
+}
+
+int _shimejiImagePriority(String path) {
+  final String lower = path.toLowerCase();
+  int score = 0;
+  if (lower.contains('/img/') || lower.startsWith('img/')) score += 4;
+  if (lower.contains('/shimeji/') || lower.startsWith('shimeji/')) score += 2;
+  if (lower.split('/').last == 'icon.png') score -= 10;
+  return score;
+}
+
+String? _xmlAttribute(XmlElement element, List<String> names) {
+  for (final XmlAttribute attribute in element.attributes) {
+    if (names.contains(attribute.name.local)) return attribute.value;
+  }
+  return null;
+}
+
+/// Reads the Shimeji-ee action list from either the English (`Action`/`Pose`)
+/// or Japanese (`動作`/`ポーズ`) XML schema.
+List<_ShimejiAction> _parseShimejiActions(String text) {
+  final String trimmed = text.startsWith('\uFEFF') ? text.substring(1) : text;
+  final XmlDocument document;
+  try {
+    document = XmlDocument.parse(trimmed);
+  } catch (_) {
+    return const <_ShimejiAction>[];
+  }
+  final List<_ShimejiAction> actions = <_ShimejiAction>[];
+  for (final XmlElement element
+      in document.descendants.whereType<XmlElement>()) {
+    final String tag = element.name.local;
+    if (tag != 'Action' && tag != '動作') continue;
+    final String? rawName =
+        _xmlAttribute(element, const <String>['Name', '名前']);
+    final String name = rawName?.trim() ?? '';
+    if (name.isEmpty) continue;
+    final _ShimejiAction action = _ShimejiAction(name);
+    final List<XmlElement> animations = element.childElements
+        .where((XmlElement child) =>
+            child.name.local == 'Animation' || child.name.local == 'アニメーション')
+        .toList();
+    final Iterable<XmlElement> poseElements = animations.isNotEmpty
+        ? animations.first.childElements
+        : element.childElements;
+    for (final XmlElement pose in poseElements) {
+      final String poseTag = pose.name.local;
+      if (poseTag != 'Pose' && poseTag != 'ポーズ') continue;
+      final String? rawImage =
+          _xmlAttribute(pose, const <String>['Image', '画像']);
+      final String image = rawImage?.trim() ?? '';
+      if (image.isEmpty) continue;
+      final String base =
+          image.replaceAll(r'\', '/').split('/').last.toLowerCase();
+      if (base.isEmpty) continue;
+      action.poses.add(_ShimejiPose(base));
+    }
+    if (action.poses.isNotEmpty) actions.add(action);
+  }
+  return actions;
+}
+
+String? _shimejiRootFolder(Iterable<String> paths) {
+  String? root;
+  for (final String path in paths) {
+    final List<String> segments = path.split('/');
+    if (segments.length < 2) continue;
+    final String first = segments.first;
+    if (first.isEmpty) continue;
+    if (root == null) {
+      root = first;
+    } else if (root != first) {
+      return null;
+    }
+  }
+  return root;
+}
+
+/// Builds a MOVEXA companion from a Shimeji-ee ZIP (such as Dazai or Miku)
+/// that ships `conf/actions.xml` (English or Japanese schema) plus `img`
+/// sprite PNGs but no MOVEXA JSON manifest. Returns null when the files are
+/// not a Shimeji pack so the frames-only fallback can handle them.
+CompanionPackage? _synthesizeShimejiPackage(
+  Map<String, Uint8List> files, {
+  String? fallbackName,
+}) {
+  final List<String> xmlPaths = files.keys
+      .where((String path) => path.toLowerCase().endsWith('.xml'))
+      .toList()
+    ..sort((String a, String b) {
+      final int scoreA = _shimejiXmlScore(a);
+      final int scoreB = _shimejiXmlScore(b);
+      if (scoreA != scoreB) return scoreA.compareTo(scoreB);
+      return a.compareTo(b);
+    });
+  if (xmlPaths.isEmpty) return null;
+
+  List<_ShimejiAction> actions = const <_ShimejiAction>[];
+  String? actionXmlPath;
+  for (final String path in xmlPaths) {
+    final String text;
+    try {
+      text = utf8.decode(files[path]!);
+    } catch (_) {
+      continue;
+    }
+    final List<_ShimejiAction> parsed = _parseShimejiActions(text);
+    if (parsed.isEmpty) continue;
+    actions = parsed;
+    actionXmlPath = path;
+    break;
+  }
+  if (actions.isEmpty || actionXmlPath == null) return null;
+
+  final Map<String, String> baseNames = <String, String>{};
+  final Map<String, String> lowerPaths = <String, String>{};
+  for (final MapEntry<String, Uint8List> entry in files.entries) {
+    final String path = entry.key;
+    if (!path.toLowerCase().endsWith('.png')) continue;
+    if (!isCompanionPng(entry.value)) continue;
+    lowerPaths[path.toLowerCase()] = path;
+    final String base = path.toLowerCase().split('/').last;
+    final String? current = baseNames[base];
+    if (current == null ||
+        _shimejiImagePriority(path) > _shimejiImagePriority(current)) {
+      baseNames[base] = path;
+    }
+  }
+  if (baseNames.isEmpty) return null;
+
+  final Map<String, List<_ShimejiPose>> actionsByName =
+      <String, List<_ShimejiPose>>{};
+  for (final _ShimejiAction action in actions) {
+    actionsByName.putIfAbsent(
+      action.name.toLowerCase(),
+      () => action.poses,
+    );
+  }
+
+  final Map<int, Uint8List> frames = <int, Uint8List>{};
+  final Map<String, int> pathToFrame = <String, int>{};
+  int nextFrame = 1;
+
+  int frameFor(String imageBase) {
+    final String? path = baseNames[imageBase] ?? lowerPaths[imageBase];
+    if (path == null) return 0;
+    final int? existing = pathToFrame[path];
+    if (existing != null) return existing;
+    final String base = path.toLowerCase().split('/').last;
+    final RegExpMatch? match =
+        RegExp(r'^(?:shime|frame)?[\s_-]*(\d+)\.png$').firstMatch(base);
+    int? number = match == null ? null : int.tryParse(match.group(1)!);
+    if (number == null ||
+        number < 1 ||
+        number > _kMaxFrame ||
+        frames.containsKey(number)) {
+      number = null;
+      while (frames.containsKey(nextFrame)) {
+        nextFrame++;
+      }
+      if (nextFrame > _kMaxFrame) return 0;
+      number = nextFrame;
+    }
+    frames[number] = files[path]!;
+    pathToFrame[path] = number;
+    return number;
+  }
+
+  List<int> framesFor(
+    List<String> names, {
+    int limit = 16,
+    List<_ShimejiPose>? fallbackPoses,
+  }) {
+    List<_ShimejiPose>? poses;
+    for (final String name in names) {
+      final List<_ShimejiPose>? found = actionsByName[name.toLowerCase()];
+      if (found != null && found.isNotEmpty) {
+        poses = found;
+        break;
+      }
+    }
+    poses ??= fallbackPoses;
+    if (poses == null) return const <int>[];
+    final List<int> result = <int>[];
+    for (final _ShimejiPose pose in poses) {
+      if (result.length >= limit) break;
+      final int frame = frameFor(pose.image);
+      if (frame == 0) continue;
+      if (result.isEmpty || result.last != frame) result.add(frame);
+    }
+    return result;
+  }
+
+  final List<int> idleFrames = framesFor(
+    const <String>['Stand', '立つ'],
+    fallbackPoses: actions.first.poses,
+  );
+  if (idleFrames.isEmpty) return null;
+
+  final Map<String, dynamic> clips = <String, dynamic>{};
+  void addClip(String name, List<int> clipFrames, double fps) {
+    if (clipFrames.isEmpty) return;
+    clips[name] = <String, dynamic>{
+      'frames': clipFrames,
+      'fps': fps,
+      'hold': false,
+    };
+  }
+
+  addClip('idle', idleFrames, idleFrames.length > 1 ? 6 : 1);
+  final List<int> walkFrames = framesFor(const <String>['Walk', '歩く']);
+  addClip('walk_front', walkFrames, 7);
+  addClip('walk_side', walkFrames, 8);
+  addClip('walk_back', walkFrames, 7);
+  addClip('go_out', walkFrames, 6);
+  addClip('sit', framesFor(const <String>['Sit', '座る']), 1);
+  final List<int> sprawlFrames = framesFor(const <String>['Sprawl', '寝そべる']);
+  addClip('sleep', sprawlFrames, 1);
+  addClip('sad', sprawlFrames, 1);
+  addClip(
+    'shy',
+    framesFor(const <String>['SitAndLookUp', '座って見上げる']),
+    1,
+  );
+  addClip(
+    'smile',
+    framesFor(
+      const <String>['SitAndSpinHeadAction', '座って首が回る'],
+    ),
+    10,
+  );
+  addClip(
+    'joy',
+    framesFor(
+      const <String>['SitAndDangleLegs', '足をぶらぶらさせる'],
+    ),
+    5,
+  );
+  addClip('crawl', framesFor(const <String>['Creep', 'ずりずり']), 4);
+  // Some Shimeji packs (for example Miku) stretch the pinched sprite to a wide
+  // image. The renderer fits each PNG into the square canvas, so a held wide
+  // frame would suddenly look smaller while dragged. Hold the squarest pose of
+  // the Pinched action instead.
+  int squarestFrame(List<String> names) {
+    List<_ShimejiPose>? poses;
+    for (final String name in names) {
+      final List<_ShimejiPose>? found = actionsByName[name.toLowerCase()];
+      if (found != null && found.isNotEmpty) {
+        poses = found;
+        break;
+      }
+    }
+    if (poses == null) return 0;
+    int best = 0;
+    double bestRatio = double.infinity;
+    for (final _ShimejiPose pose in poses) {
+      final int frame = frameFor(pose.image);
+      if (frame == 0) continue;
+      final int? width = _pngWidth(frames[frame]!);
+      final int? height = _pngHeight(frames[frame]!);
+      if (width == null || height == null) continue;
+      final double aspect = width / height;
+      final double ratio = aspect >= 1 ? aspect : 1 / aspect;
+      if (ratio < bestRatio) {
+        bestRatio = ratio;
+        best = frame;
+      }
+    }
+    return best;
+  }
+
+  final int dragFrame = squarestFrame(const <String>['Pinched', 'つままれる']);
+  addClip('drag', dragFrame == 0 ? const <int>[] : <int>[dragFrame], 6);
+  addClip('fall', framesFor(const <String>['Falling', '落ちる']), 1);
+  addClip('panic', framesFor(const <String>['Jumping', 'ジャンプ']), 1);
+  addClip('roll', framesFor(const <String>['Tripping', '転ぶ']), 8);
+  addClip('angry', framesFor(const <String>['Resisting', '抵抗する']), 9);
+
+  final String? rootFolder = _shimejiRootFolder(<String>[
+    actionXmlPath,
+    ...pathToFrame.keys,
+  ]);
+  final String? providedName = fallbackName?.trim();
+  final String sourceLabel = (providedName != null && providedName.isNotEmpty)
+      ? providedName
+      : (rootFolder ?? 'Shimeji');
+  final String id = _sanitizeCompanionId(sourceLabel);
+  String name = sourceLabel
+      .replaceAll(RegExp(r'[_\-\s]+'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+  if (name.isEmpty) name = 'Shimeji';
+  if (name.length > 80) name = name.substring(0, 80).trim();
+
+  const double canvas = 144;
+  final Map<String, dynamic> rects = <String, dynamic>{};
+  final List<int> sortedFrames = frames.keys.toList()..sort();
+  for (final int frame in sortedFrames) {
+    final int? width = _pngWidth(frames[frame]!);
+    final int? height = _pngHeight(frames[frame]!);
+    final double w = (width != null && width > 0) ? width.toDouble() : 96;
+    final double h = (height != null && height > 0) ? height.toDouble() : 120;
+    final double longest = w > h ? w : h;
+    final double scale = canvas / longest;
+    final double scaledW = w * scale;
+    final double scaledH = h * scale;
+    final double x = (canvas - scaledW) / 2;
+    final double y = (canvas - scaledH) / 2;
+    rects['$frame'] = <double>[
+      double.parse(x.toStringAsFixed(2)),
+      double.parse(y.toStringAsFixed(2)),
+      double.parse(scaledW.toStringAsFixed(2)),
+      double.parse(scaledH.toStringAsFixed(2)),
+    ];
+  }
+
+  final Map<String, dynamic> manifest = <String, dynamic>{
+    'id': id,
+    'name': name,
+    'source': 'Shimeji pack',
+    'tagline': 'Shimeji companion pack',
+    'accent': '#37C5CC',
+    'order': 100,
+    'render': 'sprite',
+    'canvas_h': canvas.round(),
+    'preview_frame': idleFrames.first,
+    'frame_anim': <String, dynamic>{
+      'canvas': canvas.round(),
+      'rects': rects,
+      'clips': clips,
+    },
+  };
+  final Uint8List manifestBytes = Uint8List.fromList(
+    utf8.encode(jsonEncode(manifest)),
+  );
+  final CompanionMetadata metadata = parseCompanionMetadata(manifestBytes);
+  return CompanionPackage(
+    metadata: metadata,
+    jsonBytes: manifestBytes,
+    frames: Map<int, Uint8List>.unmodifiable(frames),
+  );
+}
+
 String _sanitizeCompanionId(String raw) {
   String value = raw.toLowerCase().replaceAll(RegExp(r'[^a-z0-9_-]+'), '-');
   value = value.replaceAll(RegExp(r'^[^a-z0-9]+'), '');
@@ -912,8 +1287,7 @@ String _sanitizeCompanionId(String raw) {
   if (value.isEmpty) value = 'imported';
   for (final CompanionSeed builtIn in kCompanions) {
     if (builtIn.id == value) {
-      final String prefix =
-          value.length > 56 ? value.substring(0, 56) : value;
+      final String prefix = value.length > 56 ? value.substring(0, 56) : value;
       return '$prefix-custom';
     }
   }
@@ -922,19 +1296,15 @@ String _sanitizeCompanionId(String raw) {
 
 int? _pngWidth(Uint8List bytes) {
   if (bytes.length < 24) return null;
-  final int value = (bytes[16] << 24) |
-      (bytes[17] << 16) |
-      (bytes[18] << 8) |
-      bytes[19];
+  final int value =
+      (bytes[16] << 24) | (bytes[17] << 16) | (bytes[18] << 8) | bytes[19];
   return value > 0 ? value : null;
 }
 
 int? _pngHeight(Uint8List bytes) {
   if (bytes.length < 24) return null;
-  final int value = (bytes[20] << 24) |
-      (bytes[21] << 16) |
-      (bytes[22] << 8) |
-      bytes[23];
+  final int value =
+      (bytes[20] << 24) | (bytes[21] << 16) | (bytes[22] << 8) | bytes[23];
   return value > 0 ? value : null;
 }
 

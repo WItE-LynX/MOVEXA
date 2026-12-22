@@ -30,13 +30,13 @@ Future<Uint8List?> pickCompanionZip() async {
   return file.readAsBytes();
 }
 
-/// Default no-ZIP picker: JSON metadata and/or PNG frames (or a ZIP) chosen
-/// directly from a folder without archiving them first.
+/// Default no-ZIP picker: JSON metadata, Shimeji XML, and/or PNG frames (or a
+/// ZIP) chosen directly from a folder without archiving them first.
 Future<Map<String, Uint8List>?> pickCompanionFiles() async {
   final List<PlatformFile> files = await FilePicker.pickFiles(
-    dialogTitle: 'Choose companion JSON and PNG frames',
+    dialogTitle: 'Choose companion JSON, XML or PNG files',
     type: FileType.custom,
-    allowedExtensions: <String>['json', 'png', 'zip'],
+    allowedExtensions: <String>['json', 'xml', 'png', 'zip'],
   );
   if (files.isEmpty) return null;
   final Map<String, Uint8List> result = <String, Uint8List>{};
@@ -116,6 +116,57 @@ class _SenpaiScreenState extends State<SenpaiScreen> {
     _showMessage(context, '${seed.name} dismissed.');
   }
 
+  Future<void> _deleteCompanion(
+    AppSettingsController settings,
+    CompanionSeed seed,
+  ) async {
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        return AlertDialog(
+          title: Text('Delete ${seed.name}?'),
+          content: const Text(
+            'This removes the imported companion from this device. '
+            'This cannot be undone.',
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              key: const ValueKey<String>('companion-delete-confirm'),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Delete'),
+            ),
+          ],
+        );
+      },
+    );
+    if (confirmed != true || !mounted) return;
+    final CompanionLibrary library = CompanionLibrary(settings: settings);
+    final bool wasActive = library.activeCompanion.id == seed.id;
+    try {
+      final bool removed = await CompanionCatalogue.instance.remove(seed.id);
+      if (!mounted) return;
+      if (!removed) {
+        _showMessage(context, '${seed.name} is no longer installed.');
+        return;
+      }
+      if (wasActive) {
+        settings.setPrefString(
+          CompanionLibrary.activeKey,
+          library.defaultCompanion.id,
+        );
+      }
+      _showMessage(context, '${seed.name} deleted.');
+    } on CompanionImportException catch (error) {
+      if (mounted) _showMessage(context, 'Delete failed: ${error.message}');
+    } catch (error) {
+      if (mounted) _showMessage(context, 'Delete failed: $error');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final AppSettingsController settings = AppSettingsScope.of(context);
@@ -171,9 +222,9 @@ class _SenpaiScreenState extends State<SenpaiScreen> {
                       const SizedBox(height: AppSpacing.x1),
                       Text(
                         'Sassy, Xeia and LynX are included. Sassy is the '
-                        'default. Add your own companion pack as a ZIP, or '
-                        'pick its JSON and PNG frames directly without a '
-                        'ZIP. All art stays on the device.',
+                        'default. Add a MOVEXA or Shimeji ZIP, or JSON, XML '
+                        'and PNG files. Imported packs can be deleted. All '
+                        'art stays on the device.',
                         style: AppText.caption.copyWith(
                           color: palette.textSecondary,
                         ),
@@ -246,6 +297,11 @@ class _SenpaiScreenState extends State<SenpaiScreen> {
                         library: library,
                         onSummon: () => _summon(library, seed),
                         onDismiss: () => _dismiss(library, seed),
+                        onDelete: seed.isImported
+                            ? () => unawaited(
+                                  _deleteCompanion(settings, seed),
+                                )
+                            : null,
                       );
                     },
                     childCount: library.companions.length,
@@ -339,12 +395,14 @@ class _CompanionCard extends StatelessWidget {
     required this.library,
     required this.onSummon,
     required this.onDismiss,
+    this.onDelete,
   });
 
   final CompanionSeed seed;
   final CompanionLibrary library;
   final VoidCallback onSummon;
   final VoidCallback onDismiss;
+  final VoidCallback? onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -393,6 +451,25 @@ class _CompanionCard extends StatelessWidget {
                     accent: seed.isDefault,
                   ),
                 ),
+                if (onDelete != null)
+                  Positioned(
+                    top: AppSpacing.x1,
+                    right: AppSpacing.x1,
+                    child: IconButton(
+                      key: ValueKey<String>('companion-delete-${seed.id}'),
+                      tooltip: 'Delete ${seed.name}',
+                      onPressed: onDelete,
+                      icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                      style: IconButton.styleFrom(
+                        minimumSize: const Size(36, 36),
+                        maximumSize: const Size(36, 36),
+                        padding: EdgeInsets.zero,
+                        backgroundColor:
+                            palette.surface.withValues(alpha: 0.86),
+                        foregroundColor: palette.textSecondary,
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
